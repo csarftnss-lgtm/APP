@@ -503,7 +503,11 @@
     if (!r.ok) throw Object.assign(new Error('drive ' + r.status), { code: r.status });
     return r;
   }
-  const gdList = async (q) => ((await (await gdFetch(`${GD_API}/files?q=${encodeURIComponent(q)}&spaces=drive&orderBy=modifiedTime%20desc&fields=${encodeURIComponent('files(id,name,version,modifiedTime,appProperties)')}`)).json()).files || []);
+  // Huella del contenido en Drive. Se usa el MD5 que calcula Drive (solo cambia si cambia el contenido); `version` no
+  // sirve para esto: Drive la sube sola poco después de cada carga, y parecía que otro equipo había guardado.
+  const GD_META = 'id,version,md5Checksum,headRevisionId,modifiedTime,appProperties';
+  const gdFp = (m) => (m.md5Checksum ? 'md5:' + m.md5Checksum : m.headRevisionId ? 'rev:' + m.headRevisionId : 'v:' + m.version);
+  const gdList = async (q) => ((await (await gdFetch(`${GD_API}/files?q=${encodeURIComponent(q)}&spaces=drive&orderBy=modifiedTime%20desc&fields=${encodeURIComponent(`files(name,${GD_META})`)}`)).json()).files || []);
   async function gdFolder() {
     const st = gdState();
     if (st.folderId) return st.folderId;
@@ -515,7 +519,7 @@
   async function gdFind() {
     const st = gdState();
     if (st.fileId) {
-      try { const m = await (await gdFetch(`${GD_API}/files/${st.fileId}?fields=id,version,modifiedTime,trashed,appProperties`)).json(); if (!m.trashed) return m; }
+      try { const m = await (await gdFetch(`${GD_API}/files/${st.fileId}?fields=${GD_META},trashed`)).json(); if (!m.trashed) return m; }
       catch (e) { if (e.code !== 404) throw e; }
       st.fileId = null; st.folderId = null;
     }
@@ -526,29 +530,32 @@
     return m || null;
   }
   // Baja los datos de Drive. Si el archivo no es un respaldo válido de PrepCoach, no se usa (no reemplaza nada).
+  // `rh` es la huella del texto tal como está en Drive.
   async function gdDownload(id) {
-    let d = null; try { d = JSON.parse(await (await gdFetch(`${GD_API}/files/${id}?alt=media`)).text()); } catch (e) { if (e.code) throw e; }
+    let d = null, rh = '';
+    try { const text = await (await gdFetch(`${GD_API}/files/${id}?alt=media`)).text(); rh = gdHash(text); d = JSON.parse(text); } catch (e) { if (e.code) throw e; }
     if (!d || !Array.isArray(d.athletes) || !Array.isArray(d.foods)) throw Object.assign(new Error('formato'), { code: 'formato' });
-    return d;
+    return { data: d, rh };
   }
   // Sube el estado (texto JSON) en una carga reanudable (los respaldos con fotos pueden pasar de 5 MB).
   async function gdUpload(body, h) {
     const st = gdState(), rev = GD.rev, meta = { appProperties: { savedAt: new Date().toISOString(), device: st.dev || gdDevName() } };
-    let url = `${GD_UP}/files/${st.fileId}?uploadType=resumable&fields=id,version,modifiedTime`, method = 'PATCH';
-    if (!st.fileId) { Object.assign(meta, { name: GD_FILE, mimeType: 'application/json', parents: [await gdFolder()] }); url = `${GD_UP}/files?uploadType=resumable&fields=id,version,modifiedTime`; method = 'POST'; }
+    let url = `${GD_UP}/files/${st.fileId}?uploadType=resumable&fields=${GD_META}`, method = 'PATCH';
+    if (!st.fileId) { Object.assign(meta, { name: GD_FILE, mimeType: 'application/json', parents: [await gdFolder()] }); url = `${GD_UP}/files?uploadType=resumable&fields=${GD_META}`; method = 'POST'; }
     const init = await gdFetch(url, { method, headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'application/json' }, body: JSON.stringify(meta) });
     const loc = init.headers.get('Location'); if (!loc) throw Object.assign(new Error('upload'), { code: 'upload' });
     let m = await (await gdFetch(loc, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body })).json();
-    if (m.version == null && m.id) m = await (await gdFetch(`${GD_API}/files/${m.id}?fields=id,version,modifiedTime`)).json(); // por si la respuesta no trae la versión
-    Object.assign(st, { fileId: m.id, ver: String(m.version), hash: h, at: Date.now() });
+    if (!m.md5Checksum && m.id) m = await (await gdFetch(`${GD_API}/files/${m.id}?fields=${GD_META}`)).json(); // por si la respuesta no trae la huella
+    // hash: lo que tiene este equipo al sincronizar; rh: lo que quedó en Drive (aquí, lo mismo que se subió).
+    Object.assign(st, { fileId: m.id, ver: String(m.version), fp: gdFp(m), hash: h, rh: h, at: Date.now() });
     if (GD.rev === rev) st.dirty = false; // si se cambió algo mientras subía, queda pendiente para la próxima
     gdPersist();
   }
   // Reemplaza los datos de este equipo por los de Drive.
-  async function gdApply(data, m) {
+  async function gdApply(data, m, rh) {
     const st = gdState();
     S = migrate(data); await writeState();
-    Object.assign(st, { ver: String(m.version), hash: gdHash(JSON.stringify(S)), dirty: false, at: Date.now() }); gdPersist();
+    Object.assign(st, { ver: String(m.version), fp: gdFp(m), hash: gdHash(JSON.stringify(S)), rh, dirty: false, at: Date.now() }); gdPersist();
     render();
   }
   function gdSaveFile(name, text) {
@@ -565,14 +572,21 @@
     GD.busy = true; gdSetStatus('busy');
     try {
       const st = gdState(), local = JSON.stringify(S), h = gdHash(local), m = await gdFind();
+      const known = !!(st.fp || st.ver), localChanged = () => !known || (st.dirty && h !== st.hash);
       if (!m) await gdUpload(local, h); // primera vez: Drive aún no tiene datos
-      else if (!st.ver || String(m.version) !== st.ver) {
-        const data = await gdDownload(m.id), localChanged = !st.ver || (st.dirty && h !== st.hash);
-        const empty = !(S.athletes || []).length && !((S.pg && S.pg.clients) || []).length;
-        if (!localChanged || (!st.ver && empty)) await gdApply(data, m);
-        else if (gdHash(JSON.stringify(data)) === h) Object.assign(st, { ver: String(m.version), hash: h, dirty: false, at: Date.now() });
-        else { GD.pending = { kind: st.ver ? 'conflict' : 'first', m, data }; gdPersist(); GD.busy = false; gdSetStatus('conflict'); gdAsk(); return; }
-      } else if (st.dirty && h !== st.hash) await gdUpload(local, h);
+      else if (!known || gdFp(m) !== st.fp) {
+        const { data, rh } = await gdDownload(m.id), base = st.rh || st.hash;
+        if (known && base && rh === base) {
+          // El contenido de Drive es el mismo que este equipo subió o bajó la última vez (solo cambiaron sus datos internos).
+          Object.assign(st, { ver: String(m.version), fp: gdFp(m), rh });
+          if (localChanged()) await gdUpload(local, h); else Object.assign(st, { dirty: false, at: Date.now() });
+        } else {
+          const empty = !(S.athletes || []).length && !((S.pg && S.pg.clients) || []).length;
+          if (!localChanged() || (!known && empty)) await gdApply(data, m, rh);
+          else if (rh === h || gdHash(JSON.stringify(data)) === h) Object.assign(st, { ver: String(m.version), fp: gdFp(m), hash: h, rh, dirty: false, at: Date.now() });
+          else { GD.pending = { kind: known ? 'conflict' : 'first', m, data, rh }; gdPersist(); GD.busy = false; gdSetStatus('conflict'); gdAsk(); return; }
+        }
+      } else if (localChanged()) await gdUpload(local, h);
       else Object.assign(st, { dirty: false, at: Date.now() });
       gdPersist(); GD.err = ''; gdSetStatus(st.dirty ? 'pending' : 'ok');
     } catch (e) {
@@ -4634,16 +4648,16 @@
       closeModal();
       if (el.dataset.v === 'drive') {
         gdSaveFile(`prepcoach-respaldo-${day}-este-equipo.json`, JSON.stringify(S));
-        GD.pending = null; await gdApply(p.data, p.m); gdSetStatus('ok'); toast('Listo: se usan los datos de Drive. Los de este equipo se descargaron como respaldo.');
+        GD.pending = null; await gdApply(p.data, p.m, p.rh); gdSetStatus('ok'); toast('Listo: se usan los datos de Drive. Los de este equipo se descargaron como respaldo.');
       } else {
         gdSaveFile(`prepcoach-respaldo-${day}-drive.json`, JSON.stringify(p.data));
-        GD.pending = null; st.ver = String(p.m.version); st.dirty = true; st.hash = null; gdPersist();
+        GD.pending = null; Object.assign(st, { ver: String(p.m.version), fp: gdFp(p.m), rh: p.rh, dirty: true, hash: null }); gdPersist();
         await gdSync(); toast('Listo: se subieron los datos de este equipo. Los de Drive se descargaron como respaldo.');
       }
     },
     gdOff() {
       confirmModal('Desconectar Google Drive', 'Este equipo deja de sincronizar. Tus datos siguen guardados aquí y en tu Drive; puedes volver a conectar cuando quieras.', () => {
-        const st = gdState(); st.on = false; st.ver = null; st.hash = null; gdPersist(); gdDropToken(); GD.pending = null; closeModal(); gdSetStatus('off'); render(); toast('Google Drive desconectado en este equipo.');
+        const st = gdState(); Object.assign(st, { on: false, ver: null, fp: null, hash: null, rh: null }); gdPersist(); gdDropToken(); GD.pending = null; closeModal(); gdSetStatus('off'); render(); toast('Google Drive desconectado en este equipo.');
       }, 'Desconectar');
     },
     goQ(el, ev) { ev.preventDefault(); if (route()[0] !== 'cuestionario') go('cuestionario'); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
