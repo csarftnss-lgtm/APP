@@ -76,7 +76,7 @@ Forma de trabajar con el usuario:
   - Cada atleta tiene `{ id, q, req, dayTypes[], activeDay, tracking:{config, weeks, daily}, ui, calendar, portal, planif… }`.
 - **Migraciones:**
   - `migrate(s)` y `migrateAthlete(a)` se ejecutan al cargar y al importar.
-  - Las conversiones de una sola vez usan banderas en `tracking.config`: `reqsSeeded`, `signedObj`, `weeksByDate`, `rangos`, y además `a.planif.movedToStages` y `S.foodsSeedN`.
+  - Las conversiones de una sola vez usan banderas en `tracking.config`: `reqsSeeded`, `signedObj`, `weeksByDate`, `rangos`, `gainNivel` (las etapas de ganancia con % semanal pasan a `nivel: 'sem'`) y `kcal7700` (un atleta que ya existía sin `req.kcalKg` queda con 7000; los nuevos parten con 7700), y además `a.planif.movedToStages` y `S.foodsSeedN`.
   - La bandera se lee **antes** de `Object.assign(base.config, existente)`, porque los valores por defecto la dejarían en `true`.
   - Todo cambio de estructura nuevo lleva su propia bandera y conserva los datos que ya existen.
 - **Helpers de UI:**
@@ -96,7 +96,13 @@ Forma de trabajar con el usuario:
   - `RANGOS`: `mod` (Moderado) va de 0,5 a 1 % semanal y `cons` (Conservador) de 0,3 a 0,5 %. `pers` usa `rmin` y `rmax`.
   - Bajo el rango se marca **Lento**, en azul (no significa malo). Dentro del rango, **Adecuado**. Sobre el rango, **Rápido**.
   - Los **tramos** `{desde, rango, rmin, rmax}` cambian el rango desde la semana n **dentro de la misma etapa**.
-  - Las demás etapas usan % buscado ± tolerancia.
+  - Las demás etapas usan % buscado ± tolerancia, salvo la ganancia por nivel y la recuperación (abajo).
+- **Ganancia de masa muscular** (`MUSCLE_GAIN`: Ganancia de masa muscular y Volumen):
+  - `s.nivel`: `'nov'` 1–2 %, `'int'` 0,5–1,5 %, `'adv'` hasta 0,5 % del peso **al mes** (`NIVELES`), `'pers'` (`gmin`–`gmax`, al mes) o `'sem'` (% semanal fijo en `objetivo`, como antes; `isGainLvl` es falso). Sin elegir: alerta.
+  - `gainInfo`: promedio de la semana frente al de 4 semanas antes (o al de la semana 1 mientras no haya 4), llevado a % al mes. Con menos de 4 semanas de distancia: «En observación» (referencia). `gainStatus`/`judgeGain`: Lento / Adecuado / Rápido. Bajo el % semanal se ve el ritmo al mes (`rateNote`).
+  - Reverse diet sigue con su % semanal.
+- **Recuperación post competencia** (`REC_TYPE`, `stageKind` = `'rec'`): meta de aumento total `recMin`–`recMax` (vacíos = 5–10 %) desde el peso inicial de la etapa (`stageRefPeso`). `recInfo`/`judgeRec`: Lento si va bajo el ritmo mínimo lineal para llegar al mínimo, «Sobre la meta» si ya pasó el máximo. La semana 1 sí se evalúa.
+- **Semana de ajuste** (`adjWeek`, `adjStatus`): la semana 1 de una pérdida o ganancia no se evalúa (agua, glucógeno, volumen de comida), salvo que la etapa siga a otra del mismo sentido (≤ 15 días antes). Si el peso no se movió hacia donde debía: «No bajó» / «No subió» con el ajuste inicial (factor de actividad ± 0,2 o kcal ± 10 %).
 - **Semanas:**
   - `timeline(a)` arma las semanas por etapa (con caché en WeakMap). La semana 1 parte en la fecha de inicio de la etapa.
   - Hay una semana previa (`pre`) y bloques `gap` entre etapas.
@@ -104,8 +110,10 @@ Forma de trabajar con el usuario:
   - Una semana se evalúa con al menos 3 pesajes (`minWeighs`).
   - `prevInfo` compara con los 7 días anteriores; en la semana 1, si no hay pesajes, usa el peso inicial de la etapa. Si tampoco hay, busca el bloque de 7 días con pesajes más cercano, hasta 4 semanas atrás (`prevBlock`), y lleva el cambio a % por semana (`weeklyPct`).
   - **Datos incompletos:** con menos pesajes del mínimo, o comparando con un bloque más antiguo, el % se calcula igual (`logradoInfo().partial`, `rolling7().partial`) y se muestra con la marca «Faltan datos» (`partialTag`). La semana no se evalúa: el estado queda en gris y el mensaje da el % como referencia.
-  - El Panel muestra `rolling7`, la media de 7 días frente a los 7 días anteriores.
-  - El gráfico muestra una banda con el rango esperado (`expectedAt`) y la media móvil.
+  - El Panel muestra `rolling7`, la media de 7 días frente a los 7 días anteriores (en ganancia por nivel y recuperación, el estado de la última semana con pesajes), y `rolling14`: la tendencia de 14 días frente a los 14 anteriores, en %/sem (y %/mes).
+  - El gráfico muestra una banda con la meta (`expectedAt`, `bandRates`, `bandMode`: rango de pérdida, ritmo de ganancia o meta de recuperación con `recBandAt`), la media móvil de 7 días y la de 14 (`movingAvg(…, w)`, línea punteada). En el gráfico de cada etapa, la variable `ma14`.
+- **Días de pesaje por defecto:** lunes, miércoles y sábado (`[0, 2, 5]`) en etapas nuevas; con 3 o menos días y ninguno de fin de semana, aviso en la etapa.
+- **Perímetros:** 9 sitios del libro; el 5 es el ombligo (`ombligo`). `sumAbd(w, nav)` = sobre + ombligo + bajo; en los gráficos la suma va sin ombligo si algún registro de la serie no lo tiene (`absNav`), para comparar con los anteriores.
 - **Menú diario:** el encabezado «total del día» compara la suma de las opciones ★ con las metas de la etapa elegida en «Metas de la etapa» (`menuStageOf`, guardada en `a.ui.menuStage`; por defecto, la vigente `currentStage`). Si no es la vigente, se avisa. La Distribución y el documento (minuta y distribución, en la vista previa y el PDF) usan esas mismas metas (`menuTargets`) y lo indican (`menuStageNote`). El resumen del atleta y el plan publicado al cliente siguen con la etapa vigente.
 - **Opción por pasos** (`isSteps(o)`):
   - Es un tipo de opción de comida, junto a las normales (botón «Por pasos»). Si la comida solo tenía una opción vacía, la reemplaza.
@@ -161,6 +169,7 @@ Criterios ya aprobados por el usuario:
 - Avisa al usuario de cualquier inconsistencia que encuentres sin corregirla por tu cuenta (macros que no cuadran, alimentos que el atleta no come, pesos distintos entre hojas).
 
 ## 7. Ideas pendientes (propuestas, ninguna pedida todavía)
+- Del libro *The Muscle and Strength Pyramid: Nutrition* (v3), aún no pedidas: rango de pérdida sugerido según el % de grasa (y déficit máximo), mínimos de proteína según grasa y fase, mínimos de grasas y carbohidratos, ecuación con factores para quienes entrenan fuerza, mantenimiento real desde el seguimiento, ajuste sugerido al estancarse (±100–200 kcal, esperar 2 semanas, pasos con tope), lectura de perímetros en el Panel, comparar fotos, diet break y refeed, disponibilidad energética, ciclo menstrual, rendimiento, fibra/frutas/verduras/agua, registro de peak week, planificación de la temporada, suplementos con dosis por peso y objetivos en niveles.
 - Campos semanales de ajuste y comentario del coach.
 - Alertas de intervención y meta de adherencia.
 - Escala diaria de hambre de 1 a 7.
