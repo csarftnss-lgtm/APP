@@ -1927,3 +1927,24 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .meal-time-in:focus { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); color: var(--text); }
 .meal-time-in::placeholder { color: var(--placeholder); }
 @media print { .meal-time-in:placeholder-shown { display: none; } }
+
+/* ---------- Menú diario › Resumen ---------- */
+.msum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
+.msum-t td, .msum-t th { white-space: nowrap; }
+.msum-t td:nth-child(2) { white-space: normal; }
+.msum-t .color-dot { vertical-align: middle; margin-right: 4px; }
+.msum-t tfoot td { font-variant-numeric: tabular-nums; }
+.msum-t tr.msum-meta td, .msum-t tr.msum-adq td { font-weight: 500; color: var(--text-2); background: transparent; border-top: 0; }
+.msum-t tr.msum-meta td:nth-child(2), .msum-t tr.msum-adq td:nth-child(2) { color: var(--muted); font-size: 12px; }
+.msum-i { width: 28px; color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+.msum-meal { font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.msum-meal:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.msum-meal:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.msum-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+.msum-empty td.num { color: var(--muted) !important; }
+.msum-kcal { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.msum-kcal b { font-size: 18px; color: var(--c-kcal); }
+.msum-note { padding-top: 10px; }
+.msum-t td.msum-dt { white-space: normal; }
+.msum-t .tl-short { display: none; }
+@media (max-width: 520px) { .msum-t td, .msum-t th { padding-left: 6px; padding-right: 6px; } .msum-top .m-hide { display: none; } .msum-t .tl-full { display: none; } .msum-t .tl-short { display: inline; } }

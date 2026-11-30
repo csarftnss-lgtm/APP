@@ -131,11 +131,12 @@ Forma de trabajar con el usuario:
 - **Diferencias frente a la ★** (`diffTag`): en «Equivalencia con ★», en la fila de diferencia de la tabla y en las fuentes por pasos, menos = verde (`less`), igual = azul (`same`, con margen `DIFF_TOL`: ±10 kcal y ±1 g) y más = rojo (`more`). Igual para kcal y los tres macros.
   - Al imprimir (`optPrint`) van todas las fuentes de cada lista («Carbohidratos · elige 1»); una fuente con varios alimentos va en una fila («Lechuga + Tomate»). Igual en el portal del cliente (`planSnapshot` incluye `steps`), el recetario y copiar/pegar.
   - Campo opcional: las opciones existentes no cambian, así que no hubo migración.
+- **Menú diario › Resumen** (`viewMenuSummary`, `a.ui.menuView = 'resumen'`): pestaña y entrada del menú lateral después del último tipo de día y antes de Recetario. Arriba, una tabla con el total de cada tipo de día (suma de las opciones ★, `dayTotals`) frente a la meta de la etapa elegida (`menuTargets`) y su adecuación. Debajo, una tarjeta por tipo de día con lo que aporta cada comida (kcal, P, C, G y % de las kcal del día de su opción ★, sin los alimentos) y, al pie, el total, la meta y la adecuación. Tocar una comida (`summaryMeal`) abre su tipo de día. En el celular la tabla de arriba deja solo kcal, meta y adecuación.
 - **Recetario:**
   - Está en `S.recipes` y es global, compartido entre atletas.
   - Se guarda desde una opción del menú y se agrupa por tiempo de comida.
   - Se puede agregar como opción en cualquier comida de cualquier tipo de día.
-  - Vista: `a.ui.menuView = 'dia' | 'recetas'`.
+  - Vista: `a.ui.menuView = 'dia' | 'resumen' | 'recetas'`.
 - **Descargar planificación:**
   - `planDocBody` dibuja la vista previa y `planPdfDef` arma el PDF.
   - `a.ui.docOff` lista los apartados que no se imprimen: `planif`, `cal`, `min:<idTipoDía>`, `dist` y `seg`. Los apartados se renumeran.
