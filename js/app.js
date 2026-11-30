@@ -1914,13 +1914,16 @@
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
     const view = curRoute + '|' + (A() ? A().id + '|' + A().ui.trackTab : '');
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
-    const winY = window.scrollY, winX = window.scrollX;
+    const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
     if (document.querySelector('.mn-land')) fitPreviewSheets();
     if (scrollers) {
       [...$('#app').querySelectorAll(SCROLLERS)].forEach((el, i) => { if (scrollers[i]) { el.scrollLeft = scrollers[i][0]; el.scrollTop = scrollers[i][1]; } });
       if (window.scrollY !== winY || window.scrollX !== winX) window.scrollTo(winX, winY);
     }
+    // Al abrir el Registro diario (otra vista, otro atleta o recién cargado) baja solo a la semana actual.
+    // No al redibujar en la misma vista: escribir un peso no mueve la tabla.
+    if ((view !== lastView || !hadDaily) && $('#app .daily-table tr.wk-now')) setTimeout(scrollNowWeek, 0);
     lastView = view;
     syncDatalist();
     updateQSpy();
@@ -1937,6 +1940,15 @@
     }
   }
   const SCROLLERS = '.table-wrap, .week-table-wrap, .sb-nav';
+  // Deja la semana actual arriba de la tabla del Registro diario (bajo los títulos de las columnas). La página solo
+  // baja hasta la tabla si la semana quedaría fuera de la pantalla (en el celular); en el escritorio siguen a la vista
+  // el selector de etapa y las columnas.
+  function scrollNowWeek() {
+    const row = $('#app .daily-table tr.wk-now'), wrap = row && row.closest('.week-table-wrap'); if (!row || !wrap) return;
+    const head = wrap.querySelector('thead');
+    wrap.scrollTop += row.getBoundingClientRect().top - wrap.getBoundingClientRect().top - (head ? head.offsetHeight : 0);
+    if (row.getBoundingClientRect().top + 120 > window.innerHeight) wrap.scrollIntoView({ block: 'start' });
+  }
   let lastView = '';
 
   // Marca en el índice lateral del cuestionario la sección que se está leyendo.
