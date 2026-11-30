@@ -3389,9 +3389,11 @@
       const days = weekDays(a, k), avg = weekAvg(a, k), n = weekWeights(a, k).length, steps = weekSteps(a, k);
       const l = logrado(a, k), folded = isFolded(a, k), wst = status(a, k);
       const trained = days.filter((d) => dailyOf(a, d).entreno === 'si').length, skw = stageOfWeek(a, k); // metas de pesajes y entrenos: las de la etapa
-      rows += `<tr class="week-row" id="wk-${k}"><td colspan="${nCols}"><div class="wk-head">
+      // Semana actual: la que contiene hoy (si hoy no cae en ninguna semana de la lista, no se marca ninguna).
+      const now = today >= days[0] && today <= days[days.length - 1], nowTag = now ? `<span class="pill gold wk-now-pill" title="Hoy, ${esc(fmtDate(today))}, es el día ${days.indexOf(today) + 1} de ${days.length} de esta semana">${ic('target', 12)} Semana actual · día ${days.indexOf(today) + 1} de ${days.length}</span>` : '';
+      rows += `<tr class="week-row${now ? ' wk-now' : ''}" id="wk-${k}"><td colspan="${nCols}"><div class="wk-head">
         <div class="wk-title"><button type="button" class="wk-fold" data-action="foldWeek" data-k="${k}" aria-expanded="${!folded}" title="${folded ? 'Mostrar' : 'Ocultar'} los días de esta semana">${ic(folded ? 'chevR' : 'arrowDown', 14)}</button>
-          <b>${weekLabel(a, k)}</b><span>${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}${wkOf(a, k).pre ? ' · base para comparar la semana 1' : isBase(a, k) ? ' · peso de partida' : ''}</span><span class="wk-etapa">${etapaCell(a, k, 'cell wk-etapa-sel')}</span></div>
+          <b>${weekLabel(a, k)}</b><span>${fmtDate(days[0])} – ${fmtDate(days[days.length - 1])}${wkOf(a, k).pre ? ' · base para comparar la semana 1' : isBase(a, k) ? ' · peso de partida' : ''}</span>${nowTag}<span class="wk-etapa">${etapaCell(a, k, 'cell wk-etapa-sel')}</span></div>
         <div class="wk-stats">
           <span class="wk-stat"><small>Promedio</small><b>${avg != null ? fmt(avg, 2) + ' kg' : '—'}</b></span>
           <span class="wk-stat"><small>Pesajes</small><b>${n}/${(skw && (skw.diasPeso || []).length) || 7}</b></span>
@@ -3402,7 +3404,7 @@
       if (folded) continue;
       rows += days.map((d) => {
         const dd = dailyOf(a, d), pl = sumPl(dd), ab = sumAbd(dd);
-        return `<tr class="${d === today ? 'today' : ''}">
+        return `<tr class="${[d === today ? 'today' : '', now ? 'in-now' : ''].filter(Boolean).join(' ')}"${d === today ? ' aria-current="date"' : ''}>
         <td class="day-cell sticky-col"><span class="day-name">${dayName(d)}</span><span class="day-date">${fmtDate(d, true)}</span>${d === today ? '<span class="pill gold">Hoy</span>' : ''}${dayTags(a, d)}</td>
         <td class="entry-td">${entry(`tracking.daily.${d}.peso`, 'kg')}</td>
         <td class="entry-td">${entry(`tracking.daily.${d}.pasos`, 'pasos')}</td>

@@ -1948,3 +1948,12 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .msum-t td.msum-dt { white-space: normal; }
 .msum-t .tl-short { display: none; }
 @media (max-width: 520px) { .msum-t td, .msum-t th { padding-left: 6px; padding-right: 6px; } .msum-top .m-hide { display: none; } .msum-t .tl-full { display: none; } .msum-t .tl-short { display: inline; } }
+
+/* ---- Registro diario: la semana actual se destaca (cabecera con tinte y barra, días con la barra a la izquierda) ---- */
+.daily-table tr.week-row.wk-now > td { background: color-mix(in srgb, var(--accent) 13%, var(--surface-2)); box-shadow: inset 4px 0 0 var(--accent), inset 0 2px 0 var(--accent); }
+.daily-table tr.week-row.wk-now .wk-head { box-shadow: inset 4px 0 0 var(--accent); }
+.daily-table tr.week-row.wk-now .wk-title b { color: var(--accent-text, var(--accent)); }
+.wk-title .wk-now-pill { font-size: 11.5px; font-weight: 700; gap: 5px; }
+.daily-table tr.in-now td.sticky-col { box-shadow: inset 4px 0 0 var(--accent), inset -1px 0 0 var(--border-2); }
+.daily-table tr.in-now:not(.today) td.sticky-col { background: color-mix(in srgb, var(--accent) 6%, var(--bg-2)) !important; }
+:root[data-pc-theme="light"] .daily-table tr.in-now:not(.today) td.sticky-col { background: color-mix(in srgb, var(--accent) 6%, var(--surface)) !important; }
