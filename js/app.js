@@ -2945,7 +2945,8 @@
       <div class="meal-top" data-action="toggleMeal" data-id="${m.id}">
         <button type="button" class="meal-chev" aria-expanded="${!col}" aria-label="${col ? 'Mostrar' : 'Ocultar'} ${esc(m.name)}" title="${col ? 'Mostrar comida' : 'Ocultar comida'}">${ic('arrowDown', 16)}</button>
         <span class="meal-idx">${pad(i + 1)}</span>
-        <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta"><div class="meal-time">${esc(m.time || '')}${col ? ` · ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}` : ''}</div></div>
+        <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta">
+          <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}</div></div>
         <span class="spacer"></span>
         <div class="meal-target">
           ${col || m.options.length > 1 ? `<div class="meal-main">★ Opción ${i + 1}.${(m.sel || 0) + 1}: <b>${fmt(main.kcal)} kcal</b> · P ${fmt(main.p)} · C ${fmt(main.c)} · G ${fmt(main.g)}</div>` : ''}

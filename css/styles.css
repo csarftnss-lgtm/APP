@@ -1918,3 +1918,12 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .qd-field { container-type: inline-size; }
 @container (max-width: 640px) { .qd-day .qd-l { display: none; } .qd-day .qd-s { display: block; } }
 @container (max-width: 470px) { .qd-pick { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* ---------- Menú diario: hora de la comida editable en el encabezado ---------- */
+.meal-time-edit { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-top: 1px; }
+.meal-time-edit .mt-ic { display: inline-grid; place-items: center; color: var(--muted); cursor: text; }
+.meal-time-in { field-sizing: content; width: 8.5em; min-width: 4.5em; max-width: 16em; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); background: transparent; border: 1px dashed transparent; border-radius: 6px; padding: 1px 5px; outline: none; cursor: text; }
+.meal-time-in:hover { border-color: var(--border-2); background: rgb(var(--tint) / calc(.04 * var(--tint-k))); }
+.meal-time-in:focus { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); color: var(--text); }
+.meal-time-in::placeholder { color: var(--placeholder); }
+@media print { .meal-time-in:placeholder-shown { display: none; } }
