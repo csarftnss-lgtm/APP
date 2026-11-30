@@ -2846,7 +2846,7 @@
         ${sumItem('Kcal', tot.kcal, t.kcal, 'kcal', 'kc')}${sumItem('Proteínas', tot.p, t.p, 'g', 'kp')}${sumItem('Carbohidratos', tot.c, t.c, 'g', 'kcarb')}${sumItem('Grasas', tot.g, t.g, 'g', 'kg')}
       </div>
     </section>
-    ${clip ? `<div class="clip-bar no-print" role="status">${ic('paste', 16)}<div><b>Copiado:</b> ${clip.kind === 'opt' ? 'opción' : 'alimento'} «${esc(clip.label)}» <span class="muted">· de ${esc(clip.from)}</span><div class="small muted">Usa <b>Pegar</b> en la comida donde lo quieras (también en otros tipos de día).</div></div><span class="spacer"></span><button class="btn xs ghost" data-action="clearClip">${ic('x', 13)} Cancelar</button></div>` : ''}
+    ${clip ? `<div class="clip-bar no-print" role="status">${ic('paste', 16)}<div><b>Copiado:</b> ${clip.kind === 'opt' ? 'opción' : 'alimento'} «${esc(clip.label)}» <span class="muted">· de ${esc(clip.from)}</span><div class="small muted">Usa <b>Pegar</b> en la comida donde lo quieras (también en otros tipos de día). Se pega una sola vez.</div></div><span class="spacer"></span><button class="btn xs ghost" data-action="clearClip">${ic('x', 13)} Cancelar</button></div>` : ''}
     </div>
     <div class="meals">${dt.meals.map((m, i) => mealCard(a, dt, di, m, i, t)).join('')}</div>
     <div class="row mt16 no-print"><button class="btn" data-action="addMeal">${ic('plus', 14)} Agregar comida</button></div>
@@ -2951,7 +2951,7 @@
         <div class="meal-target">
           ${col || m.options.length > 1 ? `<div class="meal-main">★ Opción ${i + 1}.${(m.sel || 0) + 1}: <b>${fmt(main.kcal)} kcal</b> · P ${fmt(main.p)} · C ${fmt(main.c)} · G ${fmt(main.g)}</div>` : ''}
         </div>
-        ${clip ? `<button type="button" class="btn sm paste-btn no-print" data-action="pasteClip" data-m="${mi}" title="Pegar ${clip.kind === 'opt' ? 'como opción nueva de esta comida' : 'en la opción visible de esta comida'}: ${esc(clip.label)}">${ic('paste', 14)} Pegar ${clip.kind === 'opt' ? 'opción' : 'alimento'}</button>` : ''}
+        ${clip ? `<button type="button" class="btn sm paste-btn no-print" data-action="pasteClip" data-m="${mi}" title="Pegar ${clip.kind === 'opt' ? 'en la opción visible si está vacía o, si no, como opción nueva de esta comida' : 'en la opción visible de esta comida'}: ${esc(clip.label)}">${ic('paste', 14)} Pegar ${clip.kind === 'opt' ? 'opción' : 'alimento'}</button>` : ''}
         <button type="button" class="btn sm ghost icon danger no-print" data-action="delMeal" data-i="${i}" title="Eliminar esta comida" aria-label="Eliminar ${esc(m.name)}">${ic('trash', 15)}</button>
       </div>
       <div class="meal-content" ${col ? 'hidden' : ''}>
@@ -5296,7 +5296,8 @@
       else go();
     },
     stepPick(el) { const st = getP(el.dataset.p); if (st) { st.sel = +el.dataset.k; commit(); } },
-    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; it.foods.push(clone(clip.copy)); commit(); toast('Alimento pegado en la fuente.'); },
+    // Lo copiado se pega una sola vez: después de pegar, se suelta (para pegarlo de nuevo, se vuelve a copiar).
+    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; it.foods.push(clone(clip.copy)); clip = null; commit(); toast('Alimento pegado en la fuente.'); },
     copyOpt(el) {
       const dt = activeDay(A()), m = getP(el.dataset.m), k = +el.dataset.k, o = m.options[k];
       const n = dt.meals.indexOf(m) + 1;
@@ -5312,17 +5313,19 @@
     pasteClip(el) {
       if (!clip) return;
       const m = getP(el.dataset.m);
+      const dt = A().dayTypes.find((d) => d.meals.includes(m)), n = dt ? dt.meals.indexOf(m) + 1 : '';
       if (clip.kind === 'opt') {
-        const c = Object.assign(clone(clip.data), { id: uid() });
-        const o0 = m.options[0], empty = m.options.length === 1 && optEmpty(o0);
-        if (empty) { m.options = [c]; m.sel = 0; m.active = 0; } else { m.options.push(c); m.active = m.options.length - 1; }
-        toast(`Opción pegada en ${m.name}${empty ? '' : ' como opción nueva'}.`);
+        // Si la opción visible está vacía (p. ej., recién creada con «+ Opción»), la copia ocupa su lugar; si no, va como opción nueva.
+        const c = Object.assign(clone(clip.data), { id: uid() }), ai = clamp(m.active || 0, 0, m.options.length - 1), slot = !!m.options[ai] && optEmpty(m.options[ai]);
+        if (slot) { m.options[ai] = c; m.active = ai; } else { m.options.push(c); m.active = m.options.length - 1; }
+        toast(`Opción pegada en ${m.name} · Opción ${n}.${m.active + 1}.`);
       } else {
         const oi = clamp(m.active || 0, 0, m.options.length - 1);
         if (isSteps(m.options[oi])) { toast('Esta opción es por pasos: pega el alimento con el botón Pegar de la fuente donde lo quieras.'); return; }
         m.options[oi].foods.push(clone(clip.copy));
-        toast(`Alimento pegado en ${m.name} · Opción ${oi + 1}.`);
+        toast(`Alimento pegado en ${m.name} · Opción ${n}.${oi + 1}.`);
       }
+      clip = null; // se pega una sola vez
       collapsed.delete(m.id); saveCollapsed(); commit();
     },
     clearClip() { clip = null; render(); },
