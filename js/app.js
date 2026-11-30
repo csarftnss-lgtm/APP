@@ -155,7 +155,7 @@
       fechaInicio: todayISO(), nombre, edad: '', sexo: '', altura: '', peso: '', grasa: '', masaMuscular: '', ocupacion: '', sueno: '', estres: '',
       motivo: [], motivoDetalle: '', pesoCambio: '', pesoCambioDetalle: '',
       suplementos: [{ cual: '', dia: '', horario: '', cantidad: '', marca: '' }],
-      pasos: '', nivel: '', semana: {},
+      pasos: '', nivel: '', semana: {}, diasEntreno: [], // diasEntreno: días que entrena (0 = lunes … 6 = domingo); los demás son de descanso
       peri: {}, rec: Q_REC.map((c) => ({ comida: c, horario: '', ej1: '', ej2: '' })),
       tend: {}, frec: {},
     };
@@ -2219,11 +2219,12 @@
 
       ${sec('q-act', '04', 'Nivel de actividad física', `
         <div class="callout info"><b>Aclaración:</b> la actividad física la llevas y planificas tú; esto solo lo necesito para estimar tu gasto calórico diario.</div>
+        ${qTrainPick(q)}
         <div class="grid g3 mt16">
           ${F('Cantidad de pasos diarios en promedio', I('q.pasos', { ph: 'Ej.: 10.000' }))}
           ${F('¿Cómo describirías tu nivel de entrenamiento actual?', radios('q.nivel', ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)']), '', 'span2')}
         </div>
-        <div class="table-wrap mt16"><table class="t week-table"><thead><tr><th></th>${WEEK.map((d) => `<th>${d}</th>`).join('')}</tr></thead>
+        <div class="table-wrap mt16"><table class="t week-table"><thead><tr><th></th>${WEEK.map((d, i) => `<th>${d}${qDayTag(q, i)}</th>`).join('')}</tr></thead>
         <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${TA(`q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
 
       ${sec('q-peri', '05', 'Nutrición peri-entrenamiento', `<div class="qa-list">${Q_PERI.map(([k, l]) => qa(`q.peri.${k}`, l)).join('')}</div>`)}
@@ -2535,10 +2536,25 @@
     ${weekKcalCard(a, rc)}`;
   }
 
+  // ---- Cuestionario › Nivel de actividad física: días de entrenamiento y de descanso ----
+  // q.diasEntreno = días que entrena (0 = lunes … 6 = domingo); los demás son de descanso. Sin ninguno marcado, «sin indicar».
+  const qTrainDays = (q) => (Array.isArray(q && q.diasEntreno) ? q.diasEntreno.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) : []);
+  function qTrainPick(q) {
+    const on = qTrainDays(q), any = on.length > 0;
+    const btn = (d) => { const e = on.includes(d), st = e ? 'Entrenamiento' : any ? 'Descanso' : 'Sin indicar';
+      return `<button type="button" class="qd-day${e ? ' e' : any ? ' d' : ''}" data-action="toggleQDay" data-d="${d}" aria-pressed="${e}" aria-label="${WEEK[d]}: ${st}" title="${WEEK[d]}: ${st}. Toca para cambiar">
+        <b>${DOW_S[d]}</b><span class="qd-l">${e ? 'Entrenamiento' : any ? 'Descanso' : '—'}</span><span class="qd-s">${e ? 'Entreno' : any ? 'Descanso' : '—'}</span></button>`; };
+    return `<div class="field mt16 qd-field"><label>Días de entrenamiento y de descanso</label>
+      <div class="qd-pick" role="group" aria-label="Días de entrenamiento y de descanso">${DOW_L.map((_, d) => btn(d)).join('')}</div>
+      <div class="hint">${any ? `${on.length} ${on.length === 1 ? 'día' : 'días'} de entrenamiento y ${7 - on.length} de descanso.` : 'Toca los días que entrenas; los demás quedan como descanso.'}</div></div>`;
+  }
+  // Etiqueta bajo el día en la tabla semanal del cuestionario (solo si hay días marcados).
+  const qDayTag = (q, d) => { const on = qTrainDays(q); return on.length ? `<span class="qd-tag${on.includes(d) ? ' e' : ''}">${on.includes(d) ? 'Entrenamiento' : 'Descanso'}</span>` : ''; };
+
   // ---- Calorías de la semana (Plan › Requerimientos, bajo «Objetivos por tipo de día») ----
   // Tipo de día de cada día de la semana (0 = lunes): lo marcado aquí (a.req.semana: 7 ids de tipo de día, campo opcional);
-  // si no, los días de entrenamiento de la etapa vigente (o de la primera etapa que los tenga); si no, los días con
-  // entrenamiento anotado en el cuestionario («Tipo de entrenamiento»). Sin nada de eso, toda la semana es de descanso.
+  // si no, los días de entrenamiento de la etapa vigente (o de la primera etapa que los tenga); si no, los del cuestionario
+  // (q.diasEntreno o, en su defecto, los días con «Tipo de entrenamiento» anotado). Sin nada de eso, toda la semana es de descanso.
   function weekPlan(a, skipOwn = false) {
     const dts = a.dayTypes || []; if (!dts.length) return null;
     const byId = (id) => dts.find((x) => x.id === id) || null, { train, rest } = trainRest(a);
@@ -2547,9 +2563,11 @@
     const withDays = (x) => !!(x && x.s.tipo && (x.s.diasEntreno || []).length), cs = currentStage(a);
     const st = withDays(cs) ? cs : stagesOf(a).map((s, i) => ({ s, i })).find(withDays);
     if (st) return { days: DOW_L.map((_, d) => (st.s.diasEntreno.includes(d) ? train : rest)), src: 'stage', st };
+    const qe = qTrainDays(a.q);
+    if (qe.length) return { days: DOW_L.map((_, d) => (qe.includes(d) ? train : rest)), src: 'q' };
     const qt = (isPlain(a.q.semana) && a.q.semana.tipo) || {};
     const qd = DOW_L.map((_, d) => { const v = String(qt[d] ?? '').trim(); return !!v && !/^(-+|—|no|nada|ninguno|libre|off)$/i.test(v) && !/descans/i.test(v); });
-    if (qd.some(Boolean)) return { days: qd.map((x) => (x ? train : rest)), src: 'q' };
+    if (qd.some(Boolean)) return { days: qd.map((x) => (x ? train : rest)), src: 'qtxt' };
     return { days: DOW_L.map(() => rest), src: 'none' };
   }
   const DOW_S = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -2561,8 +2579,8 @@
     const ok = vals.every((v) => v != null) && rc.get != null && rc.tmb != null;
     const base = weekPlan(a, true);
     const srcTxt = wp.src === 'own' ? 'Marcados aquí.' : wp.src === 'stage' ? `Según los días de entrenamiento de E${wp.st.i + 1} «${esc(wp.st.s.tipo)}» (Plan › Planificación).`
-      : wp.src === 'q' ? 'Según los días con entrenamiento anotados en el cuestionario.' : 'Aún no hay días de entrenamiento en las etapas ni en el cuestionario.';
-    const reset = wp.src === 'own' ? ` <button type="button" class="btn xs ghost" data-action="resetWeekPlan">${base.src === 'stage' ? 'Usar los de la etapa' : base.src === 'q' ? 'Usar los del cuestionario' : 'Quitar lo marcado aquí'}</button>` : '';
+      : wp.src === 'q' ? 'Según los días de entrenamiento del cuestionario.' : wp.src === 'qtxt' ? 'Según los días con entrenamiento anotados en el cuestionario.' : 'Aún no hay días de entrenamiento en las etapas ni en el cuestionario.';
+    const reset = wp.src === 'own' ? ` <button type="button" class="btn xs ghost" data-action="resetWeekPlan">${base.src === 'stage' ? 'Usar los de la etapa' : base.src === 'q' || base.src === 'qtxt' ? 'Usar los del cuestionario' : 'Quitar lo marcado aquí'}</button>` : '';
     const pick = `<div class="dow-pick wk-pick" role="group" aria-label="Tipo de día de cada día de la semana">${wp.days.map((dt, d) => `<button type="button" class="dow wkp" style="--dc:${dt.color}" data-action="cycleWeekDay" data-d="${d}" title="${WEEK[d]}: ${esc(dt.name)}${a.dayTypes.length > 1 ? '. Toca para cambiar' : ''}" aria-label="${WEEK[d]}: ${esc(dt.name)}"><span>${DOW_L[d]}</span><i>${esc(dtInitial(dt))}</i></button>`).join('')}</div>`;
     const days = `<div class="field"><label>Días de la semana</label>${pick}<div class="hint">${srcTxt}${a.dayTypes.length > 1 ? ' Toca un día para cambiar su tipo: solo cambia este gráfico, no la etapa.' : ''}${reset}</div></div>`;
     const head = `<div class="card-head"><h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente a la TMB y al mantenimiento</span></div>`;
@@ -4931,6 +4949,10 @@
     },
     goQ(el, ev) { ev.preventDefault(); if (route()[0] !== 'cuestionario') go('cuestionario'); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
     print() { window.print(); },
+    toggleQDay(el) {
+      const q = A().q, d = +el.dataset.d, on = qTrainDays(q);
+      q.diasEntreno = on.includes(d) ? on.filter((x) => x !== d) : [...on, d].sort((x, y) => x - y); commit();
+    },
     addSup() { A().q.suplementos.push({ cual: '', dia: '', horario: '', cantidad: '', marca: '' }); commit(); },
     delSup(el) { A().q.suplementos.splice(+el.dataset.i, 1); commit(); },
 
