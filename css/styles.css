@@ -1874,3 +1874,23 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .trend14 .inc-pill { vertical-align: 1px; }
 .legend i.dash14 { background: repeating-linear-gradient(90deg, var(--vz-1) 0 6px, transparent 6px 9px) !important; }
 .wk-hint { color: var(--warn); }
+
+/* ---------- Calorías de la semana (Plan › Requerimientos) ---------- */
+.wk-pick .wkp { width: 44px; height: 44px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; line-height: 1; border-color: var(--dc); background: color-mix(in srgb, var(--dc) 16%, var(--bg-2)); color: var(--text); }
+.wk-pick .wkp i { font-style: normal; font-size: 10px; font-weight: 600; color: var(--text-2); }
+.wkc { margin-top: 16px; }
+.wkc-plot { position: relative; height: 220px; display: flex; align-items: stretch; gap: 8px; padding-right: 86px; border-bottom: 1px solid var(--chart-label); }
+.wkc-col { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; }
+.wkc-bar { display: block; width: 100%; max-width: 64px; background: var(--dc); border-radius: 4px 4px 0 0; transition: filter var(--dur-1); }
+.wkc-col:hover .wkc-bar { filter: brightness(1.12); }
+.wkc-ref { position: absolute; left: 0; right: 0; height: 0; border-top: 2px dashed var(--text-2); pointer-events: none; z-index: 1; }
+.wkc-ref.tmb { border-top-style: dotted; border-top-color: var(--muted); }
+.wkc-ref span { position: absolute; right: 0; bottom: 3px; font-size: 11px; color: var(--text-2); background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wkc-ref.tmb span { bottom: auto; top: 3px; } /* la TMB, bajo su línea: nunca choca con la del mantenimiento */
+.wkc-x { display: flex; gap: 8px; margin-top: 6px; padding-right: 86px; }
+.wkc-x span { flex: 1; min-width: 0; text-align: center; font-size: 11px; color: var(--chart-label); }
+.wkc-legend { margin-top: 12px; }
+.legend i.wkc-l { height: 0; border-top: 2px dashed var(--text-2); background: none; border-radius: 0; }
+.legend i.wkc-l.tmb { border-top-style: dotted; border-top-color: var(--muted); }
+.wkc-tiles { margin-top: 14px; }
+@media (max-width: 520px) { .wkc-plot, .wkc-x { gap: 4px; padding-right: 76px; } .wkc-ref span { font-size: 10.5px; padding: 1px 5px; } .wk-pick .wkp { width: 40px; height: 42px; } }
