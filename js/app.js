@@ -2572,43 +2572,49 @@
   }
   const DOW_S = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
   // Gráfico con las kcal de cada día (según su tipo) frente a la TMB y al mantenimiento (GET), y totales de la semana.
+  // Gráfico con las kcal de cada día según los objetivos por tipo de día («manual»), frente al mantenimiento (GET) y al
+  // objetivo de la calculadora; abajo, la semana a mantenimiento y la semana y el déficit según la calculadora y según los días.
   function weekKcalCard(a, rc) {
     const wp = weekPlan(a); if (!wp) return '';
     const kc = new Map(a.dayTypes.map((dt) => [dt.id, calcTargets(a, dt, rc).kcal]));
     const vals = wp.days.map((dt) => kc.get(dt.id)), used = a.dayTypes.filter((dt) => wp.days.includes(dt));
-    const ok = vals.every((v) => v != null) && rc.get != null && rc.tmb != null;
+    const ok = vals.every((v) => v != null) && rc.get != null && rc.obj != null;
     const base = weekPlan(a, true);
     const srcTxt = wp.src === 'own' ? 'Marcados aquí.' : wp.src === 'stage' ? `Según los días de entrenamiento de E${wp.st.i + 1} «${esc(wp.st.s.tipo)}» (Plan › Planificación).`
       : wp.src === 'q' ? 'Según los días de entrenamiento del cuestionario.' : wp.src === 'qtxt' ? 'Según los días con entrenamiento anotados en el cuestionario.' : 'Aún no hay días de entrenamiento en las etapas ni en el cuestionario.';
     const reset = wp.src === 'own' ? ` <button type="button" class="btn xs ghost" data-action="resetWeekPlan">${base.src === 'stage' ? 'Usar los de la etapa' : base.src === 'q' || base.src === 'qtxt' ? 'Usar los del cuestionario' : 'Quitar lo marcado aquí'}</button>` : '';
     const pick = `<div class="dow-pick wk-pick" role="group" aria-label="Tipo de día de cada día de la semana">${wp.days.map((dt, d) => `<button type="button" class="dow wkp" style="--dc:${dt.color}" data-action="cycleWeekDay" data-d="${d}" title="${WEEK[d]}: ${esc(dt.name)}${a.dayTypes.length > 1 ? '. Toca para cambiar' : ''}" aria-label="${WEEK[d]}: ${esc(dt.name)}"><span>${DOW_L[d]}</span><i>${esc(dtInitial(dt))}</i></button>`).join('')}</div>`;
     const days = `<div class="field"><label>Días de la semana</label>${pick}<div class="hint">${srcTxt}${a.dayTypes.length > 1 ? ' Toca un día para cambiar su tipo: solo cambia este gráfico, no la etapa.' : ''}${reset}</div></div>`;
-    const head = `<div class="card-head"><h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente a la TMB y al mantenimiento</span></div>`;
+    const head = `<div class="card-head"><h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente al mantenimiento y al objetivo de la calculadora</span></div>`;
     if (!ok) return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}<div class="callout small mt12">Completa peso, ecuación y objetivo (y las kcal de cada tipo de día) para ver las calorías de la semana.</div></div></section>`;
-    const max = Math.max(...vals, rc.get, rc.tmb) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2);
-    const ref = (cls, v, l) => `<div class="wkc-ref ${cls}" style="bottom:${pc(v)}%"><span>${l} · ${fmt(v)}</span></div>`;
+    // Líneas: mantenimiento (GET) y objetivo diario de la calculadora. La etiqueta de la más alta va sobre su línea y la otra bajo la suya.
+    const max = Math.max(...vals, rc.get, rc.obj) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2), objUp = rc.obj > rc.get;
+    const ref = (cls, v, l, up) => `<div class="wkc-ref ${cls} ${up ? 'up' : 'down'}" style="bottom:${pc(v)}%"><span>${l} · ${fmt(v)}</span></div>`;
     const bars = wp.days.map((dt, d) => `<div class="wkc-col" title="${WEEK[d]} · ${esc(dt.name)}: ${fmt(vals[d])} kcal"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dt.color}"></span></div>`).join('');
-    const sum = vals.reduce((s, v) => s + v, 0), getW = rc.get * 7, tmbW = rc.tmb * 7, diff = sum - getW, peso = rc.e.peso;
-    const kgSem = diff / rc.kcalKg, pctOf = (kcalW) => (peso ? (kcalW / rc.kcalKg / peso) * 100 : null);
-    const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)}, TMB ${fmt(rc.tmb)} kcal por día.`;
-    const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, 'GET')}${ref('tmb', rc.tmb, 'TMB')}</div>
+    const sum = vals.reduce((s, v) => s + v, 0), getW = rc.get * 7, objW = rc.obj * 7, peso = rc.e.peso;
+    const pctOf = (kcalW) => (peso ? (kcalW / rc.kcalKg / peso) * 100 : null);
+    const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)} y objetivo de la calculadora ${fmt(rc.obj)} kcal por día.`;
+    const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, 'GET', !objUp)}${ref('calc', rc.obj, 'Obj.', objUp)}</div>
       <div class="wkc-x" aria-hidden="true">${DOW_S.map((l) => `<span>${l}</span>`).join('')}</div></div>`;
     const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length;
       return `<span><i class="dot" style="background:${dt.color};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(kc.get(dt.id))}</b> kcal × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
-      <span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l tmb"></i>TMB: <b>${fmt(rc.tmb)}</b> kcal</span></div>`;
-    const near = Math.abs(diff) < 70, dLbl = near ? 'Diferencia vs mantenimiento' : diff < 0 ? 'Déficit semanal' : 'Superávit semanal';
-    const tile = (l, v, s, c) => `<div class="target" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${s}</div></div>`;
-    const tiles = `<div class="target-grid wkc-tiles">
-      ${tile('Semana según la TMB', fmt(tmbW), `TMB ${fmt(rc.tmb)} × 7 días`, 'var(--muted)')}
-      ${tile('Semana a mantenimiento', fmt(getW), `GET ${fmt(rc.get)} × 7 días`, 'var(--text-2)')}
-      ${tile(`Semana según el objetivo`, fmt(sum), `${ENERGY_L[rc.objetivo]} · promedio ${fmt(sum / 7)} kcal/día`, 'var(--c-kcal)')}
-      ${tile(dLbl, fmtS(Math.round(diff), 0), `≈ ${fmtS(kgSem, 2)} kg/sem${peso ? ` (${fmtS(pctOf(diff), 2)} % del peso)` : ''}`, 'var(--accent)')}
+      <span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l calc"></i>Objetivo de la calculadora: <b>${fmt(rc.obj)}</b> kcal</span></div>`;
+    const tile = (l, v, s, c, cls = '') => `<div class="target ${cls}" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${s}</div></div>`;
+    const dTile = (d, c, cls) => tile(Math.abs(d) < 70 ? 'Diferencia vs mantenimiento' : d < 0 ? 'Déficit semanal' : 'Superávit semanal', fmtS(Math.round(d), 0),
+      `≈ ${fmtS(d / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS(pctOf(d), 2)} % del peso)` : ''}`, c, cls);
+    // Franja de los recuadros «manual»: los colores de los tipos de día de la semana (los de las barras).
+    const manC = used.length > 1 ? `linear-gradient(180deg, ${used.map((dt, i) => `${dt.color} ${(i / used.length) * 100}% ${((i + 1) / used.length) * 100}%`).join(', ')})` : used[0].color;
+    const grp = (cls, cap, body) => `<div class="wkc-grp ${cls}"><div class="wkc-cap">${cap}</div><div class="wkc-gt">${body}</div></div>`;
+    const tiles = `<div class="wkc-groups">
+      ${grp('g-get', 'Mantenimiento', tile('Semana a mantenimiento (GET)', fmt(getW), `GET ${fmt(rc.get)} × 7 días`, 'var(--text-2)', 'w-get'))}
+      ${grp('g-calc', `Según la calculadora · ${ENERGY_L[rc.objetivo].toLowerCase()}`, tile('Semana según el objetivo', fmt(objW), `${fmt(rc.obj)} kcal × 7 días`, 'var(--vz-5)', 'w-calc') + dTile(objW - getW, 'var(--vz-5)', 'w-calc-d'))}
+      ${grp('g-man', 'Manual · objetivos por tipo de día', tile('Semana según el objetivo', fmt(sum), `Suma de los días · promedio ${fmt(sum / 7)} kcal/día`, manC, 'w-man') + dTile(sum - getW, manC, 'w-man-d'))}
     </div>`;
-    // La calculadora apunta a un cambio semanal; los ajustes de cada tipo de día (± %, kcal a mano) lo mueven.
-    const objW = rc.obj != null ? rc.obj * 7 : null, adj = used.filter((dt) => dt.kcalMode === 'manual' || num(dt.ajuste));
-    const mismatch = objW != null && Math.abs(sum - objW) >= 70 ? `<div class="callout small mt12">Con el ajuste de cada tipo de día (${adj.map((dt) => `${esc(dt.name)} ${dt.kcalMode === 'manual' ? 'con kcal a mano' : fmtS(num(dt.ajuste), 0) + ' %'}`).join(', ') || 'kcal distintas'}), la semana suma ${fmt(Math.abs(sum - objW))} kcal ${sum < objW ? 'menos' : 'más'} que el objetivo de la calculadora (${fmt(rc.obj)} kcal × 7 = ${fmt(objW)}). Por eso el cambio esperado es ≈ ${fmtS(pctOf(diff), 2)} % semanal y no ${fmtS(pctOf(objW - getW), 2)} %.</div>` : '';
+    // Por qué la semana manual se aleja de la de la calculadora: los ajustes de cada tipo de día (± %, kcal a mano).
+    const adj = used.filter((dt) => dt.kcalMode === 'manual' || num(dt.ajuste));
+    const mismatch = Math.abs(sum - objW) >= 70 ? `<div class="callout small mt12">La semana manual suma ${fmt(Math.abs(sum - objW))} kcal ${sum < objW ? 'menos' : 'más'} que la de la calculadora por el ajuste de cada tipo de día (${adj.map((dt) => `${esc(dt.name)} ${dt.kcalMode === 'manual' ? 'con kcal a mano' : fmtS(num(dt.ajuste), 0) + ' %'}`).join(', ') || 'kcal distintas'}): el cambio esperado es ≈ ${fmtS(pctOf(sum - getW), 2)} % semanal y no ${fmtS(pctOf(objW - getW), 2)} %.</div>` : '';
     return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}${chart}${legend}${tiles}${mismatch}
-      <div class="hint mt12">El déficit o superávit se mide frente al mantenimiento (GET = TMB × factor de actividad${rc.pasosKcal && a.req.sumarPasos ? ' + pasos' : ''}), no frente a la TMB: la TMB es lo que gasta en reposo absoluto. El cambio de peso usa ${fmt(rc.kcalKg)} kcal por kg (Kcal por kg de tejido).</div></div></section>`;
+      <div class="hint mt12">El déficit o superávit se mide frente al mantenimiento (GET = TMB × factor de actividad${rc.pasosKcal && a.req.sumarPasos ? ' + pasos' : ''}). El cambio de peso usa ${fmt(rc.kcalKg)} kcal por kg (Kcal por kg de tejido).</div></div></section>`;
   }
 
   function dayTypeCard(a, dt, i, rc) {
