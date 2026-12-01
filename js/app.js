@@ -199,7 +199,7 @@
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
       tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
-      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente)
+      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
     };
@@ -3195,38 +3195,64 @@
   // Rango de fechas de una semana: «28/09 – 04/10».
   const weekRangeTxt = (a, k, y) => { const w = wkOf(a, k); return `${fmtDate(w.start, y)} – ${fmtDate(w.end, y)}`; };
   const noStagesNote = (a, sc) => (sc.dated.length || isClientView() ? '' : `<div class="callout small" style="margin-bottom:12px">Aún no hay etapas con objetivo y fechas: se muestran todas las semanas. Defínelas en <a href="#/plan/planif">Plan › Planificación</a> para consultar el seguimiento por etapa.</div>`);
-  // Panel del seguimiento: se consulta por etapa (las de Plan › Planificación, con sus fechas).
-  function segPanel(a) {
-    const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
-    if (!dated.length) return `<div class="card empty"><div class="e-ic">${ic('target', 30)}</div><h2>Aún no hay etapas con objetivo y fechas</h2>
-      <p>El panel se consulta por etapa. ${isClientView() ? 'Tu coach definirá las etapas del proceso.' : 'Define el objetivo y las fechas de una etapa en <a href="#/plan/planif">Plan › Planificación</a>.'}</p></div>`;
-    const sc = trackScope(a, false), sel = sc.sel;
-    const s = sel.s, ks = sc.ks, sk = ks.filter((k) => wkOf(a, k).s === s), cw = currentWeek(a), stt = stageState(s), loss = stageKind(s) === 'loss';
-    // Lo que manda: la media de 7 días al último pesaje de la etapa frente a los 7 días anteriores.
+  // Cómo va una etapa en el Panel. Manda la media de 7 días al último pesaje de la etapa frente a los 7 días anteriores.
+  // Ganancia por nivel y recuperación se evalúan por semana (ritmo al mes / aumento acumulado): manda la última semana
+  // de la etapa, hasta hoy, con el mínimo de pesajes (o con alguno). La semana de ajuste tampoco se evalúa en el panel.
+  // sk: semanas de la etapa (sin la previa); kRef: la semana de referencia; kEval: la que se evalúa en ganancia y recuperación.
+  function stageNow(a, s) {
+    const sk = stageWeeks(a, s).filter((k) => wkOf(a, k).s === s), cw = currentWeek(a), stt = stageState(s), loss = stageKind(s) === 'loss';
     const ro = stt === 'next' ? null : rolling7(a, s);
-    const kRef = ro && ro.k >= 0 ? ro.k : sk.includes(cw) ? cw : stt === 'done' ? sk[sk.length - 1] : sk[0], wRef = wkOf(a, kRef);
+    const kRef = ro && ro.k >= 0 ? ro.k : sk.includes(cw) ? cw : stt === 'done' ? sk[sk.length - 1] : sk[0];
     const r = loss ? weekRange(a, kRef) : null, b = loss ? null : buscado(a, kRef);
     let st = stt === 'next' ? { key: 'none', label: 'Aún no empieza', msg: `Esta etapa empieza el ${fmtDate(s.inicio)}. Registra igual la semana previa: es la base para comparar la semana 1.` }
       : !ro ? { key: 'none', label: 'Sin pesajes', msg: 'Aún no hay pesajes en esta etapa.' }
       : !ro.ok ? { key: 'none', label: 'Faltan pesajes', msg: `La media de 7 días necesita al menos ${ro.m} pesajes en los últimos 7 días y en los 7 anteriores (hay ${ro.nA} y ${ro.nB}).${ro.pct == null ? ' Tampoco hay pesajes en las 4 semanas anteriores para comparar.'
         : `${ro.gap > 1 ? ` Como no hay pesajes en los 7 días anteriores, se comparó con el promedio de hace ${ro.gap} semanas, llevado a cambio por semana.` : ''} Con los datos que hay, el cambio es ${fmtS(ro.pct)} %: tómalo como referencia${((j) => (j.key !== 'none' ? ` (con estos datos quedaría «${j.label}»)` : ''))(judge(a, ro.pct, r, b, s))}.`}` }
       : judge(a, ro.pct, r, b, s);
-    // Ganancia por nivel y recuperación se evalúan por semana (ritmo al mes / aumento acumulado): manda la última semana
-    // de la etapa, hasta hoy, con el mínimo de pesajes (o con alguno). La semana de ajuste tampoco se evalúa en el panel.
-    const kind = isGainLvl(s) ? 'gain' : stageKind(s) === 'rec' ? 'rec' : loss ? 'loss' : 'signed', gr = kind === 'gain' ? gainRange(s) : null, rr = kind === 'rec' ? recRange(s) : null;
+    const kind = isGainLvl(s) ? 'gain' : stageKind(s) === 'rec' ? 'rec' : loss ? 'loss' : 'signed';
     const skPast = sk.filter((k) => wkOf(a, k).start <= todayISO()).reverse();
     const kEval = skPast.find((k) => weekWeights(a, k).length >= minWeighs(s)) ?? skPast.find((k) => weekWeights(a, k).length);
-    const gi = kind === 'gain' && kEval != null ? gainInfo(a, kEval) : null, ri = kind === 'rec' && kEval != null ? recInfo(a, kEval) : null;
     if (stt !== 'next' && (kind === 'gain' || kind === 'rec') && kEval != null) st = status(a, kEval);
     else if (ro && ro.k >= 0 && adjWeek(a, wkOf(a, ro.k))) st = status(a, ro.k);
+    return { sk, cw, stt, loss, ro, kRef, r, b, st, kind, kEval };
+  }
+  // Peso de partida de una etapa: el inicial anotado o, si no está, el promedio de los 7 días previos (o el de su primera semana).
+  function stageP0(a, s, sk) {
+    const own = num(s.pesoInicial), pre = weightsIn(a, addDays(s.inicio, -7), addDays(s.inicio, -1)), w1 = sk.length ? weekWeights(a, sk[0]) : [];
+    return { p0: own ?? (pre.length ? mean(pre) : w1.length ? mean(w1) : null), src: own != null ? 'peso inicial de la etapa' : pre.length ? 'promedio de los 7 días previos' : 'promedio de su primera semana' };
+  }
+  // Fila de una semana en las tablas del Panel (por etapa y todo el proceso).
+  function panelWeekRow(a, k, cw) {
+    const w = wkOf(a, k), n = weekWeights(a, k).length, avg = n ? weekAvg(a, k) : null, wl = logrado(a, k), ws = status(a, k), stp = weekSteps(a, k), wa = weekField(a, k, 'adh');
+    const np = ((w.s && w.s.diasPeso) || []).length;
+    return `<tr class="${k === cw ? 'today' : ''}"><td class="lbl nowrap">${weekLabel(a, k)}${k === cw ? ' <span class="pill gold">Actual</span>' : ''}</td>
+      <td class="nowrap">${weekRangeTxt(a, k, true)}</td>
+      <td class="num"><b>${avg != null ? fmt(avg, 2) : '—'}</b></td><td class="num nowrap">${w.pre || (!w.s && !w.legacy) ? '' : metaTxt(a, k)}</td>
+      <td class="num nowrap">${wl != null ? `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${fmtS(wl)}%</span>${partialTag(a, k, 'div')}${rateNote(a, k)}` : '—'}</td>
+      <td class="nowrap">${w.pre ? '<span class="muted small">Base de la semana 1</span>' : `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${esc(ws.label)}</span>`}</td>
+      <td class="num">${n}${np && !w.pre ? `<span class="muted"> / ${np}</span>` : ''}</td>
+      <td class="num">${stp != null ? fmt(stp) : '—'}</td><td class="num">${wa.avg != null ? fmt(wa.avg, 1) : '—'}</td></tr>`;
+  }
+  const panelWeekHead = (meta) => `<thead><tr><th>Semana</th><th>Fechas</th><th class="num">Peso prom. (kg)</th><th class="num">${meta}</th><th class="num">% logrado</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Pasos prom.</th><th class="num">Adherencia</th></tr></thead>`;
+  // Qué se consulta en el Panel: una etapa (a.ui.panelStage) o todo el proceso (a.ui.panelAll).
+  const panelModeSeg = (a) => `<div class="seg sm" role="group" aria-label="Qué consultar en el Panel">${[['stage', 'Por etapa'], ['all', 'Todo el proceso']].map(([k, l]) => { const on = (a.ui.panelAll ? 'all' : 'stage') === k;
+    return `<button class="${on ? 'active' : ''}" aria-pressed="${on}" data-action="panelMode" data-v="${k}">${l}</button>`; }).join('')}</div>`;
+  // Panel del seguimiento: se consulta por etapa (las de Plan › Planificación, con sus fechas) o todo el proceso.
+  function segPanel(a) {
+    const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
+    if (!dated.length) return `<div class="card empty"><div class="e-ic">${ic('target', 30)}</div><h2>Aún no hay etapas con objetivo y fechas</h2>
+      <p>El panel se consulta por etapa. ${isClientView() ? 'Tu coach definirá las etapas del proceso.' : 'Define el objetivo y las fechas de una etapa en <a href="#/plan/planif">Plan › Planificación</a>.'}</p></div>`;
+    if (a.ui.panelAll) return segPanelAll(a, dated);
+    const sc = trackScope(a, false), sel = sc.sel, s = sel.s, ks = sc.ks;
+    const { sk, cw, stt, loss, ro, kRef, r, b, kind, kEval, st } = stageNow(a, s);
+    const wRef = wkOf(a, kRef), gr = kind === 'gain' ? gainRange(s) : null, rr = kind === 'rec' ? recRange(s) : null;
+    const gi = kind === 'gain' && kEval != null ? gainInfo(a, kEval) : null, ri = kind === 'rec' && kEval != null ? recInfo(a, kEval) : null;
     const r14 = stt === 'next' ? null : rolling14(a, s);
     const r14Txt = !r14 ? '' : `<div class="small muted mt8 trend14" title="Promedio de los últimos 14 días frente al de los 14 anteriores: decide los ajustes con esta tendencia de 2 semanas, no con una semana sola.">Tendencia 14 días: ${r14.pct == null ? 'faltan pesajes en los 14 días anteriores' : `<b>${fmtS(r14.pct)} %/sem</b>${kind === 'gain' ? ` (${fmtS(r14.month)} %/mes)` : ''}${r14.partial ? ` <span class="inc-pill" title="Hay ${r14.nA} y ${r14.nB} pesajes; se necesitan ${r14.m} en cada bloque de 14 días">Faltan datos</span>` : ''}`}</div>`;
     const l = ro ? ro.pct : null, part = !!(ro && ro.partial);
     const partTxt = part ? `Faltan datos: ${ro.nA} y ${ro.nB} pesajes (se necesitan ${ro.m} en cada bloque)${ro.gap > 1 ? `; se comparó con hace ${ro.gap} semanas` : ''}. Es una referencia.` : '';
     // Peso de partida: el inicial de la etapa o, si no está, el promedio de los 7 días previos (o el de su primera semana).
-    const own = num(s.pesoInicial), pre = weightsIn(a, addDays(s.inicio, -7), addDays(s.inicio, -1)), w1 = sk.length ? weekWeights(a, sk[0]) : [];
-    const p0 = own ?? (pre.length ? mean(pre) : w1.length ? mean(w1) : null);
-    const p0src = own != null ? 'peso inicial de la etapa' : pre.length ? 'promedio de los 7 días previos' : 'promedio de su primera semana';
+    const { p0, src: p0src } = stageP0(a, s, sk);
     const pL = ro ? ro.avg : null, ex = p0 != null && ro ? expectedAt(a, s, p0, ro.d) : null;
     const exTxt = !ex ? '' : ex.v != null ? `Esperado a la fecha: ${fmtS(ex.v - p0, 1)} kg.` : kind === 'rec' ? `Esperado a la fecha: al menos ${fmtS(ex.lo - p0, 1)} kg (máximo de la etapa: ${fmtS(ex.hi - p0, 1)} kg).`
       : ex.lo !== p0 ? `Esperado a la fecha según el ${kind === 'gain' ? 'ritmo' : 'rango'}: entre ${fmtS((kind === 'gain' ? ex.lo : ex.hi) - p0, 1)} y ${fmtS((kind === 'gain' ? ex.hi : ex.lo) - p0, 1)} kg.` : '';
@@ -3238,20 +3264,10 @@
     const np = (s.diasPeso || []).length, past = sk.filter((k) => k <= cw), planned = np * past.length;
     const wNow = wkOf(a, cw);
     const metric = a.ui.chartMetric || 'abd';
-    const navP = absNav(sk.map((k) => weekMeasures(a, k)));
-    const metrics = [['abd', navP ? 'Suma abdominal (cm)' : 'Suma abdominal sin ombligo (cm)', (x) => sumAbd(x, navP)], ['pl', 'Σ 4 pliegues (mm)', (x) => sumPl(x)], ['pecho', 'Pecho (cm)', (x) => num(x.pecho)], ['brazo', 'Brazos (cm)', (x) => num(x.brazo)], ['ombligo', 'Ombligo (cm)', (x) => num(x.ombligo)], ['cadera', 'Cadera (cm)', (x) => num(x.cadera)], ['muslo', 'Muslos (cm)', (x) => num(x.muslo)]];
+    const metrics = bodyMetrics(absNav(sk.map((k) => weekMeasures(a, k))));
     const mdef = metrics.find((x) => x[0] === metric) || metrics[0];
     const mPts = sk.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekLabel(a, k) })).filter((pt) => pt.y != null);
-    const rows = ks.map((k) => {
-      const w = wkOf(a, k), n = weekWeights(a, k).length, avg = n ? weekAvg(a, k) : null, wl = logrado(a, k), ws = status(a, k), stp = weekSteps(a, k), wa = weekField(a, k, 'adh');
-      return `<tr class="${k === cw ? 'today' : ''}"><td class="lbl nowrap">${weekLabel(a, k)}${k === cw ? ' <span class="pill gold">Actual</span>' : ''}</td>
-        <td class="nowrap">${weekRangeTxt(a, k, true)}</td>
-        <td class="num"><b>${avg != null ? fmt(avg, 2) : '—'}</b></td><td class="num nowrap">${w.pre ? '' : metaTxt(a, k)}</td>
-        <td class="num nowrap">${wl != null ? `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${fmtS(wl)}%</span>${partialTag(a, k, 'div')}${rateNote(a, k)}` : '—'}</td>
-        <td class="nowrap">${w.pre ? '<span class="muted small">Base de la semana 1</span>' : `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${esc(ws.label)}</span>`}</td>
-        <td class="num">${n}${np && !w.pre ? `<span class="muted"> / ${np}</span>` : ''}</td>
-        <td class="num">${stp != null ? fmt(stp) : '—'}</td><td class="num">${wa.avg != null ? fmt(wa.avg, 1) : '—'}</td></tr>`;
-    }).join('');
+    const rows = ks.map((k) => panelWeekRow(a, k, cw)).join('');
     let diffCell;
     if (loss) {
       const x = l != null ? Math.round(-l * 100) / 100 : null, has = x != null && r;
@@ -3278,9 +3294,9 @@
         ? `<div><div class="label">Aumento acumulado</div><div class="big-num" style="font-size:28px">${ri ? `${fmtS(ri.cum, 1)}%` : '—'}${ri && ri.few ? '<span class="inc-pill hero-inc">Faltan datos</span>' : ''}</div><div class="small muted">${ri ? `Promedio de la ${weekLabel(a, kEval).toLowerCase()} frente a ${fmt(ri.p0, 1)} kg, el peso con que terminó la preparación.` : 'Sin pesajes en la etapa o sin peso inicial.'}</div>${r14Txt}</div>`
         : `<div><div class="label">Cambio semanal · media 7 días</div><div class="big-num" style="font-size:28px">${l != null ? fmtS(l) + '%' : '—'}${part ? '<span class="inc-pill hero-inc">Faltan datos</span>' : ''}</div><div class="small muted">${ro ? `7 días al ${fmtDate(ro.d, true)} frente a los 7 anteriores${part ? `. ${partTxt}` : ''}` : 'Sin pesajes en la etapa'}</div>${r14Txt}</div>`;
     return `
-    <div class="row" style="justify-content:space-between;margin-bottom:14px;gap:10px;flex-wrap:wrap">
-      <div class="muted">Selecciona una etapa para consultar su progreso, compararlo con su objetivo y revisar su evolución.</div>
-      ${stageSelect(a, sc, false)}
+    <div class="row panel-top">
+      <div class="muted">Selecciona una etapa para consultar su progreso, compararlo con su objetivo y revisar su evolución, o mira todo el proceso.</div>
+      <div class="row panel-pick">${panelModeSeg(a)}${stageSelect(a, sc, false)}</div>
     </div>
     <section class="card status-hero">
       <div><div class="k-label label">CÓMO VA LA ETAPA${wRef.s === s ? ` · SEMANA ${wRef.j + 1} DE ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label.toUpperCase()}</div><div class="muted small mt8">${st.msg}</div></div>
@@ -3300,7 +3316,7 @@
     </div>
     <section class="card mt16">
       <div class="card-head"><h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span></div>
-      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Semana</th><th>Fechas</th><th class="num">Peso prom. (kg)</th><th class="num">${loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta total' : '% buscado'}</th><th class="num">% logrado</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Pasos prom.</th><th class="num">Adherencia</th></tr></thead>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t">${panelWeekHead(loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta total' : '% buscado')}
         <tbody>${rows}</tbody></table></div>
       <div class="card-body hint" style="padding-top:10px">% logrado: promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa). Una semana se evalúa con al menos ${minWeighs(s)} pesajes; con menos, el % se calcula igual con los que hay y se marca «Faltan datos» (es una referencia).${loss ? ' Bajo el rango: lento · dentro: adecuado · sobre el rango: rápido.' : ''}${kind === 'gain' ? ' En una ganancia el ritmo se mide al mes: cada semana frente a la de 4 semanas antes (debajo del % semanal); antes de 4 semanas se muestra como referencia.' : ''}${kind === 'rec' ? ' En la recuperación cuenta el aumento acumulado desde el peso con que terminó la preparación (debajo del % semanal).' : ''}${kind === 'loss' || kind === 'gain' ? ' La semana 1 de una pérdida o ganancia es de ajuste (agua, glucógeno y volumen de comida): no se evalúa.' : s.tipo === DIET_BREAK ? ' Meta: mantener el peso, salvo que la etapa tenga otra escrita. La semana 1 es de ajuste (al subir las calorías el peso sube un poco por agua y glucógeno): no se evalúa.' : ''}</div>
     </section>
@@ -3316,34 +3332,162 @@
     </section>`;
   }
 
+  // Medidas del gráfico de composición corporal: [clave, nombre, valor de la semana]. navP: la suma abdominal lleva el ombligo.
+  const bodyMetrics = (navP) => [['abd', navP ? 'Suma abdominal (cm)' : 'Suma abdominal sin ombligo (cm)', (x) => sumAbd(x, navP)], ['pl', 'Σ 4 pliegues (mm)', (x) => sumPl(x)], ['pecho', 'Pecho (cm)', (x) => num(x.pecho)], ['brazo', 'Brazos (cm)', (x) => num(x.brazo)], ['ombligo', 'Ombligo (cm)', (x) => num(x.ombligo)], ['cadera', 'Cadera (cm)', (x) => num(x.cadera)], ['muslo', 'Muslos (cm)', (x) => num(x.muslo)]];
+  // Meta de una etapa en pocas palabras: «Conservador · 0,3 – 0,5 %/sem», «Intermedio · 0,5 – 1,5 %/mes», «+5 – 10 % total»…
+  function stageMetaShort(s) {
+    const k = stageKind(s);
+    if (k === 'rec') { const r = recRange(s); return r ? `+${pctTxt(r.min)} – ${pctTxt(r.max)} % total` : 'Sin meta'; }
+    if (isGainLvl(s)) { const r = gainRange(s); return r ? `${r.label} · ${gainRangeTxt(r, true)}` : 'Sin ritmo'; }
+    if (k === 'loss') {
+      const r = stageRange(s, 0); if (!r) return 'Sin rango';
+      const tr = tramosOf(s).filter((x) => rangeOf(x));
+      return `${r.label} · ${rangeTxt(r)}/sem${tr.length ? ` (cambia desde la sem. ${tr.map((x) => num(x.desde)).join(' y ')})` : ''}`;
+    }
+    if (s.tipo === DIET_BREAK && num(s.objetivo) == null) return 'Mantener el peso · 0 %/sem';
+    const v = stageTarget(s); return v == null ? 'Sin meta' : `${fmtS(v)} %/sem`;
+  }
+  // Panel de todo el proceso: desde la semana previa a la primera etapa hasta la semana de hoy (o la última, si el proceso
+  // ya terminó). Las semanas y las etapas nuevas se suman solas, porque salen de las fechas de las etapas (timeline).
+  // Cada semana se evalúa con la meta de su etapa; el «Cómo va» es el de la etapa en curso (o la última que empezó).
+  function segPanelAll(a, dated) {
+    const tl = timeline(a), today = todayISO(), cw = currentWeek(a);
+    const byStart = dated.slice().sort((x, y) => (x.s.inicio < y.s.inicio ? -1 : x.s.inicio > y.s.inicio ? 1 : 0));
+    const first = byStart[0], lastEnd = byStart.map((x) => x.s.fin).sort().pop(), end = today < lastEnd ? today : lastEnd, begun = today >= first.s.inicio;
+    const kEnd = tl.reduce((m, w, k) => (w.start <= today ? k : m), 0), ks = tl.map((w, k) => k).filter((k) => k <= kEnd);
+    const ref = dated.find((x) => stageState(x.s) === 'now') || dated.filter((x) => stageState(x.s) === 'done').sort((x, y) => (x.s.fin > y.s.fin ? -1 : 1))[0] || first;
+    const nowR = stageNow(a, ref.s), wRef = wkOf(a, nowR.kRef), st = nowR.st;
+    // El proceso como una sola etapa: del inicio de la primera al fin de la última (hasta hoy).
+    const proc = { inicio: first.s.inicio, fin: lastEnd, diasPeso: ref.s.diasPeso };
+    const ro = begun ? rolling7(a, proc) : null, r14 = ro ? rolling14(a, proc) : null;
+    const { p0: P0, src: p0src } = stageP0(a, first.s, stageNow(a, first.s).sk);
+    const pL = ro ? ro.avg : null, dkg = pL != null && P0 != null ? pL - P0 : null, dpct = dkg != null ? (dkg / P0) * 100 : null;
+    const wks = ro ? (daysBetween(first.s.inicio, ro.d) + 1) / 7 : 0, rate = dkg != null && wks >= 1 ? weeklyPct(pL, P0, wks) : null;
+    const anyGain = byStart.some((x) => isGainLvl(x.s));
+    const kpi = (lab, val, note) => `<div class="card kpi"><div class="k-label">${lab}</div><div class="k-value">${val}</div><div class="k-note">${note}</div></div>`;
+    const scTxt = (x) => (x.avg != null ? `<span class="sc-val" style="--sc:${scaleColor(x.avg, 0, 5)}">${fmt(x.avg, 1)}</span>` : '—');
+    const rng = { inicio: first.s.inicio, fin: end }, dly = (fn) => stageDaily(a, rng, fn);
+    const adh = dly((d) => num(d.adh)), sue = dly((d) => num(d.sueno)), ene = dly((d) => num(d.energia)), sac = dly((d) => num(d.saciedad)), pasos = dly((d) => num(d.pasos)), pesajes = dly((d) => num(d.peso));
+    const nDias = (x) => (x.n ? `${x.n} ${x.n === 1 ? 'día anotado' : 'días anotados'} en el proceso. ` : '');
+    const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
+    const meta = num(ref.s.pasos) ?? num(cfgOf(a).metaPasos);
+    // Semanas evaluadas (con su meta de etapa) hasta hoy.
+    const evals = ks.filter((k) => { const w = wkOf(a, k); return w.s && w.start <= today; }).map((k) => status(a, k));
+    const judged = evals.filter((x) => x.key !== 'none'), inGoal = judged.filter((x) => x.key === 'ok').length, byLab = {};
+    judged.forEach((x) => { byLab[x.label] = (byLab[x.label] || 0) + 1; });
+    const cnt = { done: 0, now: 0, next: 0 }; byStart.forEach((x) => { cnt[stageState(x.s)]++; });
+    const procWk = begun ? Math.ceil((daysBetween(first.s.inicio, end) + 1) / 7) : 0;
+    const eName = (x) => `E${x.i + 1} · ${esc(x.s.tipo)}`;
+    const stRows = byStart.map((x) => {
+      const s = x.s, n = stageNow(a, s), { p0 } = stageP0(a, s, n.sk), pF = n.ro ? n.ro.avg : null;
+      const d = pF != null && p0 != null ? pF - p0 : null, pct = d != null ? (d / p0) * 100 : null;
+      const w = n.ro ? (daysBetween(s.inicio, n.ro.d) + 1) / 7 : 0, rt = d != null && w >= 1 ? weeklyPct(pF, p0, w) : null;
+      const pes = stageDaily(a, s, (v) => num(v.peso)), ad = stageDaily(a, s, (v) => num(v.adh));
+      const pl = ((s.diasPeso || []).length) * n.sk.filter((k) => wkOf(a, k).start <= today).length;
+      return `<tr class="${n.stt === 'now' ? 'today' : ''}"><td class="nowrap"><button type="button" class="stg-link" data-action="panelGoStage" data-id="${esc(s.id)}" title="Ver esta etapa en el Panel">${eName(x)}</button>${n.stt === 'now' ? ' <span class="pill gold">En curso</span>' : ''}</td>
+        <td class="nowrap">${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)}<div class="muted small">${stageDur(s)}</div></td>
+        <td class="stg-meta">${((m) => { const c = m.indexOf(' · '), nb = (x) => esc(x.replace(/ – /g, '\u00a0–\u00a0').replace(/ %/g, '\u00a0%'));
+          return c < 0 ? nb(m) : `${esc(m.slice(0, c))}<div class="muted small">${nb(m.slice(c + 3))}</div>`; })(stageMetaShort(s))}</td>
+        <td class="num">${p0 != null ? fmt(p0, 1) : '—'}</td><td class="num">${pF != null ? fmt(pF, 1) : '—'}</td>
+        <td class="num nowrap">${d != null ? `<b>${fmtS(d, 1)} kg</b><div class="muted small">${fmtS(pct, 1)} %</div>` : '—'}</td>
+        <td class="num nowrap">${rt != null ? `${fmtS(rt)} %/sem${isGainLvl(s) ? `<div class="muted small">${fmtS((Math.pow(1 + rt / 100, SEM_MES) - 1) * 100)} %/mes</div>` : ''}` : '—'}</td>
+        <td class="nowrap"><span class="pill ${n.stt === 'next' ? '' : pillCls[n.st.key]}" title="${esc(n.st.msg)}">${esc(n.stt === 'next' ? 'Próxima' : n.st.label)}</span></td>
+        <td class="num">${pes.n}${pl ? `<span class="muted"> / ${pl}</span>` : ''}</td><td class="num">${ad.avg != null ? fmt(ad.avg, 1) : '—'}</td></tr>`;
+    }).join('');
+    // Todas las semanas, agrupadas por etapa (la semana previa va con la primera; los días entre etapas, «Sin etapa»).
+    let prevG = null;
+    const wkRows = ks.map((k) => {
+      const w = wkOf(a, k), s = w.s || (w.pre ? w.forS : null), g = s ? s.id : '__gap', x = s && dated.find((y) => y.s === s);
+      const head = g === prevG ? '' : `<tr class="grp-row"><td colspan="9">${x ? `<b>${eName(x)}</b> <span class="muted">· ${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)} · ${esc(stageMetaShort(s))}</span>` : '<b>Sin etapa</b> <span class="muted">· días entre etapas</span>'}</td></tr>`;
+      prevG = g;
+      return head + panelWeekRow(a, k, cw);
+    }).join('');
+    const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
+    const lines = weightLines(a, ks, Math.min(...byStart.map((x) => minWeighs(x.s))));
+    const goals = byStart.filter((x) => x.s.inicio <= today).map((x) => { const p0 = stageP0(a, x.s, stageNow(a, x.s).sk).p0; return p0 != null ? stageGoalSeries(a, x.s, p0, ks, `E${x.i + 1} · `) : null; }).filter(Boolean);
+    const metric = a.ui.chartMetric || 'abd', metrics = bodyMetrics(absNav(ks.map((k) => weekMeasures(a, k)))), mdef = metrics.find((x) => x[0] === metric) || metrics[0];
+    const mPts = ks.map((k) => ({ x: tt(weekStart(a, k)), y: mdef[2](weekMeasures(a, k)), label: weekName(a, k) })).filter((pt) => pt.y != null);
+    return `
+    <div class="row panel-top">
+      <div class="muted">Todo el proceso: cada semana desde la previa a la primera etapa hasta hoy, evaluada con la meta de su etapa. Las semanas y etapas nuevas se suman solas.</div>
+      <div class="row panel-pick">${panelModeSeg(a)}</div>
+    </div>
+    <section class="card status-hero">
+      <div><div class="k-label label">CÓMO VA · E${ref.i + 1} ${esc(String(ref.s.tipo).toUpperCase())}${wRef.s === ref.s ? ` · SEMANA ${wRef.j + 1} DE ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label.toUpperCase()}</div><div class="muted small mt8">${st.msg}</div>
+        <button type="button" class="btn sm ghost mt8" data-action="panelGoStage" data-id="${esc(ref.s.id)}">Ver la etapa E${ref.i + 1} ›</button></div>
+      <div><div class="label">Cambio total del proceso</div><div class="big-num" style="font-size:28px">${dkg != null ? `${fmtS(dkg, 1)} kg` : '—'}</div><div class="small muted">${dkg != null ? `${fmtS(dpct, 1)} %: desde ${fmt(P0, 1)} kg (${p0src} de E${first.i + 1}) hasta la media de 7 días al ${fmtDate(ro.d, true)}.` : begun ? 'Faltan pesajes o el peso de partida de la primera etapa.' : `El proceso empieza el ${fmtDate(first.s.inicio)}.`}</div></div>
+      <div><div class="label">Ritmo promedio</div><div class="big-num" style="font-size:28px">${rate != null ? `${fmtS(rate)}%<small>/sem</small>` : '—'}</div><div class="small muted">${rate != null ? `Cambio total repartido en ${fmt(wks, 1)} semanas${anyGain ? ` (${fmtS((Math.pow(1 + rate / 100, SEM_MES) - 1) * 100)} %/mes)` : ''}.` : 'Se calcula desde la primera semana del proceso.'}</div></div>
+      <div><div class="label">Tendencia 14 días</div><div class="big-num" style="font-size:28px">${r14 && r14.pct != null ? `${fmtS(r14.pct)}%<small>/sem</small>` : '—'}${r14 && r14.pct != null && r14.partial ? '<span class="inc-pill hero-inc">Faltan datos</span>' : ''}</div><div class="small muted">${r14 ? (r14.pct != null ? `Últimos 14 días al ${fmtDate(r14.d, true)} frente a los 14 anteriores, aunque crucen etapas.` : 'Faltan pesajes en los 14 días anteriores.') : 'Sin pesajes todavía.'}</div></div>
+    </section>
+    <div class="grid g4 mt16">
+      ${kpi(`Proceso · ${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'}`, begun ? `Semana ${procWk}` : 'Próximo', `Desde el ${fmtDate(first.s.inicio)}${cnt.done ? ` · ${cnt.done} ${cnt.done === 1 ? 'terminada' : 'terminadas'}` : ''}${cnt.now ? ' · 1 en curso' : ''}${cnt.next ? ` · ${cnt.next} ${cnt.next === 1 ? 'próxima' : 'próximas'}` : ''}.`)}
+      ${kpi('Peso actual · media 7 días', pL != null ? `${fmt(pL, 2)}<small>kg</small>` : '—', ro ? `Promedio de los 7 días al ${fmtDate(ro.d)} (${ro.nA} ${ro.nA === 1 ? 'pesaje' : 'pesajes'}).` : 'Aún no hay pesajes en el proceso.')}
+      ${kpi('Semanas en la meta', judged.length ? `${inGoal}<small>/ ${judged.length}</small>` : '—', judged.length ? `Evaluadas: ${Object.keys(byLab).map((l) => `${byLab[l]} ${esc(l.toLowerCase())}`).join(', ')}.${evals.length > judged.length ? ` ${evals.length - judged.length} sin evaluar (ajuste, faltan pesajes o en curso).` : ''}` : 'Aún no hay semanas evaluadas.')}
+      ${kpi('Pesajes · proceso', `${pesajes.n}${planned ? `<small>/ ${planned}</small>` : ''}`, 'Días con peso desde el inicio de la primera etapa. La meta suma los días de pesaje de cada etapa en las semanas transcurridas.')}
+      ${kpi('Pasos · promedio diario', pasos.avg != null ? fmt(pasos.avg) : '—', nDias(pasos) + (meta ? `Meta de E${ref.i + 1}: ${fmt(meta)} pasos.` : ''))}
+      ${kpi('Adherencia · promedio', adh.avg != null ? `${scTxt(adh)}<small>/ 5</small>` : '—', nDias(adh) + 'Si baja de 4, el problema es la adherencia, no la dieta.')}
+      ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.')}
+      ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).')}
+    </div>
+    <section class="card mt16">
+      <div class="card-head"><h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span></div>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th><th class="num" title="Peso de partida de la etapa">Inicio (kg)</th><th class="num" title="Media de 7 días al último pesaje de la etapa (en la etapa en curso, el peso actual)">Final (kg)</th><th class="num">Cambio</th><th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
+        <tbody>${stRows}</tbody></table></div>
+      <div class="card-body hint" style="padding-top:10px">Inicio: el peso inicial anotado en la etapa o, si falta, el promedio de los 7 días previos. Final: media de 7 días al último pesaje de la etapa (en la etapa en curso, el peso actual). Ritmo prom.: el cambio de la etapa repartido por semana. Estado: el «Cómo va» de cada etapa. Toca una etapa para verla en detalle.</div>
+    </section>
+    <section class="card mt16">
+      <div class="card-head"><h3>Evolución del peso · todo el proceso</h3><span class="spacer"></span>
+        <div class="legend"><span><i class="dot" style="background:var(--chart-dots)"></i>Peso diario</span><span><i style="background:var(--accent)"></i>Media de 7 días</span><span><i class="dash14"></i>Media de 14 días</span><span><i class="band"></i>Meta de cada etapa</span><span><i class="vmark"></i>Inicio de etapa</span></div></div>
+      <div class="card-body">${lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, marks }) : NO_WEIGHTS}</div>
+    </section>
+    <section class="card mt16">
+      <div class="card-head"><h3>Todas las semanas</h3><span class="sub">${ks.length} ${ks.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(weekStart(a, ks[0]), true)} – ${fmtDate(wkOf(a, ks[ks.length - 1]).end, true)}</span></div>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t">${panelWeekHead('Meta')}<tbody>${wkRows}</tbody></table></div>
+      <div class="card-body hint" style="padding-top:10px">% logrado: promedio de la semana frente al de los 7 días anteriores (la semana 1 de cada etapa, frente a la semana anterior a ella). Cada semana se evalúa con la meta de su etapa; la semana 1 de una pérdida, una ganancia o un descanso de la dieta es de ajuste y no se evalúa. Las semanas siguientes se agregan solas a medida que pasan.</div>
+    </section>
+    <section class="card mt16">
+      <div class="card-head"><h3>Composición corporal por semana · todo el proceso</h3><span class="spacer"></span>
+        ${SEL('ui.chartMetric', metrics.map((x) => [x[0], x[1]]), { attrs: 'style="width:auto;height:32px"' })}</div>
+      <div class="card-body">${mPts.length ? chartSVG([{ pts: mPts, color: 'var(--c-c)', type: 'line' }], { fmtY: (v) => fmt(v, 1), height: 220, marks }) : '<div class="muted center" style="padding:30px">Registra pliegues o perímetros en el “Registro diario de peso” para ver la tendencia (se grafica el promedio de cada semana).</div>'}</div>
+    </section>`;
+  }
+
   // Peso diario, media de 7 días y meta de las semanas indicadas: franja del rango de pérdida o trayectoria del % buscado,
   // desde p0 (peso de partida de la etapa s, al día de su inicio).
   function weightChart(a, ks, p0, s) {
     if (!ks) ks = Array.from({ length: weekCount(a) + 1 }, (_, k) => k);
+    const lines = weightLines(a, ks, minWeighs(s)); if (!lines) return NO_WEIGHTS;
+    return chartSVG([...(s && p0 != null ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300 });
+  }
+  const NO_WEIGHTS = '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
+  // Peso diario y medias móviles de 7 y 14 días en las semanas ks (m: mínimo de pesajes de la media de 7 días). null sin pesajes.
+  function weightLines(a, ks, m) {
     const t = (d) => parseISO(d).getTime(), daily = [];
     ks.forEach((k) => weekDays(a, k).forEach((d) => { const v = num(dailyOf(a, d).peso); if (v != null) daily.push({ x: t(d), y: v, label: `${fmtDate(d)} · ${fmt(v, 1)} kg` }); }));
-    if (!daily.length) return '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
-    const d0 = weekStart(a, ks[0]), d1 = wkOf(a, ks[ks.length - 1]).end, m = minWeighs(s);
+    if (!daily.length) return null;
+    const d0 = weekStart(a, ks[0]), d1 = wkOf(a, ks[ks.length - 1]).end;
     const mv = movingAvg(a, d0, d1, m).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 7 días ${fmt(p.v, 2)} kg (${p.n} ${p.n === 1 ? 'pesaje' : 'pesajes'})` }));
     const mv14 = movingAvg(a, d0, d1, 2 * m, 14).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 14 días ${fmt(p.v, 2)} kg (${p.n} pesajes)` }));
-    const series = [];
-    if (s && p0 != null) {
-      const mode = bandMode(s), rb0 = mode === 'rec' ? recBandAt(s, p0, s.inicio) : null;
-      const band = [{ x: t(s.inicio), y: p0, y2: rb0 ? rb0.hi : p0, label: `Inicio · ${fmt(p0, 1)} kg` }], line = [{ x: t(s.inicio), y: p0, label: `Inicio · ${fmt(p0, 1)} kg` }];
-      let lo = p0, hi = p0, v = p0;
-      ks.filter((k) => wkOf(a, k).s === s).forEach((k) => {
-        const w = wkOf(a, k), f = w.days.length / 7, x = t(addDays(w.end, 1)), wl = weekLabel(a, k).toLowerCase();
-        if (mode === 'rec') { const rb = recBandAt(s, p0, w.end); if (rb) band.push({ x, y: rb.lo, y2: rb.hi, label: `Fin de la ${wl} · meta ${fmt(rb.lo, 1)} – ${fmt(rb.hi, 1)} kg` }); }
-        else if (mode === 'band') { const r = bandRates(a, k); if (r) { lo *= Math.pow(1 + r.lo / 100, f); hi *= Math.pow(1 + r.hi / 100, f); } band.push({ x, y: lo, y2: hi, label: `Fin de la ${wl} · rango ${fmt(lo, 1)} – ${fmt(hi, 1)} kg` }); }
-        else { v *= Math.pow(1 + (buscado(a, k) || 0) / 100, f); line.push({ x, y: v, label: `Objetivo al fin de la ${wl} · ${fmt(v, 2)} kg` }); }
-      });
-      series.push(mode === 'line' ? { pts: line, color: 'var(--muted)', type: 'dash' } : { pts: band, color: 'var(--ok)', type: 'band' });
-    }
-    series.push({ pts: daily, color: 'var(--chart-dots)', type: 'dots' }, { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true }, { pts: mv, color: 'var(--accent)', type: 'mline' });
-    return chartSVG(series, { fmtY: (v) => fmt(v, 1), height: 300 });
+    return [{ pts: daily, color: 'var(--chart-dots)', type: 'dots' }, { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true }, { pts: mv, color: 'var(--accent)', type: 'mline' }];
+  }
+  // Meta de la etapa s en el gráfico, desde p0 (su peso de partida) y semana a semana en las semanas ks que son suyas:
+  // franja del rango de pérdida o del ritmo de ganancia, meta de la recuperación o trayectoria del % buscado.
+  // tag: prefijo de las etiquetas («E2 · »), para el gráfico de todo el proceso.
+  function stageGoalSeries(a, s, p0, ks, tag = '') {
+    const t = (d) => parseISO(d).getTime(), mode = bandMode(s), rb0 = mode === 'rec' ? recBandAt(s, p0, s.inicio) : null;
+    const band = [{ x: t(s.inicio), y: p0, y2: rb0 ? rb0.hi : p0, label: `${tag}Inicio · ${fmt(p0, 1)} kg` }], line = [{ x: t(s.inicio), y: p0, label: `${tag}Inicio · ${fmt(p0, 1)} kg` }];
+    let lo = p0, hi = p0, v = p0;
+    ks.filter((k) => wkOf(a, k).s === s).forEach((k) => {
+      const w = wkOf(a, k), f = w.days.length / 7, x = t(addDays(w.end, 1)), wl = weekLabel(a, k).toLowerCase();
+      if (mode === 'rec') { const rb = recBandAt(s, p0, w.end); if (rb) band.push({ x, y: rb.lo, y2: rb.hi, label: `${tag}Fin de la ${wl} · meta ${fmt(rb.lo, 1)} – ${fmt(rb.hi, 1)} kg` }); }
+      else if (mode === 'band') { const r = bandRates(a, k); if (r) { lo *= Math.pow(1 + r.lo / 100, f); hi *= Math.pow(1 + r.hi / 100, f); } band.push({ x, y: lo, y2: hi, label: `${tag}Fin de la ${wl} · rango ${fmt(lo, 1)} – ${fmt(hi, 1)} kg` }); }
+      else { v *= Math.pow(1 + (buscado(a, k) || 0) / 100, f); line.push({ x, y: v, label: `${tag}Objetivo al fin de la ${wl} · ${fmt(v, 2)} kg` }); }
+    });
+    return mode === 'line' ? { pts: line, color: 'var(--muted)', type: 'dash' } : { pts: band, color: 'var(--ok)', type: 'band' };
   }
 
-  function chartSVG(series, { height = 280, fmtY = (v) => v } = {}) {
+  // marks: líneas verticales con nombre ({ x, label, title }), p. ej. el inicio de cada etapa.
+  function chartSVG(series, { height = 280, fmtY = (v) => v, marks = [] } = {}) {
     const W = 1000, H = height, L = 52, R = 18, Tp = 14, B = 30;
     const all = series.flatMap((s) => s.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
@@ -3357,6 +3501,8 @@
     for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 8}" y="${sy(y) + 4}" text-anchor="end" font-size="11" fill="var(--chart-label)">${fmtY(y)}</text>`; }
     const ticks = 7;
     for (let i = 0; i <= ticks; i++) { const x = x0 + ((x1 - x0) * i) / ticks; g += `<text x="${sx(x)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--chart-label)">${fmtDate(iso(new Date(x)), true)}</text>`; }
+    marks.filter((m) => m.x >= x0 && m.x <= x1).forEach((m) => { const x = sx(m.x).toFixed(1);
+      g += `<g class="chart-mark"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/><text x="${+x + 5}" y="${Tp + 11}" font-size="11" font-weight="600" fill="var(--chart-label)">${esc(m.label)}</text>${m.title ? `<title>${esc(m.title)}</title>` : ''}</g>`; });
     const body = series.map((s) => {
       if (!s.pts.length) return '';
       const pts = [...s.pts].sort((p, q) => p.x - q.x);
@@ -5550,6 +5696,9 @@
     toggleSidebar() { sbCollapsed = !sbCollapsed; lsSet('prepcoach-sb', sbCollapsed ? '1' : '0'); render(); },
     openDrawer() { openDrawer(); },
     closeDrawer() { closeDrawer(); },
+    // Panel: por etapa o todo el proceso; desde todo el proceso, tocar una etapa la abre en el Panel por etapa.
+    panelMode(el) { A().ui.panelAll = el.dataset.v === 'all'; save(); render(); },
+    panelGoStage(el) { const a = A(); a.ui.panelAll = false; a.ui.panelStage = el.dataset.id; save(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     goToday() {
       const a = A(), k = currentWeek(a);
       // Si la semana actual no está en la etapa que se consulta, se pasa a la etapa (o a «Sin etapa») que la contiene.
