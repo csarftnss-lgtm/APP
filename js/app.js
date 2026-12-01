@@ -5038,6 +5038,17 @@
   const ST_INK = { ok: '#146640', warn: '#9a5b00', bad: '#b3261e', slow: '#2b62a8', none: '#555555' };
   // Colores del modo claro para los gráficos impresos (en papel no hay variables CSS).
   const PRINT_COLORS = { '--accent': '#c08a1e', '--chart-dots': '#a3a3a3', '--vz-1': '#2a78d6', '--ok': '#1a8f5c', '--muted': '#777777', '--chart-grid': '#e4e4e4', '--chart-label': '#666666', '--bg': '#ffffff', '--c-c': '#2d62b0' };
+  // Leyenda de los gráficos impresos: cada elemento con su muestra, como en la pantalla (punto, línea, línea punteada,
+  // franja…), en un SVG chico de 18 × 10 pt que sirve para el PDF (nodo svg) y para el HTML. Mismos colores que printSvg.
+  const LEGEND_SVG = {
+    dots: `<circle cx="9" cy="5" r="2.3" fill="${PRINT_COLORS['--chart-dots']}"/>`,
+    ma7: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--accent']}" stroke-width="1.8"/>`,
+    ma14: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--vz-1']}" stroke-width="1.5" stroke-dasharray="3.5 2"/>`,
+    band: `<rect x="0" y="1.5" width="18" height="7" fill="${PRINT_COLORS['--ok']}" fill-opacity=".16"/><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="${PRINT_COLORS['--ok']}" stroke-width=".8" stroke-dasharray="2.5 2"/><line x1="0" y1="8.5" x2="18" y2="8.5" stroke="${PRINT_COLORS['--ok']}" stroke-width=".8" stroke-dasharray="2.5 2"/>`,
+    goal: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--muted']}" stroke-width="1.2" stroke-dasharray="3 2.5"/>`,
+    vmark: `<line x1="9" y1="0" x2="9" y2="10" stroke="${PRINT_COLORS['--chart-label']}" stroke-width="1" stroke-dasharray="2 1.8"/>`,
+    comp: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.6"/><circle cx="9" cy="5" r="2.4" fill="#ffffff" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.3"/>` };
+  const legendSvg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="10" viewBox="0 0 18 10">${LEGEND_SVG[k] || ''}</svg>`;
   // SVG de chartSVG listo para imprimir: sin las zonas invisibles para el puntero ni las etiquetas emergentes, y con colores fijos.
   function printSvg(html) {
     const m = String(html || '').match(/<svg[\s\S]*<\/svg>/); if (!m) return null;
@@ -5066,7 +5077,8 @@
     };
     const weekTable = (rows) => ({ t: 'table', head: weekHead, right: [0, 0, 1, 1, 1, 0, 1, 1, 1], stCol: 5, noWrap: [0, 1, 3, 4], widths: ['auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto', 'auto', 'auto'], rows });
     const stShort = (s) => { const m = stageMetaShort(s), c = m.indexOf(' · '); return c < 0 ? [m, ''] : [m.slice(0, c), m.slice(c + 3)]; };
-    const legend = (goal) => ['Puntos: peso diario', 'Línea continua: media de 7 días', 'Línea punteada: media de 14 días', goal].filter(Boolean);
+    const legend = (...goal) => [{ k: 'dots', label: 'Peso diario' }, { k: 'ma7', label: 'Media de 7 días' }, { k: 'ma14', label: 'Media de 14 días' }, ...goal];
+    const compLegend = [{ k: 'comp', label: 'Promedio de cada semana' }];
     const kinds = new Set(), notes = (extra) => [
       'Peso promedio: el promedio de los pesajes de la semana. % de cambio: el promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa).',
       'Peso actual o final: la media de los últimos 7 días, que es más fiable que el peso de un solo día (el agua, la sal y la comida lo mueven de un día a otro).',
@@ -5084,7 +5096,7 @@
         : N.kind === 'rec' ? stat('Aumento acumulado', ri ? `${fmtS(ri.cum, 1)} %` : '—', ri ? `desde ${fmt(ri.p0, 1)} kg` : '')
         : stat('Cambio semanal', ro && ro.pct != null ? `${fmtS(ro.pct)} %` : '—', ro && ro.pct != null ? `media de 7 días al ${fmtDate(ro.d, true)} frente a los 7 anteriores${ro.partial ? ' (referencia: faltan pesajes)' : ''}` : 'sin datos suficientes');
       const [mL, mR] = stShort(s), v = avgs(s), np = (s.diasPeso || []).length, past = N.sk.filter((k) => k <= cw).length, meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
-      const goalTxt = bandMode(s) === 'line' ? 'Línea gris: trayectoria de la meta' : `Franja verde: ${stageKind(s) === 'loss' ? 'rango de pérdida' : stageKind(s) === 'rec' ? 'meta de la recuperación' : 'ritmo de ganancia'}`;
+      const goalLg = bandMode(s) === 'line' ? { k: 'goal', label: 'Trayectoria de la meta' } : { k: 'band', label: stageKind(s) === 'loss' ? 'Rango de pérdida' : stageKind(s) === 'rec' ? 'Meta de la recuperación' : 'Ritmo de ganancia' };
       const bc = bodyChart(a, N.sk, []);
       const blocks = [
         { t: 'stats', items: [
@@ -5093,9 +5105,9 @@
           stat('Peso inicial', kg(P0.p0), P0.short), stat(N.stt === 'done' ? 'Peso final' : 'Peso actual', kg(pF), ro ? `media de 7 días al ${fmtDate(ro.d, true)}` : 'sin pesajes'),
           stat('Diferencia', d != null ? `${fmtS(d, 2)} kg` : '—', d != null ? `${fmtS((d / r2(P0.p0)) * 100, 1)} %${rt != null ? ` · ${fmtS(rt)} % por semana` : ''}` : ''),
           change, ...dayStats(v, meta, np * past, 'días con peso / días de pesaje de la etapa')] },
-        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s)), legend: legend(goalTxt) },
+        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s)), legend: legend(goalLg) },
         { t: 'h', text: 'Semanas de la etapa' }, weekTable(ks.map(weekRow)),
-        ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: ['Promedio de cada semana'] }] : []),
+        ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
         { t: 'note', items: notes() }];
       return { name, date: today, eyebrow: `Informe de progreso · E${sel.i + 1} · ${s.tipo}`, sub: `${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}`,
         title: `Progreso E${sel.i + 1} · ${name}`, fname: `progreso-e${sel.i + 1}-${slug(name)}`, blocks };
@@ -5128,9 +5140,9 @@
         ...dayStats(v, num(P.ref.s.pasos) ?? num(cfgOf(a).metaPasos), planned, 'días con peso / días de pesaje de las etapas')] },
       ...(WS ? [{ t: 'h', text: WS.title }, { t: 'table', head: ['Etapa', 'Meta', 'Peso inicial (kg)', 'Peso final (kg)', 'Diferencia', 'Ritmo prom.', 'Estado'], right: [0, 0, 1, 1, 1, 1, 0], stCol: 6, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], rows: sumRows },
         { t: 'note', items: [WS.hint] }] : []),
-      { t: 'h', text: 'Evolución del peso · todo el proceso' }, { t: 'chart', svg: printSvg(pc.svg), legend: legend('Franjas verdes: meta de cada etapa · Líneas verticales: inicio de cada etapa') },
+      { t: 'h', text: 'Evolución del peso · todo el proceso' }, { t: 'chart', svg: printSvg(pc.svg), legend: legend(...((m) => (m.has('line') && m.size > 1 ? [{ k: 'band', label: 'Meta (rango o ritmo)' }, { k: 'goal', label: 'Meta (trayectoria)' }] : [{ k: m.has('line') ? 'goal' : 'band', label: 'Meta de cada etapa' }]))(new Set(P.byStart.filter((x) => x.s.inicio <= today).map((x) => (bandMode(x.s) === 'line' ? 'line' : 'band')))), { k: 'vmark', label: 'Inicio de etapa' }) },
       { t: 'h', text: 'Todas las semanas' }, weekTable(wkRows),
-      ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: ['Promedio de cada semana'] }] : []),
+      ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
       { t: 'note', items: notes() }];
     return { name, date: today, eyebrow: 'Informe de progreso · todo el proceso', sub: `${P.byStart.length} ${P.byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(P.first.s.inicio)} – ${fmtDate(P.lastEnd)}`,
       title: `Progreso del proceso · ${name}`, fname: `progreso-proceso-${slug(name)}`, blocks };
@@ -5159,18 +5171,18 @@
       else if (b.t === 'stats') content.push(stats(b.items));
       else if (b.t === 'table') { const h = rep.blocks[i - 1]; content.push(table(b, h && h.t === 'h' ? h.text : null)); }
       else if (b.t === 'note') content.push({ unbreakable: true, stack: b.items.map((x) => ({ text: x, margin: [0, 0, 0, 1.5] })), fontSize: 7.3, color: '#555', margin: [0, 6, 0, 0] });
-      else if (b.t === 'chart') { const h = rep.blocks[i - 1]; content.push({ unbreakable: true, stack: [h && h.t === 'h' ? sec(h.text) : { text: '' }, b.svg ? { svg: b.svg, width: W } : { text: 'Aún no hay pesajes en estas fechas.', italics: true, color: '#666' }, { text: b.legend.join('   ·   '), fontSize: 7.5, color: '#666', margin: [0, 3, 0, 0] }] }); }
+      else if (b.t === 'chart') { const h = rep.blocks[i - 1]; content.push({ unbreakable: true, stack: [h && h.t === 'h' ? sec(h.text) : { text: '' }, b.svg ? { svg: b.svg, width: W } : { text: 'Aún no hay pesajes en estas fechas.', italics: true, color: '#666' }, { margin: [0, 4, 0, 0], columnGap: 14, columns: b.legend.map((x) => ({ width: 'auto', columnGap: 4, columns: [{ width: 18, svg: legendSvg(x.k), margin: [0, 0.5, 0, 0] }, { width: 'auto', text: x.label, noWrap: true, fontSize: 7.5, color: '#444' }] })) }] }); }
     });
     return pdfDoc(kit, rep.title, `${rep.eyebrow} · ${rep.name}`, content);
   }
   function segReportHtml(rep) {
-    const css = `<style>.sr{font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;max-width:860px;margin:0 auto}.sr .eb{font-size:10px;font-weight:700;letter-spacing:.06em;color:#8a6a1f;text-transform:uppercase}.sr h1{font-size:26px;margin:2px 0}.sr .sub{color:#333;font-size:12px}.sr .hd{display:flex;justify-content:space-between;gap:12px;border-bottom:3px solid #d8b15f;padding-bottom:8px;margin-bottom:10px}.sr h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:#f3efe4;border-left:3px solid #d8b15f;padding:4px 8px;margin:20px 0 8px}.sr .st{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sr .st div{background:#faf8f3;padding:8px 10px}.sr .st .l{font-size:9.5px;font-weight:700;letter-spacing:.05em;color:#777;text-transform:uppercase}.sr .st .v{font-size:17px;font-weight:700}.sr .st .n{font-size:11px;color:#666}.sr table{width:100%;border-collapse:collapse;font-size:11px}.sr th{background:#f3f3f3;font-size:10px;text-align:left}.sr th,.sr td{padding:4px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top;white-space:pre-line}.sr table .r{text-align:right}.sr table .l{text-align:left}.sr .g td{background:#f3efe4;font-weight:700}.sr .c td{background:#fbf1d9}.sr .b td{font-weight:700;background:#f1f1f1}.sr .nt{font-size:11px;color:#555}.sr .lg{font-size:11px;color:#666}.sr svg{width:100%;height:auto}@media print{.sr .st div,.sr h2,.sr .g td,.sr .c td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>`;
+    const css = `<style>.sr{font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;max-width:860px;margin:0 auto}.sr .eb{font-size:10px;font-weight:700;letter-spacing:.06em;color:#8a6a1f;text-transform:uppercase}.sr h1{font-size:26px;margin:2px 0}.sr .sub{color:#333;font-size:12px}.sr .hd{display:flex;justify-content:space-between;gap:12px;border-bottom:3px solid #d8b15f;padding-bottom:8px;margin-bottom:10px}.sr h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:#f3efe4;border-left:3px solid #d8b15f;padding:4px 8px;margin:20px 0 8px}.sr .st{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sr .st div{background:#faf8f3;padding:8px 10px}.sr .st .l{font-size:9.5px;font-weight:700;letter-spacing:.05em;color:#777;text-transform:uppercase}.sr .st .v{font-size:17px;font-weight:700}.sr .st .n{font-size:11px;color:#666}.sr table{width:100%;border-collapse:collapse;font-size:11px}.sr th{background:#f3f3f3;font-size:10px;text-align:left}.sr th,.sr td{padding:4px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top;white-space:pre-line}.sr table .r{text-align:right}.sr table .l{text-align:left}.sr .g td{background:#f3efe4;font-weight:700}.sr .c td{background:#fbf1d9}.sr .b td{font-weight:700;background:#f1f1f1}.sr .nt{font-size:11px;color:#555}.sr .lg{font-size:11px;color:#444;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}.sr .lg span{display:inline-flex;align-items:center;gap:5px}.sr .lg svg{width:18px;height:10px;flex:none}.sr svg{width:100%;height:auto}@media print{.sr .st div,.sr h2,.sr .g td,.sr .c td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>`;
     const blocks = rep.blocks.map((b) => {
       if (b.t === 'h') return `<h2>${esc(b.text)}</h2>`;
       if (b.t === 'stats') return `<div class="st">${b.items.map((x) => `<div><div class="l">${esc(x.label)}</div><div class="v"${x.ink ? ` style="color:${x.ink}"` : ''}>${esc(x.value)}</div><div class="n">${esc(x.note || '')}</div></div>`).join('')}</div>`;
       if (b.t === 'table') return `<table><thead><tr>${b.head.map((h, i) => `<th class="${b.right[i] ? 'r' : 'l'}">${esc(h)}</th>`).join('')}</tr></thead><tbody>${b.rows.map((r) => (r.group ? `<tr class="g"><td class="l" colspan="${b.head.length}">${esc(r.group)}</td></tr>`
         : `<tr class="${r.cur ? 'c' : r.bold ? 'b' : ''}">${r.cells.map((c, i) => `<td class="${b.right[i] ? 'r' : 'l'}"${i === b.stCol ? ` style="color:${ST_INK[r.st] || '#111'};font-weight:700"` : ''}>${esc(c)}</td>`).join('')}</tr>`)).join('')}</tbody></table>`;
-      if (b.t === 'chart') return `${b.svg || '<p class="nt">Aún no hay pesajes en estas fechas.</p>'}<div class="lg">${esc(b.legend.join(' · '))}</div>`;
+      if (b.t === 'chart') return `${b.svg || '<p class="nt">Aún no hay pesajes en estas fechas.</p>'}<div class="lg">${b.legend.map((x) => `<span>${legendSvg(x.k)}${esc(x.label)}</span>`).join('')}</div>`;
       if (b.t === 'note') return `<div class="nt">${b.items.map((x) => `<p>${esc(x)}</p>`).join('')}</div>`;
       return '';
     }).join('');
