@@ -101,7 +101,7 @@
   // =====================================================================
   // Modelo de datos
   // =====================================================================
-  const ETAPAS = ['Pérdida de grasa', 'Mini cut', 'Mantenimiento', 'Ganancia de masa muscular', 'Recomposición', 'Preparación competencia', 'Peak week', 'Post competencia', 'Recuperación post competencia', 'Reverse diet'];
+  const ETAPAS = ['Pérdida de grasa', 'Mini cut', 'Descanso de la dieta', 'Mantenimiento', 'Ganancia de masa muscular', 'Recomposición', 'Preparación competencia', 'Peak week', 'Post competencia', 'Recuperación post competencia', 'Reverse diet'];
   // Etapas con el formulario completo; las demás quedan «por configurar» (solo objetivo y fechas).
   const pctTxt = (v) => String(+Math.abs(+v).toFixed(2)).replace('.', ','); // 1 → «1», 0.75 → «0,75»
   // Todas las etapas con objetivo tienen el formulario completo. El % semanal se lee según el objetivo:
@@ -113,6 +113,9 @@
   const MUSCLE_GAIN = ['Ganancia de masa muscular', 'Volumen'];
   // Recuperación post competencia: meta de aumento total en la etapa (ver recRange).
   const REC_TYPE = 'Recuperación post competencia';
+  // Descanso de la dieta: calorías de mantenimiento por 1–2 semanas dentro de una pérdida. Meta: mantener el peso (0 % ± la
+  // tolerancia) si no se escribe otra; la semana 1 es de ajuste (ver adjWeek).
+  const DIET_BREAK = 'Descanso de la dieta';
   const DAY_COLORS = ['#d8b15f', '#5ea8ff', '#4cc38a', '#b58cff', '#ef7a6f', '#f0a33a', '#3fc6c6'];
 
   const Q_REC = ['Desayuno', 'Colación', 'Almuerzo', 'Colación', 'Cena', 'Otra comida', 'Otra comida'];
@@ -1211,7 +1214,8 @@
     return { s: x.s, i: x.i, objetivo: o, pct: pct != null ? Math.abs(pct) : null };
   }
   // % semanal con signo: negativo en etapas de pérdida, positivo en las de ganancia.
-  function stageTarget(s) { const v = num(s && s.objetivo); if (v == null) return null; const k = stageKind(s); return k === 'gain' ? Math.abs(v) : k === 'loss' ? -Math.abs(v) : v; }
+  const stageObjNum = (s) => { const v = num(s && s.objetivo); return v == null && s && s.tipo === DIET_BREAK ? 0 : v; }; // el descanso de la dieta, sin meta escrita: mantener
+  function stageTarget(s) { const v = stageObjNum(s); if (v == null) return null; const k = stageKind(s); return k === 'gain' ? Math.abs(v) : k === 'loss' ? -Math.abs(v) : v; }
   // Texto del objetivo semanal de una etapa: «1 % semanal de pérdida», «0,25 % semanal de aumento», «mantener el peso»…
   function stageObjTxt(s) {
     if (stageKind(s) === 'rec') { const r = recRange(s); return r ? `Recuperación: ${recRangeTxt(r)}, desde el peso con que terminó la preparación` : ''; }
@@ -1221,7 +1225,7 @@
       const ch = tramosOf(s).map((t) => { const x = rangeOf(t); return x ? `desde la semana ${num(t.desde)}, ${x.label.toLowerCase()}: ${rangeTxt(x)}` : ''; }).filter(Boolean);
       return `${r.label}: ${rangeTxt(r)} semanal de pérdida${ch.length ? `; ${ch.join('; ')}` : ''}`;
     }
-    const v = num(s && s.objetivo); if (v == null) return '';
+    const v = stageObjNum(s); if (v == null) return '';
     const k = stageKind(s);
     if (k !== 'signed') return `${pctTxt(v)} % semanal de ${k === 'gain' ? 'aumento' : 'pérdida'}`;
     return v === 0 ? 'mantener el peso (0 % semanal)' : `${v > 0 ? '+' : '−'}${pctTxt(v)} % semanal (${v > 0 ? 'aumento' : 'pérdida'})`;
@@ -1232,6 +1236,7 @@
     'Preparación competencia': 'Del peso corporal. Suele ser 0,5–1 %, más conservador al final.',
     'Ganancia de masa muscular': 'Del peso corporal. Referencia habitual: 0,25–0,5 % (más bajo en atletas avanzados).', Volumen: 'Del peso corporal. Referencia habitual: 0,25–0,5 %.',
     'Reverse diet': 'Del peso corporal. Aumento muy lento: 0–0,25 %. Al terminar una temporada de competencia, considera mejor la etapa «Recuperación post competencia»: salir del déficit de inmediato y subir 5–10 % en 4–8 semanas.',
+    [DIET_BREAK]: 'Del peso corporal. Calorías de mantenimiento por 1–2 semanas dentro de una pérdida. Vacío = mantener el peso (0 % ± la tolerancia). La semana 1 no se evalúa: al subir las calorías el peso sube un poco por agua y glucógeno. La pérdida que sigue parte con su semana de ajuste.',
     'Post competencia': 'Del peso corporal. Negativo = pérdida · 0 = mantener · positivo = aumento. Si el atleta terminó la temporada, considera la etapa «Recuperación post competencia» (+5–10 % en 4–8 semanas).',
   };
   function stageObjField(s) {
@@ -1283,6 +1288,47 @@
       }
     }
     c.inicio = ini; c.semanas = N;
+  }
+  // ---- Lo anotado por semana se mueve con su etapa ----
+  // tracking.weeks guarda los datos de cada semana (macros, fotos, ajustes…) por la fecha en que empieza. Al cambiar las
+  // fechas de una etapa, sus semanas empiezan otro día: cada dato se lleva a la misma semana de la misma etapa (o a la
+  // semana previa a la primera etapa). Si esa semana ya no existe (la etapa se acortó) o ya tiene datos, queda donde estaba.
+  const STAGE_DATE_RE = /^tracking\.config\.stages\.\d+\.(inicio|fin)$/;
+  let wkSnap = null; // dónde estaba cada dato semanal antes de editar fechas de etapa: { a, slots } (transitorio)
+  function weekSlots(a) {
+    const tl = timeline(a), out = {};
+    Object.keys((a.tracking && a.tracking.weeks) || {}).forEach((key) => {
+      const w = tl.find((x) => key >= x.start && key <= x.end); if (!w) return;
+      if (w.s) out[key] = { id: w.s.id, s: w.s, j: w.j }; else if (w.pre) out[key] = { pre: true };
+    });
+    return out;
+  }
+  function moveWeeks(a, slots) {
+    const tl = timeline(a), ws = a.tracking.weeks || {}, moves = [];
+    Object.entries(slots).forEach(([key, sl]) => {
+      if (!(key in ws)) return;
+      const w = sl.pre ? tl.find((x) => x.pre) : tl.find((x) => x.s && (sl.id ? x.s.id === sl.id : x.s === sl.s) && x.j === sl.j);
+      if (!w || (key >= w.start && key <= w.end)) return; // sigue en su semana, o esa semana ya no existe
+      moves.push([key, w.start]);
+    });
+    if (!moves.length) return 0;
+    const from = new Set(moves.map(([k]) => k)), out = {};
+    Object.keys(ws).forEach((k) => { if (!from.has(k)) out[k] = ws[k]; });
+    let n = 0;
+    moves.forEach(([k, nk]) => { if (out[nk] === undefined) { out[nk] = ws[k]; n++; } else out[k] = ws[k]; }); // no pisa datos de otra semana
+    a.tracking.weeks = out;
+    return n;
+  }
+  // Cambia una fecha de etapa (ruta del atleta activo) y mueve lo anotado por semana. Si la fecha se borra, recuerda dónde
+  // estaba cada dato hasta que se elija la fecha nueva. Devuelve cuántas semanas se movieron.
+  function setStageDate(path, v) {
+    const a = A();
+    if (!wkSnap || wkSnap.a !== a) wkSnap = { a, slots: weekSlots(a) };
+    setP(path, v);
+    if (!parseISO(v)) return 0;
+    const n = moveWeeks(a, wkSnap.slots); wkSnap = null;
+    if (n) toast(`Lo anotado en ${n === 1 ? '1 semana' : `${n} semanas`} (macros, fotos, ajustes…) se movió con la etapa.`);
+    return n;
   }
   // Etapas armadas desde la configuración anterior: la etapa configurada cubre el mismo calendario,
   // el mini cut del plan pasa a su etapa y se agregan las que falten (vacías).
@@ -1519,8 +1565,11 @@
   // ---- Semana de ajuste ----
   // La 1.ª semana de una pérdida (o de una ganancia) mueve el peso más por agua, glucógeno y volumen de comida que por
   // grasa o músculo: no se evalúa. Si la etapa sigue a otra del mismo sentido (p. ej. pérdida → preparación), no la hay.
+  // El descanso de la dieta siempre la tiene (al subir las kcal el peso sube por agua y glucógeno), y la pérdida que viene
+  // después también (sigue a una etapa que no es de pérdida).
   function adjWeek(a, w) {
     if (!w || !w.s || w.j !== 0) return false;
+    if (w.s.tipo === DIET_BREAK) return true;
     const kd = stageKind(w.s); if (kd !== 'loss' && kd !== 'gain') return false;
     const prev = stagesOf(a).filter((x) => x !== w.s && stageDated(x) && x.fin < w.s.inicio && daysBetween(x.fin, w.s.inicio) <= 15).sort((x, y) => (x.fin < y.fin ? 1 : -1))[0];
     return !(prev && stageKind(prev) === kd);
@@ -1528,6 +1577,10 @@
   // Estado de la semana de ajuste. Si el peso no se movió hacia donde debía, las kcal probablemente no generan el déficit
   // (o superávit) esperado: se sugiere el ajuste inicial (factor de actividad ± 0,2 o kcal ± 10 %).
   function adjStatus(a, w, x) {
+    if (w.s.tipo === DIET_BREAK) {
+      const b = 'Semana de ajuste: al subir las calorías a mantenimiento el peso suele subir un poco por agua, glucógeno y volumen de comida, así que la primera semana del descanso de la dieta no se evalúa. La evaluación parte en la semana 2.';
+      return { key: 'none', label: 'Semana de ajuste', msg: x ? `${b} Cambio: ${fmtS(x.pct)} %${x.partial ? ` (referencia: ${partialWhy(x)})` : ''}.` : b };
+    }
     const loss = stageKind(w.s) === 'loss', what = loss ? 'pérdida' : 'ganancia';
     const base = `Semana de ajuste: en la primera semana de una ${what} el peso ${loss ? 'baja' : 'sube'} más por agua, glucógeno y volumen de comida que por ${loss ? 'grasa' : 'músculo'}, así que no se evalúa. La evaluación parte en la semana 2.`;
     if (!x) return { key: 'none', label: 'Semana de ajuste', msg: base };
@@ -3249,7 +3302,7 @@
       <div class="card-head"><h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span></div>
       <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Semana</th><th>Fechas</th><th class="num">Peso prom. (kg)</th><th class="num">${loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta total' : '% buscado'}</th><th class="num">% logrado</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Pasos prom.</th><th class="num">Adherencia</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
-      <div class="card-body hint" style="padding-top:10px">% logrado: promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa). Una semana se evalúa con al menos ${minWeighs(s)} pesajes; con menos, el % se calcula igual con los que hay y se marca «Faltan datos» (es una referencia).${loss ? ' Bajo el rango: lento · dentro: adecuado · sobre el rango: rápido.' : ''}${kind === 'gain' ? ' En una ganancia el ritmo se mide al mes: cada semana frente a la de 4 semanas antes (debajo del % semanal); antes de 4 semanas se muestra como referencia.' : ''}${kind === 'rec' ? ' En la recuperación cuenta el aumento acumulado desde el peso con que terminó la preparación (debajo del % semanal).' : ''}${kind === 'loss' || kind === 'gain' ? ' La semana 1 de una pérdida o ganancia es de ajuste (agua, glucógeno y volumen de comida): no se evalúa.' : ''}</div>
+      <div class="card-body hint" style="padding-top:10px">% logrado: promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa). Una semana se evalúa con al menos ${minWeighs(s)} pesajes; con menos, el % se calcula igual con los que hay y se marca «Faltan datos» (es una referencia).${loss ? ' Bajo el rango: lento · dentro: adecuado · sobre el rango: rápido.' : ''}${kind === 'gain' ? ' En una ganancia el ritmo se mide al mes: cada semana frente a la de 4 semanas antes (debajo del % semanal); antes de 4 semanas se muestra como referencia.' : ''}${kind === 'rec' ? ' En la recuperación cuenta el aumento acumulado desde el peso con que terminó la preparación (debajo del % semanal).' : ''}${kind === 'loss' || kind === 'gain' ? ' La semana 1 de una pérdida o ganancia es de ajuste (agua, glucógeno y volumen de comida): no se evalúa.' : s.tipo === DIET_BREAK ? ' Meta: mantener el peso, salvo que la etapa tenga otra escrita. La semana 1 es de ajuste (al subir las calorías el peso sube un poco por agua y glucógeno): no se evalúa.' : ''}</div>
     </section>
     <section class="card mt16">
       <div class="card-head"><h3>Evolución del peso · E${sel.i + 1}</h3><span class="spacer"></span>
@@ -3529,7 +3582,7 @@
       <div class="muted small">${sc.sel ? `Se muestran las ${sc.ks.filter((k) => !wkOf(a, k).pre).length} semanas de <b>E${sc.sel.i + 1} · ${esc(sc.sel.s.tipo)}</b> (${fmtDate(sc.sel.s.inicio)} – ${fmtDate(sc.sel.s.fin)})${sc.ks.some((k) => wkOf(a, k).pre) ? ', con su semana previa' : ''}.` : sc.none ? 'Semanas del registro que no pertenecen a ninguna etapa.' : ''}</div>
       ${stageSelect(a, sc, true)}
     </div>
-    <div class="muted" style="margin-bottom:6px">Peso y % logrado se calculan desde el registro diario: el promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa). Una semana se evalúa con al menos 3 pesajes (o los días de pesaje de la etapa, si son menos); con menos, el % se calcula igual con los que hay y se marca «Faltan datos»: tómalo como referencia. En las etapas de pérdida la meta es el rango de la etapa: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o de una ganancia es de ajuste (agua, glucógeno y volumen de comida) y no se evalúa. En la ganancia de masa muscular el ritmo se mide al mes, cada semana frente a la de 4 semanas antes; en la recuperación post competencia, con el aumento acumulado. Si no hay pasos diarios registrados, puedes ingresar el promedio semanal a mano.</div>
+    <div class="muted" style="margin-bottom:6px">Peso y % logrado se calculan desde el registro diario: el promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa). Una semana se evalúa con al menos 3 pesajes (o los días de pesaje de la etapa, si son menos); con menos, el % se calcula igual con los que hay y se marca «Faltan datos»: tómalo como referencia. En las etapas de pérdida la meta es el rango de la etapa: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida, de una ganancia o de un descanso de la dieta es de ajuste (agua, glucógeno y volumen de comida) y no se evalúa. En la ganancia de masa muscular el ritmo se mide al mes, cada semana frente a la de 4 semanas antes; en la recuperación post competencia, con el aumento acumulado. Si no hay pasos diarios registrados, puedes ingresar el promedio semanal a mano.</div>
     <div class="muted" style="margin-bottom:12px">Escalas y hambre son el <b>promedio de los días anotados</b> en el Registro diario. Si a la semana le faltan días, el promedio lleva <span class="inc-mini">4/7</span> (días con dato de 7).</div>
     <div class="table-wrap week-table-wrap">
       <table class="t wk-table">
@@ -5315,7 +5368,7 @@
       setTimeout(() => document.querySelector('#cal-pop .cal-d.sel, #cal-pop .cal-d.today')?.focus(), 0);
     },
     calNav(el) { if (!CAL) return; const d = new Date(CAL.y, CAL.m + +el.dataset.d, 1); CAL.y = d.getFullYear(); CAL.m = d.getMonth(); calDraw(); },
-    calPick(el) { if (!CAL) return; setP(CAL.path, el.dataset.v || ''); CAL = null; calDraw(); commit(); },
+    calPick(el) { if (!CAL) return; if (STAGE_DATE_RE.test(CAL.path)) setStageDate(CAL.path, el.dataset.v || ''); else setP(CAL.path, el.dataset.v || ''); CAL = null; calDraw(); commit(); },
     calClose() { CAL = null; calDraw(); },
     toggleStage(el, ev) {
       if (ev && ev.target && ev.target.closest && ev.target.closest('[data-action="delStage"], input, select, textarea')) return;
@@ -5594,10 +5647,11 @@
     } else if (el.dataset.date) {
       const masked = maskDate(el.value), path = el.dataset.date;
       if (masked !== el.value) { el.value = masked; try { el.setSelectionRange(masked.length, masked.length); } catch { /* sin cursor */ } }
-      if (!masked) { el.classList.remove('invalid'); if (getP(path)) { setP(path, ''); save(); scheduleRender(); } return; }
+      const put = (v) => (STAGE_DATE_RE.test(path) ? setStageDate(path, v) : setP(path, v));
+      if (!masked) { el.classList.remove('invalid'); if (getP(path)) { put(''); save(); scheduleRender(); } return; }
       const isoV = masked.length === 10 ? parseDMY(masked) : null;
       el.classList.toggle('invalid', masked.length === 10 && !isoV);
-      if (isoV && isoV !== getP(path)) { setP(path, isoV); save(); scheduleRender(); }
+      if (isoV && isoV !== getP(path)) { put(isoV); save(); scheduleRender(); }
     } else if (el.dataset.mg) {
       const g = num(el.value), tot = parseFloat(el.dataset.tot);
       setP(el.dataset.mg, g != null && tot ? Math.round((g / tot) * 100 * 10000) / 10000 : null); save(); scheduleRender();
