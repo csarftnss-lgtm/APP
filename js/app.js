@@ -3219,7 +3219,9 @@
   // Peso de partida de una etapa: el inicial anotado o, si no está, el promedio de los 7 días previos (o el de su primera semana).
   function stageP0(a, s, sk) {
     const own = num(s.pesoInicial), pre = weightsIn(a, addDays(s.inicio, -7), addDays(s.inicio, -1)), w1 = sk.length ? weekWeights(a, sk[0]) : [];
-    return { p0: own ?? (pre.length ? mean(pre) : w1.length ? mean(w1) : null), src: own != null ? 'peso inicial de la etapa' : pre.length ? 'promedio de los 7 días previos' : 'promedio de su primera semana' };
+    const p0 = own ?? (pre.length ? mean(pre) : w1.length ? mean(w1) : null);
+    return { p0, src: own != null ? 'peso inicial de la etapa' : pre.length ? 'promedio de los 7 días previos' : 'promedio de su primera semana',
+      short: p0 == null ? '' : own != null ? 'anotado en la etapa' : pre.length ? 'media 7 días previos' : 'media de su 1.ª semana' };
   }
   // Fila de una semana en las tablas del Panel (por etapa y todo el proceso).
   function panelWeekRow(a, k, cw) {
@@ -3314,6 +3316,7 @@
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio de la etapa. Escalas 0–5: bajo 3 sostenido es señal de alerta.')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).')}
     </div>
+    ${weightSummary(a, dated, s.id)}
     <section class="card mt16">
       <div class="card-head"><h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span></div>
       <div class="table-wrap" style="border:0;border-radius:0"><table class="t">${panelWeekHead(loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta total' : '% buscado')}
@@ -3347,21 +3350,53 @@
     if (s.tipo === DIET_BREAK && num(s.objetivo) == null) return 'Mantener el peso · 0 %/sem';
     const v = stageTarget(s); return v == null ? 'Sin meta' : `${fmtS(v)} %/sem`;
   }
+  // El proceso completo: etapas por fecha de inicio, la etapa de referencia del «Cómo va» (la en curso o la última que
+  // empezó) y el peso: de partida (el de E1, stageP0) y actual (media de 7 días al último pesaje del proceso, hasta hoy).
+  function processWeight(a, dated) {
+    const today = todayISO(), byStart = dated.slice().sort((x, y) => (x.s.inicio < y.s.inicio ? -1 : x.s.inicio > y.s.inicio ? 1 : 0));
+    const first = byStart[0], lastEnd = byStart.map((x) => x.s.fin).sort().pop(), end = today < lastEnd ? today : lastEnd, begun = today >= first.s.inicio;
+    const ref = dated.find((x) => stageState(x.s) === 'now') || dated.filter((x) => stageState(x.s) === 'done').sort((x, y) => (x.s.fin > y.s.fin ? -1 : 1))[0] || first;
+    // El proceso como una sola etapa: del inicio de la primera al fin de la última (hasta hoy).
+    const proc = { inicio: first.s.inicio, fin: lastEnd, diasPeso: ref.s.diasPeso };
+    const ro = begun ? rolling7(a, proc) : null, p0 = stageP0(a, first.s, stageNow(a, first.s).sk);
+    return { today, byStart, first, lastEnd, end, begun, ref, proc, ro, P0: p0.p0, p0src: p0.src, p0short: p0.short, pL: ro ? ro.avg : null };
+  }
+  // Resumen del peso: peso inicial, final y diferencia de cada etapa que ya empezó y de todo el proceso. Los pesos van con
+  // 2 decimales y la diferencia se calcula con los valores que se ven, para que la resta cuadre. selId: etapa marcada.
+  function weightSummary(a, dated, selId) {
+    const P = processWeight(a, dated), started = P.byStart.filter((x) => x.s.inicio <= P.today);
+    if (!started.length) return '';
+    const r2 = (v) => (v == null ? null : Math.round(v * 100) / 100);
+    const cell = (p0, src, pF, dF) => { const d = p0 != null && pF != null ? r2(r2(pF) - r2(p0)) : null;
+      return { d, html: `<td class="num">${p0 != null ? `<b>${fmt(p0, 2)}</b><div class="muted small wsum-src">${src}</div>` : '—'}</td>
+        <td class="num">${pF != null ? `<b>${fmt(pF, 2)}</b><div class="muted small wsum-src">media 7 días al ${fmtDate(dF, true)}</div>` : '—'}</td>
+        <td class="num">${d != null ? `<b>${fmtS(d, 2)} kg</b><div class="muted small">${fmtS((d / r2(p0)) * 100, 1)} %</div>` : '—'}</td>` }; };
+    let sum = 0, nSum = 0;
+    const rows = started.map((x) => {
+      const s = x.s, n = stageNow(a, s), p = stageP0(a, s, n.sk), c = cell(p.p0, p.short, n.ro ? n.ro.avg : null, n.ro && n.ro.d);
+      if (c.d != null) { sum += c.d; nSum++; }
+      return `<tr class="${s.id === selId ? 'is-sel' : ''}"><td><b>E${x.i + 1} · ${esc(s.tipo)}</b>${stageState(s) === 'now' ? ' <span class="pill gold">En curso</span>' : ''}<div class="muted small">${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)} · ${stageDur(s)}</div></td>${c.html}</tr>`;
+    }).join('');
+    const tot = cell(P.P0, P.p0short ? `${P.p0short} de E${P.first.i + 1}` : '', P.pL, P.ro && P.ro.d);
+    const diffSum = tot.d != null && nSum === started.length && Math.abs(r2(sum) - tot.d) >= 0.01;
+    const title = tot.d != null && tot.d > 0 ? 'Resumen de aumento de peso' : 'Resumen de pérdida de peso';
+    return `<section class="card mt16">
+      <div class="card-head"><h3>${title}</h3><span class="sub">Peso inicial, final y diferencia por etapa y de todo el proceso</span></div>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t wsum"><thead><tr><th>Etapa</th><th class="num">Peso inicial (kg)</th><th class="num">Peso final (kg)</th><th class="num">Diferencia</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr class="wsum-total"><td><b>Todo el proceso</b><div class="muted small">${fmtDate(P.first.s.inicio, true)} – ${P.ro ? fmtDate(P.ro.d, true) : 'hoy'} · ${started.length} ${started.length === 1 ? 'etapa' : 'etapas'}</div></td>${tot.html}</tr></tfoot></table></div>
+      <div class="card-body hint" style="padding-top:10px">Peso inicial: el anotado en la etapa o, si falta, el promedio de los 7 días previos (o el de su primera semana). Peso final: media de 7 días al último pesaje de la etapa (en la etapa en curso, el peso actual); es la media, no el peso de un día. Todo el proceso: desde el peso inicial de E${P.first.i + 1} hasta la media de 7 días más reciente.${diffSum ? ` La suma de las etapas (${fmtS(r2(sum), 2)} kg) no es igual al total porque hay días entre etapas o pesos iniciales anotados que no coinciden con el final de la etapa anterior.` : ''}</div>
+    </section>`;
+  }
   // Panel de todo el proceso: desde la semana previa a la primera etapa hasta la semana de hoy (o la última, si el proceso
   // ya terminó). Las semanas y las etapas nuevas se suman solas, porque salen de las fechas de las etapas (timeline).
   // Cada semana se evalúa con la meta de su etapa; el «Cómo va» es el de la etapa en curso (o la última que empezó).
   function segPanelAll(a, dated) {
-    const tl = timeline(a), today = todayISO(), cw = currentWeek(a);
-    const byStart = dated.slice().sort((x, y) => (x.s.inicio < y.s.inicio ? -1 : x.s.inicio > y.s.inicio ? 1 : 0));
-    const first = byStart[0], lastEnd = byStart.map((x) => x.s.fin).sort().pop(), end = today < lastEnd ? today : lastEnd, begun = today >= first.s.inicio;
+    const tl = timeline(a), cw = currentWeek(a);
+    const { today, byStart, first, lastEnd, end, begun, ref, proc, ro, P0, p0src, pL } = processWeight(a, dated);
     const kEnd = tl.reduce((m, w, k) => (w.start <= today ? k : m), 0), ks = tl.map((w, k) => k).filter((k) => k <= kEnd);
-    const ref = dated.find((x) => stageState(x.s) === 'now') || dated.filter((x) => stageState(x.s) === 'done').sort((x, y) => (x.s.fin > y.s.fin ? -1 : 1))[0] || first;
-    const nowR = stageNow(a, ref.s), wRef = wkOf(a, nowR.kRef), st = nowR.st;
-    // El proceso como una sola etapa: del inicio de la primera al fin de la última (hasta hoy).
-    const proc = { inicio: first.s.inicio, fin: lastEnd, diasPeso: ref.s.diasPeso };
-    const ro = begun ? rolling7(a, proc) : null, r14 = ro ? rolling14(a, proc) : null;
-    const { p0: P0, src: p0src } = stageP0(a, first.s, stageNow(a, first.s).sk);
-    const pL = ro ? ro.avg : null, dkg = pL != null && P0 != null ? pL - P0 : null, dpct = dkg != null ? (dkg / P0) * 100 : null;
+    const nowR = stageNow(a, ref.s), wRef = wkOf(a, nowR.kRef), st = nowR.st, r14 = ro ? rolling14(a, proc) : null;
+    const dkg = pL != null && P0 != null ? pL - P0 : null, dpct = dkg != null ? (dkg / P0) * 100 : null;
     const wks = ro ? (daysBetween(first.s.inicio, ro.d) + 1) / 7 : 0, rate = dkg != null && wks >= 1 ? weeklyPct(pL, P0, wks) : null;
     const anyGain = byStart.some((x) => isGainLvl(x.s));
     const kpi = (lab, val, note) => `<div class="card kpi"><div class="k-label">${lab}</div><div class="k-value">${val}</div><div class="k-note">${note}</div></div>`;
@@ -3380,7 +3415,7 @@
     const eName = (x) => `E${x.i + 1} · ${esc(x.s.tipo)}`;
     const stRows = byStart.map((x) => {
       const s = x.s, n = stageNow(a, s), { p0 } = stageP0(a, s, n.sk), pF = n.ro ? n.ro.avg : null;
-      const d = pF != null && p0 != null ? pF - p0 : null, pct = d != null ? (d / p0) * 100 : null;
+      const d = pF != null && p0 != null ? pF - p0 : null;
       const w = n.ro ? (daysBetween(s.inicio, n.ro.d) + 1) / 7 : 0, rt = d != null && w >= 1 ? weeklyPct(pF, p0, w) : null;
       const pes = stageDaily(a, s, (v) => num(v.peso)), ad = stageDaily(a, s, (v) => num(v.adh));
       const pl = ((s.diasPeso || []).length) * n.sk.filter((k) => wkOf(a, k).start <= today).length;
@@ -3388,8 +3423,6 @@
         <td class="nowrap">${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)}<div class="muted small">${stageDur(s)}</div></td>
         <td class="stg-meta">${((m) => { const c = m.indexOf(' · '), nb = (x) => esc(x.replace(/ – /g, '\u00a0–\u00a0').replace(/ %/g, '\u00a0%'));
           return c < 0 ? nb(m) : `${esc(m.slice(0, c))}<div class="muted small">${nb(m.slice(c + 3))}</div>`; })(stageMetaShort(s))}</td>
-        <td class="num">${p0 != null ? fmt(p0, 1) : '—'}</td><td class="num">${pF != null ? fmt(pF, 1) : '—'}</td>
-        <td class="num nowrap">${d != null ? `<b>${fmtS(d, 1)} kg</b><div class="muted small">${fmtS(pct, 1)} %</div>` : '—'}</td>
         <td class="num nowrap">${rt != null ? `${fmtS(rt)} %/sem${isGainLvl(s) ? `<div class="muted small">${fmtS((Math.pow(1 + rt / 100, SEM_MES) - 1) * 100)} %/mes</div>` : ''}` : '—'}</td>
         <td class="nowrap"><span class="pill ${n.stt === 'next' ? '' : pillCls[n.st.key]}" title="${esc(n.st.msg)}">${esc(n.stt === 'next' ? 'Próxima' : n.st.label)}</span></td>
         <td class="num">${pes.n}${pl ? `<span class="muted"> / ${pl}</span>` : ''}</td><td class="num">${ad.avg != null ? fmt(ad.avg, 1) : '—'}</td></tr>`;
@@ -3429,11 +3462,12 @@
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).')}
     </div>
+    ${weightSummary(a, dated, null)}
     <section class="card mt16">
       <div class="card-head"><h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span></div>
-      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th><th class="num" title="Peso de partida de la etapa">Inicio (kg)</th><th class="num" title="Media de 7 días al último pesaje de la etapa (en la etapa en curso, el peso actual)">Final (kg)</th><th class="num">Cambio</th><th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th><th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
         <tbody>${stRows}</tbody></table></div>
-      <div class="card-body hint" style="padding-top:10px">Inicio: el peso inicial anotado en la etapa o, si falta, el promedio de los 7 días previos. Final: media de 7 días al último pesaje de la etapa (en la etapa en curso, el peso actual). Ritmo prom.: el cambio de la etapa repartido por semana. Estado: el «Cómo va» de cada etapa. Toca una etapa para verla en detalle.</div>
+      <div class="card-body hint" style="padding-top:10px">Ritmo prom.: el cambio de peso de la etapa (ver el resumen de arriba) repartido por semana. Estado: el «Cómo va» de cada etapa. Toca una etapa para verla en detalle.</div>
     </section>
     <section class="card mt16">
       <div class="card-head"><h3>Evolución del peso · todo el proceso</h3><span class="spacer"></span>

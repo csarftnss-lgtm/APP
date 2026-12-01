@@ -1990,3 +1990,9 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .stg-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
 .legend i.vmark { width: 2px; height: 12px; background: repeating-linear-gradient(180deg, var(--chart-label) 0 3px, transparent 3px 6px) !important; }
 .t td.stg-meta { min-width: 120px; max-width: 190px; white-space: normal; }
+/* Panel: resumen de pérdida de peso (inicial, final y diferencia por etapa y del proceso) */
+.t.wsum td { vertical-align: top; }
+.t.wsum td:first-child { min-width: 150px; }
+.t.wsum tr.is-sel td { background: var(--accent-soft); }
+.t.wsum tfoot td { border-top: 2px solid var(--border-2); border-bottom: 0; background: var(--surface-2); }
+@media (max-width: 560px) { .t.wsum td:first-child { min-width: 118px; } .t.wsum th, .t.wsum td { padding-inline: 7px; } .t.wsum .wsum-src { display: none; } }
