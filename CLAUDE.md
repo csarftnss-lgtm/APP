@@ -53,6 +53,11 @@ Forma de trabajar con el usuario:
 - `index.html` solo tiene la estructura y carga `css/styles.css`, `js/foods.js` y `js/app.js`.
 - **Distribución:** cada comida (`.dm-item`) usa áreas de grilla: arriba el nombre y la comida de ejemplo, abajo la imagen y la hora con las indicaciones; desde 1600 px van en tres columnas (imagen · comida de ejemplo · hora e indicaciones).
 - **Ancho:** `.app` no tiene ancho máximo: usa todo el ancho de la ventana, así que al bajar el zoom del navegador el contenido se amplía en vez de quedar centrado. El panel lateral (`.plan-layout`) mide `clamp(256px, 13vw, 300px)`. La vista previa del documento mantiene el ancho de una hoja A4.
+- **Barra superior:** nunca debe sacar la página de la pantalla.
+  - `#athlete-select` mide como máximo 240 px (190 hasta 1560 px y 160 hasta 1360 px); los nombres largos se cortan con «…». Su tamaño está en el CSS, no en línea.
+  - Se compacta por etapas. Hasta 1560 px, «Salir» y Drive quedan como íconos; Drive conserva el texto si pide conectar, reconectar o elegir versión. «Guardado» (texto en `.ss-t`; `setSaveState` también pone el `title`) solo aparece mientras guarda o si falla, con su texto: un punto verde suelto junto a la nube parecía decir que Drive estaba conectado. Hasta 1360 px se ocultan también el nombre de la app y todo texto de Drive. Desde 1100 px rigen las reglas de siempre.
+  - Respaldo: `.mainnav` tiene `min-width: 0` y scroll propio, así que si algo no cabe se desplaza el menú y no la página.
+  - Probado sin desbordes ni menú escondido de 1101 a 1940 px, con mouse y con pantalla táctil, y con Drive desconectado, al día y en conflicto.
 - `js/app.js` es una sola IIFE con toda la lógica, de unas 4.800 líneas.
 - `js/foods.js` define `window.SEED_FOODS` como `[name, porcion, gpp, kcal, p, c, g]`.
 - **Persistencia:**

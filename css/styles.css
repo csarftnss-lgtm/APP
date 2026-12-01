@@ -100,13 +100,16 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 }
 .brand-text { color: var(--text-2); letter-spacing: .02em; }
 .brand-text b { color: var(--text); font-weight: 700; }
-.mainnav { display: flex; gap: 4px; }
+/* min-width 0 + scroll propio: si aun así no cupiera, el menú se desplaza por dentro y la página no se sale de la pantalla */
+.mainnav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .mainnav a {
   padding: 7px 12px; border-radius: 8px; color: var(--muted); font-weight: 500; white-space: nowrap;
 }
 .mainnav a:hover { color: var(--text); background: var(--surface); }
 .mainnav a.active { color: var(--text); background: var(--surface-2); }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+/* El selector de atleta no crece con el nombre más largo de la lista (los nombres largos se cortan) */
+#athlete-select { width: auto; min-width: 180px; max-width: 240px; height: 34px; text-overflow: ellipsis; }
 .save-state { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .save-state .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .save-state.saving .dot { background: var(--warn); }
@@ -138,7 +141,27 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .gd-info > div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); min-width: 0; }
 .gd-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); line-height: 1.55; }
 .gd-list li { margin-bottom: 4px; }
-@media (max-width: 1280px) { .gd-state .gd-t { display: none; } .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: inline; } }
+/* Barra superior en pantallas medianas (portátiles, tablets en horizontal): se compacta por etapas antes de salirse.
+   Hasta 1560 px: «Salir» y Drive quedan como íconos (con su texto al pasar el mouse); Drive mantiene el texto cuando
+   pide algo (conectar, reconectar o elegir versión). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
+   (rojo, con su texto): un punto verde suelto junto a la nube parecía decir que Drive estaba conectado.
+   Hasta 1360 px se ocultan también el nombre de la app y el texto de Drive (reconectar y elegir versión siguen avisados
+   en la vista; conectar, en el título del botón). */
+@media (max-width: 1560px) {
+  .topbar { gap: 16px; padding: 0 18px; }
+  .topbar-right { gap: 8px; }
+  .mainnav a { padding: 7px 10px; }
+  .save-state .ss-t, .logout-btn span { display: none; }
+  .save-state:not(.saving):not(.error) { display: none; }
+  .save-state.error .ss-t { display: inline; }
+  .gd-state .gd-t { display: none; }
+  .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: inline; }
+  #athlete-select { min-width: 150px; max-width: 190px; }
+}
+@media (max-width: 1360px) {
+  .brand-text, .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: none; }
+  #athlete-select { min-width: 140px; max-width: 160px; }
+}
 @media (max-width: 1100px) { .gd-state .gd-t { display: none !important; } }
 @media (max-width: 560px) {
   .gd-pick, .gd-info { grid-template-columns: 1fr; }

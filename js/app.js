@@ -442,7 +442,8 @@
     const el = $('#save-state'); if (!el) return;
     el.classList.toggle('saving', st === 'saving');
     el.classList.toggle('error', st === 'error');
-    el.lastChild.textContent = st === 'saving' ? (MODE === 'sync' ? 'Sincronizando…' : 'Guardando…') : st === 'error' ? 'Sin sincronizar' : (MODE === 'sync' ? 'Sincronizado' : 'Guardado');
+    // El texto va en su propio span (.ss-t), que la barra oculta en pantallas medianas; el título lo mantiene a mano.
+    el.lastChild.textContent = el.title = st === 'saving' ? (MODE === 'sync' ? 'Sincronizando…' : 'Guardando…') : st === 'error' ? 'Sin sincronizar' : (MODE === 'sync' ? 'Sincronizado' : 'Guardado');
   }
 
   // =====================================================================
@@ -1980,7 +1981,7 @@
     if (CLIENT) {
       // El cliente solo ve su portal: sin selector de atletas ni respaldos.
       $('#mainnav').innerHTML = '';
-      $('#topbar-right').innerHTML = `<span class="save-state" id="save-state"><span class="dot"></span>Sincronizado</span>
+      $('#topbar-right').innerHTML = `<span class="save-state" id="save-state"><span class="dot"></span><span class="ss-t">Sincronizado</span></span>
         ${A() && A().q.nombre ? `<span class="pill gold">${esc(A().q.nombre)}</span>` : ''}${themeBtn()}`;
       setSaveState(saveState);
       return;
@@ -1994,9 +1995,9 @@
     $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${r0 === k ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l}</a>`).join('');
     const a = A();
     $('#topbar-right').innerHTML = `
-      <span class="save-state" id="save-state"><span class="dot"></span>Guardado</span>
+      <span class="save-state" id="save-state" title="Guardado"><span class="dot"></span><span class="ss-t">Guardado</span></span>
       ${gdIndicator()}
-      ${inAth ? `<select class="select" id="athlete-select" style="width:auto;min-width:180px;height:34px" title="Atleta activo">
+      ${inAth ? `<select class="select" id="athlete-select" title="Atleta activo">
         ${S.athletes.map((x) => `<option value="${x.id}" ${a && x.id === a.id ? 'selected' : ''}>${esc(x.q.nombre || 'Sin nombre')}</option>`).join('')}
       </select>` : ''}
       ${inAth ? `<button class="btn sm primary" data-action="newAthlete">${ic('plus', 14)} Atleta</button>` : ''}
