@@ -199,7 +199,7 @@
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
       tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
-      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso
+      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
     };
@@ -3327,8 +3327,8 @@
     </section>
     <section class="card mt16">
       <div class="card-head"><h3>Evolución del peso · E${sel.i + 1}</h3><span class="spacer"></span>
-        <div class="legend"><span><i class="dot" style="background:var(--chart-dots)"></i>Peso diario</span><span><i style="background:var(--accent)"></i>Media de 7 días</span><span><i class="dash14"></i>Media de 14 días</span>${loss ? '<span><i class="band"></i>Rango de pérdida</span>' : kind === 'gain' ? '<span><i class="band"></i>Ritmo de ganancia</span>' : kind === 'rec' ? '<span><i class="band"></i>Meta de la recuperación</span>' : '<span><i class="dash"></i>Trayectoria objetivo</span>'}</div></div>
-      <div class="card-body">${weightChart(a, ks, p0, s)}</div>
+        ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta de la recuperación' : 'Trayectoria objetivo', bandMode(s) === 'line' ? '<i class="dash"></i>' : '<i class="band"></i>']])}</div>
+      <div class="card-body">${weightChart(a, ks, p0, s, chartShow(a))}</div>
     </section>
     <section class="card mt16">
       <div class="card-head"><h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
@@ -3404,11 +3404,12 @@
   function processWeeks(a, today) { const tl = timeline(a), kEnd = tl.reduce((m, w, k) => (w.start <= today ? k : m), 0); return tl.map((w, k) => k).filter((k) => k <= kEnd); }
   // Gráfico del peso de todo el proceso: la meta de cada etapa que ya empezó (desde su propio peso de partida), el peso
   // diario y las medias de 7 y 14 días, con una línea en el inicio de cada etapa. svg: null sin pesajes.
-  function processChart(a, byStart, ks, today) {
+  // show(k): qué se dibuja (por defecto, todo); marks se devuelve igual, para el gráfico de composición corporal.
+  function processChart(a, byStart, ks, today, show = () => true) {
     const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
-    const lines = weightLines(a, ks, Math.min(...byStart.map((x) => minWeighs(x.s))));
-    const goals = byStart.filter((x) => x.s.inicio <= today).map((x) => { const p0 = stageP0(a, x.s, stageNow(a, x.s).sk).p0; return p0 != null ? stageGoalSeries(a, x.s, p0, ks, `E${x.i + 1} · `) : null; }).filter(Boolean);
-    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, marks }) : null };
+    const lines = weightLines(a, ks, Math.min(...byStart.map((x) => minWeighs(x.s))), show);
+    const goals = !show('goal') ? [] : byStart.filter((x) => x.s.inicio <= today).map((x) => { const p0 = stageP0(a, x.s, stageNow(a, x.s).sk).p0; return p0 != null ? stageGoalSeries(a, x.s, p0, ks, `E${x.i + 1} · `) : null; }).filter(Boolean);
+    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, marks: show('marks') ? marks : [], xFrom: show('marks') && marks.length ? Math.min(...marks.map((m) => m.x)) : null }) : null };
   }
   // Composición corporal por semana (la medida elegida en el Panel, a.ui.chartMetric) en las semanas ks.
   function bodyChart(a, ks, marks) {
@@ -3463,7 +3464,7 @@
       prevG = g;
       return head + panelWeekRow(a, k, cw);
     }).join('');
-    const pc = processChart(a, byStart, ks, today), bc = bodyChart(a, ks, pc.marks), metrics = bc.metrics;
+    const pc = processChart(a, byStart, ks, today, chartShow(a)), bc = bodyChart(a, ks, pc.marks), metrics = bc.metrics;
     return `
     <div class="row panel-top">
       <div class="muted">Todo el proceso: cada semana desde la previa a la primera etapa hasta hoy, evaluada con la meta de su etapa. Las semanas y etapas nuevas se suman solas.</div>
@@ -3495,7 +3496,7 @@
     </section>
     <section class="card mt16">
       <div class="card-head"><h3>Evolución del peso · todo el proceso</h3><span class="spacer"></span>
-        <div class="legend"><span><i class="dot" style="background:var(--chart-dots)"></i>Peso diario</span><span><i style="background:var(--accent)"></i>Media de 7 días</span><span><i class="dash14"></i>Media de 14 días</span><span><i class="band"></i>Meta de cada etapa</span><span><i class="vmark"></i>Inicio de etapa</span></div></div>
+        ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', 'Meta de cada etapa', '<i class="band"></i>'], ['marks', 'Inicio de etapa', '<i class="vmark"></i>']])}</div>
       <div class="card-body">${pc.svg || NO_WEIGHTS}</div>
     </section>
     <section class="card mt16">
@@ -3512,21 +3513,38 @@
 
   // Peso diario, media de 7 días y meta de las semanas indicadas: franja del rango de pérdida o trayectoria del % buscado,
   // desde p0 (peso de partida de la etapa s, al día de su inicio).
-  function weightChart(a, ks, p0, s) {
+  function weightChart(a, ks, p0, s, show = () => true) {
     if (!ks) ks = Array.from({ length: weekCount(a) + 1 }, (_, k) => k);
-    const lines = weightLines(a, ks, minWeighs(s)); if (!lines) return NO_WEIGHTS;
-    return chartSVG([...(s && p0 != null ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300 });
+    const lines = weightLines(a, ks, minWeighs(s), show); if (!lines) return NO_WEIGHTS;
+    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300 });
   }
   const NO_WEIGHTS = '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
+  // ---- Qué se ve en el gráfico del peso (Panel y PDF) ----
+  // a.ui.chartOff: claves ocultas (campo opcional de ui, sin migración): 'dots' peso diario, 'ma7' media de 7 días,
+  // 'ma14' media de 14 días, 'goal' meta de la etapa (franja o trayectoria) y 'marks' inicio de cada etapa (todo el proceso).
+  // Siempre queda al menos una serie del peso; si la lista las ocultara todas, se muestran.
+  const WEIGHT_SERIES = ['dots', 'ma7', 'ma14'];
+  const chartOff = (a) => (a && a.ui && Array.isArray(a.ui.chartOff) ? a.ui.chartOff : []);
+  function chartShow(a) {
+    let off = chartOff(a); if (WEIGHT_SERIES.every((k) => off.includes(k))) off = off.filter((k) => !WEIGHT_SERIES.includes(k));
+    return (k) => !off.includes(k);
+  }
+  // Leyenda que también elige: cada elemento se toca para mostrarlo u ocultarlo. items: [clave, nombre, muestra].
+  function chartPick(a, items) {
+    const show = chartShow(a), hidden = items.some(([k]) => !show(k));
+    return `<div class="legend lg-pick" role="group" aria-label="Qué mostrar en el gráfico (también en el PDF)">${items.map(([k, l, i]) => `<button type="button" aria-pressed="${show(k)}" data-action="chartSeries" data-k="${k}" title="${show(k) ? 'Ocultar' : 'Mostrar'} en el gráfico y en el PDF">${i}${esc(l)}</button>`).join('')}${hidden ? '<button type="button" class="lg-all" data-action="chartAll" title="Mostrar todo en el gráfico y en el PDF">Ver todo</button>' : ''}</div>`;
+  }
+  const LG_DOTS = ['dots', 'Peso diario', '<i class="dot" style="background:var(--chart-dots)"></i>'], LG_MA7 = ['ma7', 'Media de 7 días', '<i style="background:var(--accent)"></i>'], LG_MA14 = ['ma14', 'Media de 14 días', '<i class="dash14"></i>'];
   // Peso diario y medias móviles de 7 y 14 días en las semanas ks (m: mínimo de pesajes de la media de 7 días). null sin pesajes.
-  function weightLines(a, ks, m) {
+  // show(k): qué series se dibujan (por defecto, todas).
+  function weightLines(a, ks, m, show = () => true) {
     const t = (d) => parseISO(d).getTime(), daily = [];
     ks.forEach((k) => weekDays(a, k).forEach((d) => { const v = num(dailyOf(a, d).peso); if (v != null) daily.push({ x: t(d), y: v, label: `${fmtDate(d)} · ${fmt(v, 1)} kg` }); }));
     if (!daily.length) return null;
     const d0 = weekStart(a, ks[0]), d1 = wkOf(a, ks[ks.length - 1]).end;
     const mv = movingAvg(a, d0, d1, m).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 7 días ${fmt(p.v, 2)} kg (${p.n} ${p.n === 1 ? 'pesaje' : 'pesajes'})` }));
     const mv14 = movingAvg(a, d0, d1, 2 * m, 14).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 14 días ${fmt(p.v, 2)} kg (${p.n} pesajes)` }));
-    return [{ pts: daily, color: 'var(--chart-dots)', type: 'dots' }, { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true }, { pts: mv, color: 'var(--accent)', type: 'mline' }];
+    return [['dots', { pts: daily, color: 'var(--chart-dots)', type: 'dots' }], ['ma14', { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true }], ['ma7', { pts: mv, color: 'var(--accent)', type: 'mline' }]].filter(([k]) => show(k)).map(([, x]) => x);
   }
   // Meta de la etapa s en el gráfico, desde p0 (su peso de partida) y semana a semana en las semanas ks que son suyas:
   // franja del rango de pérdida o del ritmo de ganancia, meta de la recuperación o trayectoria del % buscado.
@@ -3544,12 +3562,14 @@
     return mode === 'line' ? { pts: line, color: 'var(--muted)', type: 'dash' } : { pts: band, color: 'var(--ok)', type: 'band' };
   }
 
-  // marks: líneas verticales con nombre ({ x, label, title }), p. ej. el inicio de cada etapa.
-  function chartSVG(series, { height = 280, fmtY = (v) => v, marks = [] } = {}) {
+  // marks: líneas verticales con nombre ({ x, label, title }), p. ej. el inicio de cada etapa. xFrom: el eje x parte a más
+  // tardar en esa fecha (para que se vea la línea de la primera etapa aunque los datos visibles empiecen después).
+  function chartSVG(series, { height = 280, fmtY = (v) => v, marks = [], xFrom = null } = {}) {
     const W = 1000, H = height, L = 52, R = 18, Tp = 14, B = 30;
     const all = series.flatMap((s) => s.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
     let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
+    if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
     if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
     let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
     const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
@@ -5077,7 +5097,9 @@
     };
     const weekTable = (rows) => ({ t: 'table', head: weekHead, right: [0, 0, 1, 1, 1, 0, 1, 1, 1], stCol: 5, noWrap: [0, 1, 3, 4], widths: ['auto', 'auto', 'auto', 'auto', 'auto', '*', 'auto', 'auto', 'auto'], rows });
     const stShort = (s) => { const m = stageMetaShort(s), c = m.indexOf(' · '); return c < 0 ? [m, ''] : [m.slice(0, c), m.slice(c + 3)]; };
-    const legend = (...goal) => [{ k: 'dots', label: 'Peso diario' }, { k: 'ma7', label: 'Media de 7 días' }, { k: 'ma14', label: 'Media de 14 días' }, ...goal];
+    // Lo que se ve en el gráfico del Panel es lo que va al PDF (a.ui.chartOff), y la leyenda lleva solo eso.
+    const show = chartShow(a), LG_KEY = { dots: 'dots', ma7: 'ma7', ma14: 'ma14', band: 'goal', goal: 'goal', vmark: 'marks' };
+    const legend = (...goal) => [{ k: 'dots', label: 'Peso diario' }, { k: 'ma7', label: 'Media de 7 días' }, { k: 'ma14', label: 'Media de 14 días' }, ...goal].filter((x) => show(LG_KEY[x.k]));
     const compLegend = [{ k: 'comp', label: 'Promedio de cada semana' }];
     const kinds = new Set(), notes = (extra) => [
       'Peso promedio: el promedio de los pesajes de la semana. % de cambio: el promedio de la semana frente al de los 7 días anteriores (la semana 1, frente a la semana previa a la etapa).',
@@ -5105,7 +5127,7 @@
           stat('Peso inicial', kg(P0.p0), P0.short), stat(N.stt === 'done' ? 'Peso final' : 'Peso actual', kg(pF), ro ? `media de 7 días al ${fmtDate(ro.d, true)}` : 'sin pesajes'),
           stat('Diferencia', d != null ? `${fmtS(d, 2)} kg` : '—', d != null ? `${fmtS((d / r2(P0.p0)) * 100, 1)} %${rt != null ? ` · ${fmtS(rt)} % por semana` : ''}` : ''),
           change, ...dayStats(v, meta, np * past, 'días con peso / días de pesaje de la etapa')] },
-        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s)), legend: legend(goalLg) },
+        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s, show)), legend: legend(goalLg) },
         { t: 'h', text: 'Semanas de la etapa' }, weekTable(ks.map(weekRow)),
         ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
         { t: 'note', items: notes() }];
@@ -5120,7 +5142,7 @@
     const evals = ks.filter((k) => { const w = wkOf(a, k); return w.s && w.start <= today; }).map((k) => status(a, k)), judged = evals.filter((x) => x.key !== 'none');
     const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
     const v = avgs({ inicio: P.first.s.inicio, fin: P.end }), procWk = P.begun ? Math.ceil((daysBetween(P.first.s.inicio, P.end) + 1) / 7) : 0;
-    const pc = processChart(a, P.byStart, ks, today), bc = bodyChart(a, ks, pc.marks);
+    const pc = processChart(a, P.byStart, ks, today, show), bc = bodyChart(a, ks, pc.marks);
     let prevG = null; const wkRows = [];
     ks.forEach((k) => { const w = wkOf(a, k), s = w.s || (w.pre ? w.forS : null), g = s ? s.id : '__gap', x = s && dated.find((y) => y.s === s);
       if (g !== prevG) wkRows.push({ group: x ? `E${x.i + 1} · ${s.tipo} · ${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)} · ${stageMetaShort(s)}` : 'Sin etapa · días entre etapas' });
@@ -5921,6 +5943,17 @@
     // Panel: por etapa o todo el proceso; desde todo el proceso, tocar una etapa la abre en el Panel por etapa.
     panelMode(el) { A().ui.panelAll = el.dataset.v === 'all'; save(); render(); },
     segPdf() { segPdf(); },
+    // Gráfico del peso: mostrar u ocultar una serie (siempre queda al menos una del peso) o volver a mostrar todo.
+    chartSeries(el) {
+      const a = A(), k = el.dataset.k, off = chartOff(a).slice(), i = off.indexOf(k);
+      if (i >= 0) off.splice(i, 1);
+      else {
+        if (WEIGHT_SERIES.includes(k) && WEIGHT_SERIES.every((x) => x === k || off.includes(x))) { toast('Deja visible al menos una: peso diario, media de 7 días o media de 14 días.'); return; }
+        off.push(k);
+      }
+      a.ui.chartOff = off; save(); render();
+    },
+    chartAll() { A().ui.chartOff = []; save(); render(); },
     panelGoStage(el) { const a = A(); a.ui.panelAll = false; a.ui.panelStage = el.dataset.id; save(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); },
     goToday() {
       const a = A(), k = currentWeek(a);
