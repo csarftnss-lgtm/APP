@@ -3076,21 +3076,39 @@
   // otra fila del mismo grupo (frutas: 60 kcal · 15 g de carbohidratos). No son cálculos exactos. Son las mismas para todos
   // los atletas; si la etapa vigente es de pérdida, se recuerda que en déficit avanzado conviene pesar en gramos.
   const EXCHANGES = Array.isArray(window.EXCHANGE_TABLES) ? window.EXCHANGE_TABLES : [];
+  const EX_NOTE_B = 'Referencia rápida, no un cálculo exacto.';
+  const EX_NOTE = 'Sirve para intercambiar un alimento por otro sin pesar. En etapas más avanzadas de déficit se necesita pesar en gramos para una mayor exactitud; en etapas como mantenimiento, volumen o recomposición, esta tabla es útil.';
+  // «1/2 taza de arándanos = 1 unidad chica de manzana»: dos filas del grupo como ejemplo de equivalencia.
+  const exExample = (g) => { const x = g.items[0], y = g.items[5] || g.items[1]; return x && y ? `${x[2]} de ${String(x[0]).toLowerCase()} = ${y[2]} de ${String(y[0]).toLowerCase()}` : ''; };
+  const exHalves = (g) => { const h = Math.ceil(g.items.length / 2); return [g.items.slice(0, h), g.items.slice(h)]; };
+  // Intercambio de porciones en el documento (vista previa y HTML para imprimir): las mismas tablas, en dos columnas.
+  // Las kcal y los macros de 1 porción solo van si el documento muestra calorías y macros (docMac).
+  function exchangeDocHtml(a) {
+    const mac = docMac(a), tb = (rows) => `<table class="pd-ex-t"><thead><tr><th>Alimento</th><th>Porción</th><th>Medida casera</th></tr></thead><tbody>${rows.map(([n, gr, m]) => `<tr><td><b>${esc(n)}</b></td><td>${fmt(gr)} g</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table>`;
+    return `<p class="pd-note"><b>${EX_NOTE_B}</b> ${EX_NOTE}</p>` + EXCHANGES.map((g) => { const [h1, h2] = exHalves(g);
+      return `<div class="pd-day"><div class="pm-head"><div><div class="pm-eyebrow">Intercambio de porciones</div><h2 class="pd-h">${esc(g.name)}</h2></div>
+        ${mac ? `<div class="pm-targets">1 porción = <b>${fmt(g.kcal)} kcal</b><br>Proteínas ${fmt(g.p)} g · Carbohidratos ${fmt(g.c)} g · Grasas ${fmt(g.g)} g</div>` : ''}</div>
+        <div class="pd-ex-cols">${tb(h1)}${tb(h2)}</div>
+        <p class="pd-foot">Cada fila es 1 porción y equivale a cualquier otra de esta tabla: por ejemplo, ${esc(exExample(g))}.</p></div>`; }).join('');
+  }
   function viewExchange(a) {
     const cur = currentStage(a), loss = cur && stageKind(cur.s) === 'loss';
     const table = (rows) => `<table class="t ex-t"><thead><tr><th>Alimento</th><th class="num">Porción</th><th>Medida casera</th></tr></thead>
       <tbody>${rows.map(([n, gr, m]) => `<tr><td><b>${esc(n)}</b></td><td class="num nowrap">${fmt(gr)} g</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table>`;
     const groups = EXCHANGES.map((g) => {
-      const half = Math.ceil(g.items.length / 2);
+      const [h1, h2] = exHalves(g);
       return `<section class="card mt16 ex-group" aria-labelledby="ex-${esc(g.id)}">
         <div class="card-head"><h3 id="ex-${esc(g.id)}">${esc(g.name)}</h3><span class="sub">${g.items.length} alimentos</span><span class="spacer"></span>
           <div class="ex-per"><span class="muted">1 porción =</span> <b class="kc">${fmt(g.kcal)} kcal</b> · <span class="kp">P ${fmt(g.p)} g</span> · <span class="kcarb">C ${fmt(g.c)} g</span> · <span class="kg">G ${fmt(g.g)} g</span></div></div>
-        <div class="ex-cols">${table(g.items.slice(0, half))}${table(g.items.slice(half))}</div>
-        <div class="card-body hint">Cada fila es <b>1 porción</b> y equivale a cualquier otra de esta tabla: por ejemplo, ${esc(String(g.items[0][2]))} de ${esc(String(g.items[0][0]).toLowerCase())} = ${esc(String(g.items[5] ? g.items[5][2] : g.items[1][2]))} de ${esc(String((g.items[5] || g.items[1])[0]).toLowerCase())}.</div>
+        <div class="ex-cols">${table(h1)}${table(h2)}</div>
+        <div class="card-body hint">Cada fila es <b>1 porción</b> y equivale a cualquier otra de esta tabla: por ejemplo, ${esc(exExample(g))}.</div>
       </section>`;
     }).join('');
-    return `<div class="callout mt16 ex-note"><b>Referencia rápida, no un cálculo exacto.</b> Sirve para intercambiar un alimento por otro sin pesar.
-      En etapas más avanzadas de déficit se necesita pesar en gramos para una mayor exactitud; en etapas como mantenimiento, volumen o recomposición, esta tabla es útil.
+    const on = docOn(a, 'inter');
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="inter" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? 'Va después de las minutas, en su propia hoja.' : 'Este atleta no la recibe en el documento.'}</span></div>
+    <div class="callout mt16 ex-note"><b>${EX_NOTE_B}</b> ${EX_NOTE}
       ${loss ? `<div class="mt8"><span class="pill warn">Etapa vigente: E${cur.i + 1} · ${esc(cur.s.tipo)}</span> <span class="small">En déficit, sobre todo si es avanzado, conviene indicar los gramos.</span></div>` : ''}</div>
       ${groups || '<div class="card card-pad muted center mt16">Aún no hay tablas de intercambio.</div>'}`;
   }
@@ -4524,6 +4542,7 @@
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#f0cd82);font-size:12px}
     .pm-step td{font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:10px;color:var(--pm-ink,#8a6a1f);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#4a3a12);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
     .pm-opt.is-cur{background:var(--pm-soft2,#faf3de);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
     .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d8b15f);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fffdf7);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
@@ -4713,7 +4732,7 @@
     <tbody>${tb.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['min', 'Minuta ejemplo'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['min', 'Minuta ejemplo'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -4725,7 +4744,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -4812,11 +4831,12 @@
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
         + land
+        + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)));
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
-    const html = { planif, cal: calHtml, min: minutas, dist: dist + notes, seg };
+    const html = { planif, cal: calHtml, min: minutas, inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
@@ -5084,6 +5104,14 @@
       minutas.push(...pdfMinutaGrid(kit, dt, data, fs, ih, mac));
     }
 
+    // Intercambio de porciones: las tablas en dos columnas (las kcal y macros de 1 porción, solo con docMac)
+    const inter = [Object.assign(box({ text: [{ text: `${EX_NOTE_B} `, bold: true }, EX_NOTE], fontSize: 8.5 }, 0), { margin: [0, 0, 0, 12] })];
+    EXCHANGES.forEach((g) => {
+      const [h1, h2] = exHalves(g), tbl = (rows) => ({ table: { headerRows: 1, widths: ['*', 'auto', 'auto'], body: [[th('Alimento'), th('Porción', 'right'), th('Medida casera')]].concat(rows.map(([n, gr, m]) => [{ text: n, bold: true }, { text: `${fmt(gr)} g`, alignment: 'right', noWrap: true }, { text: m, noWrap: true }])) }, layout: Object.assign({}, lines, { paddingTop: () => 4, paddingBottom: () => 4 }), fontSize: 9 });
+      inter.push({ margin: [0, 0, 0, 16], stack: dayHead('Intercambio de porciones', g.name, mac ? `1 porción = ${fmt(g.kcal)} kcal\nProteínas ${fmt(g.p)} g · Carbohidratos ${fmt(g.c)} g · Grasas ${fmt(g.g)} g` : '')
+        .concat([{ columns: [tbl(h1), tbl(h2)], columnGap: 18 }, { text: `Cada fila es 1 porción y equivale a cualquier otra de esta tabla: por ejemplo, ${exExample(g)}.`, fontSize: 8, color: '#444', margin: [0, 6, 0, 0] }]) });
+    });
+
     // 4 · Distribución de las comidas
     const dist = [];
     a.dayTypes.forEach((dt) => {
@@ -5129,7 +5157,7 @@
         layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#e3e3e3', paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 7, paddingBottom: () => 7 }, fontSize: 11 },
     ];
     // Cada apartado parte en hoja nueva: horizontal la minuta, vertical los demás.
-    const nodes = { planif, cal: calPdf, min: minutas, dist, seg }, content = coverNodes().concat(tocNodes);
+    const nodes = { planif, cal: calPdf, min: minutas, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -6033,6 +6061,8 @@
       }, 'Agregar');
       setTimeout(() => $('#m-note')?.focus(), 30);
     },
+    // Desde Menú diario › Intercambio de porciones: abre Descargar planificación en su hoja.
+    exPreview(el, ev) { if (ev) ev.preventDefault(); go('plan/minuta'); setTimeout(() => { const t = document.querySelector('.mn-part[data-part="inter"]'); if (t) t.scrollIntoView({ block: 'start' }); }, 120); },
     docJump(el) { const t = document.querySelector(`.mn-part[data-part="${CSS.escape(el.dataset.k)}"]`); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); },
     docAll(el) { const a = A(); a.ui.docOff = el.dataset.v === '1' ? [] : docParts(a).map(([k]) => k); save(); render(); },
 
