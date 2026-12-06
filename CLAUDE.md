@@ -59,7 +59,7 @@ Forma de trabajar con el usuario:
   - Respaldo: `.mainnav` tiene `min-width: 0` y scroll propio, así que si algo no cabe se desplaza el menú y no la página.
   - Probado sin desbordes ni menú escondido de 1101 a 1940 px, con mouse y con pantalla táctil, y con Drive desconectado, al día y en conflicto.
 - `js/app.js` es una sola IIFE con toda la lógica, de unas 4.800 líneas.
-- `js/foods.js` define `window.SEED_FOODS` como `[name, porcion, gpp, kcal, p, c, g]`.
+- `js/foods.js` define `window.SEED_FOODS` como `[name, porcion, gpp, kcal, p, c, g]` y, al final, `window.EXCHANGE_TABLES` (tablas de intercambio de porciones).
 - **Persistencia:**
   - El estado `S` vive en IndexedDB `prepcoach` → `kv` → `state`. Si falla, usa localStorage `prepcoach-state`.
   - Otras claves de localStorage: `prepcoach-theme`, `prepcoach-route`, `prepcoach-collapsed`, `prepcoach-sb` y `prepcoach-auth`. `prepcoach-auth` también puede estar en sessionStorage.
@@ -158,12 +158,13 @@ Forma de trabajar con el usuario:
 - **Diferencias frente a la ★** (`diffTag`): en «Equivalencia con ★», en la fila de diferencia de la tabla y en las fuentes por pasos, menos = verde (`less`), igual = azul (`same`, con margen `DIFF_TOL`: ±10 kcal y ±1 g) y más = rojo (`more`). Igual para kcal y los tres macros.
   - Al imprimir (`optPrint`) van todas las fuentes de cada lista («Carbohidratos · elige 1»); una fuente con varios alimentos va en una fila («Lechuga + Tomate»). Igual en el portal del cliente (`planSnapshot` incluye `steps`), el recetario y copiar/pegar.
   - Campo opcional: las opciones existentes no cambian, así que no hubo migración.
-- **Menú diario › Resumen** (`viewMenuSummary`, `a.ui.menuView = 'resumen'`): pestaña y entrada del menú lateral después del último tipo de día y antes de Recetario. Arriba, una tabla con el total de cada tipo de día (suma de las opciones ★, `dayTotals`) frente a la meta de la etapa elegida (`menuTargets`) y su adecuación. Debajo, una tarjeta por tipo de día con lo que aporta cada comida (kcal, P, C, G y % de las kcal del día de su opción ★, sin los alimentos) y, al pie, el total, la meta y la adecuación. Tocar una comida (`summaryMeal`) abre su tipo de día. En el celular la tabla de arriba deja solo kcal, meta y adecuación.
+- **Menú diario › Intercambio de porciones** (`viewExchange`, `a.ui.menuView = 'intercambio'`): pestaña y entrada del menú lateral justo después del último tipo de día (antes de Resumen), con el ícono `swap`. Muestra las tablas de `window.EXCHANGE_TABLES` (al final de `js/foods.js`): `{ id, name, kcal, p, c, g, items: [[alimento, gramos, medida casera]] }`, cada fila = 1 porción, equivalente a cualquier otra del grupo. Por ahora solo Frutas (34, de la planilla del usuario; 1 porción = 60 kcal · 15 g de carbohidratos). Son las mismas para todos los atletas. Una nota dice que es una referencia rápida, no un cálculo exacto: en déficit avanzado conviene pesar en gramos; en mantenimiento, volumen o recomposición es útil (si la etapa vigente es de pérdida, lo recuerda). Para sumar grupos, agrégalos al final de `EXCHANGE_TABLES`.
+- **Menú diario › Resumen** (`viewMenuSummary`, `a.ui.menuView = 'resumen'`): pestaña y entrada del menú lateral después de Intercambio de porciones y antes de Recetario. Arriba, una tabla con el total de cada tipo de día (suma de las opciones ★, `dayTotals`) frente a la meta de la etapa elegida (`menuTargets`) y su adecuación. Debajo, una tarjeta por tipo de día con lo que aporta cada comida (kcal, P, C, G y % de las kcal del día de su opción ★, sin los alimentos) y, al pie, el total, la meta y la adecuación. Tocar una comida (`summaryMeal`) abre su tipo de día. En el celular la tabla de arriba deja solo kcal, meta y adecuación.
 - **Recetario:**
   - Está en `S.recipes` y es global, compartido entre atletas.
   - Se guarda desde una opción del menú y se agrupa por tiempo de comida.
   - Se puede agregar como opción en cualquier comida de cualquier tipo de día.
-  - Vista: `a.ui.menuView = 'dia' | 'resumen' | 'recetas'`.
+  - Vista: `a.ui.menuView = 'dia' | 'intercambio' | 'resumen' | 'recetas'`.
 - **Descargar planificación:**
   - `planDocBody` dibuja la vista previa y `planPdfDef` arma el PDF.
   - `a.ui.docOff` lista los apartados que no se imprimen: `planif`, `cal`, `min:<idTipoDía>`, `dist` y `seg`. Los apartados se renumeran.

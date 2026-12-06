@@ -80,6 +80,7 @@
     eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>',
     eyeOff: '<path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.4 18.4 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M1 1l22 22"/>',
     arrowR: '<path d="M5 12h14M13 5l7 7-7 7"/>',
+    swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
     sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
@@ -199,7 +200,7 @@
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
       tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
-      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
+      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
     };
@@ -2375,7 +2376,7 @@
     const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab !== 'menu' ? '' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : '';
+    const a = A(), segLabel = tab !== 'menu' ? '' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
@@ -2454,8 +2455,8 @@
     const initials = (a.q.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     const sub = (k) => {
       if ((k === 'menu' || k === 'dist') && k === tab) {
-        const mv = k === 'menu' ? a.ui.menuView : 'dia', rec = mv === 'recetas', res = mv === 'resumen', other = rec || res;
-        return `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id && !other ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="${k}" ${d.id === cur.id && !other ? 'aria-current="true"' : ''}><span class="sw" style="background:${d.color}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}${k === 'menu' ? `<button class="sb-subitem ${res ? 'active' : ''}" data-action="menuView" data-v="resumen" ${res ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('calc', 13)}</span><span class="sb-text">Resumen</span></button><button class="sb-subitem ${rec ? 'active' : ''}" data-action="menuView" data-v="recetas" ${rec ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('book', 13)}</span><span class="sb-text">Recetario</span></button>` : ''}</div>`;
+        const mv = k === 'menu' ? a.ui.menuView : 'dia', rec = mv === 'recetas', res = mv === 'resumen', inter = mv === 'intercambio', other = rec || res || inter;
+        return `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id && !other ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="${k}" ${d.id === cur.id && !other ? 'aria-current="true"' : ''}><span class="sw" style="background:${d.color}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}${k === 'menu' ? `<button class="sb-subitem ${inter ? 'active' : ''}" data-action="menuView" data-v="intercambio" ${inter ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('swap', 13)}</span><span class="sb-text">Intercambio de porciones</span></button><button class="sb-subitem ${res ? 'active' : ''}" data-action="menuView" data-v="resumen" ${res ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('calc', 13)}</span><span class="sb-text">Resumen</span></button><button class="sb-subitem ${rec ? 'active' : ''}" data-action="menuView" data-v="recetas" ${rec ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('book', 13)}</span><span class="sb-text">Recetario</span></button>` : ''}</div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -2483,9 +2484,10 @@
 
   // withRec: agrega «Resumen» y «Recetario» junto a los tipos de día (solo en Menú diario).
   function daySeg(a, extra = '', withRec = false) {
-    const cur = activeDay(a), mv = withRec ? a.ui.menuView : 'dia', rec = mv === 'recetas' || mv === 'resumen';
+    const cur = activeDay(a), mv = withRec ? a.ui.menuView : 'dia', rec = mv === 'recetas' || mv === 'resumen' || mv === 'intercambio';
     return `<div class="daytype-head no-print">
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" data-action="setDay" data-id="${d.id}"><span class="sw" style="background:${d.color}"></span>${esc(d.name)}</button>`).join('')}</div>
+      ${withRec ? `<div class="seg"><button class="${mv === 'intercambio' ? 'active' : ''}" data-action="menuView" data-v="intercambio" title="Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro">${ic('swap', 14)} Intercambio de porciones</button></div>` : ''}
       ${withRec ? `<div class="seg"><button class="${mv === 'resumen' ? 'active' : ''}" data-action="menuView" data-v="resumen" title="Kcal y macros de cada tipo de día y lo que aporta cada comida">${ic('calc', 14)} Resumen</button></div>
       <div class="seg"><button class="${mv === 'recetas' ? 'active' : ''}" data-action="menuView" data-v="recetas" title="Recetas guardadas, por tiempo de comida">${ic('book', 14)} Recetario <span class="seg-n">${recipesOf().length}</span></button></div>` : ''}
       ${rec ? '' : `<button class="btn sm ghost" data-action="addDayType">${ic('plus', 14)} Tipo de día</button>
@@ -2892,6 +2894,7 @@
   function viewMenu() {
     if (A().ui.menuView === 'recetas') return `${daySeg(A(), '', true)}${viewRecetario(A())}`;
     if (A().ui.menuView === 'resumen') return `${daySeg(A(), '', true)}${viewMenuSummary(A())}`;
+    if (A().ui.menuView === 'intercambio') return `${daySeg(A(), '', true)}${viewExchange(A())}`;
     const a = A(), dt = activeDay(a), di = a.dayTypes.indexOf(dt), ms = menuStageOf(a), t = menuTargets(a, dt), tot = dayTotals(dt);
     // Etapa de las metas: se elige aquí (a.ui.menuStage); por defecto, la vigente.
     const cur = currentStage(a), opts = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageFull(x.s));
@@ -3066,6 +3069,30 @@
       </div>
       </div>
     </section>`;
+  }
+
+  // ---------------- Intercambio de porciones (Plan › Menú diario) ----------------
+  // Tablas de referencia rápida (js/foods.js › EXCHANGE_TABLES): cada fila es 1 porción del grupo y equivale a cualquier
+  // otra fila del mismo grupo (frutas: 60 kcal · 15 g de carbohidratos). No son cálculos exactos. Son las mismas para todos
+  // los atletas; si la etapa vigente es de pérdida, se recuerda que en déficit avanzado conviene pesar en gramos.
+  const EXCHANGES = Array.isArray(window.EXCHANGE_TABLES) ? window.EXCHANGE_TABLES : [];
+  function viewExchange(a) {
+    const cur = currentStage(a), loss = cur && stageKind(cur.s) === 'loss';
+    const table = (rows) => `<table class="t ex-t"><thead><tr><th>Alimento</th><th class="num">Porción</th><th>Medida casera</th></tr></thead>
+      <tbody>${rows.map(([n, gr, m]) => `<tr><td><b>${esc(n)}</b></td><td class="num nowrap">${fmt(gr)} g</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table>`;
+    const groups = EXCHANGES.map((g) => {
+      const half = Math.ceil(g.items.length / 2);
+      return `<section class="card mt16 ex-group" aria-labelledby="ex-${esc(g.id)}">
+        <div class="card-head"><h3 id="ex-${esc(g.id)}">${esc(g.name)}</h3><span class="sub">${g.items.length} alimentos</span><span class="spacer"></span>
+          <div class="ex-per"><span class="muted">1 porción =</span> <b class="kc">${fmt(g.kcal)} kcal</b> · <span class="kp">P ${fmt(g.p)} g</span> · <span class="kcarb">C ${fmt(g.c)} g</span> · <span class="kg">G ${fmt(g.g)} g</span></div></div>
+        <div class="ex-cols">${table(g.items.slice(0, half))}${table(g.items.slice(half))}</div>
+        <div class="card-body hint">Cada fila es <b>1 porción</b> y equivale a cualquier otra de esta tabla: por ejemplo, ${esc(String(g.items[0][2]))} de ${esc(String(g.items[0][0]).toLowerCase())} = ${esc(String(g.items[5] ? g.items[5][2] : g.items[1][2]))} de ${esc(String((g.items[5] || g.items[1])[0]).toLowerCase())}.</div>
+      </section>`;
+    }).join('');
+    return `<div class="callout mt16 ex-note"><b>Referencia rápida, no un cálculo exacto.</b> Sirve para intercambiar un alimento por otro sin pesar.
+      En etapas más avanzadas de déficit se necesita pesar en gramos para una mayor exactitud; en etapas como mantenimiento, volumen o recomposición, esta tabla es útil.
+      ${loss ? `<div class="mt8"><span class="pill warn">Etapa vigente: E${cur.i + 1} · ${esc(cur.s.tipo)}</span> <span class="small">En déficit, sobre todo si es avanzado, conviene indicar los gramos.</span></div>` : ''}</div>
+      ${groups || '<div class="card card-pad muted center mt16">Aún no hay tablas de intercambio.</div>'}`;
   }
 
   // ---------------- Resumen (Plan › Menú diario › Resumen) ----------------
@@ -5569,7 +5596,7 @@
     },
 
     setDay(el) { A().activeDay = el.dataset.id; A().ui.menuView = 'dia'; commit(); },
-    menuView(el) { const v = el.dataset.v; A().ui.menuView = v === 'recetas' || v === 'resumen' ? v : 'dia'; save(); go('plan/menu'); },
+    menuView(el) { const v = el.dataset.v; A().ui.menuView = v === 'recetas' || v === 'resumen' || v === 'intercambio' ? v : 'dia'; save(); go('plan/menu'); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
       const a = A(), id = el.dataset.id; a.activeDay = el.dataset.day; a.ui.menuView = 'dia'; collapsed.delete(id); saveCollapsed(); save(); go('plan/menu');

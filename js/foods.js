@@ -158,3 +158,21 @@ window.SEED_FOODS = [
   ["Mandarinas", "2 unidades chicas", 180, 95.4, 1.5, 24, 0.6],
   ["Go light", "1 vaso (preparado)", 200, 0, 0, 0, 0]
 ];
+
+// Tablas de intercambio de porciones (Plan › Menú diario › Intercambio de porciones). Referencia rápida, no cálculo exacto:
+// cada fila es 1 porción del grupo y equivale a cualquier otra fila del mismo grupo.
+// { id, name, kcal, p, c, g (aporte de 1 porción), items: [[alimento, gramos de 1 porción, medida casera], …] }.
+// Para sumar un grupo (cereales, lácteos…), agrégalo al final de la lista.
+window.EXCHANGE_TABLES = [
+  { id: 'frutas', name: 'Frutas', kcal: 60, p: 0, c: 15, g: 0, items: [
+    ['Arándanos', 120, '1/2 taza'], ['Frutilla', 200, '1 1/2 taza'], ['Frambuesa', 130, '1 taza'], ['Granada', 70, '1/2 unidad chica'],
+    ['Mandarina', 180, '2 unidades chicas'], ['Manzana', 100, '1 unidad chica'], ['Mora', 120, '1/2 taza'], ['Pera', 100, '1 unidad chica'],
+    ['Pepino dulce', 240, '1 unidad grande'], ['Piña', 120, '3/4 taza'], ['Caqui', 90, '1 unidad chica'], ['Cereza', 90, '15 unidades'],
+    ['Ciruela', 110, '3 unidades'], ['Chirimoya', 90, '1/4 de unidad'], ['Damasco', 120, '3 unidades'], ['Durazno', 130, '1 unidad regular'],
+    ['Kiwi', 100, '2 unidades chicas'], ['Mango', 90, '1/2 taza'], ['Membrillo', 100, '1 unidad chica'], ['Naranja', 120, '1 unidad regular'],
+    ['Níspero', 120, '7 unidades'], ['Pomelo', 200, '1 unidad chica'], ['Papaya', 400, '3 unidades'], ['Sandía', 200, '1 1/4 taza'],
+    ['Tuna', 150, '2 unidades medianas'], ['Ciruelas secas', 30, '3 unidades'], ['Damascos secos', 30, '3 unidades'], ['Higos frescos', 80, '2 unidades'],
+    ['Higos secos', 25, '2 unidades'], ['Huesillo', 30, '1 unidad'], ['Melón', 180, '1 taza'], ['Pasas', 20, '20 unidades'],
+    ['Plátano', 60, '1/2 unidad'], ['Uva', 90, '10 unidades'],
+  ] },
+];
