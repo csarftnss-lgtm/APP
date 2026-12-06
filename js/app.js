@@ -1151,6 +1151,10 @@
     return t;
   }
   const adq = (v, t) => (t ? (v / t) * 100 : null);
+  // Barra de adecuación (Distribución y total del día del Menú diario): llega hasta el 125 % de la meta, con la zona
+  // adecuada (95 – 105 %) rayada y una marca en el 100 %. c: color del macro.
+  const ADQ_MAX = 125;
+  const adqBar = (p, c) => `<div class="progress vs"${c ? ` style="--c:${c}"` : ''} aria-hidden="true"><i class="vs-ok" style="left:${(95 / ADQ_MAX) * 100}%;width:${(10 / ADQ_MAX) * 100}%"></i><span style="width:${((clamp(p || 0, 0, ADQ_MAX) / ADQ_MAX) * 100).toFixed(1)}%"></span><i class="vs-100" style="left:${(100 / ADQ_MAX) * 100}%"></i></div>`;
   function adqCls(p) { if (p == null) return 'muted'; const d = Math.abs(p - 100); return d <= 5 ? 'sum-ok' : d <= 10 ? 'kc' : 'sum-bad'; }
 
   // =====================================================================
@@ -2561,7 +2565,7 @@
     return `<div class="tg-wrap"><div class="target-grid">${items.map(([l, u, v, tot, c, k]) => `<div class="target" style="--c:${c}">
       <div class="t-l"><span class="tl-full">${l}</span><span class="tl-short">${SHORT[l]}</span></div><div class="t-v">${fmt(v)}<small> ${u}</small></div>
       <div class="t-s">${k ? `${peso && v != null ? fmt(v / peso, 2) + ' g/kg · ' : ''}${t.kcal && v != null ? fmt((v * k / t.kcal) * 100) + '%' : ''}` : 'objetivo diario'}</div>
-      ${totals ? `<div class="progress"><span style="width:${clamp(adq(tot, v) || 0, 0, 100)}%"></span></div><div class="t-s t-adq mt8"><span>${totLabel}: <b>${fmt(tot)}</b> ${u}</span>${dpill(`${fmt(adq(tot, v))}%`, adqPill[adqCls(adq(tot, v))])}</div>` : ''}
+      ${totals ? `${adqBar(adq(tot, v))}<div class="t-s t-adq mt8"><span>${totLabel}: <b>${fmt(tot)}</b> ${u}</span>${dpill(`${fmt(adq(tot, v))}%`, adqPill[adqCls(adq(tot, v))])}</div>` : ''}
     </div>`).join('')}</div></div>`;
   }
 
@@ -2716,12 +2720,13 @@
     // Líneas: mantenimiento (GET) y objetivo diario de la calculadora. La etiqueta de la más alta va sobre su línea y la otra bajo la suya.
     const max = Math.max(...vals, rc.get, rc.obj) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2), objUp = rc.obj > rc.get;
     const ref = (cls, v, l, up) => `<div class="wkc-ref ${cls} ${up ? 'up' : 'down'}" style="bottom:${pc(v)}%"><span>${l} · ${fmt(v)}</span></div>`;
-    const bars = wp.days.map((dt, d) => `<div class="wkc-col" title="${WEEK[d]} · ${esc(dt.name)}: ${fmt(vals[d])} kcal"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dcol(dt.color)}"></span></div>`).join('');
+    const hoy = dow(todayISO()); // el día de hoy va en sólido; los demás, rayados
+    const bars = wp.days.map((dt, d) => `<div class="wkc-col${d === hoy ? ' now' : ''}" title="${WEEK[d]}${d === hoy ? ' (hoy)' : ''} · ${esc(dt.name)}: ${fmt(vals[d])} kcal"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dcol(dt.color)}"></span></div>`).join('');
     const sum = vals.reduce((s, v) => s + v, 0), getW = rc.get * 7, objW = rc.obj * 7, peso = rc.e.peso;
     const pctOf = (kcalW) => (peso ? (kcalW / rc.kcalKg / peso) * 100 : null);
-    const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)} y objetivo de la calculadora ${fmt(rc.obj)} kcal por día.`;
+    const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]}${d === hoy ? ' (hoy)' : ''} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)} y objetivo de la calculadora ${fmt(rc.obj)} kcal por día.`;
     const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, 'GET', !objUp)}${ref('calc', rc.obj, 'Obj.', objUp)}</div>
-      <div class="wkc-x" aria-hidden="true">${DOW_S.map((l) => `<span>${l}</span>`).join('')}</div></div>`;
+      <div class="wkc-x" aria-hidden="true">${DOW_S.map((l, d) => (d === hoy ? `<span class="now"><b>${l}</b></span>` : `<span>${l}</span>`)).join('')}</div></div>`;
     const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length;
       return `<span><i class="dot" style="background:${dcol(dt.color)};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(kc.get(dt.id))}</b> kcal × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
       <span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l calc"></i>Objetivo de la calculadora: <b>${fmt(rc.obj)}</b> kcal</span></div>`;
@@ -2961,7 +2966,7 @@
         ${ms && cur && ms.s !== cur.s ? `<span class="pill warn ds-stage-note" title="Las metas del menú son las de E${ms.i + 1}. La etapa vigente según las fechas es E${cur.i + 1} «${esc(cur.s.tipo)}».">No es la vigente (E${cur.i + 1})</span>` : ''}</div>` : '';
     const SHORT = { Kcal: 'Kcal', 'Proteínas': 'P', Carbohidratos: 'C', Grasas: 'G' };
     const sumItem = (l, v, tv, u, cls) => { const p = adq(v, tv); return `<div class="sum-item"><div class="si-top"><span class="si-l"><span class="si-full">${l}</span><span class="si-short">${SHORT[l] || l}</span></span><span class="adq ${adqCls(p)}">${p != null ? fmt(p) + '%' : ''}</span></div>
-      <div class="si-v"><span class="${cls}">${fmt(v)}</span> <small>/ ${fmt(tv)} ${u}</small></div><div class="progress" style="--c:var(${cls === 'kc' ? '--c-kcal' : cls === 'kp' ? '--c-p' : cls === 'kcarb' ? '--c-c' : '--c-g'})"><span style="width:${clamp(p || 0, 0, 100)}%"></span></div></div>`; };
+      <div class="si-v"><span class="${cls}">${fmt(v)}</span> <small>/ ${fmt(tv)} ${u}</small></div>${adqBar(p, `var(${cls === 'kc' ? '--c-kcal' : cls === 'kp' ? '--c-p' : cls === 'kcarb' ? '--c-c' : '--c-g'})`)}</div>`; };
     return `${feedCalendar(a)}
     ${daySeg(a, `${dt.meals.length && dt.meals.every((m) => collapsed.has(m.id))
       ? `<button class="btn sm ghost" data-action="expandAll">${ic('arrowDown', 14)} Expandir todas</button>`
@@ -3381,13 +3386,20 @@
       short: p0 == null ? '' : own != null ? 'anotado en la etapa' : pre.length ? 'media 7 días previos' : 'media de su 1.ª semana' };
   }
   // Fila de una semana en las tablas del Panel (por etapa y todo el proceso).
+  // % logrado de una semana: con rango de pérdida (rg), una mini barra con el rango rayado y un punto con el color del
+  // estado (0 a la izquierda; más pérdida, más a la derecha); sin rango, la pastilla de siempre.
+  function logBar(rg, wl, ws) {
+    if (!rg) return `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${fmtS(wl)}%</span>`;
+    const mx = Math.max(rg.max * 1.6, -wl + 0.15, 1.2), p = (v) => ((v / mx) * 100).toFixed(1);
+    return `<span class="bul" title="${esc(`${ws.msg} Rango: ${pctTxt(rg.min)} – ${pctTxt(rg.max)} % de pérdida por semana.`)}"><span class="bul-t" aria-hidden="true"><i class="rg" style="left:${p(rg.min)}%;width:${p(rg.max - rg.min)}%"></i><i class="mk ${pillCls[ws.key]}" style="left:${p(clamp(-wl, 0, mx))}%"></i></span><span class="bul-v">${fmtS(wl)}%</span></span>`;
+  }
   function panelWeekRow(a, k, cw) {
     const w = wkOf(a, k), n = weekWeights(a, k).length, avg = n ? weekAvg(a, k) : null, wl = logrado(a, k), ws = status(a, k), stp = weekSteps(a, k), wa = weekField(a, k, 'adh');
     const np = ((w.s && w.s.diasPeso) || []).length;
     return `<tr class="${k === cw ? 'today' : ''}"><td class="lbl nowrap">${weekLabel(a, k)}${k === cw ? ' <span class="pill gold">Actual</span>' : ''}</td>
       <td class="nowrap">${weekRangeTxt(a, k, true)}</td>
       <td class="num"><b>${avg != null ? fmt(avg, 2) : '—'}</b></td><td class="num nowrap">${w.pre || (!w.s && !w.legacy) ? '' : metaTxt(a, k)}</td>
-      <td class="num nowrap">${wl != null ? `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${fmtS(wl)}%</span>${partialTag(a, k, 'div')}${rateNote(a, k)}` : '—'}</td>
+      <td class="num nowrap">${wl != null ? `${logBar(weekRange(a, k), wl, ws)}${partialTag(a, k, 'div')}${rateNote(a, k)}` : '—'}</td>
       <td class="nowrap">${w.pre ? '<span class="muted small">Base de la semana 1</span>' : `<span class="pill ${pillCls[ws.key]}" title="${esc(ws.msg)}">${esc(ws.label)}</span>`}</td>
       <td class="num">${n}${np && !w.pre ? `<span class="muted"> / ${np}</span>` : ''}</td>
       <td class="num">${stp != null ? fmt(stp) : '—'}</td><td class="num">${wa.avg != null ? fmt(wa.avg, 1) : '—'}</td></tr>`;
@@ -3435,7 +3447,7 @@
     const metric = a.ui.chartMetric || 'abd';
     const metrics = bodyMetrics(absNav(sk.map((k) => weekMeasures(a, k))));
     const mdef = metrics.find((x) => x[0] === metric) || metrics[0];
-    const mPts = sk.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekLabel(a, k) })).filter((pt) => pt.y != null);
+    const mPts = sk.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekLabel(a, k), head: `${weekLabel(a, k)} · ${weekRangeTxt(a, k)}` })).filter((pt) => pt.y != null);
     const rows = ks.map((k) => panelWeekRow(a, k, cw)).join('');
     let diffCell;
     if (loss) {
@@ -3498,11 +3510,14 @@
     <section class="card mt16">
       <div class="card-head">${chIc('ruler')}<h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
         ${SEL('ui.chartMetric', metrics.map((x) => [x[0], x[1]]), { attrs: 'style="width:auto;height:32px"' })}</div>
-      <div class="card-body">${mPts.length ? chartSVG([{ pts: mPts, color: 'var(--c-c)', type: 'line' }], { fmtY: (v) => fmt(v, 1), height: 220 }) : '<div class="muted center" style="padding:30px">Registra pliegues o perímetros en el “Registro diario de peso” dentro de las fechas de esta etapa para ver la tendencia (se grafica el promedio de cada semana).</div>'}</div>
+      <div class="card-body">${mPts.length ? chartSVG([bodySeries(mPts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, unit: bodyUnit(mdef) }) : '<div class="muted center" style="padding:30px">Registra pliegues o perímetros en el “Registro diario de peso” dentro de las fechas de esta etapa para ver la tendencia (se grafica el promedio de cada semana).</div>'}</div>
     </section>`;
   }
 
   // Medidas del gráfico de composición corporal: [clave, nombre, valor de la semana]. navP: la suma abdominal lleva el ombligo.
+  // Serie de composición corporal del gráfico (pts por semana, con head = nombre de la semana). En el PDF sigue con su color.
+  const bodySeries = (pts, mdef) => ({ pts, color: 'var(--c-c)', scrColor: 'var(--accent)', type: 'line', area: true, last: true, name: mdef[1].replace(/ \(.*\)$/, '') });
+  const bodyUnit = (mdef) => (mdef[1].match(/\((\w+)\)$/) || [])[1] || '';
   const bodyMetrics = (navP) => [['abd', navP ? 'Suma abdominal (cm)' : 'Suma abdominal sin ombligo (cm)', (x) => sumAbd(x, navP)], ['pl', 'Σ 4 pliegues (mm)', (x) => sumPl(x)], ['pecho', 'Pecho (cm)', (x) => num(x.pecho)], ['brazo', 'Brazos (cm)', (x) => num(x.brazo)], ['ombligo', 'Ombligo (cm)', (x) => num(x.ombligo)], ['cadera', 'Cadera (cm)', (x) => num(x.cadera)], ['muslo', 'Muslos (cm)', (x) => num(x.muslo)]];
   // Meta de una etapa en pocas palabras: «Conservador · 0,3 – 0,5 %/sem», «Intermedio · 0,5 – 1,5 %/mes», «+5 – 10 % total»…
   function stageMetaShort(s) {
@@ -3571,16 +3586,16 @@
   // diario y las medias de 7 y 14 días, con una línea en el inicio de cada etapa. svg: null sin pesajes.
   // show(k): qué se dibuja (por defecto, todo); marks se devuelve igual, para el gráfico de composición corporal.
   function processChart(a, byStart, ks, today, show = () => true) {
-    const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
+    const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, long: `E${x.i + 1} · ${x.s.tipo}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
     const lines = weightLines(a, ks, Math.min(...byStart.map((x) => minWeighs(x.s))), show);
     const goals = !show('goal') ? [] : byStart.filter((x) => x.s.inicio <= today).map((x) => { const p0 = stageP0(a, x.s, stageNow(a, x.s).sk).p0; return p0 != null ? stageGoalSeries(a, x.s, p0, ks, `E${x.i + 1} · `) : null; }).filter(Boolean);
-    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, marks: show('marks') ? marks : [], xFrom: show('marks') && marks.length ? Math.min(...marks.map((m) => m.x)) : null }) : null };
+    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', marks: show('marks') ? marks : [], xFrom: show('marks') && marks.length ? Math.min(...marks.map((m) => m.x)) : null }) : null };
   }
   // Composición corporal por semana (la medida elegida en el Panel, a.ui.chartMetric) en las semanas ks.
   function bodyChart(a, ks, marks) {
     const metrics = bodyMetrics(absNav(ks.map((k) => weekMeasures(a, k)))), mdef = metrics.find((x) => x[0] === (a.ui.chartMetric || 'abd')) || metrics[0];
-    const pts = ks.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekName(a, k) })).filter((pt) => pt.y != null);
-    return { metrics, mdef, svg: pts.length ? chartSVG([{ pts, color: 'var(--c-c)', type: 'line' }], { fmtY: (v) => fmt(v, 1), height: 220, marks }) : null };
+    const pts = ks.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekName(a, k), head: `${weekName(a, k)} · ${weekRangeTxt(a, k)}` })).filter((pt) => pt.y != null);
+    return { metrics, mdef, svg: pts.length ? chartSVG([bodySeries(pts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, marks, unit: bodyUnit(mdef) }) : null };
   }
   // Panel de todo el proceso: desde la semana previa a la primera etapa hasta la semana de hoy (o la última, si el proceso
   // ya terminó). Las semanas y las etapas nuevas se suman solas, porque salen de las fechas de las etapas (timeline).
@@ -3681,7 +3696,7 @@
   function weightChart(a, ks, p0, s, show = () => true) {
     if (!ks) ks = Array.from({ length: weekCount(a) + 1 }, (_, k) => k);
     const lines = weightLines(a, ks, minWeighs(s), show); if (!lines) return NO_WEIGHTS;
-    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300 });
+    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg' });
   }
   const NO_WEIGHTS = '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
   // ---- Qué se ve en el gráfico del peso (Panel y PDF) ----
@@ -3709,7 +3724,7 @@
     const d0 = weekStart(a, ks[0]), d1 = wkOf(a, ks[ks.length - 1]).end;
     const mv = movingAvg(a, d0, d1, m).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 7 días ${fmt(p.v, 2)} kg (${p.n} ${p.n === 1 ? 'pesaje' : 'pesajes'})` }));
     const mv14 = movingAvg(a, d0, d1, 2 * m, 14).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 14 días ${fmt(p.v, 2)} kg (${p.n} pesajes)` }));
-    return [['dots', { pts: daily, color: 'var(--chart-dots)', type: 'dots' }], ['ma14', { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true }], ['ma7', { pts: mv, color: 'var(--accent)', type: 'mline' }]].filter(([k]) => show(k)).map(([, x]) => x);
+    return [['dots', { pts: daily, color: 'var(--chart-dots)', type: 'dots', name: 'Peso diario' }], ['ma14', { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true, name: 'Media 14 días', tipDec: 2 }], ['ma7', { pts: mv, color: 'var(--accent)', type: 'mline', name: 'Media 7 días', last: true, lastDec: 2, tipDec: 2 }]].filter(([k]) => show(k)).map(([, x]) => x);
   }
   // Meta de la etapa s en el gráfico, desde p0 (su peso de partida) y semana a semana en las semanas ks que son suyas:
   // franja del rango de pérdida o del ritmo de ganancia, meta de la recuperación o trayectoria del % buscado.
@@ -3724,12 +3739,15 @@
       else if (mode === 'band') { const r = bandRates(a, k); if (r) { lo *= Math.pow(1 + r.lo / 100, f); hi *= Math.pow(1 + r.hi / 100, f); } band.push({ x, y: lo, y2: hi, label: `${tag}Fin de la ${wl} · rango ${fmt(lo, 1)} – ${fmt(hi, 1)} kg` }); }
       else { v *= Math.pow(1 + (buscado(a, k) || 0) / 100, f); line.push({ x, y: v, label: `${tag}Objetivo al fin de la ${wl} · ${fmt(v, 2)} kg` }); }
     });
-    return mode === 'line' ? { pts: line, color: 'var(--muted)', type: 'dash' } : { pts: band, color: 'var(--ok)', type: 'band' };
+    const name = tag + (mode === 'line' ? 'Trayectoria objetivo' : mode === 'rec' ? 'Meta de la recuperación' : stageKind(s) === 'loss' ? 'Rango de pérdida' : 'Ritmo de ganancia');
+    return mode === 'line' ? { pts: line, color: 'var(--muted)', type: 'dash', name } : { pts: band, color: 'var(--ok)', type: 'band', name };
   }
 
   // marks: líneas verticales con nombre ({ x, label, title }), p. ej. el inicio de cada etapa. xFrom: el eje x parte a más
   // tardar en esa fecha (para que se vea la línea de la primera etapa aunque los datos visibles empiecen después).
-  function chartSVG(series, { height = 280, fmtY = (v) => v, marks = [], xFrom = null } = {}) {
+  // Dibujo plano del informe en PDF y del HTML para imprimir (printSvg): el de antes del rediseño, con colores que
+  // printSvg traduce a PRINT_COLORS. En la pantalla se usa chartSVG.
+  function chartSVGPrint(series, { height = 280, fmtY = (v) => v, marks = [], xFrom = null } = {}) {
     const W = 1000, H = height, L = 52, R = 18, Tp = 14, B = 30;
     const all = series.flatMap((s) => s.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
@@ -3762,6 +3780,107 @@
     }).join('');
     return `<div class="chart-box"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico">${g}${body}</svg></div>`;
   }
+
+  // Gráficos de línea del Panel (peso y composición corporal). Con CH_PRINT > 0 (mientras se arma el informe en PDF) se
+  // dibujan planos con chartSVGPrint, como siempre. En la pantalla: la meta como franja rayada, la marca «Hoy», el último
+  // valor de las series con `last`, el nombre de cada etapa en una pastilla (marks) y una tarjeta flotante con los datos
+  // del día al pasar el mouse o tocar (cxShow; los datos quedan en CX, no en el HTML). En pantallas angostas (< 640 px) se
+  // dibuja con menos ancho y letra más grande, para que se lea sin zoom; al cruzar ese ancho se vuelve a dibujar.
+  // Serie: { pts: [{ x, y, y2?, head? }], color, type: 'dots' | 'mline' | 'line' | 'dash' | 'band', dash?, name?,
+  //   last? (marca el último valor), lastDec?, tipDec? (decimales en la tarjeta), area? (área rayada bajo la línea),
+  //   scrColor? (color solo en la pantalla) }.
+  // unit: unidad de la tarjeta flotante y del último valor. head: título de la tarjeta (si no, el día).
+  let CH_PRINT = 0;
+  const CX = new Map(); let cxN = 0;
+  const chartNarrow = () => window.innerWidth < 640;
+  let chartWasNarrow = chartNarrow();
+  function chartSVG(series, opts = {}) {
+    if (CH_PRINT) return chartSVGPrint(series, opts);
+    const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '' } = opts;
+    const narrow = chartNarrow(), fs = narrow ? 14 : 11;
+    const W = narrow ? 440 : 1000, H = narrow ? Math.round(height * 0.95) : height, L = narrow ? 46 : 52, R = narrow ? 10 : 18, B = narrow ? 34 : 30;
+    const all = series.flatMap((x) => x.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
+    if (!all.length) return '';
+    let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
+    if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
+    if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
+    const tNow = parseISO(todayISO()).getTime(), hasNow = tNow > x0 && tNow < x1, Tp = hasNow ? (narrow ? 34 : 30) : 14;
+    let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
+    const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
+    const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
+    const sy = (y) => Tp + (1 - (y - y0) / (y1 - y0)) * (H - Tp - B);
+    const id = `cx${++cxN}`; let nPat = 0, defs = '';
+    const hatch = (color, op) => { const pid = `${id}-h${nPat++}`; defs += `<pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${color}" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="${color}" stroke-opacity="${op}" stroke-width="1.6"/></pattern>`; return `url(#${pid})`; };
+    const pill = (cx, y, txt, bg, ink, anchor = 'middle', size = fs) => { const w = txt.length * size * 0.6 + 16, h = size + 9, x = anchor === 'start' ? cx : cx - w / 2;
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="${h / 2}" fill="${bg}"/><text x="${(x + w / 2).toFixed(1)}" y="${(y + size + 2.5).toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${ink}">${esc(txt)}</text>`; };
+    let g = '';
+    for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 10}" y="${sy(y) + 4}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmtY(y)}</text>`; }
+    const ticks = narrow ? 4 : 7;
+    for (let i = 0; i <= ticks; i++) { const x = x0 + ((x1 - x0) * i) / ticks; g += `<text x="${clamp(sx(x), L + 14, W - R - 14)}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(x)), true)}</text>`; }
+    // Inicio de cada etapa: línea punteada y su nombre en una pastilla («E2 · Mini cut» si cabe antes de la siguiente; si no, «E2»).
+    const mk = marks.filter((m) => m.x >= x0 && m.x <= x1).sort((p, q) => p.x - q.x);
+    mk.forEach((m, i) => { const x = sx(m.x), room = (i + 1 < mk.length ? sx(mk[i + 1].x) : W - R) - x - 10, wOf = (t) => t.length * fs * 0.6 + 16;
+      const txt = m.long && wOf(m.long) <= room ? m.long : m.label;
+      g += `<g class="chart-mark"><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp}" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>${pill(Math.min(x + 5, W - R - wOf(txt)), Tp + 4, txt, 'var(--surface-3)', 'var(--text-2)', 'start')}${m.title ? `<title>${esc(m.title)}</title>` : ''}</g>`; });
+    if (hasNow) { const x = sx(tNow); g += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>${pill(clamp(x, L + 24, W - R - 24), 4, 'Hoy', 'var(--surface-3)', 'var(--text)')}`; }
+    let top = '';
+    const col = (x) => x.scrColor || x.color;
+    const body = series.map((x) => {
+      if (!x.pts.length) return '';
+      const c = col(x), pts = [...x.pts].sort((p, q) => p.x - q.x);
+      const path = (f) => pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p[f]).toFixed(1)}`).join(' '), d = path('y');
+      if (x.last) { const p = pts[pts.length - 1], px = sx(p.x), py = sy(p.y), txt = `${x.lastDec != null ? fmt(p.y, x.lastDec) : fmtY(p.y)}${unit ? ' ' + unit : ''}`, w = txt.length * (fs + 1) * 0.6 + 16, lx = clamp(px - w / 2, L, W - R - w), ly = py - 34 < Tp - 4 ? py + 12 : py - 34;
+        top += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="var(--surface)" stroke="${c}" stroke-width="2.5"/>${pill(lx, ly, txt, 'var(--text)', 'var(--bg)', 'start', fs + 1)}`; }
+      if (x.type === 'band') { // franja entre y (abajo) e y2 (arriba), rayada
+        const back = [...pts].reverse().map((p) => `L${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
+        return `<path d="${path('y2')} ${back} Z" fill="${hatch('var(--text)', 0.2)}" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${path('y2')}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`;
+      }
+      if (x.type === 'mline') return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${x.dash ? 2 : 2.75}" ${x.dash ? 'stroke-dasharray="6 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+      const area = x.area ? `<path d="${d} L${sx(pts[pts.length - 1].x).toFixed(1)},${H - B} L${sx(pts[0].x).toFixed(1)},${H - B} Z" fill="${hatch(c, 0.22)}" stroke="none"/>` : '';
+      const dots = x.type === 'dash' ? '' : pts.map((p) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${x.type === 'dots' ? 2.8 : 3.5}" fill="${x.type === 'line' ? 'var(--surface)' : c}" stroke="${c}" stroke-width="${x.type === 'line' ? 2 : 0}"/>`).join('');
+      if (x.type === 'dots') return dots;
+      return `${area}<path d="${d}" fill="none" stroke="${c}" stroke-width="${x.type === 'dash' ? 1.5 : 2.5}" ${x.type === 'dash' ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
+    }).join('');
+    // Datos de la tarjeta flotante (en unidades del SVG): una fila por serie con nombre; la meta (franja o trayectoria) se interpola.
+    const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], dl = (t) => { const dd = new Date(t); return `${DOW[dd.getDay()]} ${fmtDate(iso(dd))}`; };
+    CX.set(id, { W, H, Tp, B, unit, day: sx(x0 + 86400000) - sx(x0), s: series.filter((x) => x.pts.length && x.name).map((x) => ({ n: x.name, c: col(x), t: x.type,
+      p: [...x.pts].sort((p, q) => p.x - q.x).map((p) => ({ x: +sx(p.x).toFixed(1), y: +sy(p.y).toFixed(1), v: x.tipDec != null ? fmt(p.y, x.tipDec) : fmtY(p.y), r0: p.y, r1: p.y2, d: p.head || dl(p.x) })) })) });
+    if (CX.size > 30) CX.delete(CX.keys().next().value);
+    return `<div class="chart-box" data-cx="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico"><defs>${defs}</defs>${g}${body}${top}</svg></div>`;
+  }
+  // Tarjeta flotante de los gráficos: con el mouse sigue al puntero; al tocar se muestra en ese día y sigue al dedo si se
+  // desliza de lado. Se cierra al salir del gráfico o al tocar fuera.
+  function cxHide(box) { box.classList.remove('cx-on'); box.querySelectorAll('.cx-tip, .cx-guide, .cx-dot').forEach((e) => e.remove()); }
+  function cxShow(box, clientX) {
+    const d = CX.get(box.dataset.cx), svg = box.querySelector('svg'); if (!d || !svg) return;
+    const r = svg.getBoundingClientRect(), k = r.width / d.W, vx = (clientX - r.left) / k;
+    let best = null; // día más cercano entre las series de datos (no las metas)
+    d.s.forEach((x) => { if (x.t !== 'band' && x.t !== 'dash') x.p.forEach((p) => { const dx = Math.abs(p.x - vx); if (!best || dx < best.dx) best = { dx, x: p.x, d: p.d }; }); });
+    if (!best) return;
+    const u = d.unit ? ' ' + esc(d.unit) : '', rows = [], dots = [];
+    const at = (ps, f) => { const i = ps.findIndex((p) => p.x >= best.x); if (i < 0 || (i === 0 && ps[0].x > best.x)) return null; const p1 = ps[i], p0 = ps[Math.max(0, i - 1)], t = p1.x === p0.x ? 0 : (best.x - p0.x) / (p1.x - p0.x); return f(p0) + (f(p1) - f(p0)) * t; };
+    d.s.forEach((x) => {
+      if (x.t === 'band' || x.t === 'dash') {
+        const lo = at(x.p, (p) => p.r0); if (lo == null) return;
+        const hi = x.t === 'band' ? at(x.p, (p) => p.r1 ?? p.r0) : lo;
+        rows.push(`<div class="cx-r"><i class="${x.t}"></i>${esc(x.n)}<b>${x.t === 'band' ? `${fmt(Math.min(lo, hi), 1)} – ${fmt(Math.max(lo, hi), 1)}` : fmt(lo, 2)}${u}</b></div>`); return;
+      }
+      const gap = x.p.length > 1 ? (x.p[x.p.length - 1].x - x.p[0].x) / (x.p.length - 1) : d.day;
+      const tol = x.t === 'line' ? Math.max(4, gap * 0.6) : d.day * 0.5; // series diarias: solo el mismo día
+      let q = null; x.p.forEach((p) => { if (!q || Math.abs(p.x - best.x) < Math.abs(q.x - best.x)) q = p; });
+      if (!q || Math.abs(q.x - best.x) > tol) return;
+      rows.push(`<div class="cx-r"><i style="background:${x.c}"></i>${esc(x.n)}<b>${esc(q.v)}${u}</b></div>`);
+      dots.push(`<span class="cx-dot" style="left:${(q.x * k).toFixed(1)}px;top:${(q.y * k).toFixed(1)}px;background:${x.c}"></span>`);
+    });
+    cxHide(box); box.classList.add('cx-on');
+    box.insertAdjacentHTML('beforeend', `<span class="cx-guide" style="left:${(best.x * k).toFixed(1)}px;top:${(d.Tp * k).toFixed(1)}px;height:${((d.H - d.Tp - d.B) * k).toFixed(1)}px"></span>${dots.join('')}<div class="cx-tip" role="status"><div class="cx-h">${esc(best.d)}</div>${rows.reverse().join('')}</div>`);
+    const tip = box.querySelector('.cx-tip'), tw = tip.offsetWidth, px = best.x * k;
+    tip.style.left = `${px + 16 + tw > r.width ? Math.max(0, px - 16 - tw) : px + 16}px`;
+  }
+  const cxBox = (ev) => (ev.target && ev.target.closest ? ev.target.closest('.chart-box[data-cx]') : null);
+  document.addEventListener('pointermove', (ev) => { const box = cxBox(ev); if (box && (ev.pointerType !== 'touch' || box.classList.contains('cx-on'))) cxShow(box, ev.clientX); });
+  document.addEventListener('pointerdown', (ev) => { const box = cxBox(ev); document.querySelectorAll('.chart-box.cx-on').forEach((b) => { if (b !== box) cxHide(b); }); if (box && ev.pointerType !== 'mouse') cxShow(box, ev.clientX); });
+  document.addEventListener('pointerout', (ev) => { const box = cxBox(ev); if (box && ev.pointerType === 'mouse' && !box.contains(ev.relatedTarget)) cxHide(box); });
 
   // Grupos de columnas visibles en el registro diario y semanas plegadas (preferencias de este navegador).
   const DAILY_GROUPS = [['esc', 'Escalas'], ['ham', 'Hambre'], ['pl', 'Pliegues'], ['per', 'Perímetros']];
@@ -4126,7 +4245,7 @@
         const col = varColor(x.id), d = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
         if (x.band) {
           const top = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v2).toFixed(1)}`).join(' '), back = [...x.pts].reverse().map((p) => `L${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
-          return `<path d="${top} ${back} Z" fill="var(--ok)" fill-opacity=".12" stroke="none"/><path d="${d}" fill="none" stroke="var(--ok)" stroke-opacity=".6" stroke-width="1.2" stroke-dasharray="4 4"/><path d="${top}" fill="none" stroke="var(--ok)" stroke-opacity=".6" stroke-width="1.2" stroke-dasharray="4 4"/>`
+          return `<defs><pattern id="sh-${s.id}-${g}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--text)" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text)" stroke-opacity=".2" stroke-width="1.6"/></pattern></defs><path d="${top} ${back} Z" fill="url(#sh-${s.id}-${g})" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${top}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`
             + x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy((p.v + p.v2) / 2).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
         }
         const line = `<path d="${d}" fill="none" stroke="${col}" stroke-width="${x.dash ? 1.5 : 2}" ${x.dash ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -4134,7 +4253,7 @@
         const hit = x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
         return line + pts + hit;
       }).join('');
-      const tags = labs.map((l) => `<rect x="${W - R + 10}" y="${l.y - 4}" width="10" height="${l.x.band ? 8 : l.x.dash ? 2 : 8}" rx="2" fill="${l.x.band ? 'var(--ok)' : varColor(l.x.id)}"${l.x.band ? ' fill-opacity=".35"' : ''}/><text x="${W - R + 26}" y="${l.y + 4}" font-size="12" fill="var(--text-2)">${esc(l.x.id === 'obj' ? (l.x.band ? l.x.label : 'Objetivo') : l.x.id === 'ma14' ? '14 días' : l.x.label)} ${l.x.band ? `${fmt(l.lp.v, dec)}–${fmt(l.lp.v2, dec)}` : fmt(l.v, dec)}</text>`).join('');
+      const tags = labs.map((l) => `<rect x="${W - R + 10}" y="${l.y - 4}" width="10" height="${l.x.band ? 8 : l.x.dash ? 2 : 8}" rx="2" fill="${l.x.band ? 'var(--text-2)' : varColor(l.x.id)}"${l.x.band ? ' fill-opacity=".35"' : ''}/><text x="${W - R + 26}" y="${l.y + 4}" font-size="12" fill="var(--text-2)">${esc(l.x.id === 'obj' ? (l.x.band ? l.x.label : 'Objetivo') : l.x.id === 'ma14' ? '14 días' : l.x.label)} ${l.x.band ? `${fmt(l.lp.v, dec)}–${fmt(l.lp.v2, dec)}` : fmt(l.v, dec)}</text>`).join('');
       return `<div class="sm-panel"><div class="sm-title">${gl} <span class="muted">· ${unit}</span></div>
         <div class="chart-box"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(gl)}: ${esc(ser.map((x) => x.label).join(', '))}">${grid}${marks}${tags}</svg></div></div>`;
     }).join('');
@@ -5283,7 +5402,9 @@
     return m[0].replace(/<title>[\s\S]*?<\/title>/g, '').replace(/<circle[^>]*fill="transparent"[^>]*>\s*<\/circle>/g, '')
       .replace(/var\((--[\w-]+)\)/g, (x, v) => PRINT_COLORS[v] || '#666666').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
   }
-  function segReport(a) {
+  // El informe usa el dibujo plano de los gráficos (chartSVGPrint): el PDF no cambia con el rediseño de la pantalla.
+  function segReport(a) { CH_PRINT++; try { return segReportData(a); } finally { CH_PRINT--; } }
+  function segReportData(a) {
     const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
     if (!dated.length) return null;
     const name = a.q.nombre || 'Atleta', today = todayISO(), cw = currentWeek(a), all = !!a.ui.panelAll, r2 = (v) => Math.round(v * 100) / 100;
@@ -6354,7 +6475,8 @@
     } else if (ev.key === 'Escape') { ev.stopPropagation(); ddClose(); }
   });
   window.addEventListener('scroll', () => { if (FD.el) ddPos(); }, { passive: true, capture: true });
-  window.addEventListener('resize', () => { if (FD.el) ddPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); } });
+  window.addEventListener('resize', () => { if (FD.el) ddPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); }
+    if (chartNarrow() !== chartWasNarrow) { chartWasNarrow = chartNarrow(); if (document.querySelector('.chart-box[data-cx]')) render(); } });
   document.addEventListener('change', (ev) => {
     if (!CAL || !ev.target.closest || !ev.target.closest('#cal-pop')) return;
     if (ev.target.id === 'cal-m') CAL.m = +ev.target.value; else if (ev.target.id === 'cal-y') CAL.y = +ev.target.value; else return;
