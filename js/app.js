@@ -118,6 +118,9 @@
   // tolerancia) si no se escribe otra; la semana 1 es de ajuste (ver adjWeek).
   const DIET_BREAK = 'Descanso de la dieta';
   const DAY_COLORS = ['#d8b15f', '#5ea8ff', '#4cc38a', '#b58cff', '#ef7a6f', '#f0a33a', '#3fc6c6'];
+  // Tonos con que se ven en la pantalla (durazno, azul, verde, lila, magenta, celeste, gris). El color guardado no cambia.
+  const DAY_TONES = ['#e9a262', '#3d7fe6', '#3fae7a', '#9a86e8', '#e2638f', '#8fb8ee', '#9b9ba3'];
+  const dcol = (c) => { const i = DAY_COLORS.indexOf(String(c || '').toLowerCase()); return i >= 0 ? DAY_TONES[i] : c; };
 
   const Q_REC = ['Desayuno', 'Colación', 'Almuerzo', 'Colación', 'Cena', 'Otra comida', 'Otra comida'];
   const Q_FREC_L = ['Pan (cualquier tipo)', 'Cereales de desayuno (avena, hojuelas, etc.)', 'Vegetales', 'Arroz', 'Pastas', 'Papa', 'Frutas', 'Embutidos, cecinas', 'Atún (fresco, en lata)', 'Jurel en lata', 'Pescado fresco', 'Bebidas energéticas'];
@@ -1838,26 +1841,26 @@
   // La ruta vive en memoria (el visor de Artifacts no expone rutas en la URL); se recuerda por navegador.
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* almacenamiento bloqueado */ } };
-  // Apariencia (preferencia de este navegador): modo oscuro o claro y, en claro, paleta Coral o Pizarra.
-  // Solo cambia colores: se aplica con atributos en <html> que leen las variables de styles.css.
+  // Apariencia (preferencia de este navegador): modo oscuro (por defecto) o claro.
+  // Solo cambia colores: se aplica con un atributo en <html> que leen las variables de styles.css.
+  // Un valor guardado de antes ({ mode, palette }, cuando el modo claro tenía paletas) se sigue leyendo: la paleta se ignora.
   const THEME_KEY = 'prepcoach-theme';
-  const PALETTES = {
-    coral: { name: 'Coral', desc: 'Crema, beige y coral', prev: { bg: '#f5f2ec', card: '#ece8e0', acc: '#ef6b57', ink: '#1e1b17', btn: '#1e1b17' } },
-    slate: { name: 'Pizarra', desc: 'Grises fríos, blanco y pizarra', prev: { bg: '#e9ecee', card: '#ffffff', acc: '#4d6c73', ink: '#111619', btn: '#1b2427' } },
+  const THEME_PREV = {
+    dark: { bg: '#0e0e10', card: '#17171a', acc: '#4d8ef7', ink: '#ededef', btn: '#ededef' },
+    light: { bg: '#efefed', card: '#ffffff', acc: '#2f6bd8', ink: '#141414', btn: '#141414' },
   };
-  const DARK_PREV = { bg: '#0a0c0f', card: '#13171c', acc: '#d8b15f', ink: '#e8ebf0', btn: '#d8b15f' };
   let THEME = (() => {
-    try { const t = JSON.parse(lsGet(THEME_KEY) || 'null'); if (t && (t.mode === 'light' || t.mode === 'dark')) return { mode: t.mode, palette: PALETTES[t.palette] ? t.palette : 'coral' }; } catch { /* valor dañado */ }
-    return { mode: 'dark', palette: 'coral' };
+    try { const t = JSON.parse(lsGet(THEME_KEY) || 'null'); if (t && t.mode === 'light') return { mode: 'light' }; } catch { /* valor dañado */ }
+    return { mode: 'dark' };
   })();
   function applyTheme() {
     const r = document.documentElement;
-    if (THEME.mode === 'light') { r.setAttribute('data-pc-theme', 'light'); r.setAttribute('data-pc-palette', THEME.palette); }
-    else { r.removeAttribute('data-pc-theme'); r.removeAttribute('data-pc-palette'); }
+    if (THEME.mode === 'light') r.setAttribute('data-pc-theme', 'light'); else r.removeAttribute('data-pc-theme');
+    r.removeAttribute('data-pc-palette');
   }
-  function setTheme(p) { THEME = { ...THEME, ...p }; lsSet(THEME_KEY, JSON.stringify(THEME)); applyTheme(); }
+  function setTheme(p) { THEME = { mode: p.mode === 'light' ? 'light' : 'dark' }; lsSet(THEME_KEY, JSON.stringify(THEME)); applyTheme(); }
   applyTheme();
-  const themeLabel = () => (THEME.mode === 'light' ? `Claro · ${PALETTES[THEME.palette].name}` : 'Oscuro');
+  const themeLabel = () => (THEME.mode === 'light' ? 'Claro' : 'Oscuro');
   const themeBtn = () => `<button class="btn sm icon ghost theme-btn" data-action="openTheme" title="Apariencia: ${themeLabel()}" aria-label="Apariencia: ${themeLabel()}">${ic(THEME.mode === 'light' ? 'sun' : 'moon', 15)}</button>`;
   // Seguimiento es un apartado propio ('seg'); la ruta antigua 'plan/seg' se redirige.
   const normRoute = (r) => (r === 'plan/seg' || (r || '').startsWith('plan/seg/') ? 'seg' : r);
@@ -2200,7 +2203,7 @@
       const q = a.q, done = Q_SECTIONS.filter((s) => s[2](q)).length, next = Q_SECTIONS.find((s) => !s[2](q));
       qStatus = `<div class="q-progress"><div class="progress"><span style="width:${(done / Q_SECTIONS.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${Q_SECTIONS.length} secciones</span></div>`;
       qChips = next ? `<a class="lc-chip" href="#/cuestionario" data-action="goQ" data-id="${next[0]}">Continuar en: ${next[1]}</a>` : '<span class="pill ok">Cuestionario completo</span>';
-      pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dt.color}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
+      pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
       pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/plan/${k}">${l}</a>`).join('');
       const cw = currentWeek(a), lw = lastWeight(a);
       let st = null; for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
@@ -2471,7 +2474,7 @@
     const sub = (k) => {
       if ((k === 'menu' || k === 'dist') && k === tab) {
         const mv = k === 'menu' ? a.ui.menuView : 'dia', rec = mv === 'recetas', res = mv === 'resumen', inter = mv === 'intercambio', other = rec || res || inter;
-        return `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id && !other ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="${k}" ${d.id === cur.id && !other ? 'aria-current="true"' : ''}><span class="sw" style="background:${d.color}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}${k === 'menu' ? `<button class="sb-subitem ${inter ? 'active' : ''}" data-action="menuView" data-v="intercambio" ${inter ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('swap', 13)}</span><span class="sb-text">Intercambio de porciones</span></button><button class="sb-subitem ${res ? 'active' : ''}" data-action="menuView" data-v="resumen" ${res ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('calc', 13)}</span><span class="sb-text">Resumen</span></button><button class="sb-subitem ${rec ? 'active' : ''}" data-action="menuView" data-v="recetas" ${rec ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('book', 13)}</span><span class="sb-text">Recetario</span></button>` : ''}</div>`;
+        return `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id && !other ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="${k}" ${d.id === cur.id && !other ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}${k === 'menu' ? `<button class="sb-subitem ${inter ? 'active' : ''}" data-action="menuView" data-v="intercambio" ${inter ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('swap', 13)}</span><span class="sb-text">Intercambio de porciones</span></button><button class="sb-subitem ${res ? 'active' : ''}" data-action="menuView" data-v="resumen" ${res ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('calc', 13)}</span><span class="sb-text">Resumen</span></button><button class="sb-subitem ${rec ? 'active' : ''}" data-action="menuView" data-v="recetas" ${rec ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('book', 13)}</span><span class="sb-text">Recetario</span></button>` : ''}</div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -2501,7 +2504,7 @@
   function daySeg(a, extra = '', withRec = false) {
     const cur = activeDay(a), mv = withRec ? a.ui.menuView : 'dia', rec = mv === 'recetas' || mv === 'resumen' || mv === 'intercambio';
     return `<div class="daytype-head no-print">
-      <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" data-action="setDay" data-id="${d.id}"><span class="sw" style="background:${d.color}"></span>${esc(d.name)}</button>`).join('')}</div>
+      <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" data-action="setDay" data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}</button>`).join('')}</div>
       ${withRec ? `<div class="seg"><button class="${mv === 'intercambio' ? 'active' : ''}" data-action="menuView" data-v="intercambio" title="Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro">${ic('swap', 14)} Intercambio de porciones</button></div>` : ''}
       ${withRec ? `<div class="seg"><button class="${mv === 'resumen' ? 'active' : ''}" data-action="menuView" data-v="resumen" title="Kcal y macros de cada tipo de día y lo que aporta cada comida">${ic('calc', 14)} Resumen</button></div>
       <div class="seg"><button class="${mv === 'recetas' ? 'active' : ''}" data-action="menuView" data-v="recetas" title="Recetas guardadas, por tiempo de comida">${ic('book', 14)} Recetario <span class="seg-n">${recipesOf().length}</span></button></div>` : ''}
@@ -2668,27 +2671,27 @@
     const srcTxt = wp.src === 'own' ? 'Marcados aquí.' : wp.src === 'stage' ? `Según los días de entrenamiento de E${wp.st.i + 1} «${esc(wp.st.s.tipo)}» (Plan › Planificación).`
       : wp.src === 'q' ? 'Según los días de entrenamiento del cuestionario.' : wp.src === 'qtxt' ? 'Según los días con entrenamiento anotados en el cuestionario.' : 'Aún no hay días de entrenamiento en las etapas ni en el cuestionario.';
     const reset = wp.src === 'own' ? ` <button type="button" class="btn xs ghost" data-action="resetWeekPlan">${base.src === 'stage' ? 'Usar los de la etapa' : base.src === 'q' || base.src === 'qtxt' ? 'Usar los del cuestionario' : 'Quitar lo marcado aquí'}</button>` : '';
-    const pick = `<div class="dow-pick wk-pick" role="group" aria-label="Tipo de día de cada día de la semana">${wp.days.map((dt, d) => `<button type="button" class="dow wkp" style="--dc:${dt.color}" data-action="cycleWeekDay" data-d="${d}" title="${WEEK[d]}: ${esc(dt.name)}${a.dayTypes.length > 1 ? '. Toca para cambiar' : ''}" aria-label="${WEEK[d]}: ${esc(dt.name)}"><span>${DOW_L[d]}</span><i>${esc(dtInitial(dt))}</i></button>`).join('')}</div>`;
+    const pick = `<div class="dow-pick wk-pick" role="group" aria-label="Tipo de día de cada día de la semana">${wp.days.map((dt, d) => `<button type="button" class="dow wkp" style="--dc:${dcol(dt.color)}" data-action="cycleWeekDay" data-d="${d}" title="${WEEK[d]}: ${esc(dt.name)}${a.dayTypes.length > 1 ? '. Toca para cambiar' : ''}" aria-label="${WEEK[d]}: ${esc(dt.name)}"><span>${DOW_L[d]}</span><i>${esc(dtInitial(dt))}</i></button>`).join('')}</div>`;
     const days = `<div class="field"><label>Días de la semana</label>${pick}<div class="hint">${srcTxt}${a.dayTypes.length > 1 ? ' Toca un día para cambiar su tipo: solo cambia este gráfico, no la etapa.' : ''}${reset}</div></div>`;
     const head = `<div class="card-head"><h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente al mantenimiento y al objetivo de la calculadora</span></div>`;
     if (!ok) return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}<div class="callout small mt12">Completa peso, ecuación y objetivo (y las kcal de cada tipo de día) para ver las calorías de la semana.</div></div></section>`;
     // Líneas: mantenimiento (GET) y objetivo diario de la calculadora. La etiqueta de la más alta va sobre su línea y la otra bajo la suya.
     const max = Math.max(...vals, rc.get, rc.obj) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2), objUp = rc.obj > rc.get;
     const ref = (cls, v, l, up) => `<div class="wkc-ref ${cls} ${up ? 'up' : 'down'}" style="bottom:${pc(v)}%"><span>${l} · ${fmt(v)}</span></div>`;
-    const bars = wp.days.map((dt, d) => `<div class="wkc-col" title="${WEEK[d]} · ${esc(dt.name)}: ${fmt(vals[d])} kcal"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dt.color}"></span></div>`).join('');
+    const bars = wp.days.map((dt, d) => `<div class="wkc-col" title="${WEEK[d]} · ${esc(dt.name)}: ${fmt(vals[d])} kcal"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dcol(dt.color)}"></span></div>`).join('');
     const sum = vals.reduce((s, v) => s + v, 0), getW = rc.get * 7, objW = rc.obj * 7, peso = rc.e.peso;
     const pctOf = (kcalW) => (peso ? (kcalW / rc.kcalKg / peso) * 100 : null);
     const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)} y objetivo de la calculadora ${fmt(rc.obj)} kcal por día.`;
     const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, 'GET', !objUp)}${ref('calc', rc.obj, 'Obj.', objUp)}</div>
       <div class="wkc-x" aria-hidden="true">${DOW_S.map((l) => `<span>${l}</span>`).join('')}</div></div>`;
     const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length;
-      return `<span><i class="dot" style="background:${dt.color};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(kc.get(dt.id))}</b> kcal × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
+      return `<span><i class="dot" style="background:${dcol(dt.color)};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(kc.get(dt.id))}</b> kcal × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
       <span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l calc"></i>Objetivo de la calculadora: <b>${fmt(rc.obj)}</b> kcal</span></div>`;
     const tile = (l, v, s, c, cls = '') => `<div class="target ${cls}" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${s}</div></div>`;
     const dTile = (d, c, cls) => tile(Math.abs(d) < 70 ? 'Diferencia vs mantenimiento' : d < 0 ? 'Déficit semanal' : 'Superávit semanal', fmtS(Math.round(d), 0),
       `≈ ${fmtS(d / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS(pctOf(d), 2)} % del peso)` : ''}`, c, cls);
     // Franja de los recuadros «manual»: los colores de los tipos de día de la semana (los de las barras).
-    const manC = used.length > 1 ? `linear-gradient(180deg, ${used.map((dt, i) => `${dt.color} ${(i / used.length) * 100}% ${((i + 1) / used.length) * 100}%`).join(', ')})` : used[0].color;
+    const manC = used.length > 1 ? `linear-gradient(180deg, ${used.map((dt, i) => `${dcol(dt.color)} ${(i / used.length) * 100}% ${((i + 1) / used.length) * 100}%`).join(', ')})` : dcol(used[0].color);
     const grp = (cls, cap, body) => `<div class="wkc-grp ${cls}"><div class="wkc-cap">${cap}</div><div class="wkc-gt">${body}</div></div>`;
     const tiles = `<div class="wkc-groups">
       ${grp('g-get', 'Mantenimiento', tile('Semana a mantenimiento (GET)', fmt(getW), `GET ${fmt(rc.get)} × 7 días`, 'var(--text-2)', 'w-get'))}
@@ -2705,7 +2708,7 @@
   function dayTypeCard(a, dt, i, rc) {
     const t = calcTargets(a, dt, rc), base = `dayTypes.${i}`;
     return `<section class="card">
-      <div class="card-head"><span class="color-dot" style="background:${dt.color}"></span><h3>${esc(dt.name)}</h3><span class="spacer"></span>
+      <div class="card-head"><span class="color-dot" style="background:${dcol(dt.color)}"></span><h3>${esc(dt.name)}</h3><span class="spacer"></span>
         <button class="btn xs ghost" data-action="editDayType" data-id="${dt.id}">${ic('edit', 13)}</button>
         ${a.dayTypes.length > 1 ? `<button class="btn xs ghost danger" data-action="delDayType" data-id="${dt.id}">${ic('trash', 13)}</button>` : ''}
       </div>
@@ -2873,7 +2876,7 @@
   function fcDayBtn(a, iso, today) {
     const man = calType(a, iso), dt = man || stageDayType(a, iso), dn = +iso.slice(8), isToday = iso === today;
     const lab = `${DAYS[parseISO(iso).getDay()]} ${fmtDate(iso)}${isToday ? ' (hoy)' : ''}${dt ? ` · ${dt.name}${man ? ' (marcado a mano)' : ' (según la etapa)'}` : ' · sin asignar'}`;
-    return `<button type="button" class="fc-day${dt ? (man ? ' on' : ' on auto') : ''}${isToday ? ' today' : ''}" data-fc="${iso}"${dt ? ` style="--dc:${esc(dt.color || 'var(--accent)')}"` : ''} title="${esc(lab)}" aria-label="${esc(lab)}">`
+    return `<button type="button" class="fc-day${dt ? (man ? ' on' : ' on auto') : ''}${isToday ? ' today' : ''}" data-fc="${iso}"${dt ? ` style="--dc:${esc(dcol(dt.color) || 'var(--accent)')}"` : ''} title="${esc(lab)}" aria-label="${esc(lab)}">`
       + `<span class="n">${dn}</span>${isToday ? '<em>Hoy</em>' : ''}${dt ? `<span class="t">${esc(dt.name)}</span><span class="i">${esc(dtInitial(dt))}</span>` : ''}</button>`;
   }
   function feedCalendar(a) {
@@ -2883,7 +2886,7 @@
     for (let d = 1; d <= nd; d++) { const iso = `${ym}-${pad(d)}`, dt = planType(a, iso); if (dt) counts[dt.id] = (counts[dt.id] || 0) + 1; if (calType(a, iso)) manual++; }
     const total = Object.values(counts).reduce((x, n) => x + n, 0), mName = `${CAL_M[m - 1]} ${y}`;
     const bBtn = (id, label, sw, n) => `<button type="button" class="fc-brush${brush === id ? ' on' : ''}" data-action="fcBrush" data-id="${esc(id)}" aria-pressed="${brush === id}">${sw}${esc(label)}${n != null ? `<small>${n}</small>` : ''}</button>`;
-    const brushes = a.dayTypes.map((dt) => bBtn(dt.id, dt.name, `<span class="sw" style="--dc:${esc(dt.color || 'var(--accent)')}">${esc(dtInitial(dt))}</span>`, counts[dt.id] || 0)).join('')
+    const brushes = a.dayTypes.map((dt) => bBtn(dt.id, dt.name, `<span class="sw" style="--dc:${esc(dcol(dt.color) || 'var(--accent)')}">${esc(dtInitial(dt))}</span>`, counts[dt.id] || 0)).join('')
       + bBtn('clear', 'Quitar', '<span class="sw clear"></span>')
       + (a.dayTypes.length < 3 ? `<button type="button" class="fc-brush add" data-action="addDayType">${ic('plus', 13)} Tercer tipo de día</button>` : '');
     let cells = '<span class="fc-blank"></span>'.repeat(lead);
@@ -3141,7 +3144,7 @@
       <div class="card-head"><h3>Resumen del menú</h3><span class="sub">Total de cada tipo de día: suma de las opciones principales (★)</span></div>
       <div class="table-wrap" style="border:0;border-radius:0"><table class="t msum-t">
         <thead><tr><th>Tipo de día</th><th class="num m-hide">Comidas</th><th class="num">Kcal</th><th class="num m-hide">P (g)</th><th class="num m-hide">C (g)</th><th class="num m-hide">G (g)</th><th class="num">Meta kcal</th><th class="num"><span class="tl-full">Adecuación</span><span class="tl-short">Adec.</span></th></tr></thead>
-        <tbody>${days.map(({ dt, t, tot }) => `<tr><td class="msum-dt"><span class="color-dot" style="background:${dt.color}"></span> <b>${esc(dt.name)}</b></td><td class="num m-hide">${dt.meals.length}</td><td class="num kc">${fmt(tot.kcal)}</td><td class="num kp m-hide">${fmt(tot.p)}</td><td class="num kcarb m-hide">${fmt(tot.c)}</td><td class="num kg m-hide">${fmt(tot.g)}</td><td class="num">${t.ok ? fmt(t.kcal) : '—'}</td><td class="num">${t.ok ? pct(tot.kcal, t.kcal) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
+        <tbody>${days.map(({ dt, t, tot }) => `<tr><td class="msum-dt"><span class="color-dot" style="background:${dcol(dt.color)}"></span> <b>${esc(dt.name)}</b></td><td class="num m-hide">${dt.meals.length}</td><td class="num kc">${fmt(tot.kcal)}</td><td class="num kp m-hide">${fmt(tot.p)}</td><td class="num kcarb m-hide">${fmt(tot.c)}</td><td class="num kg m-hide">${fmt(tot.g)}</td><td class="num">${t.ok ? fmt(t.kcal) : '—'}</td><td class="num">${t.ok ? pct(tot.kcal, t.kcal) : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody>
       </table></div>
       <div class="card-body small muted msum-note">${stageTxt}</div></section>`;
     // 2) Cada tipo de día: lo que aporta cada comida.
@@ -3156,7 +3159,7 @@
       const tRow = t.ok ? `<tr class="msum-meta"><td></td><td>Meta de la etapa</td>${mac(t)}<td></td></tr>
         <tr class="msum-adq"><td></td><td>Adecuación</td><td class="num">${pct(tot.kcal, t.kcal)}</td><td class="num">${pct(tot.p, t.p)}</td><td class="num">${pct(tot.c, t.c)}</td><td class="num">${pct(tot.g, t.g)}</td><td></td></tr>` : '';
       return `<section class="card msum-day">
-        <div class="card-head"><span class="color-dot" style="background:${dt.color}"></span><h3>${esc(dt.name)}</h3><span class="spacer"></span><span class="msum-kcal"><b>${fmt(tot.kcal)}</b> kcal</span></div>
+        <div class="card-head"><span class="color-dot" style="background:${dcol(dt.color)}"></span><h3>${esc(dt.name)}</h3><span class="spacer"></span><span class="msum-kcal"><b>${fmt(tot.kcal)}</b> kcal</span></div>
         <div class="table-wrap" style="border:0;border-radius:0"><table class="t msum-t">
           <thead><tr><th></th><th>Comida</th><th class="num">Kcal</th><th class="num">P (g)</th><th class="num">C (g)</th><th class="num">G (g)</th><th class="num" title="Parte de las kcal del día"><span class="tl-full">% kcal</span><span class="tl-short">%</span></th></tr></thead>
           <tbody>${rows || '<tr><td colspan="7" class="muted center" style="padding:16px">Sin comidas.</td></tr>'}</tbody>
@@ -3419,7 +3422,7 @@
       <div class="row panel-pick">${panelModeSeg(a)}${stageSelect(a, sc, false)}${segPdfBtn(a)}</div>
     </div>
     <section class="card status-hero">
-      <div><div class="k-label label">CÓMO VA LA ETAPA${wRef.s === s ? ` · SEMANA ${wRef.j + 1} DE ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label.toUpperCase()}</div><div class="muted small mt8">${st.msg}</div></div>
+      <div><div class="k-label label">Cómo va la etapa${wRef.s === s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label}</div><div class="muted small mt8">${st.msg}</div></div>
       ${changeCell}
       ${metaCell}
       ${diffCell}
@@ -3587,7 +3590,7 @@
       <div class="row panel-pick">${panelModeSeg(a)}${segPdfBtn(a)}</div>
     </div>
     <section class="card status-hero">
-      <div><div class="k-label label">CÓMO VA · E${ref.i + 1} ${esc(String(ref.s.tipo).toUpperCase())}${wRef.s === ref.s ? ` · SEMANA ${wRef.j + 1} DE ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label.toUpperCase()}</div><div class="muted small mt8">${st.msg}</div>
+      <div><div class="k-label label">Cómo va · E${ref.i + 1} ${esc(String(ref.s.tipo))}${wRef.s === ref.s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label}</div><div class="muted small mt8">${st.msg}</div>
         <button type="button" class="btn sm ghost mt8" data-action="panelGoStage" data-id="${esc(ref.s.id)}">Ver la etapa E${ref.i + 1} ›</button></div>
       <div><div class="label">Cambio total del proceso</div><div class="big-num" style="font-size:28px">${dkg != null ? `${fmtS(dkg, 1)} kg` : '—'}</div><div class="small muted">${dkg != null ? `${fmtS(dpct, 1)} %: desde ${fmt(P0, 1)} kg (${p0src} de E${first.i + 1}) hasta la media de 7 días al ${fmtDate(ro.d, true)}.` : begun ? 'Faltan pesajes o el peso de partida de la primera etapa.' : `El proceso empieza el ${fmtDate(first.s.inicio)}.`}</div></div>
       <div><div class="label">Ritmo promedio</div><div class="big-num" style="font-size:28px">${rate != null ? `${fmtS(rate)}%<small>/sem</small>` : '—'}</div><div class="small muted">${rate != null ? `Cambio total repartido en ${fmt(wks, 1)} semanas${anyGain ? ` (${fmtS((Math.pow(1 + rate / 100, SEM_MES) - 1) * 100)} %/mes)` : ''}.` : 'Se calcula desde la primera semana del proceso.'}</div></div>
@@ -3771,7 +3774,7 @@
   // Tipo de día y días de pesaje que define la etapa.
   function dayTags(a, d) {
     const t = [], s = stageOfDay(a, d), td = dayTypeFor(a, d);
-    if (td) t.push(`<span class="day-tag dtype" style="--dc:${esc(td.dt.color || 'var(--muted)')}" title="${esc(td.src)}">${esc(td.dt.name)}</span>`);
+    if (td) t.push(`<span class="day-tag dtype" style="--dc:${esc(dcol(td.dt.color) || 'var(--muted)')}" title="${esc(td.src)}">${esc(td.dt.name)}</span>`);
     if (s && (s.diasPeso || []).includes(dow(d))) t.push('<span class="day-tag peso" title="Día de reporte de peso (Plan › Planificación)">Pesaje</span>');
     return t.length ? `<span class="day-tags">${t.join('')}</span>` : '';
   }
@@ -4128,7 +4131,7 @@
     const grams = (v) => (v != null ? `${fmt(v)} g` : '— g');
     const kgTip = peso ? `Equivalencia con ${fmt(peso, 1)} kg de peso de referencia` : 'Falta el peso de referencia';
     const rows = a.dayTypes.map((dt) => {
-      const t = stageTargets(a, s, dt), lbl = `<td class="lbl"><span class="color-dot" style="background:${esc(dt.color || 'var(--muted)')}"></span> ${esc(dt.name)}</td>`;
+      const t = stageTargets(a, s, dt), lbl = `<td class="lbl"><span class="color-dot" style="background:${esc(dcol(dt.color) || 'var(--muted)')}"></span> ${esc(dt.name)}</td>`;
       const st = `<td class="center">${t.ok ? '<span class="pill ok">Completo</span>' : '<span class="pill warn">Falta</span>'}</td>`;
       if (gkg) {
         return `<tr>${lbl}${mcell(dt, 'pk', 'Proteínas (g/kg)', grams(t.p), kgTip)}${mcell(dt, 'ck', 'Carbohidratos (g/kg)', grams(t.c), kgTip)}${mcell(dt, 'gk', 'Grasas (g/kg)', grams(t.g), kgTip)}
@@ -4325,7 +4328,7 @@
     return `
     ${sync ? '' : `<div class="callout info" style="margin-bottom:16px">El acceso del cliente funciona en la versión publicada de PrepCoach (Artifact), donde los datos se sincronizan. Aquí puedes revisar cómo se verá con la <b>vista previa</b>.</div>`}
     <section class="card status-hero" style="grid-template-columns: 1.4fr 1fr 1fr">
-      <div><div class="label">ESTADO DEL ACCESO</div><div class="status-big ${st.k === 'none' ? 'none' : st.k}">${st.t.toUpperCase()}</div><div class="muted small mt8">${st.d}</div></div>
+      <div><div class="label">Estado del acceso</div><div class="status-big ${st.k === 'none' ? 'none' : st.k}">${st.t}</div><div class="muted small mt8">${st.d}</div></div>
       <div><div class="label">Cliente</div><div style="font-size:18px;font-weight:650;margin-top:4px">${u ? esc(who) : '—'}</div><div class="small muted">${u ? 'Conectado el ' + fmtDT(p.linkedAt) : 'Sin cuenta vinculada'}</div></div>
       <div><div class="label">Plan publicado</div><div style="margin-top:6px">${u ? (upToDate ? `<span class="pill ok">Al día · ${fmtDT(p.planAt)}</span>` : `<span class="pill warn">Cambios sin publicar</span>`) : '<span class="pill">—</span>'}</div></div>
     </section>
@@ -4397,7 +4400,7 @@
     const a = A(), cur = activeDay(a), cw = currentWeek(a);
     const initials = (a.q.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     const item = (k, l, icn, sub) => `<a class="sb-item ${k === tab ? 'active' : ''}" href="#/cliente/${k}" ${k === tab ? 'aria-current="page"' : ''} title="${l}"><span class="sb-ic">${ic(icn, 17)}</span><span class="sb-text">${l}</span></a>${k === tab ? sub : ''}`;
-    const daysSub = a.dayTypes.length > 1 ? `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id ? 'active' : ''}" data-action="clientDay" data-id="${d.id}"><span class="sw" style="background:${d.color}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}</div>` : '';
+    const daysSub = a.dayTypes.length > 1 ? `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id ? 'active' : ''}" data-action="clientDay" data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}</div>` : '';
     const segSub = `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${CLIENT_SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}"><span class="sb-text">${l}</span></button>`).join('')}</div>`;
     return `<aside class="sidebar" id="plan-sidebar" aria-label="Secciones del portal">
       <div class="sb-head">
@@ -4420,7 +4423,7 @@
     const canDl = CLIENT ? !!cdownloads : true;
     return `
     <div class="daytype-head">
-      ${a.dayTypes.length > 1 ? `<div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === dt.id ? 'active' : ''}" data-action="clientDay" data-id="${d.id}"><span class="sw" style="background:${d.color}"></span>${esc(d.name)}</button>`).join('')}</div>` : ''}
+      ${a.dayTypes.length > 1 ? `<div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === dt.id ? 'active' : ''}" data-action="clientDay" data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}</button>`).join('')}</div>` : ''}
       <span class="spacer"></span>
       ${CLIENT && CL.planAt ? `<span class="small muted">Actualizado el ${fmtDT(CL.planAt)}</span>` : ''}
       ${canDl ? `<button class="btn sm" data-action="printMenu" ${T.pdfBusy ? 'disabled' : ''} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 14)} ${T.pdfBusy ? 'Generando PDF…' : 'Descargar minuta'}</button>` : ''}
@@ -5386,7 +5389,7 @@
     const f = $('#modal-root input'); if (f) f.focus();
   }
   function closeModal() { $('#modal-root').innerHTML = ''; modalCb = null; }
-  // Diálogo «Apariencia»: modo (oscuro / claro) y paleta del modo claro (Coral / Pizarra).
+  // Diálogo «Apariencia»: modo oscuro o claro.
   function themeModalHtml() {
     const light = THEME.mode === 'light';
     const prev = (p) => `<span class="tp-prev" aria-hidden="true" style="--p-bg:${p.bg};--p-card:${p.card};--p-acc:${p.acc};--p-ink:${p.ink};--p-btn:${p.btn}"><span class="tp-card"><span class="tp-line"></span><span class="tp-bars"><i></i><i></i><i></i><i></i><i></i></span></span><span class="tp-pill"></span><span class="tp-pill"></span></span>`;
@@ -5396,14 +5399,9 @@
       <div class="modal-body">
         <div class="theme-sec"><span class="label" id="tm-l">Modo</span>
           <div class="theme-opts" role="radiogroup" aria-labelledby="tm-l">
-            ${opt('data-action="setThemeMode" data-mode="dark"', !light, DARK_PREV, 'moon', 'Oscuro', 'Fondo oscuro con dorado')}
-            ${opt('data-action="setThemeMode" data-mode="light"', light, PALETTES[THEME.palette].prev, 'sun', 'Claro', `Paleta ${PALETTES[THEME.palette].name}`)}
+            ${opt('data-action="setThemeMode" data-mode="dark"', !light, THEME_PREV.dark, 'moon', 'Oscuro', 'Fondo grafito con acento azul')}
+            ${opt('data-action="setThemeMode" data-mode="light"', light, THEME_PREV.light, 'sun', 'Claro', 'Fondo gris claro con recuadros blancos')}
           </div></div>
-        <div class="theme-sec${light ? '' : ' is-off'}"><span class="label" id="tp-l">Paleta del modo claro</span>
-          <div class="theme-opts" role="radiogroup" aria-labelledby="tp-l">
-            ${Object.entries(PALETTES).map(([k, p]) => opt(`data-action="setThemePalette" data-palette="${k}"`, light && THEME.palette === k, p.prev, '', p.name, p.desc)).join('')}
-          </div>
-          <div class="hint">${light ? 'Puedes cambiar de paleta cuando quieras.' : 'Al elegir una paleta se activa el modo claro.'}</div></div>
       </div>
       <div class="modal-foot"><button class="btn primary" data-action="closeModal">Listo</button></div>`;
   }
@@ -5668,7 +5666,7 @@
     editDayType(el) {
       const dt = A().dayTypes.find((d) => d.id === el.dataset.id);
       promptModal('Editar tipo de día', `${F('Nombre', `<input class="input" id="m-name" value="${esc(dt.name)}">`)}
-        ${F('Color', `<div class="chips">${DAY_COLORS.map((c) => `<label class="chip"><input type="radio" name="m-color" value="${c}" ${c === dt.color ? 'checked' : ''}><span class="color-dot" style="background:${c}"></span></label>`).join('')}</div>`)}`, () => {
+        ${F('Color', `<div class="chips">${DAY_COLORS.map((c) => `<label class="chip"><input type="radio" name="m-color" value="${c}" ${c === dt.color ? 'checked' : ''}><span class="color-dot" style="background:${dcol(c)}"></span></label>`).join('')}</div>`)}`, () => {
         dt.name = $('#m-name').value.trim() || dt.name; dt.color = ($('input[name="m-color"]:checked') || {}).value || dt.color; closeModal(); commit();
       });
     },
@@ -6200,7 +6198,6 @@
     // Apariencia: el cambio se aplica al momento y el diálogo se actualiza en el sitio.
     openTheme() { openModal(themeModalHtml()); setTimeout(() => $('#modal-root .theme-opt[aria-checked="true"]')?.focus(), 0); },
     setThemeMode(el) { setTheme({ mode: el.dataset.mode }); refreshThemeModal(`[data-mode="${el.dataset.mode}"]`); },
-    setThemePalette(el) { setTheme({ mode: 'light', palette: el.dataset.palette }); refreshThemeModal(`[data-palette="${el.dataset.palette}"]`); },
     closeModal() { closeModal(); },
     closeModalBack(el, ev) { if (ev.target === el) closeModal(); },
     modalOk() { if (modalCb) modalCb(); },
