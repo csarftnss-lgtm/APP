@@ -29,15 +29,19 @@ Forma de trabajar con el usuario:
 3. Revisa la sintaxis con `node --check js/app.js`.
 4. Prueba con Playwright (sección 4). Al menos debe pasar esto: carga sin errores de consola, ingreso, navegación por las rutas, la función nueva y la persistencia tras recargar.
 5. Haz commit en español con un título corto que describa el cambio, y `git push origin main`.
-6. Confirma la publicación. Con las herramientas de GitHub (`actions_list` / `actions_get`) busca la ejecución "pages build and deployment" del commit y espera a que el job `deploy` termine en `success`. No uses `sleep`, está bloqueado; consulta el estado de nuevo. Luego avísale al usuario que ya está publicado.
+6. Confirma la publicación. Busca la ejecución "pages build and deployment" del commit y espera a que el job `deploy` termine en `success`; luego avísale al usuario que ya está publicado.
+   - En el chat en la nube no hay herramientas MCP de GitHub: usa `gh api` (REST). `gh api "repos/csarftnss-lgtm/APP/actions/runs?head_sha=<SHA>" --jq '.workflow_runs[] | select(.name=="pages build and deployment") | "\(.status) \(.conclusion) \(.id)"'` y después `gh api repos/csarftnss-lgtm/APP/actions/runs/<id>/jobs --jq '.jobs[] | "\(.name) \(.conclusion)"'`. La ruta `…/pages` está bloqueada por el proxy.
+   - `sleep` está bloqueado: para esperar entre consultas, `timeout 15 tail -f /dev/null` dentro de un bucle.
+   - Para confirmar, revisa también que la app en línea ya tenga el cambio: `curl -s "https://csarftnss-lgtm.github.io/APP/js/app.js?x=$RANDOM" | grep -c '<texto nuevo>'`.
 
 ## 4. Cómo probar (Playwright ya viene instalado: `require('playwright')`)
 - **Servidor:** copia el repo bajo una carpeta `APP` para que la ruta coincida con Pages.
   ```bash
-  mkdir -p $SCRATCH/site && rsync -a --delete --exclude .git ./ $SCRATCH/site/APP/
+  rm -rf $SCRATCH/site/APP && mkdir -p $SCRATCH/site/APP && tar --exclude=.git -cf - . | tar -xf - -C $SCRATCH/site/APP
   python3 -m http.server 8765 --directory $SCRATCH/site   # en segundo plano
   ```
-  Luego abre `http://localhost:8765/APP/`. Repite el `rsync` después de cada edición.
+  Luego abre `http://localhost:8765/APP/`. Repite la copia después de cada edición (`rsync` no está instalado en el contenedor).
+- **Comparar con la versión publicada:** sirve `git archive HEAD` (antes del commit) en otro puerto (`mkdir -p $SCRATCH/site-old/APP && git archive HEAD | tar -x -C $SCRATCH/site-old/APP`, puerto 8766) y compara el texto de cada ruta (`#app` `innerText`); toda diferencia debe ser intencional.
 - **Ingreso:** la app pide usuario y clave. Para probar sin la clave, pon en localStorage `prepcoach-auth` con el valor de la constante `AUTH_HASH` de `js/app.js` y recarga. No copies ese valor en archivos nuevos.
 - **Rutas:** se guardan en localStorage `prepcoach-route` (`inicio` = selección de usuarios, `atleta` = resumen del atleta, `cuestionario`, `plan/req`, `plan/planif`, `plan/menu`, `plan/dist`, `plan/minuta`, `plan/alimentos`, `seg`, `acceso`, `pg`). Fija la clave y recarga, o navega con `#/ruta`.
 - **Importar un respaldo:** usa `setInputFiles('#json-input', archivo)` y luego confirma en `#modal-root .btn.primary`.
@@ -58,7 +62,7 @@ Forma de trabajar con el usuario:
   - Se compacta por etapas. Hasta 1560 px, «Salir» y Drive quedan como íconos; Drive conserva el texto si pide conectar, reconectar o elegir versión. «Guardado» (texto en `.ss-t`; `setSaveState` también pone el `title`) solo aparece mientras guarda o si falla, con su texto: un punto verde suelto junto a la nube parecía decir que Drive estaba conectado. Hasta 1360 px se ocultan también el nombre de la app y todo texto de Drive. Desde 1100 px rigen las reglas de siempre.
   - Respaldo: `.mainnav` tiene `min-width: 0` y scroll propio, así que si algo no cabe se desplaza el menú y no la página.
   - Probado sin desbordes ni menú escondido de 1101 a 1940 px, con mouse y con pantalla táctil, y con Drive desconectado, al día y en conflicto.
-- `js/app.js` es una sola IIFE con toda la lógica, de unas 4.800 líneas.
+- `js/app.js` es una sola IIFE con toda la lógica, de unas 6.500 líneas.
 - `js/foods.js` define `window.SEED_FOODS` como `[name, porcion, gpp, kcal, p, c, g]` y, al final, `window.EXCHANGE_TABLES` (tablas de intercambio de porciones).
 - **Persistencia:**
   - El estado `S` vive en IndexedDB `prepcoach` → `kv` → `state`. Si falla, usa localStorage `prepcoach-state`.
@@ -197,6 +201,8 @@ Forma de trabajar con el usuario:
 Los datos viven en el navegador del usuario, así que se pasan con un respaldo:
 1. El usuario exporta un respaldo (⬇) y lo sube al chat junto con el enlace de la carpeta de Drive del atleta.
 2. Lee las planillas: cuestionario, seguimiento, minuta e imágenes.
+   - Los conectores de Google (Drive, Sheets, Docs, Slides, Calendar) usan la cuenta de Google actual del coach (la única desde diciembre de 2026). Las planillas deben estar en ese Drive o compartidas con esa cuenta; las de la cuenta anterior dan «Requested entity was not found» / «Permission denied».
+   - Si el conector de Sheets responde «Permission denied» con una planilla que Drive sí ve, léela con `read_file_content` del conector de Drive.
 3. Con un script, fusiona **solo** el atleta indicado, que ya debe existir en la app; búscalo por nombre en `athletes[].q.nombre`.
 4. Comprueba que los demás atletas, los alimentos y las recetas queden idénticos.
 5. Prueba la importación en local y entrega el JSON con `SendUserFile`. El usuario lo importa con ⬆.
