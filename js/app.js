@@ -457,18 +457,31 @@
   // «PrepCoach» del Drive del coach. Acceso con Google Identity Services: token de 1 h y permiso drive.file (la app
   // solo ve los archivos que ella misma crea). Cada equipo conserva su copia local (IndexedDB) y funciona sin internet.
   // prepcoach-drive (localStorage): { on, fileId, folderId, ver: versión de Drive ya sincronizada, hash: huella de lo
-  //   sincronizado, dirty: hay cambios locales sin subir, changedAt, at: última sincronización, dev: nombre del equipo }.
-  // El token vive en sessionStorage (prepcoach-drive-token) para no pedirlo de nuevo al recargar dentro de la hora.
-  const GD_CLIENT = '562662341088-ag9nqlbroav93l5uf6i6nohu3hrmjavb.apps.googleusercontent.com';
+  //   sincronizado, dirty: hay cambios locales sin subir, changedAt, at: última sincronización, dev: nombre del equipo,
+  //   client: llave (GD_CLIENT) con que se conectó }.
+  // El token vive en sessionStorage (prepcoach-drive-token, { t, exp, c: llave }) para no pedirlo de nuevo al recargar
+  // dentro de la hora.
+  // GD_CLIENT es el ID de cliente OAuth del proyecto de Google Cloud de la cuenta del coach. Si cambia (proyecto nuevo,
+  // otra cuenta), cada equipo conectado con la llave anterior olvida el archivo y el token de esa conexión y pide volver
+  // a conectar eligiendo la cuenta (gdRelink).
+  const GD_CLIENT = '501365712324-e1dsd8kp3a4ds4fdut8vu04ivr9i2qhq.apps.googleusercontent.com';
   const GD_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const GD_FOLDER = 'PrepCoach', GD_FILE = 'PrepCoach - datos.json';
   const GD_API = 'https://www.googleapis.com/drive/v3', GD_UP = 'https://www.googleapis.com/upload/drive/v3';
   const GD = { st: null, token: null, exp: 0, busy: false, again: false, status: 'off', err: '', timer: null, tc: null, cb: null, ecb: null, rev: 0, pending: null, gis: null };
   function gdState() {
-    if (!GD.st) { try { GD.st = JSON.parse(lsGet('prepcoach-drive') || 'null'); } catch { GD.st = null; } if (!isPlain(GD.st)) GD.st = { on: false }; }
+    if (!GD.st) {
+      try { GD.st = JSON.parse(lsGet('prepcoach-drive') || 'null'); } catch { GD.st = null; }
+      if (!isPlain(GD.st)) GD.st = { on: false };
+      // Conexión hecha con otra llave (otro proyecto de Google Cloud, otra cuenta): su archivo, carpeta y huellas no
+      // sirven con la llave actual. Se olvidan (los datos de este equipo no se tocan) y, si estaba conectado, queda
+      // pendiente volver a conectar (gdRelink).
+      if (GD.st.client !== GD_CLIENT && (GD.st.on || GD.st.fileId || GD.st.folderId)) { Object.assign(GD.st, { fileId: null, folderId: null, ver: null, fp: null, hash: null, rh: null }); gdPersist(); }
+    }
     return GD.st;
   }
   const gdPersist = () => lsSet('prepcoach-drive', JSON.stringify(GD.st));
+  const gdRelink = () => !!gdState().on && gdState().client !== GD_CLIENT;
   const gdOn = () => MODE === 'local' && !CLIENT && !!gdState().on;
   // Huella del contenido (FNV-1a), para no subir lo que no cambió.
   function gdHash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + '.' + str.length; }
@@ -479,7 +492,7 @@
     return `${os} · ${br}`;
   }
   function gdTokenOk() {
-    if (!GD.token) { try { const x = JSON.parse(sessionStorage.getItem('prepcoach-drive-token') || 'null'); if (x && x.exp > Date.now()) { GD.token = x.t; GD.exp = x.exp; } } catch { /* sin sessionStorage */ } }
+    if (!GD.token) { try { const x = JSON.parse(sessionStorage.getItem('prepcoach-drive-token') || 'null'); if (x && x.exp > Date.now() && x.c === GD_CLIENT) { GD.token = x.t; GD.exp = x.exp; } } catch { /* sin sessionStorage */ } }
     return !!GD.token && GD.exp > Date.now() + 60000;
   }
   function gdDropToken() { GD.token = null; GD.exp = 0; try { sessionStorage.removeItem('prepcoach-drive-token'); } catch { /* nada */ } }
@@ -498,7 +511,7 @@
         GD.cb = (r) => {
           // Si en la ventana de Google se desmarcó el permiso de Drive, no sirve el token.
           if (r && r.access_token && google.accounts.oauth2.hasGrantedAllScopes && !google.accounts.oauth2.hasGrantedAllScopes(r, GD_SCOPE)) { rej(new Error('scope')); return; }
-          if (r && r.access_token) { GD.token = r.access_token; GD.exp = Date.now() + (+r.expires_in || 3600) * 1000; try { sessionStorage.setItem('prepcoach-drive-token', JSON.stringify({ t: GD.token, exp: GD.exp })); } catch { /* nada */ } res(); }
+          if (r && r.access_token) { GD.token = r.access_token; GD.exp = Date.now() + (+r.expires_in || 3600) * 1000; try { sessionStorage.setItem('prepcoach-drive-token', JSON.stringify({ t: GD.token, exp: GD.exp, c: GD_CLIENT })); } catch { /* nada */ } res(); }
           else rej(new Error((r && r.error) || 'auth'));
         };
         GD.ecb = (e) => rej(new Error((e && e.type) || 'auth'));
@@ -580,7 +593,7 @@
     if (!gdOn()) return;
     if (GD.busy) { GD.again = true; return; }
     if (GD.pending) { gdSetStatus('conflict'); return; }
-    if (!gdTokenOk()) { gdSetStatus('auth'); return; }
+    if (!gdTokenOk() || gdRelink()) { gdSetStatus('auth'); return; }
     GD.busy = true; gdSetStatus('busy');
     try {
       const st = gdState(), local = JSON.stringify(S), h = gdHash(local), m = await gdFind();
@@ -630,10 +643,12 @@
     return `${GD_TXT[GD.status] || ''}${st.at ? ` · última sincronización: ${new Date(st.at).toLocaleString('es-CL')}` : ''}${GD.err ? ` · ${GD.err}` : ''}`;
   }
   const gdIndicator = () => (MODE === 'local' && !CLIENT ? `<button type="button" class="btn sm ghost gd-state gd-${gdState().on ? GD.status : 'off'}" id="gd-state" data-action="gdMenu" title="${esc(gdTitle())}">${ic('cloud', 15)}<span class="gd-dot"></span><span class="gd-t">${gdState().on ? GD_TXT[GD.status] || '' : GD_TXT.off}</span></button>` : '');
+  const GD_RELINK = 'La conexión de la app con Google cambió: toca «Conectar» y elige la cuenta de Google donde quieres guardar tus datos. Mientras tanto, siguen guardados en este equipo.';
   // Aviso arriba de la vista cuando hay que reconectar o elegir versión.
   function gdBanner() {
     if (!gdOn()) return '';
     if (GD.status === 'conflict') return `<div class="callout gd-banner warn" role="status">${ic('cloud', 16)}<div><b>Hay que elegir qué versión conservar.</b> Este equipo y tu Drive tienen cambios distintos.</div><button class="btn sm primary" data-action="gdResolve">Elegir versión</button></div>`;
+    if (GD.status === 'auth' && gdRelink()) return `<div class="callout gd-banner" role="status">${ic('cloud', 16)}<div><b>Vuelve a conectar Google Drive.</b> ${GD_RELINK}</div><button class="btn sm primary" data-action="gdConnect">Conectar</button></div>`;
     if (GD.status === 'auth') return `<div class="callout gd-banner" role="status">${ic('cloud', 16)}<div><b>Conecta Google Drive</b> para traer los cambios de tus otros equipos${gdState().dirty ? ' y subir los de este (hay cambios sin subir)' : ''}.</div><button class="btn sm primary" data-action="gdConnect">Conectar</button></div>`;
     return '';
   }
@@ -5557,20 +5572,21 @@
         ? `<p style="margin:0 0 10px">Guarda tus datos en <b>tu Google Drive</b> para tenerlos en todos tus equipos (computador, celular…). Cada cambio se sube solo unos segundos después; en cada equipo queda además una copia para trabajar sin internet.</p>
            <ul class="gd-list"><li>Se crea la carpeta <b>${GD_FOLDER}</b> con el archivo <b>${GD_FILE}</b> (el mismo formato que un respaldo ⬇).</li><li>La app solo puede ver los archivos que ella misma crea, no el resto de tu Drive.</li><li>Google te pedirá elegir tu cuenta y dar el permiso. Como la app está en modo de prueba, puede decir «Google no verificó esta app»: toca «Configuración avanzada» → «Ir a PrepCoach».</li></ul>`
         : `<div class="gd-info"><div><span class="muted small">Estado</span><b>${esc(GD_TXT[GD.status] || '')}</b></div><div><span class="muted small">Última sincronización</span><b>${esc(when)}</b></div><div><span class="muted small">Este equipo</span><b>${esc(st.dev || gdDevName())}</b></div></div>
-           ${GD.err ? `<div class="callout small" style="margin-top:10px">${esc(GD.err)}</div>` : ''}
+           ${gdRelink() ? `<div class="callout small" style="margin-top:10px">${esc(GD_RELINK)}</div>` : GD.err ? `<div class="callout small" style="margin-top:10px">${esc(GD.err)}</div>` : ''}
            <p class="muted small" style="margin:10px 0 0">Archivo: <b>${GD_FOLDER} › ${GD_FILE}</b>${st.folderId ? ` · <a href="https://drive.google.com/drive/folders/${esc(st.folderId)}" target="_blank" rel="noopener">abrir la carpeta en Drive</a>` : ''}. Drive guarda versiones anteriores del archivo por 30 días.</p>`;
       openModal(`<div class="modal-head"><h3>${ic('cloud', 18)} Sincronización con Google Drive</h3></div><div class="modal-body">${body}</div>
         <div class="modal-foot">${st.on ? '<button class="btn ghost danger" data-action="gdOff">Desconectar</button>' : ''}<span class="spacer"></span><button class="btn" data-action="closeModal">Cerrar</button>
-        <button class="btn primary" data-action="gdConnect">${st.on ? (gdTokenOk() ? 'Sincronizar ahora' : 'Reconectar y sincronizar') : 'Conectar con Google'}</button></div>`, null, true);
+        <button class="btn primary" data-action="gdConnect">${st.on && !gdRelink() ? (gdTokenOk() ? 'Sincronizar ahora' : 'Reconectar y sincronizar') : 'Conectar con Google'}</button></div>`, null, true);
     },
     // Conecta (o reconecta) y sincroniza. Va en un toque: Google abre su ventana para el permiso.
     gdConnect() {
-      const st = gdState(), first = !st.on;
+      // La primera vez, o si cambió la llave de la app, Google muestra el selector de cuenta.
+      const st = gdState(), first = !st.on, pick = first || gdRelink();
       if (GD.pending) { closeModal(); gdAsk(); return; }
-      const go = () => { st.on = true; st.dev = st.dev || gdDevName(); gdPersist(); closeModal(); gdSync(); };
+      const go = () => { st.on = true; st.client = GD_CLIENT; st.dev = st.dev || gdDevName(); gdPersist(); closeModal(); gdSync(); };
       if (gdTokenOk()) { go(); return; }
       gdSetStatus(first ? 'off' : 'busy');
-      gdAuth(first).then(go, (e) => {
+      gdAuth(pick).then(go, (e) => {
         gdSetStatus(first ? 'off' : 'auth');
         toast(/popup_failed/i.test(e.message) ? 'El navegador bloqueó la ventana de Google: permite las ventanas emergentes para esta página y vuelve a intentar.'
           : /popup_closed/i.test(e.message) ? 'Se cerró la ventana de Google antes de terminar. Vuelve a intentar.'
@@ -5594,7 +5610,7 @@
     },
     gdOff() {
       confirmModal('Desconectar Google Drive', 'Este equipo deja de sincronizar. Tus datos siguen guardados aquí y en tu Drive; puedes volver a conectar cuando quieras.', () => {
-        const st = gdState(); Object.assign(st, { on: false, ver: null, fp: null, hash: null, rh: null }); gdPersist(); gdDropToken(); GD.pending = null; closeModal(); gdSetStatus('off'); render(); toast('Google Drive desconectado en este equipo.');
+        const st = gdState(); Object.assign(st, { on: false, fileId: null, folderId: null, ver: null, fp: null, hash: null, rh: null }); gdPersist(); gdDropToken(); GD.pending = null; closeModal(); gdSetStatus('off'); render(); toast('Google Drive desconectado en este equipo.');
       }, 'Desconectar');
     },
     goQ(el, ev) { ev.preventDefault(); if (route()[0] !== 'cuestionario') go('cuestionario'); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
