@@ -3765,47 +3765,14 @@
 
   // marks: líneas verticales con nombre ({ x, label, title }), p. ej. el inicio de cada etapa. xFrom: el eje x parte a más
   // tardar en esa fecha (para que se vea la línea de la primera etapa aunque los datos visibles empiecen después).
-  // Dibujo plano del informe en PDF y del HTML para imprimir (printSvg): el de antes del rediseño, con colores que
-  // printSvg traduce a PRINT_COLORS. En la pantalla se usa chartSVG.
-  function chartSVGPrint(series, { height = 280, fmtY = (v) => v, marks = [], xFrom = null } = {}) {
-    const W = 1000, H = height, L = 52, R = 18, Tp = 14, B = 30;
-    const all = series.flatMap((s) => s.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
-    if (!all.length) return '';
-    let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
-    if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
-    if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
-    let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
-    const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
-    const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
-    const sy = (y) => Tp + (1 - (y - y0) / (y1 - y0)) * (H - Tp - B);
-    let g = '';
-    for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 8}" y="${sy(y) + 4}" text-anchor="end" font-size="11" fill="var(--chart-label)">${fmtY(y)}</text>`; }
-    const ticks = 7;
-    for (let i = 0; i <= ticks; i++) { const x = x0 + ((x1 - x0) * i) / ticks; g += `<text x="${sx(x)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--chart-label)">${fmtDate(iso(new Date(x)), true)}</text>`; }
-    marks.filter((m) => m.x >= x0 && m.x <= x1).forEach((m) => { const x = sx(m.x).toFixed(1);
-      g += `<g class="chart-mark"><line x1="${x}" x2="${x}" y1="${Tp}" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/><text x="${+x + 5}" y="${Tp + 11}" font-size="11" font-weight="600" fill="var(--chart-label)">${esc(m.label)}</text>${m.title ? `<title>${esc(m.title)}</title>` : ''}</g>`; });
-    const body = series.map((s) => {
-      if (!s.pts.length) return '';
-      const pts = [...s.pts].sort((p, q) => p.x - q.x);
-      const path = (f) => pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p[f]).toFixed(1)}`).join(' '), d = path('y');
-      const hit = (r) => pts.map((p) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y2 != null ? (p.y + p.y2) / 2 : p.y).toFixed(1)}" r="${r}" fill="transparent"><title>${esc(p.label || fmtY(p.y))}</title></circle>`).join('');
-      if (s.type === 'band') { // franja entre y (abajo) e y2 (arriba)
-        const back = [...pts].reverse().map((p) => `L${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
-        return `<path d="${path('y2')} ${back} Z" fill="${s.color}" fill-opacity=".13" stroke="none"/><path d="${d}" fill="none" stroke="${s.color}" stroke-opacity=".6" stroke-width="1.2" stroke-dasharray="4 4"/><path d="${path('y2')}" fill="none" stroke="${s.color}" stroke-opacity=".6" stroke-width="1.2" stroke-dasharray="4 4"/>${hit(8)}`;
-      }
-      if (s.type === 'mline') return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.dash ? 2 : 2.5}" ${s.dash ? 'stroke-dasharray="7 4"' : ''} stroke-linejoin="round" stroke-linecap="round"/>${hit(6)}`;
-      const dots = pts.map((p) => `<circle cx="${sx(p.x).toFixed(1)}" cy="${sy(p.y).toFixed(1)}" r="${s.type === 'dots' ? 3.2 : s.type === 'dash' ? 0 : 4}" fill="${s.type === 'line' ? 'var(--bg)' : s.color}" stroke="${s.color}" stroke-width="${s.type === 'line' ? 2 : 0}"><title>${esc(p.label || fmtY(p.y))}</title></circle>`).join('');
-      if (s.type === 'dots') return dots;
-      return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.type === 'dash' ? 1.5 : 2.5}" ${s.type === 'dash' ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
-    }).join('');
-    return `<div class="chart-box"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico">${g}${body}</svg></div>`;
-  }
-
-  // Gráficos de línea del Panel (peso y composición corporal). Con CH_PRINT > 0 (mientras se arma el informe en PDF) se
-  // dibujan planos con chartSVGPrint, como siempre. En la pantalla: la meta como franja rayada, la marca «Hoy», el último
+  // Gráficos de línea del Panel (peso y composición corporal): la meta como franja rayada, la marca «Hoy», el último
   // valor de las series con `last`, el nombre de cada etapa en una pastilla (marks) y una tarjeta flotante con los datos
   // del día al pasar el mouse o tocar (cxShow; los datos quedan en CX, no en el HTML). En pantallas angostas (< 640 px) se
   // dibuja con menos ancho y letra más grande, para que se lea sin zoom; al cruzar ese ancho se vuelve a dibujar.
+  // Con CH_PRINT > 0 (mientras se arma el informe en PDF) es el mismo dibujo, siempre ancho, sin «Hoy» ni tarjeta flotante;
+  // printSvg cambia sus colores por los de PRINT_COLORS.
+  // marks: líneas verticales con nombre ({ x, label, long?, title }), p. ej. el inicio de cada etapa. xFrom: el eje x parte
+  // a más tardar en esa fecha (para que se vea la línea de la primera etapa aunque los datos visibles empiecen después).
   // Serie: { pts: [{ x, y, y2?, head? }], color, type: 'dots' | 'mline' | 'line' | 'dash' | 'band', dash?, name?,
   //   last? (marca el último valor), lastDec?, tipDec? (decimales en la tarjeta), area? (área rayada bajo la línea),
   //   scrColor? (color solo en la pantalla) }.
@@ -3815,16 +3782,15 @@
   const chartNarrow = () => window.innerWidth < 640;
   let chartWasNarrow = chartNarrow();
   function chartSVG(series, opts = {}) {
-    if (CH_PRINT) return chartSVGPrint(series, opts);
-    const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '' } = opts;
-    const narrow = chartNarrow(), fs = narrow ? 14 : 11;
+    const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '' } = opts, prn = CH_PRINT > 0;
+    const narrow = !prn && chartNarrow(), fs = narrow ? 14 : prn ? 12 : 11;
     const W = narrow ? 440 : 1000, H = narrow ? Math.round(height * 0.95) : height, L = narrow ? 46 : 52, R = narrow ? 10 : 18, B = narrow ? 34 : 30;
     const all = series.flatMap((x) => x.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
     let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
     if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
     if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
-    const tNow = parseISO(todayISO()).getTime(), hasNow = tNow > x0 && tNow < x1, Tp = hasNow ? (narrow ? 34 : 30) : 14;
+    const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1, Tp = hasNow ? (narrow ? 34 : 30) : 14;
     let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
     const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
     const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
@@ -3853,7 +3819,7 @@
         top += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="var(--surface)" stroke="${c}" stroke-width="2.5"/>${pill(lx, ly, txt, 'var(--text)', 'var(--bg)', 'start', fs + 1)}`; }
       if (x.type === 'band') { // franja entre y (abajo) e y2 (arriba), rayada
         const back = [...pts].reverse().map((p) => `L${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
-        return `<path d="${path('y2')} ${back} Z" fill="${hatch('var(--text)', 0.2)}" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${path('y2')}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`;
+        return `<path d="${path('y2')} ${back} Z" fill="${hatch('var(--text)', prn ? 0.15 : 0.2)}" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${path('y2')}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`;
       }
       if (x.type === 'mline') return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${x.dash ? 2 : 2.75}" ${x.dash ? 'stroke-dasharray="6 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
       const area = x.area ? `<path d="${d} L${sx(pts[pts.length - 1].x).toFixed(1)},${H - B} L${sx(pts[0].x).toFixed(1)},${H - B} Z" fill="${hatch(c, 0.22)}" stroke="none"/>` : '';
@@ -3863,10 +3829,10 @@
     }).join('');
     // Datos de la tarjeta flotante (en unidades del SVG): una fila por serie con nombre; la meta (franja o trayectoria) se interpola.
     const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], dl = (t) => { const dd = new Date(t); return `${DOW[dd.getDay()]} ${fmtDate(iso(dd))}`; };
-    CX.set(id, { W, H, Tp, B, unit, day: sx(x0 + 86400000) - sx(x0), s: series.filter((x) => x.pts.length && x.name).map((x) => ({ n: x.name, c: col(x), t: x.type,
+    if (!prn) CX.set(id, { W, H, Tp, B, unit, day: sx(x0 + 86400000) - sx(x0), s: series.filter((x) => x.pts.length && x.name).map((x) => ({ n: x.name, c: col(x), t: x.type,
       p: [...x.pts].sort((p, q) => p.x - q.x).map((p) => ({ x: +sx(p.x).toFixed(1), y: +sy(p.y).toFixed(1), v: x.tipDec != null ? fmt(p.y, x.tipDec) : fmtY(p.y), r0: p.y, r1: p.y2, d: p.head || dl(p.x) })) })) });
     if (CX.size > 30) CX.delete(CX.keys().next().value);
-    return `<div class="chart-box" data-cx="${id}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico"><defs>${defs}</defs>${g}${body}${top}</svg></div>`;
+    return `<div class="chart-box"${prn ? '' : ` data-cx="${id}"`}><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico"><defs>${defs}</defs>${g}${body}${top}</svg></div>`;
   }
   // Tarjeta flotante de los gráficos: con el mouse sigue al puntero; al tocar se muestra en ese día y sigue al dedo si se
   // desliza de lado. Se cierra al salir del gráfico o al tocar fuera.
@@ -4729,44 +4695,50 @@
   // =====================================================================
   // Impresión de minuta
   // =====================================================================
-  // Esquema de color de cada minuta según su tipo de día (Entrenamiento dorado, Descanso azul…), para distinguirlas a simple vista.
-  const hexRgb = (h) => { const m = String(h || '').replace('#', '').match(/^([0-9a-f]{6})$/i); const n = m ? parseInt(m[1], 16) : 0xd8b15f; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  // Colores fijos del documento impreso (PDF, vista previa y HTML para imprimir): neutros y el azul de acento del modo claro.
+  // acc: barras y filetes; accInk: texto en azul; fill: títulos de sección y encabezados de tabla; soft: recuadros de notas;
+  // line: bordes; th: texto de los encabezados de tabla; cur: fila de la semana actual.
+  const DOC = { acc: '#2f6bd8', accInk: '#2456b5', fill: '#f1f1ef', soft: '#f6f6f4', line: '#e1e1dc', th: '#5f5f5f', cur: '#e9f0fc' };
+  // Esquema de color de cada minuta según su tipo de día (Entrenamiento durazno, Descanso azul…), para distinguirlas a simple
+  // vista. Usa los tonos de la pantalla (dcol): el color guardado (dt.color) no cambia.
+  const hexRgb = (h) => { const m = String(h || '').replace('#', '').match(/^([0-9a-f]{6})$/i); const n = m ? parseInt(m[1], 16) : 0xe9a262; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const mixHex = (h, to, t) => { const a = hexRgb(h), b = hexRgb(to); return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
   function dayScheme(dt) {
     const a = A(), list = (a && a.dayTypes) || [dt], idx = Math.max(0, list.indexOf(dt));
     let c = /^#[0-9a-f]{6}$/i.test(dt.color || '') ? dt.color : DAY_COLORS[idx % DAY_COLORS.length];
     if (list.slice(0, idx).some((d) => (d.color || '').toLowerCase() === c.toLowerCase())) c = DAY_COLORS[idx % DAY_COLORS.length];
+    c = dcol(c);
     return { c, band: mixHex(c, '#000000', 0.62), light: mixHex(c, '#ffffff', 0.35), soft: mixHex(c, '#ffffff', 0.95), soft2: mixHex(c, '#ffffff', 0.88), line: mixHex(c, '#ffffff', 0.55), ink: mixHex(c, '#000000', 0.45) };
   }
   const schemeStyle = (sc) => `--pm-c:${sc.c};--pm-band:${sc.band};--pm-light:${sc.light};--pm-soft:${sc.soft};--pm-soft2:${sc.soft2};--pm-line:${sc.line};--pm-ink:${sc.ink}`;
   const MINUTA_BASE = 'font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#fff;font-size:12px';
   const MINUTA_RULES = `h1,h2,h3{margin:0}.pm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:16px}
-    h1{font-size:22px}.pm-eyebrow{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--pm-ink,#8a6a1f);font-weight:700}.pm-targets{text-align:right;font-size:11px;color:#333}
-    .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#f0cd82);font-size:12px}
-    .pm-step td{font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:10px;color:var(--pm-ink,#8a6a1f);padding-top:7px}
-    .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#4a3a12);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    h1{font-size:22px}.pm-eyebrow{font-size:11px;color:var(--pm-ink,#2456b5);font-weight:700}.pm-targets{text-align:right;font-size:11px;color:#333}
+    .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
+    .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
+    .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
-    .pm-opt.is-cur{background:var(--pm-soft2,#faf3de);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
-    .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d8b15f);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fffdf7);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
+    .pm-opt.is-cur{background:var(--pm-soft2,#eeeeec);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
+    .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d4d4d0);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fafafa);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
     table{width:100%;border-collapse:collapse;font-size:11px}th,td{border-bottom:1px solid #e3e3e3;padding:3px 5px;text-align:right}
     th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}th{background:#f3f3f3;font-weight:600}tfoot td{font-weight:700;border-top:1px solid #999}
-    .pm-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;margin-top:6px;padding:5px 8px;border:1px solid var(--pm-line,#e6d9b8);background:var(--pm-soft2,#faf6ec);border-radius:4px;font-size:11.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .pm-tl{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--pm-ink,#8a6a1f)}
-    .pm-scheme .pm-head{border-bottom-color:var(--pm-band,#111)}.pm-scheme .pd-h,.pm-scheme h1{border-left:6px solid var(--pm-c,#d8b15f);padding-left:8px}
+    .pm-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:3px 14px;margin-top:6px;padding:5px 8px;border:1px solid var(--pm-line,#e1e1dc);background:var(--pm-soft2,#f6f6f4);border-radius:4px;font-size:11.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pm-tl{font-size:11px;font-weight:700;color:var(--pm-ink,#2456b5)}
+    .pm-scheme .pm-head{border-bottom-color:var(--pm-band,#111)}.pm-scheme .pd-h,.pm-scheme h1{border-left:6px solid var(--pm-c,#2f6bd8);padding-left:8px}
     .pm-notes{font-size:11px;color:#333;margin-top:5px}.pm-day{border-top:1px solid #ccc;padding-top:8px}
     .pd-cover{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:3px solid #111;padding-bottom:12px;margin-bottom:6px}
     .pd-cover h1{font-size:26px}.pd-meta{text-align:right;font-size:11px;color:#333}
     .pd-sec{margin-top:22px}.pd-break{break-before:page}
-    .pd-sec-title{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:#f3efe4;border-left:4px solid #d8b15f;padding:7px 10px;margin-bottom:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .pd-sec-title span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#111;color:#fff;font-size:11px;letter-spacing:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-sec-title{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;background:#f1f1ef;border-left:4px solid #2f6bd8;padding:7px 10px;margin-bottom:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-sec-title span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#2f6bd8;color:#fff;font-size:11px;letter-spacing:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-day{margin-bottom:22px}.pd-h{font-size:19px}
     .pd-kv{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.pd-kv div{flex:1 1 150px;border:1px solid #ddd;border-radius:4px;padding:7px 10px}.pd-kv div:first-child{flex-basis:100%}
-    .pd-kv span{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#8a6a1f;font-weight:700;margin-bottom:2px}.pd-kv b{font-size:13px}
+    .pd-kv span{display:block;font-size:11px;color:#5f5f5f;font-weight:600;margin-bottom:2px}.pd-kv b{font-size:13px}
     .pd-sub{font-size:13px;margin:0 0 6px}.pd-goals{margin:0;padding-left:22px;font-size:12px}.pd-goals li{margin-bottom:6px;padding-left:2px}
     .pd-empty{font-size:11.5px;color:#666;font-style:italic;margin:0 0 6px}.pd-mute{color:#999}
     .pd-dist{table-layout:fixed}.pd-dist th,.pd-dist td{text-align:left;vertical-align:top;padding:5px 6px;overflow-wrap:anywhere}.pd-dist th:first-child{width:30px}.pd-dist th:nth-child(2){width:17%}.pd-dist th:nth-child(3){width:52px}.pd-dist th:nth-child(4){width:36%}.pd-ex{font-size:10.5px;color:#444;margin-top:2px}.pd-dist td:first-child{color:#666}.pd-dist td:nth-child(3){white-space:nowrap}
-    .pd-note{font-size:11.5px;color:#222;border:1px solid #e6d9b8;background:#faf6ec;border-radius:4px;padding:8px 10px;margin-top:8px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-note{font-size:11.5px;color:#222;border:1px solid #e1e1dc;background:#f6f6f4;border-radius:4px;padding:8px 10px;margin-top:8px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-scroll{overflow-x:auto}.pd-wk{min-width:600px;font-size:10px}.pd-wk th,.pd-wk td{padding:3px 4px}.pd-wk th{vertical-align:bottom}.pd-wk td{white-space:nowrap}.pd-wk th:nth-child(3),.pd-wk td:nth-child(3){text-align:left}
     .pd-pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#eee;color:#555;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-pill.ok{background:#e0f3e8;color:#17663f}.pd-pill.warn{background:#fdefd6;color:#8a5200}.pd-pill.bad{background:#fbe2e2;color:#a12626}.pd-pill.slow{background:#e3eefc;color:#1f5aa6}
@@ -4775,14 +4747,14 @@
     .pd-toc ol{list-style:none;margin:0;padding:0}.pd-toc li{border-bottom:1px solid #e3e3e3}.pd-toc li:last-child{border-bottom:0}
     .pd-toc a,.pd-toc button{display:flex;align-items:baseline;gap:10px;width:100%;padding:8px 2px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:#111;text-align:left;text-decoration:none;cursor:pointer}
     .pd-toc li.sub a,.pd-toc li.sub button{padding-left:32px;font-size:12.5px;font-weight:500;color:#333}
-    .pd-toc a:hover,.pd-toc button:hover{color:#8a6a1f}.pd-toc-n{flex:none;width:20px;color:#8a6a1f}
-    .pd-back{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:0;text-transform:none;color:#8a6a1f}
-    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #d8b15f;padding-bottom:5px;margin-bottom:6px}
+    .pd-toc a:hover,.pd-toc button:hover{color:#2456b5}.pd-toc-n{flex:none;width:20px;color:#2456b5}
+    .pd-back{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:0;text-transform:none;color:#2456b5}
+    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #2f6bd8;padding-bottom:5px;margin-bottom:6px}
     .pd-stage-h b{font-size:15px}.pd-stage-h span:last-child{margin-left:auto;font-size:11.5px;color:#333}
     .pd-stage-n{display:inline-grid;place-items:center;min-width:24px;height:20px;border-radius:4px;background:#111;color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-info{width:100%;table-layout:fixed;border-collapse:collapse;margin:6px 0 4px;font-size:11.5px;break-inside:avoid}
-    .pd-info th,.pd-info td{border:1px solid #e0d6bd;padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-    .pd-info th{background:#f6f1e4;color:#8a6a1f;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-info th,.pd-info td{border:1px solid #e1e1dc;padding:5px 8px;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+    .pd-info th{background:#f1f1ef;color:#5f5f5f;font-size:10.5px;font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-info td{font-weight:600;color:#111}.pd-info .r{text-align:right;font-variant-numeric:tabular-nums}
     .pd-stage .pd-scroll+.pd-scroll .pd-info{margin-top:0}.pd-stage .pd-goals,.pd-stage .pd-empty{margin-top:8px}
     .pd-cal-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:11.5px;margin-bottom:12px}.pd-cal-legend span{display:inline-flex;align-items:center;gap:6px}
@@ -5124,17 +5096,17 @@
   });
   // ---- Piezas comunes de los PDF (planificación completa y minuta del cliente) ----
   function pdfKit() {
-    const GOLD = '#8a6a1f', BAR = '#d8b15f', W = 523;
+    const ACC = DOC.accInk, BAR = DOC.acc, W = 523;
     const str = (v) => String(v == null ? '' : v);
     const rule = (w, c, mt, mb) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: W, y2: 0, lineWidth: w, lineColor: c }], margin: [0, mt, 0, mb] });
-    const head = (eyebrow, title, right) => ({ columns: [{ width: '*', stack: [{ text: eyebrow.toUpperCase(), style: 'eyebrow' }, { text: title, style: 'h2', margin: [0, 1, 0, 0] }] }, { width: 'auto', text: right || '', style: 'meta', alignment: 'right', margin: [0, 6, 0, 0] }], columnGap: 12 });
+    const head = (eyebrow, title, right) => ({ columns: [{ width: '*', stack: [{ text: eyebrow, style: 'eyebrow' }, { text: title, style: 'h2', margin: [0, 1, 0, 0] }] }, { width: 'auto', text: right || '', style: 'meta', alignment: 'right', margin: [0, 6, 0, 0] }], columnGap: 12 });
     const dayHead = (eyebrow, title, right) => [head(eyebrow, title, right), rule(1.2, '#111', 5, 8)];
-    const secTitle = (n, t, brk, id) => Object.assign({ table: { widths: [2, '*'], body: [[{ text: '', fillColor: BAR }, Object.assign({ text: `${n}    ${t.toUpperCase()}`, style: 'sec', fillColor: '#f3efe4', margin: [4, 3, 0, 3] }, id ? { id } : {})]] }, layout: 'noBorders', margin: [0, brk ? 0 : 14, 0, 12] }, brk ? { pageBreak: 'before' } : {});
+    const secTitle = (n, t, brk, id) => Object.assign({ table: { widths: [2, '*'], body: [[{ text: '', fillColor: BAR }, Object.assign({ text: [{ text: String(n), color: ACC }, `   ${t}`], style: 'sec', fillColor: DOC.fill, margin: [4, 3, 0, 3] }, id ? { id } : {})]] }, layout: 'noBorders', margin: [0, brk ? 0 : 14, 0, 12] }, brk ? { pageBreak: 'before' } : {});
     const lines = { hLineWidth: (i) => (i === 0 ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#e3e3e3', paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 3, paddingBottom: () => 3 };
     const th = (t, al) => ({ text: t, style: 'th', fillColor: '#f3f3f3', alignment: al || 'left' });
-    const box = (content, mt = 6) => ({ table: { widths: ['*'], body: [[Object.assign({ fillColor: '#faf6ec', margin: [3, 2, 3, 2] }, content)]] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => '#e6d9b8', vLineColor: () => '#e6d9b8' }, margin: [0, mt, 0, 0] });
+    const box = (content, mt = 6) => ({ table: { widths: ['*'], body: [[Object.assign({ fillColor: DOC.soft, margin: [3, 2, 3, 2] }, content)]] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => DOC.line, vLineColor: () => DOC.line }, margin: [0, mt, 0, 0] });
     const empty = (t) => ({ text: t, italics: true, color: '#666', fontSize: 8.5, margin: [0, 0, 0, 6] });
-    return { GOLD, BAR, W, str, rule, head, dayHead, secTitle, lines, th, box, empty };
+    return { ACC, BAR, W, str, rule, head, dayHead, secTitle, lines, th, box, empty };
   }
   // Comidas de un tipo de día (solo las opciones con alimentos) y sus notas generales.
   function pdfDayMeals(kit, dt, pm, imgOf) {
@@ -5146,7 +5118,7 @@
       const stack = [{ text: `Opción ${k + 1}${o.title ? ' — ' + o.title : ''}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 5] }];
       if (img) stack.push({ image: img, fit: [210, 135], margin: [0, 0, 0, 6] });
       stack.push({ table: { headerRows: 1, widths: ['*', '*'], body: [[th('Alimento'), th('Cantidad')]].concat(foods) }, layout: lines, fontSize: 8.5 });
-      stack.push(box({ text: [{ text: 'APORTE TOTAL    ', style: 'eyebrow', color: sc.ink }, { text: `${fmt(ot.kcal)} kcal`, bold: true }, `     Proteína ${fmt(ot.p, 1)} g     Carbohidratos ${fmt(ot.c, 1)} g     Grasa ${fmt(ot.g, 1)} g`], fontSize: 8.5 }));
+      stack.push(box({ text: [{ text: 'Aporte total    ', style: 'eyebrow', color: sc.ink }, { text: `${fmt(ot.kcal)} kcal`, bold: true }, `     Proteína ${fmt(ot.p, 1)} g     Carbohidratos ${fmt(ot.c, 1)} g     Grasa ${fmt(ot.g, 1)} g`], fontSize: 8.5 }));
       if (o.notes) stack.push({ text: [{ text: 'Notas: ', bold: true }, str(o.notes)], fontSize: 8.5, color: '#333', margin: [0, 5, 0, 0] });
       return { table: { widths: ['*'], body: [[{ stack }]] }, layout: { hLineWidth: () => 1, vLineWidth: (j) => (j === 0 ? 4 : 1), hLineColor: () => BAR, vLineColor: () => BAR, paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 8, paddingBottom: () => 8, fillColor: () => sc.soft }, margin: [0, 0, 0, 12] };
     };
@@ -5190,7 +5162,7 @@
         if (d.img && imgH) st.push({ image: d.img, fit: [iw, imgH], alignment: 'center', margin: [0, 4, 0, 0] });
         const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: ['*', 'auto'], body: rows.map(([nm, c]) => [{ text: nm, fontSize: fs }, { text: c || '—', bold: true, fontSize: fs, alignment: 'right', color: c ? '#111' : '#999' }]) },
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
-        if (d.steps) d.steps.forEach((x) => { st.push({ text: stepHead(x).toUpperCase(), bold: true, color: sc.ink, fontSize: fs - 0.5, characterSpacing: 0.2, alignment: 'left', margin: [0, 4, 0, 0] }); st.push(ftable(x.srcs, 1)); });
+        if (d.steps) d.steps.forEach((x) => { st.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); st.push(ftable(x.srcs, 1)); });
         else if (d.foods.length) st.push(ftable(d.foods, 4));
         if (mac) st.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes) st.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
@@ -5230,17 +5202,17 @@
     pageSize: 'A4', pageMargins: [36, 40, 36, 46],
     info: { title, author: 'PrepCoach' },
     footer: (cur, total) => ({ columns: [{ width: '*', text: footerText, alignment: 'left' }]
-      .concat(idx && cur > 1 ? [{ width: 'auto', text: 'Volver al índice', linkToDestination: 'indice', bold: true, fontSize: 9, color: kit.GOLD, decoration: 'underline', margin: [0, -1.5, 0, 0] }] : [])
+      .concat(idx && cur > 1 ? [{ width: 'auto', text: 'Volver al índice', linkToDestination: 'indice', bold: true, fontSize: 9, color: kit.ACC, decoration: 'underline', margin: [0, -1.5, 0, 0] }] : [])
       .concat([{ width: '*', text: `${cur} / ${total}`, alignment: 'right' }]), columnGap: 12, fontSize: 7.5, color: '#888', margin: [36, 16, 36, 0] }),
     defaultStyle: { font: 'Roboto', fontSize: 9, color: '#111', lineHeight: 1.15 },
-    styles: { eyebrow: { fontSize: 7, bold: true, color: kit.GOLD, characterSpacing: 0.5 }, h1: { fontSize: 21, bold: true }, h2: { fontSize: 14, bold: true }, h3: { fontSize: 10.5, bold: true }, meta: { fontSize: 8, color: '#333' }, sec: { fontSize: 10, bold: true, characterSpacing: 0.8 }, th: { fontSize: 7.5, bold: true } },
+    styles: { eyebrow: { fontSize: 8, bold: true, color: kit.ACC }, h1: { fontSize: 21, bold: true }, h2: { fontSize: 14, bold: true }, h3: { fontSize: 10.5, bold: true }, meta: { fontSize: 8, color: '#333' }, sec: { fontSize: 11, bold: true }, th: { fontSize: 7.5, bold: true } },
     content,
   });
   // Minuta de un solo tipo de día (la que descarga el cliente desde su portal).
   async function minutaPdfDef(a, dt, pm, imgOf) {
     const kit = pdfKit(), name = a.q.nombre || 'Atleta', t = menuTargets(a, dt), tot = dayTotals(dt), data = minutaGridData(kit, pm, imgOf), mac = docMac(a);
     const head = () => [
-      { columns: [{ width: '*', stack: [{ text: `MINUTA · ${kit.str(dt.name)}`.toUpperCase(), style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
+      { columns: [{ width: '*', stack: [{ text: `Minuta · ${kit.str(dt.name)}`, style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
         { width: 'auto', text: minutaHeadRight(a, dt, pm, mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''), style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
       landRule(2.5, dayScheme(dt).c, 5, 8)];
     const [fs, ih] = await fitMinutaPage(kit, data, (f, h) => head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac)));
@@ -5250,9 +5222,9 @@
   async function planPdfDef(a, imgOf) {
     const kit = pdfKit(), { W, str, rule, dayHead, secTitle, lines, th, box, empty } = kit, name = a.q.nombre || 'Atleta';
     // Tabla de datos bajo un título (misma estructura que infoTableHtml): nombres arriba, valores abajo.
-    const LINE = '#e0d6bd', infoTable = (tb, mt = 5) => (!tb ? { text: '' } : { margin: [0, mt, 0, 0], table: { headerRows: 1, dontBreakRows: true,
+    const LINE = DOC.line, infoTable = (tb, mt = 5) => (!tb ? { text: '' } : { margin: [0, mt, 0, 0], table: { headerRows: 1, dontBreakRows: true,
       widths: tb.head.map(() => '*'),
-      body: [tb.head.map((h, i) => ({ text: str(h).toUpperCase(), fontSize: 6.8, bold: true, color: '#8a6a1f', characterSpacing: 0.3, fillColor: '#f6f1e4', alignment: tb.right && tb.right[i] ? 'right' : 'left' }))]
+      body: [tb.head.map((h, i) => ({ text: str(h), fontSize: 7.5, bold: true, color: DOC.th, fillColor: DOC.fill, alignment: tb.right && tb.right[i] ? 'right' : 'left' }))]
         .concat(tb.rows.map((r) => r.map((v, i) => ({ text: str(v), fontSize: 8.5, bold: true, alignment: tb.right && tb.right[i] ? 'right' : 'left' })))) },
       layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => LINE, vLineColor: () => LINE, paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 3, paddingBottom: () => 3 } });
 
@@ -5260,7 +5232,7 @@
     const ds = docStages(a);
     const planif = ds.length ? ds.map((x) => ({ unbreakable: x.objs.length <= 12, margin: [0, 0, 0, 12], stack: [
       { table: { widths: [22, 'auto', '*'], body: [[{ text: `E${x.n}`, bold: true, color: '#fff', fillColor: '#111', alignment: 'center', fontSize: 9 }, { text: str(x.s.tipo), bold: true, fontSize: 11 }, { text: x.range, alignment: 'right', color: '#333', fontSize: 9, margin: [0, 1, 0, 0] }]] },
-        layout: { hLineWidth: (k) => (k === 1 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => '#d8b15f', paddingLeft: (k) => (k ? 6 : 3), paddingRight: () => 3, paddingTop: () => 3, paddingBottom: () => 3 } },
+        layout: { hLineWidth: (k) => (k === 1 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => DOC.acc, paddingLeft: (k) => (k ? 6 : 3), paddingRight: () => 3, paddingTop: () => 3, paddingBottom: () => 3 } },
       ...stageTables(x).map((tb, i) => infoTable(tb, i ? 4 : 6)),
       x.objs.length ? { ol: x.objs.map((o) => ({ text: o, margin: [0, 0, 0, 3] })), margin: [4, 5, 0, 0], fontSize: 9.5 } : empty('Sin objetivos definidos para esta etapa.'),
     ] })) : [empty('Aún no se han definido etapas en Plan › Planificación.')];
@@ -5286,7 +5258,7 @@
 
     // Apartados que se imprimen (marcados en la vista previa), numerados de nuevo; la portada va con el primero.
     const secs = docSecs(a), num = (k) => (secs.find((x) => x.key === k) || {}).n, mac = docMac(a);
-    const coverNodes = () => [{ columns: [{ width: '*', stack: [{ text: 'PLANIFICACIÓN NUTRICIONAL', style: 'eyebrow' }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] }, { width: 'auto', text: `Generada el ${fmtDate(todayISO())}\n${a.dayTypes.map((d) => str(d.name)).join(' · ')}`, style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 }, rule(2, '#111', 6, 0)];
+    const coverNodes = () => [{ columns: [{ width: '*', stack: [{ text: 'Planificación nutricional', style: 'eyebrow' }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] }, { width: 'auto', text: `Generada el ${fmtDate(todayISO())}\n${a.dayTypes.map((d) => str(d.name)).join(' · ')}`, style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 }, rule(2, '#111', 6, 0)];
     // 3 · Minuta ejemplo de cada tipo de día (solo las marcadas)
     const minutas = [], minDays = docMinDays(a);
     for (let di = 0; di < minDays.length; di++) {
@@ -5354,7 +5326,7 @@
       { text: 'Índice', id: 'indice', style: 'h2', margin: [0, 26, 0, 3] },
       { text: 'Toca un apartado para ir a él. Al pie de cada hoja, «Volver al índice» te trae de vuelta aquí.', fontSize: 8.5, color: '#666', margin: [0, 0, 0, 10] },
       { table: { widths: [20, '*', 'auto'], body: toc.map((e) => [
-          { text: e.sub ? '' : String(e.n), linkToDestination: e.id, bold: true, color: kit.GOLD },
+          { text: e.sub ? '' : String(e.n), linkToDestination: e.id, bold: true, color: kit.ACC },
           { text: e.label, linkToDestination: e.id, bold: !e.sub, color: e.sub ? '#333' : '#111', fontSize: e.sub ? 10 : 11, margin: [e.sub ? 14 : 0, 0, 0, 0] },
           { pageReference: e.id, alignment: 'right', color: '#555' }]) },
         layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#e3e3e3', paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 7, paddingBottom: () => 7 }, fontSize: 11 },
@@ -5403,15 +5375,17 @@
   // semanas, sin los mensajes de cada estado (son indicaciones para el coach). Se arma como bloques neutros que se dibujan
   // en PDF (segReportPdf) o, si el generador no carga, en HTML para imprimir (segReportHtml).
   const ST_INK = { ok: '#146640', warn: '#9a5b00', bad: '#b3261e', slow: '#2b62a8', none: '#555555' };
-  // Colores del modo claro para los gráficos impresos (en papel no hay variables CSS).
-  const PRINT_COLORS = { '--accent': '#c08a1e', '--chart-dots': '#a3a3a3', '--vz-1': '#2a78d6', '--ok': '#1a8f5c', '--muted': '#777777', '--chart-grid': '#e4e4e4', '--chart-label': '#666666', '--bg': '#ffffff', '--c-c': '#2d62b0' };
+  // Colores del modo claro para los gráficos impresos (en papel no hay variables CSS): media de 7 días en azul, de 14 días
+  // en celeste, la meta rayada en gris y las pastillas como en la pantalla.
+  const PRINT_COLORS = { '--accent': DOC.acc, '--chart-dots': '#8f8f8f', '--vz-1': '#7eaae8', '--ok': '#1a8f5c', '--muted': '#777777', '--chart-grid': '#e4e4e4', '--chart-label': '#666666',
+    '--bg': '#ffffff', '--surface': '#ffffff', '--surface-3': '#ececea', '--text': '#1d1d1f', '--text-2': '#555555', '--c-c': DOC.acc };
   // Leyenda de los gráficos impresos: cada elemento con su muestra, como en la pantalla (punto, línea, línea punteada,
   // franja…), en un SVG chico de 18 × 10 pt que sirve para el PDF (nodo svg) y para el HTML. Mismos colores que printSvg.
   const LEGEND_SVG = {
     dots: `<circle cx="9" cy="5" r="2.3" fill="${PRINT_COLORS['--chart-dots']}"/>`,
-    ma7: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--accent']}" stroke-width="1.8"/>`,
-    ma14: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--vz-1']}" stroke-width="1.5" stroke-dasharray="3.5 2"/>`,
-    band: `<rect x="0" y="1.5" width="18" height="7" fill="${PRINT_COLORS['--ok']}" fill-opacity=".16"/><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="${PRINT_COLORS['--ok']}" stroke-width=".8" stroke-dasharray="2.5 2"/><line x1="0" y1="8.5" x2="18" y2="8.5" stroke="${PRINT_COLORS['--ok']}" stroke-width=".8" stroke-dasharray="2.5 2"/>`,
+    ma7: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--accent']}" stroke-width="2"/>`,
+    ma14: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--vz-1']}" stroke-width="1.6" stroke-dasharray="3.5 2"/>`,
+    band: `<defs><pattern id="lg-h" width="2.4" height="2.4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.4" height="2.4" fill="#1d1d1f" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="2.4" stroke="#1d1d1f" stroke-opacity=".3" stroke-width=".8"/></pattern></defs><rect x="0" y="1.5" width="18" height="7" fill="url(#lg-h)"/><line x1="0" y1="1.5" x2="18" y2="1.5" stroke="#555555" stroke-opacity=".6" stroke-width=".6" stroke-dasharray="2 1.6"/><line x1="0" y1="8.5" x2="18" y2="8.5" stroke="#555555" stroke-opacity=".6" stroke-width=".6" stroke-dasharray="2 1.6"/>`,
     goal: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--muted']}" stroke-width="1.2" stroke-dasharray="3 2.5"/>`,
     vmark: `<line x1="9" y1="0" x2="9" y2="10" stroke="${PRINT_COLORS['--chart-label']}" stroke-width="1" stroke-dasharray="2 1.8"/>`,
     comp: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.6"/><circle cx="9" cy="5" r="2.4" fill="#ffffff" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.3"/>` };
@@ -5422,7 +5396,7 @@
     return m[0].replace(/<title>[\s\S]*?<\/title>/g, '').replace(/<circle[^>]*fill="transparent"[^>]*>\s*<\/circle>/g, '')
       .replace(/var\((--[\w-]+)\)/g, (x, v) => PRINT_COLORS[v] || '#666666').replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
   }
-  // El informe usa el dibujo plano de los gráficos (chartSVGPrint): el PDF no cambia con el rediseño de la pantalla.
+  // Mientras se arma el informe, CH_PRINT > 0: los gráficos salen como en la pantalla, sin «Hoy» ni tarjeta flotante.
   function segReport(a) { CH_PRINT++; try { return segReportData(a); } finally { CH_PRINT--; } }
   function segReportData(a) {
     const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
@@ -5520,22 +5494,23 @@
   }
   function segReportPdf(rep) {
     const kit = pdfKit(), { W, rule, lines, th } = kit;
-    const sec = (text) => ({ table: { widths: [2, '*'], body: [[{ text: '', fillColor: kit.BAR }, { text: text.toUpperCase(), style: 'sec', fillColor: '#f3efe4', margin: [4, 3, 0, 3] }]] }, layout: 'noBorders', margin: [0, 12, 0, 6] });
+    const sec = (text) => ({ table: { widths: [2, '*'], body: [[{ text: '', fillColor: kit.BAR }, { text, style: 'sec', fillColor: DOC.fill, margin: [4, 3, 0, 3] }]] }, layout: 'noBorders', margin: [0, 12, 0, 6] });
+    // Cifras clave en una franja con divisiones (como .kpi-strip en la pantalla), de a tres por fila.
     const stats = (items) => {
       const body = []; for (let i = 0; i < items.length; i += 3) body.push([0, 1, 2].map((j) => { const x = items[i + j];
-        return x ? { fillColor: '#faf8f3', stack: [{ text: x.label.toUpperCase(), style: 'eyebrow', color: '#777' }, { text: x.value, bold: true, fontSize: 12.5, color: x.ink || '#111', margin: [0, 2, 0, 1] }, x.note ? { text: x.note, fontSize: 7.5, color: '#666' } : { text: '' }] } : { text: '' }; }));
-      return { table: { widths: ['*', '*', '*'], body, dontBreakRows: true }, layout: { hLineWidth: () => 3, vLineWidth: () => 3, hLineColor: () => '#ffffff', vLineColor: () => '#ffffff', paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 5, paddingBottom: () => 6 }, margin: [-3, 6, -3, 0] };
+        return x ? { stack: [{ text: x.label, fontSize: 7.5, bold: true, color: '#666' }, { text: x.value, bold: true, fontSize: 12.5, color: x.ink || '#111', margin: [0, 2, 0, 1] }, x.note ? { text: x.note, fontSize: 7.5, color: '#666' } : { text: '' }] } : { text: '' }; }));
+      return { table: { widths: ['*', '*', '*'], body, dontBreakRows: true }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => DOC.line, vLineColor: () => DOC.line, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 5, paddingBottom: () => 6 }, margin: [0, 6, 0, 0] };
     };
     // Con título: va como primera fila de la tabla, así nunca queda solo al pie de una hoja y se repite si la tabla sigue en otra.
     const table = (b, title) => ({ fontSize: 7.6, table: { headerRows: title ? 2 : 1, keepWithHeaderRows: 1, dontBreakRows: true, widths: b.widths,
       body: (title ? [[Object.assign(sec(title), { colSpan: b.head.length, margin: [-4, 6, -4, 3] })].concat(b.head.slice(1).map(() => ({ text: '' })))] : [])
         .concat([b.head.map((h, i) => th(h, b.right[i] ? 'right' : 'left'))]).concat(b.rows.map((r) => (r.group
-      ? [{ text: r.group, colSpan: b.head.length, bold: true, fillColor: '#f3efe4', fontSize: 7.8 }].concat(b.head.slice(1).map(() => ({ text: '' })))
-      : r.cells.map((c, i) => ({ text: c, noWrap: (b.noWrap || []).includes(i), alignment: b.right[i] ? 'right' : 'left', bold: !!r.bold || i === b.stCol, color: i === b.stCol ? ST_INK[r.st] || '#111' : '#111', fillColor: r.cur ? '#fbf1d9' : r.bold ? '#f1f1f1' : undefined }))))) },
+      ? [{ text: r.group, colSpan: b.head.length, bold: true, fillColor: DOC.fill, fontSize: 7.8 }].concat(b.head.slice(1).map(() => ({ text: '' })))
+      : r.cells.map((c, i) => ({ text: c, noWrap: (b.noWrap || []).includes(i), alignment: b.right[i] ? 'right' : 'left', bold: !!r.bold || i === b.stCol, color: i === b.stCol ? ST_INK[r.st] || '#111' : '#111', fillColor: r.cur ? DOC.cur : r.bold ? '#f1f1f1' : undefined }))))) },
       layout: Object.assign({}, lines, { hLineWidth: (i) => (i === 0 || (title && i === 1) ? 0 : 0.5) }) });
     const content = [
-      { columns: [{ width: '*', stack: [{ text: rep.eyebrow.toUpperCase(), style: 'eyebrow' }, { text: rep.name, style: 'h1', margin: [0, 2, 0, 0] }, { text: rep.sub, style: 'meta', margin: [0, 2, 0, 0] }] },
-        { width: 'auto', text: `Informe al ${fmtDate(rep.date)}`, style: 'meta', alignment: 'right', margin: [0, 12, 0, 0] }], columnGap: 12 }, rule(2, kit.BAR, 6, 2)];
+      { columns: [{ width: '*', stack: [{ text: rep.eyebrow, style: 'eyebrow' }, { text: rep.name, style: 'h1', margin: [0, 2, 0, 0] }, { text: rep.sub, style: 'meta', margin: [0, 2, 0, 0] }] },
+        { width: 'auto', text: `Informe al ${fmtDate(rep.date)}`, style: 'meta', alignment: 'right', margin: [0, 12, 0, 0] }], columnGap: 12 }, rule(2, '#111', 6, 2)];
     rep.blocks.forEach((b, i) => {
       const nx = rep.blocks[i + 1];
       if (b.t === 'h') { if (nx && (nx.t === 'chart' || nx.t === 'table')) return; content.push(sec(b.text)); }
@@ -5547,7 +5522,7 @@
     return pdfDoc(kit, rep.title, `${rep.eyebrow} · ${rep.name}`, content);
   }
   function segReportHtml(rep) {
-    const css = `<style>.sr{font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;max-width:860px;margin:0 auto}.sr .eb{font-size:10px;font-weight:700;letter-spacing:.06em;color:#8a6a1f;text-transform:uppercase}.sr h1{font-size:26px;margin:2px 0}.sr .sub{color:#333;font-size:12px}.sr .hd{display:flex;justify-content:space-between;gap:12px;border-bottom:3px solid #d8b15f;padding-bottom:8px;margin-bottom:10px}.sr h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;background:#f3efe4;border-left:3px solid #d8b15f;padding:4px 8px;margin:20px 0 8px}.sr .st{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.sr .st div{background:#faf8f3;padding:8px 10px}.sr .st .l{font-size:9.5px;font-weight:700;letter-spacing:.05em;color:#777;text-transform:uppercase}.sr .st .v{font-size:17px;font-weight:700}.sr .st .n{font-size:11px;color:#666}.sr table{width:100%;border-collapse:collapse;font-size:11px}.sr th{background:#f3f3f3;font-size:10px;text-align:left}.sr th,.sr td{padding:4px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top;white-space:pre-line}.sr table .r{text-align:right}.sr table .l{text-align:left}.sr .g td{background:#f3efe4;font-weight:700}.sr .c td{background:#fbf1d9}.sr .b td{font-weight:700;background:#f1f1f1}.sr .nt{font-size:11px;color:#555}.sr .lg{font-size:11px;color:#444;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}.sr .lg span{display:inline-flex;align-items:center;gap:5px}.sr .lg svg{width:18px;height:10px;flex:none}.sr svg{width:100%;height:auto}@media print{.sr .st div,.sr h2,.sr .g td,.sr .c td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>`;
+    const css = `<style>.sr{font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;color:#111;max-width:860px;margin:0 auto}.sr .eb{font-size:11px;font-weight:700;color:#2456b5}.sr h1{font-size:26px;margin:2px 0}.sr .sub{color:#333;font-size:12px}.sr .hd{display:flex;justify-content:space-between;gap:12px;border-bottom:3px solid #111;padding-bottom:8px;margin-bottom:10px}.sr h2{font-size:14px;background:#f1f1ef;border-left:3px solid #2f6bd8;padding:4px 8px;margin:20px 0 8px}.sr .st{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e1e1dc;border:1px solid #e1e1dc}.sr .st>div{background:#fff;padding:8px 10px}.sr .st .l{font-size:11px;font-weight:700;color:#666}.sr .st .v{font-size:17px;font-weight:700}.sr .st .n{font-size:11px;color:#666}.sr table{width:100%;border-collapse:collapse;font-size:11px}.sr th{background:#f3f3f3;font-size:10px;text-align:left}.sr th,.sr td{padding:4px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top;white-space:pre-line}.sr table .r{text-align:right}.sr table .l{text-align:left}.sr .g td{background:#f1f1ef;font-weight:700}.sr .c td{background:#e9f0fc}.sr .b td{font-weight:700;background:#f1f1f1}.sr .nt{font-size:11px;color:#555}.sr .lg{font-size:11px;color:#444;display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}.sr .lg span{display:inline-flex;align-items:center;gap:5px}.sr .lg svg{width:18px;height:10px;flex:none}.sr svg{width:100%;height:auto}@media print{.sr .st,.sr .st>div,.sr h2,.sr .g td,.sr .c td{-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style>`;
     const blocks = rep.blocks.map((b) => {
       if (b.t === 'h') return `<h2>${esc(b.text)}</h2>`;
       if (b.t === 'stats') return `<div class="st">${b.items.map((x) => `<div><div class="l">${esc(x.label)}</div><div class="v"${x.ink ? ` style="color:${x.ink}"` : ''}>${esc(x.value)}</div><div class="n">${esc(x.note || '')}</div></div>`).join('')}</div>`;

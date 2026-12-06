@@ -1376,7 +1376,7 @@ html:has(.dm-sticky) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe
 .mn-stage { padding: 24px; border: 1px solid var(--g-border, var(--border)); border-radius: var(--radius); background: rgb(var(--shade) / calc(.22 * var(--shade-k))); }
 .mn-paper { max-width: 820px; margin: 0 auto; padding: 28px 32px; border-radius: 4px; color-scheme: light; box-shadow: 0 2px 6px rgb(0 0 0 / .18), 0 18px 40px -18px rgb(0 0 0 / .45); overflow-wrap: anywhere; }
 .mn-paper h1, .mn-paper h2, .mn-paper h3 { letter-spacing: normal; text-wrap: wrap; font-family: inherit; }
-.mn-paper ::selection { background: rgba(216, 177, 95, .45); }
+.mn-paper ::selection { background: rgb(47 107 216 / .25); }
 @media (max-width: 720px) { .mn-stage { padding: 10px; } .mn-paper { padding: 18px 16px; } }
 /* Pestaña Planificación: etapa (objetivo y fechas) y lista de objetivos */
 .pf-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
@@ -1430,12 +1430,12 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-row { display: grid; grid-template-columns: 123px minmax(0, 1fr); gap: 0 5px; margin-bottom: 7px; }
 .mg-meal { background: var(--pm-band, #111); color: #fff; padding: 5px 7px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .mg-meal b { display: block; font-size: calc((var(--mg-fs) + 1.5) * 1.333px); line-height: 1.2; }
-.mg-meal span { display: block; margin-top: 3px; color: var(--pm-light, #f0cd82); font-weight: 700; }
-.mg-opts { display: grid; border: 1.3px solid var(--pm-c, #d8b15f); border-left-width: 4px; background: var(--pm-soft, #fffdf7); }
-.mg-opt { padding: 5px 8px; border-left: 1.3px solid var(--pm-c, #d8b15f); min-width: 0; }
+.mg-meal span { display: block; margin-top: 3px; color: var(--pm-light, #d0d0d0); font-weight: 700; }
+.mg-opts { display: grid; border: 1.3px solid var(--pm-c, #d4d4d0); border-left-width: 4px; background: var(--pm-soft, #fafafa); }
+.mg-opt { padding: 5px 8px; border-left: 1.3px solid var(--pm-c, #d4d4d0); min-width: 0; }
 .mg-opt:first-child { border-left: 0; }
 .mg-ot { font-weight: 700; margin-bottom: 4px; font-size: calc((var(--mg-fs) + .5) * 1.333px); }
-.mg-ot span { color: var(--pm-ink, #8a6a1f); }
+.mg-ot span { color: var(--pm-ink, #2456b5); }
 .mg-img { display: block; height: calc(var(--mg-ih) * 1.333px); max-width: 100%; object-fit: cover; border-radius: 3px; margin-bottom: 5px; }
 .mg-opts.side .mg-body { display: flex; gap: 8px; align-items: flex-start; }
 .mg-opts.side .mg-img { width: calc(var(--mg-ih) * 1.8px); flex: none; margin: 0; }
@@ -1443,7 +1443,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-noimg .mg-img { display: none; }
 .mg-f { margin-bottom: 1px; }
 .mg-f .mg-miss { color: #999; }
-.mg-tot { margin-top: 4px; font-weight: 700; color: var(--pm-ink, #8a6a1f); font-size: calc((var(--mg-fs) - .5) * 1.333px); }
+.mg-tot { margin-top: 4px; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) - .5) * 1.333px); }
 .mg-notes { margin-top: 3px; color: #333; font-size: calc((var(--mg-fs) - .5) * 1.333px); }
 .mg-day { margin-top: 6px; font-size: calc(var(--mg-fs) * 1.333px); }
 
@@ -1453,12 +1453,12 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-meal { min-width: 70px; text-align: center; white-space: nowrap; padding: 5px 6px; }
 .mg-meal b, .mg-meal span { text-align: center; }
 .mg-opt { text-align: center; }
-.mg-on { font-weight: 700; color: var(--pm-ink, #8a6a1f); font-size: calc((var(--mg-fs) + .5) * 1.333px); }
+.mg-on { font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mg-dish { font-weight: 700; margin-top: 1px; font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mn-land .mg-img { display: block; margin: 4px auto 0; max-width: 100%; }
 .mn-land.mg-noimg .mg-img { display: none; }
 .mn-land table.mg-ft { width: 100%; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
-.mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e6d9b8); background: none; text-align: left; font-weight: 400; }
+.mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; }
 .mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 8px; }
 /* Cantidades largas («Verduras a gusto como tomate, espinacas, etc»): se reparten en varias líneas, como en el PDF,
    para no dejar sin espacio la columna de los alimentos. Las cortas siguen en una sola línea. */
@@ -1467,7 +1467,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-ft td.mg-miss { color: #999; }
 .mn-land .mg-ft tr:last-child td { border-bottom: 0; }
 .mg-opt .mg-tot { text-align: center; }
-.mg-step { margin-top: 5px; text-align: left; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--pm-ink, #8a6a1f); font-size: calc((var(--mg-fs) - .5) * 1.333px); }
+.mg-step { margin-top: 5px; text-align: left; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc(var(--mg-fs) * 1.333px); }
 .mn-land .mg-step + table.mg-ft { margin-top: 1px; }
 .mg-opt .mg-notes { text-align: left; }
 
@@ -1760,17 +1760,17 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 @media print { .mn-notes-bar { display: none !important; } }
 .mn-paper .nt-edit { outline: 1.5px dashed rgb(var(--accent-rgb) / .8); outline-offset: 2px; border-radius: 4px; cursor: pointer; transition: background-color .15s; }
 .mn-paper .nt-edit:hover, .mn-paper .nt-edit:focus-visible { background: rgb(var(--accent-rgb) / .12); outline-style: solid; }
-.mn-paper .nt-add { color: #8a6a1f; font-style: italic; font-weight: 600; padding: 2px 4px; }
+.mn-paper .nt-add { color: #2456b5; font-style: italic; font-weight: 600; padding: 2px 4px; }
 .mn-paper td .nt-edit { min-height: 1.4em; }
 .mn-paper .pd-goal-add { display: inline-block; margin: 6px 0 2px 4px; }
 /* Textos que se ven en la vista previa pero no se imprimen (nota al pie del resumen del seguimiento) */
-.mn-paper .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed #d8b15f; border-radius: 4px; background: #f6f1e4; color: #8a6a1f; font-size: 9.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
+.mn-paper .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed #b9b9b4; border-radius: 4px; background: #f1f1ef; color: #5f5f5f; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 @media print { .pd-screen-only { display: none !important; } }
 .mn-paper .pd-goals li > .nt-edit { padding: 1px 4px; }
 @media print { .mn-stages { display: none !important; } }
 .mn-mac { border-radius: 9px; }
 .mn-part, .mn-front { scroll-margin-top: calc(var(--topbar-h, 60px) + 14px); }
-.mn-paper .pd-toc button:focus-visible { outline: 2px solid #8a6a1f; outline-offset: 2px; border-radius: 4px; }
+.mn-paper .pd-toc button:focus-visible { outline: 2px solid #2f6bd8; outline-offset: 2px; border-radius: 4px; }
 @media print { .mn-opts { display: none !important; } }
 
 /* Ritmo al mes (ganancia) o aumento acumulado (recuperación) bajo el % semanal; tendencia de 14 días del panel */
@@ -1939,9 +1939,9 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 }
 
 /* Minuta: opción 1 de cada comida = «Tu alimentación actual, ajustada» (vista previa; el PDF y el HTML la marcan igual) */
-.mg-cur { display: inline-block; padding: 0 6px; border-radius: 3px; background: var(--pm-band, #4a3a12); color: #fff; font-weight: 700; font-size: calc(var(--mg-fs, 9) * 1.333px); line-height: 1.3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mg-cur { display: inline-block; padding: 0 6px; border-radius: 3px; background: var(--pm-band, #1d1d1f); color: #fff; font-weight: 700; font-size: calc(var(--mg-fs, 9) * 1.333px); line-height: 1.3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .mg-legend .mg-cur { font-size: inherit; }
-.mg-opt.is-cur { background: var(--pm-soft2, #faf3de); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mg-opt.is-cur { background: var(--pm-soft2, #eeeeec); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .mg-legend { color: #333; margin: 0 0 4px; font-size: calc(max(6.5, var(--mg-fs, 9) - .5) * 1.333px); }
 .mg-legend .mg-cur { margin: 0; }
 .pm-targets .mg-legend { margin: 4px 0 0; font-size: inherit; color: #333; }
