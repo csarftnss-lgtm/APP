@@ -2005,3 +2005,52 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .lg-pick button.lg-all { border-color: transparent; background: none; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
 .lg-pick button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (pointer: coarse) { .lg-pick button { min-height: 34px; } }
+/* Texto solo para lectores de pantalla */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Cuestionario › Recordatorio de 24 h: el nombre de cada comida se puede cambiar */
+.t td .cell.rec-meal { font-weight: 700; border-bottom: 1px dashed var(--border-2); border-radius: 6px 6px 0 0; }
+.t td .cell.rec-meal:hover, .t td .cell.rec-meal:focus { border-radius: 6px; }
+.t td .cell.rec-meal:focus { border-bottom-style: solid; }
+@media print { .t td .cell.rec-meal { border-bottom: 0; } }
+
+/* Cuestionario: índice lateral que se contrae (misma preferencia que el panel lateral de Plan y Seguimiento) */
+.q-collapse { margin-top: 6px; border-radius: 8px; border-top: 0; padding: 8px 12px; }
+.q-layout { transition: grid-template-columns .2s ease; }
+.q-layout.q-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
+.q-collapsed .q-index a { justify-content: center; padding: 8px 0; }
+.q-collapsed .q-index a .n { width: auto; }
+.q-collapsed .q-index .q-l, .q-collapsed .q-collapse .sb-text { display: none; }
+.q-collapsed .q-index a .ck { position: absolute; top: 6px; right: 6px; margin: 0; width: 6px; height: 6px; }
+.q-collapsed .q-collapse { justify-content: center; padding: 8px 0; }
+@media (prefers-reduced-motion: reduce) { .q-layout { transition: none; } }
+
+/* Subir y bajar (alimentos del menú y objetivos de la etapa) */
+.mv-pair { display: inline-flex; gap: 0; }
+.mv-pair .btn.icon:disabled { opacity: .25; }
+.mv-col { flex-direction: column; }
+.foods-table th.c-mv, .foods-table td.c-mv { width: 30px; padding: 2px 0 2px 4px; }
+.foods-table td.c-mv .mv-pair { flex-direction: column; }
+.foods-table td.c-mv .mv-btn { width: 22px; height: 18px; min-height: 0; padding: 0; }
+.sp-mv .mv-btn { width: 22px; height: 24px; min-height: 0; padding: 0; }
+.pf-item .mv-col .btn { height: 26px; min-height: 0; }
+
+/* Menú diario › «Del recetario»: selector de recetas de una comida */
+.rp-list { display: grid; gap: 14px; max-height: min(60vh, 560px); overflow-y: auto; padding-right: 2px; }
+.rp-group { display: grid; gap: 6px; }
+.rp-group h4 { margin: 0 0 2px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--text-2); }
+.rp-item { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); color: var(--text); font: inherit; cursor: pointer; }
+.rp-item:hover, .rp-item:focus-visible { border-color: var(--accent); background: var(--surface-3); }
+.rp-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rp-img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; display: grid; place-items: center; background: var(--surface-3); color: var(--muted); }
+.rp-main { display: grid; gap: 2px; min-width: 0; }
+.rp-name { font-weight: 600; }
+.rp-foods { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-mac { display: grid; gap: 2px; text-align: right; font-size: 12px; white-space: nowrap; }
+.rp-add { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+.rp-none { padding: 20px; }
+@media (max-width: 560px) {
+  .rp-item { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; }
+  .rp-img { width: 40px; height: 40px; }
+  .rp-mac { display: none; }
+}
