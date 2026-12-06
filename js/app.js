@@ -2140,13 +2140,28 @@
   // ---- Selección de usuarios (tras el inicio de sesión): Atletas y Población general ----
   const initialsOf = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const pgActive = () => (S.pg.clients || []).find((c) => c.id === S.pg.activeId) || null;
+  // Fecha de hoy para los saludos: «domingo 6 de diciembre».
+  const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const todayLong = () => { const d = parseISO(todayISO()); return `${WEEK[dow(todayISO())].toLowerCase()} ${d.getDate()} de ${MES_L[d.getMonth()]}`; };
+  // Fila de un atleta en la selección de usuarios: etapa vigente, semana, último peso y cómo va (stageNow).
+  function athRowData(x) {
+    const cs = currentStage(x), lw = lastWeight(x);
+    const o = { stage: '', dates: '', week: '', seg: '', st: null, w: lw ? `${fmt(lw.v, 1)} kg` : '—', wd: lw ? fmtDate(lw.d, true) : '' };
+    if (cs) {
+      const { cw, stt, st } = stageNow(x, cs.s), w = wkOf(x, cw), now = stt === 'now' && w.s === cs.s;
+      Object.assign(o, { stage: `E${cs.i + 1} · ${cs.s.tipo}`, dates: `${fmtDate(cs.s.inicio, true)} – ${fmtDate(cs.s.fin, true)}`, week: now ? `${w.j + 1}/${w.n}` : stt === 'next' ? 'Próxima' : 'Terminada', seg: now ? wkSeg(w.n, w.j) : '', st });
+    } else o.stage = weekEtapa(x, currentWeek(x)) || 'Sin etapa';
+    return o;
+  }
   function viewSelect() {
     const ath = S.athletes, pgc = S.pg.clients || [];
     const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : 'Sin usuarios');
+    // o.cols: columnas de la lista de atletas (etapa, semana, último peso, estado); en angosto se ven en la línea de abajo (o.meta).
     const row = (o) => `<li class="us-item">
         <button type="button" class="us-pick" data-action="${o.action}" data-id="${o.id}">
-          <span class="avatar sm">${esc(initialsOf(o.name))}</span>
-          <span class="us-text"><b>${esc(o.name)}</b>${o.meta ? `<span class="small muted">${esc(o.meta)}</span>` : ''}</span>
+          <span class="us-who"><span class="avatar sm">${esc(initialsOf(o.name))}</span>
+          <span class="us-text"><b>${esc(o.name)}</b>${o.metaHtml ? `<span class="small muted us-meta">${o.metaHtml}</span>` : o.meta ? `<span class="small muted us-meta">${esc(o.meta)}</span>` : ''}</span></span>
+          ${o.cols || ''}
           ${ic('chevR', 16)}
         </button>
         <span class="us-tools">${o.tools}</span>
@@ -2155,23 +2170,28 @@
         <div class="us-head"><span class="lc-ic">${ic(o.icon, 22)}</span>
           <div class="us-title"><h2 id="${o.key}-title">${o.title}</h2><p class="small muted">${o.desc}</p></div>
           <span class="pill">${o.count}</span></div>
-        ${o.rows ? `<ul class="us-list">${o.rows}</ul>` : `<div class="us-empty small muted">${o.empty}</div>`}
+        ${o.rows ? `<ul class="us-list${o.cls ? ' ' + o.cls : ''}">${o.head || ''}${o.rows}</ul>` : `<div class="us-empty small muted">${o.empty}</div>`}
         <div class="us-foot"><button class="btn primary" data-action="${o.newAction}">${ic('plus', 15)} ${o.newLabel}</button></div>
       </section>`;
-    const athRows = ath.map((x) => { const l = lastWeight(x), n = x.q.nombre || 'Sin nombre'; return row({ action: 'pickAthlete', id: x.id, name: n,
-      meta: [weekEtapa(x, currentWeek(x)), l ? `${fmt(l.v, 1)} kg` : null].filter(Boolean).join(' · '),
+    const athRows = ath.map((x) => { const n = x.q.nombre || 'Sin nombre', r = athRowData(x); return row({ action: 'pickAthlete', id: x.id, name: n,
+      metaHtml: [r.st ? `<span class="us-stt"><i class="st-dot ${r.st.key}" aria-hidden="true"></i>${esc(r.st.label)}</span>` : '', r.week && r.week.includes('/') ? `Semana ${r.week}` : r.week, r.w !== '—' ? r.w : '', esc(r.stage)].filter(Boolean).join(' · '),
+      cols: `<span class="us-c us-stage"><b>${esc(r.stage)}</b>${r.dates ? `<span class="small muted">${r.dates}</span>` : ''}</span>
+          <span class="us-c us-week"><b>${r.week || '—'}</b>${r.seg}</span>
+          <span class="us-c us-w"><b>${r.w}</b>${r.wd ? `<span class="small muted">${r.wd}</span>` : ''}</span>
+          <span class="us-c us-st">${r.st ? `<span class="pill ${pillCls[r.st.key]}" title="${esc(r.st.msg)}">${esc(r.st.label)}</span>` : '<span class="muted">—</span>'}</span>`,
       tools: `<button class="btn xs ghost icon" data-action="dupAthlete" data-id="${x.id}" title="Duplicar plan" aria-label="Duplicar plan de ${esc(n)}">${ic('copy', 13)}</button>
         <button class="btn xs ghost icon danger" data-action="delAthlete" data-id="${x.id}" title="Eliminar" aria-label="Eliminar a ${esc(n)}">${ic('trash', 13)}</button>` }); }).join('');
     const pgRows = pgc.map((c) => row({ action: 'pickPG', id: c.id, name: c.nombre || 'Sin nombre', meta: c.creado ? `Desde ${fmtDate(c.creado, true)}` : '',
       tools: `<button class="btn xs ghost icon danger" data-action="delPGClient" data-id="${c.id}" title="Eliminar" aria-label="Eliminar a ${esc(c.nombre || 'Sin nombre')}">${ic('trash', 13)}</button>` })).join('');
     return `<div class="home-head"><div class="home-hello">
-        <div class="eyebrow">Hola, ${esc(PRO_NAME)}</div>
+        <div class="eyebrow">Hola, ${esc(PRO_NAME)} · ${todayLong()}</div>
         <h1 class="page-title">¿Con quién vas a trabajar hoy?</h1>
         <div class="page-sub">Elige un atleta o un usuario de población general. Cada grupo tiene sus propios usuarios y no comparten datos.</div>
       </div></div>
       <div class="us-grid">
         ${card({ key: 'us-ath', icon: 'user', color: 'var(--accent)', title: 'Atletas', desc: 'Cuestionario, plan y seguimiento', count: count(ath.length, 'atleta', 'atletas'),
-          rows: athRows, empty: 'Aún no hay atletas. Crea el primero para empezar.', newAction: 'newAthlete', newLabel: 'Nuevo atleta' })}
+          rows: athRows, cls: 'us-ath', head: '<li class="us-th" aria-hidden="true"><span>Atleta</span><span>Etapa vigente</span><span>Semana</span><span>Último peso</span><span>Cómo va</span></li>',
+          empty: 'Aún no hay atletas. Crea el primero para empezar.', newAction: 'newAthlete', newLabel: 'Nuevo atleta' })}
         ${card({ key: 'us-pg', icon: 'people', color: 'var(--c-g)', title: 'Población general', desc: 'Apartado independiente de los atletas', count: count(pgc.length, 'usuario', 'usuarios'),
           rows: pgRows, empty: 'Aún no hay usuarios de población general.', newAction: 'newPGClient', newLabel: 'Nuevo usuario' })}
       </div>`;
@@ -2186,8 +2206,8 @@
     const acc = !a ? null : linkedUid(a) ? ['ok', 'Conectado'] : a.portal.token ? ['warn', 'Esperando al cliente'] : ['none', 'Sin enlace'];
     return `<div class="home-head">
       <div class="home-hello">
-        <div class="eyebrow">Resumen del atleta</div>
-        <h1 class="page-title">¿Qué vas a trabajar hoy?</h1>
+        <div class="eyebrow">Resumen del atleta · ${todayLong()}</div>
+        <h1 class="page-title">Hola, ${esc(PRO_NAME)}. ¿Qué vas a trabajar hoy?</h1>
         <div class="page-sub">Cuestionario, Plan y Seguimiento comparten los datos del atleta activo: lo que cambies en uno se refleja en los demás.</div>
       </div>
       ${a ? `<div class="card athlete-bar">
@@ -2765,7 +2785,7 @@
           ${F('Carbohidratos', `<input class="input" value="Resto de las kcal" disabled>`)}
         </div>
         <div class="mt16">${t.ok ? targetTiles(t, t.peso) : '<div class="callout small">Completa peso, ecuación y objetivo para calcular las metas de este día.</div>'}</div>
-        ${t.ok && t.c < 0 ? '<div class="callout mt12 small" style="border-color:var(--bad)">Los carbohidratos quedan negativos: reduce proteína o grasa, o sube las calorías.</div>' : ''}
+        ${t.ok && t.c < 0 ? '<div class="callout bad mt12 small">Los carbohidratos quedan negativos: reduce proteína o grasa, o sube las calorías.</div>' : ''}
         ${t.ok ? `<div class="mt12">${macroBar(t)}</div>` : ''}
       </div></section>`;
   }
@@ -3479,8 +3499,8 @@
       <div class="muted">Selecciona una etapa para consultar su progreso, compararlo con su objetivo y revisar su evolución, o mira todo el proceso.</div>
       <div class="row panel-pick">${panelModeSeg(a)}${stageSelect(a, sc, false)}${segPdfBtn(a)}</div>
     </div>
-    <section class="card status-hero">
-      <div><div class="k-label label">Cómo va la etapa${wRef.s === s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label}</div><div class="muted small mt8">${st.msg}</div></div>
+    <section class="card status-hero is-hero">
+      <div><div class="k-label label"><span class="sh-chip">Cómo va la etapa${wRef.s === s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</span></div><div class="status-big ${st.key}"><span class="st-dot" aria-hidden="true"></span>${st.label}</div><div class="muted small mt8">${st.msg}</div></div>
       ${changeCell}
       ${metaCell}
       ${diffCell}
@@ -3650,8 +3670,8 @@
       <div class="muted">Todo el proceso: cada semana desde la previa a la primera etapa hasta hoy, evaluada con la meta de su etapa. Las semanas y etapas nuevas se suman solas.</div>
       <div class="row panel-pick">${panelModeSeg(a)}${segPdfBtn(a)}</div>
     </div>
-    <section class="card status-hero">
-      <div><div class="k-label label">Cómo va · E${ref.i + 1} ${esc(String(ref.s.tipo))}${wRef.s === ref.s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</div><div class="status-big ${st.key}">${st.label}</div><div class="muted small mt8">${st.msg}</div>
+    <section class="card status-hero is-hero">
+      <div><div class="k-label label"><span class="sh-chip">Cómo va · E${ref.i + 1} ${esc(String(ref.s.tipo))}${wRef.s === ref.s ? ` · semana ${wRef.j + 1} de ${wRef.n}` : ''}</span></div><div class="status-big ${st.key}"><span class="st-dot" aria-hidden="true"></span>${st.label}</div><div class="muted small mt8">${st.msg}</div>
         <button type="button" class="btn sm ghost mt8" data-action="panelGoStage" data-id="${esc(ref.s.id)}">Ver la etapa E${ref.i + 1} ›</button></div>
       <div><div class="label">Cambio total del proceso</div><div class="big-num" style="font-size:28px">${dkg != null ? `${fmtS(dkg, 1)} kg` : '—'}</div><div class="small muted">${dkg != null ? `${fmtS(dpct, 1)} %: desde ${fmt(P0, 1)} kg (${p0src} de E${first.i + 1}) hasta la media de 7 días al ${fmtDate(ro.d, true)}.` : begun ? 'Faltan pesajes o el peso de partida de la primera etapa.' : `El proceso empieza el ${fmtDate(first.s.inicio)}.`}</div></div>
       <div><div class="label">Ritmo promedio</div><div class="big-num" style="font-size:28px">${rate != null ? `${fmtS(rate)}%<small>/sem</small>` : '—'}</div><div class="small muted">${rate != null ? `Cambio total repartido en ${fmt(wks, 1)} semanas${anyGain ? ` (${fmtS((Math.pow(1 + rate / 100, SEM_MES) - 1) * 100)} %/mes)` : ''}.` : 'Se calcula desde la primera semana del proceso.'}</div></div>
@@ -4497,7 +4517,7 @@
       <div><div class="label">Cliente</div><div style="font-size:18px;font-weight:650;margin-top:4px">${u ? esc(who) : '—'}</div><div class="small muted">${u ? 'Conectado el ' + fmtDT(p.linkedAt) : 'Sin cuenta vinculada'}</div></div>
       <div><div class="label">Plan publicado</div><div style="margin-top:6px">${u ? (upToDate ? `<span class="pill ok">Al día · ${fmtDT(p.planAt)}</span>` : `<span class="pill warn">Cambios sin publicar</span>`) : '<span class="pill">—</span>'}</div></div>
     </section>
-    ${T.conflicts[a.id] ? `<div class="callout mt16" style="border-color:var(--warn)"><b>Otra cuenta intentó usar este enlace.</b> ${u ? 'No puede ver ni anotar nada: el portal sigue vinculado solo a tu cliente. Revisa en «Compartir» quién tiene acceso y quita a quien no reconozcas.' : 'Si no fue tu cliente, genera un enlace nuevo: el actual dejará de funcionar.'}</div>` : ''}
+    ${T.conflicts[a.id] ? `<div class="callout warn mt16"><b>Otra cuenta intentó usar este enlace.</b> ${u ? 'No puede ver ni anotar nada: el portal sigue vinculado solo a tu cliente. Revisa en «Compartir» quién tiene acceso y quita a quien no reconozcas.' : 'Si no fue tu cliente, genera un enlace nuevo: el actual dejará de funcionar.'}</div>` : ''}
     <div class="grid g2 mt16" style="align-items:start">
       ${step('01', 'Enlace personal', p.token ? `
         <div class="hint" style="margin-bottom:8px">Envíaselo a tu cliente por WhatsApp o email. Es único para ${esc(a.q.nombre || 'este atleta')}.</div>

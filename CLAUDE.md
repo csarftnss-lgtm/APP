@@ -76,7 +76,12 @@ Forma de trabajar con el usuario:
     - Macros frente a la meta (Distribución y total del día del Menú diario): `adqBar`, escala hasta 125 % (`ADQ_MAX`), zona adecuada (95–105 %) rayada y una marca en el 100 %.
     - Calorías de la semana: barras rayadas con el color de su tipo de día y el día de hoy en sólido, con su nombre en una pastilla.
     - Plan › Planificación (gráfico de la etapa): la meta también va rayada en gris.
-  - Plan aprobado: fases 0 (prototipo del Panel), 1 (base en toda la app), 2 (cifras clave y encabezados) y 3 (gráficos) hechas. Falta la 4 (pantallas: tarjeta «Cómo va la etapa» con degradado, selección de usuarios, resumen del atleta, avisos con ícono) y al final el PDF.
+  - **Pantallas (fase 4):**
+    - Panel (las dos vistas): «Cómo va» es la tarjeta destacada (`.status-hero.is-hero`), la única con degradado (azul a durazno, igual en los dos modos), con el título en una pastilla (`.sh-chip`) y el estado con su punto (`.st-dot`). Solo en la pantalla (`@media screen`): al imprimir es un recuadro normal. El «Estado del acceso» sigue sin degradado.
+    - Selección de usuarios: los atletas en una lista tipo tabla (`athRowData`: etapa vigente con fechas, semana con `wkSeg`, último peso con fecha y «Cómo va» con `stageNow`), con títulos de columna (`.us-th`). La tabla se ve cuando el recuadro mide 780 px o más (consulta de contenedor `usc`); en angosto, bajo el nombre va una línea con el estado (punto de color), la semana, el peso y la etapa. Hasta 1300 px los recuadros Atletas y Población general van uno bajo el otro.
+    - Saludo con la fecha (`todayLong`, «domingo 6 de diciembre»): en la selección de usuarios (junto al «Hola» con `PRO_NAME`) y en el Resumen del atleta («Hola, … ¿Qué vas a trabajar hoy?»).
+    - Avisos (`.callout`): fondo suave y un ícono al comienzo (`::before` con máscara SVG): neutro (i gris), `info` (i azul), `alert-callout` y `warn` (triángulo, fondo durazno) y `bad` (círculo, fondo magenta). No llevan ícono `.gd-banner` (ya tiene uno), `.callout-edit` ni `.callout.row`. Para un aviso de color, usa estas clases en vez de `style="border-color:…"`.
+  - Plan aprobado: fases 0 (prototipo del Panel), 1 (base en toda la app), 2 (cifras clave y encabezados), 3 (gráficos) y 4 (pantallas) hechas. Falta el PDF (planificación e informe), que conserva su estilo propio.
 - **Barra superior:** nunca debe sacar la página de la pantalla.
   - `#athlete-select` mide como máximo 240 px (190 hasta 1560 px y 160 hasta 1360 px); los nombres largos se cortan con «…». Su tamaño está en el CSS, no en línea.
   - Se compacta por etapas. Hasta 1560 px, «Salir» y Drive quedan como íconos; Drive conserva el texto si pide conectar, reconectar o elegir versión. «Guardado» (texto en `.ss-t`; `setSaveState` también pone el `title`) solo aparece mientras guarda o si falla, con su texto: un punto verde suelto junto a la nube parecía decir que Drive estaba conectado. Hasta 1360 px se ocultan también el nombre de la app y todo texto de Drive. Desde 1100 px rigen las reglas de siempre.
@@ -212,7 +217,7 @@ Forma de trabajar con el usuario:
   - Para sumar alimentos a la base de todos los usuarios, **añádelos al final de `js/foods.js`**, nunca en medio.
 - **Ingreso y selección de usuarios:**
   - El inicio de sesión usa usuario y clave provisorios (los conoce el usuario; la seguridad se verá después).
-  - Tras ingresar se ve `viewSelect` (ruta `inicio`) con dos recuadros: Atletas y Población general.
+  - Tras ingresar se ve `viewSelect` (ruta `inicio`) con dos recuadros: Atletas (lista tipo tabla) y Población general.
   - Elegir un atleta lleva a su resumen (`atleta`, `viewHome`). Elegir un usuario de Población general lleva a `pg` (en blanco por ahora).
   - El menú superior empieza con «Usuarios» para volver a la selección (`ATH_ROUTES` define los apartados del atleta).
 - **Portal del cliente:** solo funciona dentro del artifact de Claude; en GitHub Pages está en modo local.
