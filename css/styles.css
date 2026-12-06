@@ -2054,3 +2054,18 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
   .rp-img { width: 40px; height: 40px; }
   .rp-mac { display: none; }
 }
+
+/* Minuta: opción 1 de cada comida = «Tu alimentación actual, ajustada» (vista previa; el PDF y el HTML la marcan igual) */
+.mg-cur { display: inline-block; padding: 0 6px; border-radius: 3px; background: var(--pm-band, #4a3a12); color: #fff; font-weight: 700; font-size: calc(var(--mg-fs, 9) * 1.333px); line-height: 1.3; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mg-legend .mg-cur { font-size: inherit; }
+.mg-opt.is-cur { background: var(--pm-soft2, #faf3de); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mg-legend { color: #333; margin: 0 0 4px; font-size: calc(max(6.5, var(--mg-fs, 9) - .5) * 1.333px); }
+.mg-legend .mg-cur { margin: 0; }
+.pm-targets .mg-legend { margin: 4px 0 0; font-size: inherit; color: #333; }
+/* Menú diario: casilla de la opción 1 y etiqueta en su pestaña; portal del cliente */
+.cur-chip { margin: 0 0 12px; align-items: flex-start; line-height: 1.4; max-width: 100%; white-space: normal; height: auto; padding: 7px 12px; border-radius: 10px; }
+.cur-chip .box { flex: none; margin-top: 2px; }
+.cur-chip.off { opacity: .7; }
+.cur-chip:has(input:disabled) { cursor: default; }
+.opt-cur-tag { color: var(--ok); background: rgb(var(--ok-rgb) / .14); }
+.cur-pill { display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--ok); background: rgb(var(--ok-rgb) / .14); border: 1px solid rgb(var(--ok-rgb) / .35); }

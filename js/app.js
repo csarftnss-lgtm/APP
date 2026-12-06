@@ -3033,7 +3033,7 @@
       </div>
       <div class="meal-content" ${col ? 'hidden' : ''}>
       <div class="opt-tabs">
-        ${m.options.map((x, k) => `<button class="opt-tab ${k === oi ? 'active' : ''}" data-action="viewOpt" data-m="${mi}" data-k="${k}">${k === m.sel ? '<span class="star">★</span>' : ''}Opción ${i + 1}.${k + 1}${isSteps(x) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</button>`).join('')}
+        ${m.options.map((x, k) => `<button class="opt-tab ${k === oi ? 'active' : ''}" data-action="viewOpt" data-m="${mi}" data-k="${k}">${k === m.sel ? '<span class="star">★</span>' : ''}Opción ${i + 1}.${k + 1}${isSteps(x) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}${isCurOpt(a, m, x) ? ` <span class="opt-steps-tag opt-cur-tag" title="${CUR_LABEL}: así se marca en la minuta">actual</span>` : ''}</button>`).join('')}
         <button class="btn xs ghost" data-action="addOpt" data-m="${mi}">${ic('plus', 13)} Opción</button>
         <button class="btn xs ghost" data-action="addStepsOpt" data-m="${mi}" title="Opción armada por pasos: listas de carbohidratos, proteínas, ensaladas y frutas; el atleta elige una fuente de cada lista">${ic('plus', 13)} Por pasos</button>
         <button class="btn xs ghost" data-action="mealFromRecipe" data-m="${mi}" title="Agregar a esta comida una receta guardada en el recetario">${ic('book', 13)} Del recetario <span class="seg-n">${recipesOf().length}</span></button>
@@ -3042,9 +3042,10 @@
         <button class="btn xs" data-action="copyTo" data-m="${mi}" data-k="${oi}" title="Copiar esta opción o la comida completa a otro tipo de día">${ic('send', 13)} Copiar a otro día</button>
         ${(() => { const inRec = recipesOf().some((r) => r.srcOpt === o.id); return `<button class="btn xs${inRec ? ' in-rec' : ''}" data-action="saveRecipe" data-m="${mi}" data-k="${oi}" title="${inRec ? 'Esta opción ya está en el recetario: vuelve a guardarla para actualizar la receta' : 'Guardar esta opción como receta en el recetario'}">${ic(inRec ? 'check' : 'book', 13)} ${inRec ? 'En el recetario' : 'Guardar en recetario'}</button>`; })()}
         <button class="btn xs ghost ${clip && clip.kind === 'opt' && clip.srcId === o.id ? 'copied' : ''}" data-action="copyOpt" data-m="${mi}" data-k="${oi}" title="Copiar esta opción para pegarla en otra comida">${ic('copy', 13)} ${clip && clip.kind === 'opt' && clip.srcId === o.id ? 'Copiada' : 'Copiar'}</button>
-        ${m.options.length > 1 ? `<button class="btn xs ghost danger" data-action="delOpt" data-m="${mi}" data-k="${oi}" title="Eliminar opción">${ic('trash', 13)}</button>` : ''}
+        ${m.options.length > 1 ? `<button class="btn xs ghost danger" data-action="delOpt" data-m="${mi}" data-k="${oi}" data-n="${i + 1}.${oi + 1}" title="Eliminar la opción ${i + 1}.${oi + 1} de ${esc(m.name || 'esta comida')}">${ic('trash', 13)} Eliminar opción ${i + 1}.${oi + 1}</button>` : ''}
       </div>
       <div class="meal-body">
+        ${oi === 0 ? `<label class="chip cur-chip no-print${docActual(a) && o.actual !== false ? '' : ' off'}"><input type="checkbox" data-action="optActual" data-p="${op}" ${o.actual !== false ? 'checked' : ''} ${docActual(a) ? '' : 'disabled'}><span class="box"></span><span>Basada en su alimentación actual: en la minuta sale como «Opción 1 · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})${docActual(a) ? '' : ' <span class="muted">(la marca está desactivada para este atleta en Descargar planificación)</span>'}</span></label>` : ''}
         ${o.image ? `<div class="img-drop img-has"><img src="${imgSrc(o.image)}" alt="Imagen de la opción"><div class="img-actions">${filePick(`${op}.image`, false, 'btn xs', `${ic('image', 13)} Cambiar`)}<button class="btn xs danger" data-action="clearImage" data-p="${op}.image">${ic('trash', 13)}</button></div></div>`
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
@@ -4390,6 +4391,7 @@
       <div class="meal-content" ${col ? 'hidden' : ''}>
         ${m.options.length > 1 ? `<div class="opt-tabs">${m.options.map((x, k) => `<button class="opt-tab ${k === oi ? 'active' : ''}" data-action="viewOpt" data-m="${mi}" data-k="${k}">Opción ${k + 1}</button>`).join('')}<span class="spacer"></span><span class="small muted">Elige la opción que prefieras</span></div>` : ''}
         <div class="meal-body">
+          ${isCurOpt(a, m, o) ? `<div class="cur-pill" title="${CUR_NOTE}">${CUR_LABEL}</div>` : ''}
           ${String(m.indic || '').trim() ? `<div class="callout small" style="white-space:pre-wrap"><b>Indicaciones:</b> ${esc(m.indic)}</div>` : ''}
           ${o.image ? `<div class="img-drop img-has"><img src="${imgSrc(o.image)}" alt="${esc(o.title || m.name)}"></div>` : ''}
           ${o.title ? `<div class="opt-title">${esc(o.title)}</div>` : ''}
@@ -4466,6 +4468,8 @@
         <span class="small muted">${nOnSt === all.length ? 'Se imprimen todas.' : `Se ${nOnSt === 1 ? 'imprime' : 'imprimen'} ${nOnSt} de ${all.length}.`}</span></div>` : ''; })()}
     <div class="row mn-opts no-print"><label class="chip mn-mac"><input type="checkbox" data-action="docMacros" ${docMac(a) ? 'checked' : ''}><span class="box"></span>Incluir calorías y macros en la minuta y la distribución</label>
       <span class="small muted">${docMac(a) ? 'Cada opción y cada día muestran sus kcal y macros.' : 'El atleta solo ve los alimentos y sus cantidades, sin kcal ni macros.'}</span>${docMac(a) ? menuStageNote(a) : ''}</div>
+    <div class="row mn-opts no-print"><label class="chip mn-mac"><input type="checkbox" data-action="docActual" ${docActual(a) ? 'checked' : ''}><span class="box"></span>Marcar la opción 1 de cada comida como «${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})</label>
+      <span class="small muted">${docActual(a) ? 'La 1.ª opción de cada comida en el Menú diario sale como «Opción 1 · Actual ajustada», y el encabezado de la minuta explica qué significa. Para una comida que no parte de su alimentación actual, desmárcala en su opción 1 del Menú diario.' : 'Ninguna opción sale marcada.'}</span></div>
     <div class="row mn-notes-bar no-print"><button type="button" class="btn sm${T.docNotes ? ' primary' : ''}" data-action="docNotesMode" aria-pressed="${!!T.docNotes}">${ic(T.docNotes ? 'check' : 'edit', 14)} ${T.docNotes ? 'Listo' : 'Editar notas'}</button>
       <span class="small muted">${T.docNotes ? 'Toca una nota marcada en la vista previa para editarla, o «+» para agregarla. Se guarda en su lugar (Planificación, Menú diario o Distribución). Las marcas no salen en el PDF.' : 'Edita aquí los textos que se imprimen: los objetivos de cada etapa en la Planificación, las notas de cada opción y las generales del día en la minuta, y las indicaciones de cada comida, «Cómo organizarte» y «Tip» en la distribución.'}</span></div>
     <div class="row mn-pick-sum no-print"><span class="small ${nOn ? 'muted' : 'warn-text'}">${nOn ? `Se imprimen <b>${nOn} de ${parts.length}</b> apartados. Marca o desmarca la casilla de cada apartado (aquí o sobre cada hoja de la vista previa).` : 'Marca al menos un apartado para descargar la planificación.'}</span>
@@ -4492,6 +4496,8 @@
     h1{font-size:22px}.pm-eyebrow{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--pm-ink,#8a6a1f);font-weight:700}.pm-targets{text-align:right;font-size:11px;color:#333}
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#f0cd82);font-size:12px}
     .pm-step td{font-weight:700;text-transform:uppercase;letter-spacing:.03em;font-size:10px;color:var(--pm-ink,#8a6a1f);padding-top:7px}
+    .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#4a3a12);color:#fff;font-size:9.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pm-opt.is-cur{background:var(--pm-soft2,#faf3de);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
     .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d8b15f);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fffdf7);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
     table{width:100%;border-collapse:collapse;font-size:11px}th,td{border-bottom:1px solid #e3e3e3;padding:3px 5px;text-align:right}
@@ -4550,13 +4556,34 @@
   // Solo se imprimen las opciones que tienen al menos un alimento; las comidas sin ninguna opción con alimentos se omiten.
   const minutaHasFood = (o) => optAllLines(o).some(lineHas);
   const minutaMeals = (dt) => dt.meals.map((m) => ({ m, opts: m.options.filter(minutaHasFood) })).filter((x) => x.opts.length);
+  // Opción «Tu alimentación actual, ajustada»: la 1.ª opción de cada comida en el Menú diario, que parte de lo que la persona
+  // come hoy con los ajustes del plan. Se marca en la minuta (vista previa, PDF, HTML y portal). Se desactiva en una comida
+  // (o.actual === false, casilla en el Menú diario) o en todo el atleta (a.ui.docActual === false, en Descargar planificación).
+  // Es la 1.ª del Menú diario, no la 1.ª que se imprime: la minuta omite las opciones sin alimentos y las numera de nuevo.
+  const CUR_LABEL = 'Tu alimentación actual, ajustada';
+  const CUR_NOTE = 'parte de lo que comes hoy, con los cambios del plan. Las demás opciones son alternativas para variar.';
+  // En la minuta horizontal (vista previa y PDF) la marca reemplaza el título «Opción 1» en el mismo renglón, para no sumar
+  // altura: así la minuta sigue cabiendo en las mismas hojas. La línea de arriba explica qué significa.
+  const CUR_SHORT = 'Actual ajustada';
+  // La explicación va en el encabezado de la minuta, a la derecha del título (donde van las metas): ahí no suma altura.
+  const CUR_HEAD_NOTE = ' = tu alimentación actual, con los cambios del plan. Las demás opciones son alternativas para variar.';
+  // Texto del encabezado derecho de la minuta en el PDF: las metas (si se imprimen) y la explicación de la marca. Se arma de
+  // nuevo en cada llamada (pdfmake modifica los nodos que recibe).
+  const minutaHeadRight = (a, dt, pm, targets) => {
+    const out = targets ? [targets] : [];
+    if (anyCurOpt(a, pm)) out.push(targets ? '\n' : '', { text: ` ${CUR_SHORT} `, bold: true, color: '#ffffff', background: dayScheme(dt).band }, CUR_HEAD_NOTE);
+    return out.length ? out : '';
+  };
+  const docActual = (a) => !(a && a.ui && a.ui.docActual === false);
+  const isCurOpt = (a, m, o) => docActual(a) && !!m && !!o && m.options[0] === o && o.actual !== false;
+  const anyCurOpt = (a, pm) => pm.some(({ m, opts }) => opts.some((o) => isCurOpt(a, m, o)));
   const minutaLabel = () => 'Descargar planificación';
   // Contenido de la minuta: lo usan el archivo descargado, la impresión y la vista previa (imgOf resuelve cada imagen).
   function minutaBody(a, dt, pmeals, imgOf, head = null) {
     const t = menuTargets(a, dt), tot = dayTotals(dt), mac = docMac(a);
     const meals = pmeals.map(({ m, opts }, i) => `<div class="pm-meal"><h2>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}${m.time ? ` <span>${esc(m.time)}</span>` : ''}</h2>
-      ${opts.map((o, k) => { const ot = optTotals(o); return `<div class="pm-opt">
-        <h3>Opción ${k + 1}${o.title ? ' — ' + esc(o.title) : ''}</h3>
+      ${opts.map((o, k) => { const ot = optTotals(o), cur = isCurOpt(a, m, o); return `<div class="pm-opt${cur ? ' is-cur' : ''}">
+        <h3>Opción ${k + 1}${o.title ? ' — ' + esc(o.title) : ''}</h3>${cur ? `<div class="pm-cur">${CUR_LABEL}</div>` : ''}
         ${o.image && imgOf(o.image) ? `<img src="${imgOf(o.image)}" alt="">` : ''}
         <table><thead><tr><th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
         ${((pr) => (pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="2">${esc(stepHead(x))}</td></tr>${x.srcs.map(([n, q]) => `<tr><td>${esc(n)}</td><td>${esc(q || '—')}</td></tr>`).join('')}`).join('')
@@ -4566,6 +4593,7 @@
         ${o.notes ? `<div class="pm-notes"><b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('')}</div>`).join('');
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
       ${mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>
+      ${anyCurOpt(a, pmeals) ? `<div class="pm-legend"><span class="pm-cur">${CUR_LABEL}</span> ${CUR_NOTE}</div>` : ''}
       ${meals}${dt.notes ? `<div class="pm-notes pm-day"><b>Notas generales:</b><br>${esc(dt.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
   }
   // Minuta del tipo de día activo (botón del portal del cliente): también se descarga en PDF.
@@ -4750,7 +4778,7 @@
       const land = a.dayTypes.map((dt) => {
         const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
         const head = `${dt.id === minHead ? `<div class="pd-sec-title"><span>${N('min')}</span>Minuta ejemplo</div>` : ''}<div class="pm-head"><div><div class="pm-eyebrow">Minuta ejemplo</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
-          ${pm.length && mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>`;
+          ${(pm.length && mac) || anyCurOpt(a, pm) ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}</div>` : ''}</div>`;
         const body = pm.length ? minutaGridHTML(dt, pm, imgOf, mac, edNotes ? { base: `dayTypes.${a.dayTypes.indexOf(dt)}` } : null) : '<p class="pd-empty">Este tipo de día aún no tiene opciones con alimentos en el Menú diario.</p>';
         return part(k, `Minuta · ${dt.name}`, `<div class="mn-sheet mn-land-wrap"><div class="mn-paper mn-land"><div class="mg-fit pm-scheme" style="${schemeStyle(dayScheme(dt))}">${head}${body}</div></div></div>`);
       }).join('');
@@ -4776,11 +4804,11 @@
     // Una sola cuadrícula: la columna de los tiempos de comida toma el ancho del título más largo y el resto queda para las opciones.
     const rows = pm.map(({ m, opts }, i) => {
       const cells = opts.map((o, k) => {
-        const ot = optTotals(o), img = o.image ? imgOf(o.image) : '';
+        const ot = optTotals(o), img = o.image ? imgOf(o.image) : '', cur = isCurOpt(A(), m, o);
         const pr = optPrint(o), row = ([n, c]) => `<tr><td>${esc(n)}</td><td class="${c ? (c.length > 16 ? 'mg-q-long' : '') : 'mg-miss'}">${esc(c || '—')}</td></tr>`;
         const foods = pr.steps ? '' : pr.foods.map(row).join('');
         const steps = pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.srcs.map(row).join('')}</tbody></table>`).join('') : '';
-        return `<div class="mg-opt"><div class="mg-on">Opción ${k + 1}</div>${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}
+        return `<div class="mg-opt${cur ? ' is-cur' : ''}">${cur ? `<div class="mg-on"><span class="mg-cur">Opción ${k + 1} · ${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}
           ${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
           ${pr.steps ? steps : `<table class="mg-ft"><tbody>${foods}</tbody></table>`}
           ${mac ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
@@ -4891,7 +4919,7 @@
   const MINUTA_FITS = [[64, [9.5, 9, 8.5, 8, 7.5]], [54, [9.5, 9, 8.5, 8, 7.5]], [46, [9, 8.5, 8, 7.5]], [38, [8, 7.5, 7, 6.5]], [30, [7, 6.5, 6]], [24, [6.5, 6]], [0, [9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5]]];
   function minutaGridData(kit, pm, imgOf) {
     const { str } = kit;
-    return pm.map(({ m, opts }) => ({ m, opts: opts.map((o) => { const pr = optPrint(o, str); return { o, ot: optTotals(o), img: o.image ? imgOf(o.image) : null, foods: pr.foods, steps: pr.steps }; }) }));
+    return pm.map(({ m, opts }) => ({ m, opts: opts.map((o) => { const pr = optPrint(o, str); return { o, ot: optTotals(o), img: o.image ? imgOf(o.image) : null, foods: pr.foods, steps: pr.steps, cur: isCurOpt(A(), m, o) }; }) }));
   }
   const MG = { MW: 92, GAP: 5 };
   // Ancho de la franja de tiempos de comida: el del título (u hora) más largo, para dejar el resto a las opciones.
@@ -4903,7 +4931,11 @@
       const iw = Math.max(40, mgOptW(opts.length, MW));
       const cells = opts.map((d, k) => {
         // Arriba y centrado: «Opción N», el nombre de la comida y la imagen; abajo, los alimentos con su cantidad en columnas separadas.
-        const st = [{ text: `Opción ${k + 1}`, bold: true, color: sc.ink, fontSize: fs + 0.5, alignment: 'center' }];
+        // La opción de la alimentación actual: en vez de «Opción N», una franja oscura «Opción N · Actual ajustada» en el mismo
+        // renglón (sin sumar altura), y la celda con un tinte más fuerte.
+        const st = [d.cur
+          ? { columns: [{ width: '*', text: '' }, { width: 'auto', table: { body: [[{ text: `Opción ${k + 1} · ${CUR_SHORT}`, fontSize: fs, bold: true, color: '#ffffff', fillColor: sc.band, margin: [4, 0.3, 4, 0] }]] }, layout: 'noBorders' }, { width: '*', text: '' }] }
+          : { text: `Opción ${k + 1}`, bold: true, color: sc.ink, fontSize: fs + 0.5, alignment: 'center' }];
         if (d.o.title) st.push({ text: d.o.title, bold: true, fontSize: fs + 0.5, alignment: 'center', margin: [0, 1, 0, 0] });
         if (d.img && imgH) st.push({ image: d.img, fit: [iw, imgH], alignment: 'center', margin: [0, 4, 0, 0] });
         const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: ['*', 'auto'], body: rows.map(([nm, c]) => [{ text: nm, fontSize: fs }, { text: c || '—', bold: true, fontSize: fs, alignment: 'right', color: c ? '#111' : '#999' }]) },
@@ -4912,7 +4944,7 @@
         else if (d.foods.length) st.push(ftable(d.foods, 4));
         if (mac) st.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes) st.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
-        return { stack: st, fillColor: sc.soft };
+        return { stack: st, fillColor: d.cur ? sc.soft2 : sc.soft };
       });
       const meal = { fillColor: sc.band, margin: [4, 4, 4, 4], alignment: 'center', stack: [{ text: str(m.name).trim() || `Comida ${i + 1}`, bold: true, color: '#fff', fontSize: fs + 1.5, alignment: 'center' }, m.time ? { text: str(m.time), bold: true, color: sc.light, fontSize: fs, alignment: 'center', margin: [0, 2, 0, 0] } : ''] };
       const opt = { table: { widths: cells.map(() => '*'), body: [cells] }, layout: { hLineWidth: () => 1, vLineWidth: (j) => (j === 0 ? 3 : 1), hLineColor: () => sc.c, vLineColor: () => sc.c, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 3, paddingBottom: () => 3 } };
@@ -4959,7 +4991,7 @@
     const kit = pdfKit(), name = a.q.nombre || 'Atleta', t = menuTargets(a, dt), tot = dayTotals(dt), data = minutaGridData(kit, pm, imgOf), mac = docMac(a);
     const head = () => [
       { columns: [{ width: '*', stack: [{ text: `MINUTA · ${kit.str(dt.name)}`.toUpperCase(), style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
-        { width: 'auto', text: mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : '', style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
+        { width: 'auto', text: minutaHeadRight(a, dt, pm, mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''), style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
       landRule(2.5, dayScheme(dt).c, 5, 8)];
     const [fs, ih] = await fitMinutaPage(kit, data, (f, h) => head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac)));
     return Object.assign(pdfDoc(kit, `Minuta ${dt.name} · ${name}`, `Minuta ${dt.name} · ${name}`, head().concat(pdfMinutaGrid(kit, dt, data, fs, ih, mac))), { pageOrientation: 'landscape' });
@@ -5010,7 +5042,8 @@
     for (let di = 0; di < minDays.length; di++) {
       const dt = minDays[di];
       const pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
-      const hd = dayHead('Minuta ejemplo', dt.name, pm.length && mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : '');
+      const tgt = pm.length && mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : '';
+      const hd = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt));
       hd[0].columns[0].stack[1].id = `min-${dt.id}`; // destino del índice
       // Cada minuta ocupa su propia hoja horizontal (la primera comparte hoja con el título de la sección).
       if (di) { hd[0].pageBreak = 'before'; hd[0].pageOrientation = 'landscape'; }
@@ -5019,7 +5052,7 @@
       if (!pm.length) { minutas.push(empty('Este tipo de día aún no tiene opciones con alimentos en el Menú diario.')); continue; }
       const data = minutaGridData(kit, pm, imgOf);
       // Para medir, la hoja se arma igual que en el documento (la primera minuta lleva además el título de la sección).
-      const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, hd[0].columns[1].text); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
+      const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
       const [fs, ih] = await fitMinutaPage(kit, data, (f, h) => testHead().concat(pdfMinutaGrid(kit, dt, data, f, h, mac)));
       minutas.push(...pdfMinutaGrid(kit, dt, data, fs, ih, mac));
     }
@@ -5899,12 +5932,20 @@
     },
     clearClip() { clip = null; render(); },
     dupOpt(el) { const m = getP(el.dataset.m); const c = clone(m.options[+el.dataset.k]); c.id = uid(); m.options.splice(+el.dataset.k + 1, 0, c); m.active = +el.dataset.k + 1; if (m.sel > +el.dataset.k) m.sel++; commit(); },
+    // Eliminar una opción, nombrándola («opción 1.3») y su comida. Si es la 1.ª y estaba marcada como alimentación actual,
+    // la que pasa a ser 1.ª no hereda la marca (se puede marcar en su casilla).
     delOpt(el) {
-      const m = getP(el.dataset.m); const k = +el.dataset.k;
-      confirmModal('Eliminar opción', 'Se eliminará esta opción con sus alimentos, imagen y notas.', () => {
-        m.options.splice(k, 1); if (m.sel >= m.options.length || m.sel === k) m.sel = 0; else if (m.sel > k) m.sel--; m.active = clamp(k - 1, 0, m.options.length - 1); closeModal(); commit();
-      });
+      const a = A(), m = getP(el.dataset.m); const k = +el.dataset.k, n = el.dataset.n || String(k + 1), o = m.options[k];
+      const wasCur = isCurOpt(a, m, o), title = String((o && o.title) || '').trim();
+      confirmModal(`Eliminar opción ${esc(n)}`, `Se eliminará la <b>opción ${esc(n)}</b>${title ? ` «${esc(title)}»` : ''} de <b>${esc(m.name || 'esta comida')}</b>, con sus alimentos, imagen y notas.${wasCur ? ` Es la que se marca como «${CUR_LABEL}»: la opción que pase a ser la 1.ª no queda marcada; puedes marcarla en su casilla.` : ''}`, () => {
+        m.options.splice(k, 1); if (m.sel >= m.options.length || m.sel === k) m.sel = 0; else if (m.sel > k) m.sel--; m.active = clamp(k - 1, 0, m.options.length - 1);
+        if (k === 0 && wasCur && m.options[0]) m.options[0].actual = false;
+        closeModal(); commit();
+      }, `Eliminar opción ${esc(n)}`);
     },
+    // Casilla de la opción 1: «Basada en su alimentación actual» (marca de la minuta). Desmarcada se guarda como actual: false.
+    optActual(el) { const o = getP(el.dataset.p); if (!o) return; if (el.checked) delete o.actual; else o.actual = false; commit(); },
+    docActual() { const a = A(); if (docActual(a)) a.ui.docActual = false; else delete a.ui.docActual; save(); render(); },
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
     addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },
     delLine(el) { getP(el.dataset.p).foods.splice(+el.dataset.i, 1); commit(); },
