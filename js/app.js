@@ -3079,10 +3079,10 @@
   const optMove = (mi, n, k, len) => `<span class="mv-pair opt-mv no-print" role="group" aria-label="Mover la opción ${n}.${k + 1}"><span class="opt-mv-l" aria-hidden="true">Mover</span>`
     + `<button type="button" class="btn xs ghost icon" data-action="moveOpt" data-m="${mi}" data-k="${k}" data-d="-1" ${k === 0 ? 'disabled' : ''} title="${k ? `Mover a la izquierda: pasa a ser la opción ${n}.${k}` : 'Ya es la primera opción'}" aria-label="Mover la opción ${n}.${k + 1} a la izquierda">${ic('chevL', 14)}</button>`
     + `<button type="button" class="btn xs ghost icon" data-action="moveOpt" data-m="${mi}" data-k="${k}" data-d="1" ${k === len - 1 ? 'disabled' : ''} title="${k < len - 1 ? `Mover a la derecha: pasa a ser la opción ${n}.${k + 2}` : 'Ya es la última opción'}" aria-label="Mover la opción ${n}.${k + 1} a la derecha">${ic('chevR', 14)}</button></span>`;
-  function mealCard(a, dt, di, m, i, t) {
-    const mi = `dayTypes.${di}.meals.${i}`;
-    const oi = clamp(m.active || 0, 0, m.options.length - 1), o = m.options[oi], op = `${mi}.options.${oi}`;
-    const tot = optTotals(o);
+  // Tabla de alimentos de una opción (Menú diario y editor del recetario): una fila por alimento con buscador, cantidad,
+  // porciones, gramos, aporte, flechas para ordenar, copiar y quitar; al pie, el aporte total. extraFoot: fila extra del pie
+  // (diferencia con la ★ en el Menú diario); extraBtns: botones junto a «Agregar alimento».
+  function foodsTable(op, o, tot, extraFoot = '', extraBtns = '') {
     const lines = o.foods.map((l, li) => {
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || '');
       return `<tr>
@@ -3095,6 +3095,22 @@
         <td class="m kc">${fmt(x.kcal)}</td><td class="m kp">${fmt(x.p, 1)}</td><td class="m kcarb">${fmt(x.c, 1)}</td><td class="m kg">${fmt(x.g, 1)}</td>
         <td class="nowrap no-print" style="width:64px"><button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>`;
     }).join('');
+    return `<div class="table-wrap">
+          <table class="t foods-table">
+            <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th>Porción de intercambio</th><th class="qty-th">${ic('edit', 12)} Cantidad indicada <span>(para el atleta)</span></th><th class="num">Porciones</th><th class="num">Gramos</th><th class="num">Kcal</th><th class="num">P (g)</th><th class="num">C (g)</th><th class="num">G (g)</th><th></th></tr></thead>
+            <tbody>${lines || `<tr><td colspan="11" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
+            <tfoot>
+              <tr><td class="c-mv no-print"></td><td colspan="5"><b>Aporte total</b></td><td class="m kc">${fmt(tot.kcal)}</td><td class="m kp">${fmt(tot.p, 1)}</td><td class="m kcarb">${fmt(tot.c, 1)}</td><td class="m kg">${fmt(tot.g, 1)}</td><td></td></tr>
+              ${extraFoot}
+            </tfoot>
+          </table>
+        </div>
+        <div class="no-print row-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}</div>`;
+  }
+  function mealCard(a, dt, di, m, i, t) {
+    const mi = `dayTypes.${di}.meals.${i}`;
+    const oi = clamp(m.active || 0, 0, m.options.length - 1), o = m.options[oi], op = `${mi}.options.${oi}`;
+    const tot = optTotals(o);
     const col = collapsed.has(m.id), main = optTotals(m.options[m.sel] || m.options[0]);
     // Equivalencia con la opción principal (★): visible al crear o editar otra opción de la misma comida.
     const selN = `${i + 1}.${(m.sel || 0) + 1}`, cmp = oi !== m.sel;
@@ -3150,18 +3166,8 @@
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
         ${F('Nombre de la comida', I(`${op}.title`, { ph: 'Ej.: Avena con yogur, plátano y pan con huevo', attrs: 'aria-label="Nombre de la comida"' }), oi === m.sel ? 'Es el nombre que aparece en Distribución de comidas, en la minuta y en el portal del cliente.' : '')}
-        ${isSteps(o) ? stepsEditor(o, op, t, tot) : `<div class="table-wrap">
-          <table class="t foods-table">
-            <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th>Porción de intercambio</th><th class="qty-th">${ic('edit', 12)} Cantidad indicada <span>(para el atleta)</span></th><th class="num">Porciones</th><th class="num">Gramos</th><th class="num">Kcal</th><th class="num">P (g)</th><th class="num">C (g)</th><th class="num">G (g)</th><th></th></tr></thead>
-            <tbody>${lines || `<tr><td colspan="11" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
-            <tfoot>
-              <tr><td class="c-mv no-print"></td><td colspan="5"><b>Aporte total</b></td><td class="m kc">${fmt(tot.kcal)}</td><td class="m kp">${fmt(tot.p, 1)}</td><td class="m kcarb">${fmt(tot.c, 1)}</td><td class="m kg">${fmt(tot.g, 1)}</td><td></td></tr>
-              ${cmp ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
-                <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>` : ''}
-            </tfoot>
-          </table>
-        </div>
-        <div class="no-print"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button></div>`}
+        ${isSteps(o) ? stepsEditor(o, op, t, tot) : foodsTable(op, o, tot, cmp ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
+                <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>` : '')}
         ${F('Notas', TA(`${op}.notes`, { rows: 3, ph: 'Reemplazos, preparación, indicaciones…' }))}
       </div>
       </div>
@@ -3315,8 +3321,33 @@
     const idx = (x) => { const i = order.findIndex((o) => normTxt(o) === normTxt(x.name)); return x.name === 'Sin tiempo de comida' ? 1e6 : i < 0 ? 1e3 : i; };
     return [...g.values()].sort((x, y) => idx(x) - idx(y) || x.name.localeCompare(y.name, 'es'));
   }
+  // Editor de una receta en el recetario: nombre, tiempo de comida, imagen, alimentos (la misma tabla del Menú diario, o las
+  // listas de una opción por pasos) y notas. Los cambios se guardan solos, como en el Menú diario; las comidas donde ya se
+  // agregó la receta no cambian (cada una tiene su copia).
+  function recipeEditor(a, r) {
+    const rp = `@recipes.${recipesOf().indexOf(r)}`, tot = optTotals(r), cats = recipeCatList(a);
+    const paste = clip && clip.kind === 'food' && !isSteps(r) ? `<button class="btn sm" data-action="pasteLine" data-p="${rp}" title="Pegar: ${esc(clip.label)}">${ic('paste', 14)} Pegar alimento</button>` : '';
+    return `<section class="card mt16 rec-edit" id="rec-edit" data-rec="${r.id}">
+      <div class="card-head">${chIc('book')}<h3>Editar receta</h3><span class="spacer"></span>
+        <button class="btn sm primary" data-action="recipeDone">${ic('check', 14)} Listo</button></div>
+      <div class="meal-body">
+        <div class="callout small">Los cambios se guardan solos. Las comidas donde ya agregaste esta receta no cambian: cada una tiene su propia copia.</div>
+        <div class="rec-edit-top">
+          ${F('Nombre de la receta', I(`${rp}.name`, { ph: 'Ej.: Avena con yogur, plátano y pan con huevo', attrs: 'aria-label="Nombre de la receta"' }))}
+          ${F('Tiempo de comida', I(`${rp}.cat`, { ph: 'Ej.: Desayuno', attrs: 'list="rec-cats" aria-label="Tiempo de comida" autocomplete="off"' }) + `<datalist id="rec-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`, 'El recetario agrupa las recetas por tiempo de comida.')}
+        </div>
+        ${r.image ? `<div class="img-drop img-has"><img src="${imgSrc(r.image)}" alt="Imagen de la receta"><div class="img-actions">${filePick(`${rp}.image`, false, 'btn xs', `${ic('image', 13)} Cambiar`)}<button class="btn xs danger" data-action="clearImage" data-p="${rp}.image">${ic('trash', 13)} Quitar</button></div></div>`
+          : filePick(`${rp}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
+        ${isSteps(r) ? stepsEditor(r, rp, null, tot) : foodsTable(rp, r, tot, '', paste)}
+        ${F('Notas', TA(`${rp}.notes`, { rows: 4, ph: 'Preparación, reemplazos, indicaciones…' }))}
+        <div class="row rec-edit-foot"><button class="btn sm" data-action="recipeToMeal" data-id="${r.id}">${ic('plus', 14)} Agregar a una comida</button><span class="spacer"></span>
+          <button class="btn sm primary" data-action="recipeDone">${ic('check', 14)} Listo</button></div>
+      </div></section>`;
+  }
   function viewRecetario(a) {
     const all = recipesOf();
+    const ed = T.recEdit && all.find((r) => r.id === T.recEdit);
+    if (ed) return recipeEditor(a, ed);
     if (!all.length) return `<div class="card empty mt16"><div class="e-ic">${ic('book', 30)}</div><h2>El recetario está vacío</h2>
       <p>Arma una comida en el menú de un tipo de día y, en esa opción, pulsa <b>«Guardar en recetario»</b>. Quedará aquí, ordenada por tiempo de comida, lista para agregarla en cualquier comida de cualquier tipo de día (también de otros atletas).</p>
       <div class="row mt16" style="justify-content:center"><button class="btn primary" data-action="menuView" data-v="dia">${ic('menu', 14)} Ir a las comidas</button></div></div>`;
@@ -3328,7 +3359,7 @@
       const t = optTotals(r), foods = optLines(r).filter((l) => l.foodId || String(l.foodName || '').trim());
       const fl = foods.slice(0, 6).map((l) => { const f = foodById(l.foodId), nm = f ? f.name : l.foodName, qty = String(l.cantidad || '').trim() || (num(l.porciones) ? `${fmt(num(l.porciones), 1)} ${num(l.porciones) === 1 ? 'porción' : 'porciones'}` : '');
         return `<li>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}</li>`; }).join('');
-      return `<article class="card rec-card">
+      return `<article class="card rec-card" data-rec="${r.id}">
         ${r.image ? `<img class="rec-img" src="${imgSrc(r.image)}" alt="${esc(r.name || 'Receta')}">` : `<div class="rec-img rec-noimg" aria-hidden="true">${ic('book', 24)}</div>`}
         <div class="rec-body">
           <div class="rec-name">${esc(r.name || 'Sin nombre')}${isSteps(r) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</div>
@@ -3338,7 +3369,7 @@
         </div>
         <div class="rec-actions">
           <button class="btn sm primary" data-action="recipeToMeal" data-id="${r.id}">${ic('plus', 14)} Agregar a una comida</button>
-          <button class="btn sm ghost" data-action="editRecipe" data-id="${r.id}" title="Cambiar nombre, tiempo de comida o notas">${ic('edit', 14)} Editar</button>
+          <button class="btn sm ghost" data-action="editRecipe" data-id="${r.id}" title="Editar alimentos, notas, nombre, tiempo de comida e imagen">${ic('edit', 14)} Editar</button>
           <button class="btn sm ghost icon danger" data-action="delRecipe" data-id="${r.id}" title="Eliminar del recetario" aria-label="Eliminar ${esc(r.name || 'receta')} del recetario">${ic('trash', 14)}</button>
         </div></article>`;
     };
@@ -5837,7 +5868,7 @@
     },
 
     setDay(el) { A().activeDay = el.dataset.id; A().ui.menuView = 'dia'; commit(); },
-    menuView(el) { const v = el.dataset.v; A().ui.menuView = v === 'recetas' || v === 'resumen' || v === 'intercambio' ? v : 'dia'; save(); go('plan/menu'); },
+    menuView(el) { const v = el.dataset.v; T.recEdit = null; A().ui.menuView = v === 'recetas' || v === 'resumen' || v === 'intercambio' ? v : 'dia'; save(); go('plan/menu'); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
       const a = A(), id = el.dataset.id; a.activeDay = el.dataset.day; a.ui.menuView = 'dia'; collapsed.delete(id); saveCollapsed(); save(); go('plan/menu');
@@ -5998,15 +6029,16 @@
         toast(`«${r.name}» agregada a ${dest.name} · ${target.name} (opción ${dest.meals.indexOf(target) + 1}.${k + 1})${mid === '__new' ? '. Ajusta sus porcentajes en Distribución.' : '.'}`);
       }, 'Agregar');
     },
+    // Editar una receta del recetario: abre el editor completo (alimentos, notas, nombre, tiempo de comida e imagen).
     editRecipe(el) {
-      const a = A(), r = recipesOf().find((x) => x.id === el.dataset.id); if (!r) return;
-      promptModal('Editar receta', `
-        ${F('Nombre de la receta', `<input class="input" id="r-name" value="${esc(r.name || '')}">`)}
-        ${F('Tiempo de comida', `<input class="input" id="r-cat" list="r-cats" value="${esc(r.cat || '')}" placeholder="Ej.: Desayuno"><datalist id="r-cats">${recipeCatList(a).map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`)}
-        ${F('Notas', `<textarea class="textarea" id="r-notes" rows="4" placeholder="Preparación, reemplazos, indicaciones…">${esc(r.notes || '')}</textarea>`, 'Para cambiar los alimentos: agrégala a una comida, ajústala ahí y vuelve a guardarla en el recetario.')}`, () => {
-        r.name = $('#r-name').value.trim() || r.name; r.cat = $('#r-cat').value.trim(); r.notes = $('#r-notes').value; r.updatedAt = todayISO();
-        closeModal(); commit(); toast('Receta actualizada.');
-      });
+      const r = recipesOf().find((x) => x.id === el.dataset.id); if (!r) return;
+      T.recEdit = r.id; ddClose(); render();
+      setTimeout(() => { const ed = $('#rec-edit'); if (ed) { ed.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); } }, 0);
+    },
+    // Volver del editor al recetario, con la receta a la vista.
+    recipeDone() {
+      const id = T.recEdit; T.recEdit = null; ddClose(); render();
+      setTimeout(() => { const c = document.querySelector(`.rec-card[data-rec="${id}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('mv-flash'); } }, 0);
     },
     delRecipe(el) {
       const r = recipesOf().find((x) => x.id === el.dataset.id); if (!r) return;
@@ -6184,7 +6216,7 @@
     },
     stepPick(el) { const st = getP(el.dataset.p); if (st) { st.sel = +el.dataset.k; commit(); } },
     // Lo copiado se pega una sola vez: después de pegar, se suelta (para pegarlo de nuevo, se vuelve a copiar).
-    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; it.foods.push(clone(clip.copy)); clip = null; commit(); toast('Alimento pegado en la fuente.'); },
+    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; it.foods.push(clone(clip.copy)); clip = null; commit(); toast('Alimento pegado.'); },
     copyOpt(el) {
       const dt = activeDay(A()), m = getP(el.dataset.m), k = +el.dataset.k, o = m.options[k];
       const n = dt.meals.indexOf(m) + 1;

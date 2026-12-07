@@ -2205,3 +2205,10 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
   .meal-top > :is(.meal-mv, [data-action="delMeal"]) { order: -1; }
   .meal-top > .meal-mv, .meal-top > [data-action="delMeal"]:not(.meal-mv + *) { margin-left: auto; }
 }
+
+/* Recetario › editor de una receta (alimentos, notas, nombre, tiempo de comida e imagen) */
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rec-edit-top { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; }
+.rec-edit-top .field { margin: 0; }
+.rec-edit-foot { gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 14px; }
+@media (max-width: 640px) { .rec-edit-top { grid-template-columns: 1fr; } }

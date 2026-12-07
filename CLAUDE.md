@@ -203,6 +203,7 @@ Forma de trabajar con el usuario:
   - Se guarda desde una opción del menú y se agrupa por tiempo de comida.
   - Se puede agregar como opción en cualquier comida de cualquier tipo de día.
   - Vista: `a.ui.menuView = 'dia' | 'intercambio' | 'resumen' | 'recetas'`.
+  - **Editar una receta** («Editar» en su tarjeta, `editRecipe` → `T.recEdit` = id, transitorio): `viewRecetario` muestra el editor (`recipeEditor`) en vez de la lista, con nombre, tiempo de comida (con sugerencias), imagen, alimentos y notas. Los campos van enlazados a `@recipes.<i>…` y se guardan solos, como en el Menú diario. Los alimentos usan la misma tabla del Menú diario (`foodsTable(op, o, tot, extraFoot, extraBtns)`, que también dibuja `mealCard`): buscador, cantidad, porciones, gramos, flechas, copiar, quitar y «Pegar alimento» (`pasteLine`) si hay uno copiado; una receta por pasos usa `stepsEditor` (sin metas del día). «Listo» (`recipeDone`) vuelve a la lista con la receta resaltada; cambiar de pestaña del Menú diario (`menuView`) cierra el editor. Las comidas donde ya se agregó la receta no cambian (cada una tiene su copia).
 - **Descargar planificación:**
   - `planDocBody` dibuja la vista previa y `planPdfDef` arma el PDF.
   - `a.ui.docOff` lista los apartados que no se imprimen: `planif`, `cal`, `min:<idTipoDía>`, `inter`, `dist` y `seg`. Los apartados se renumeran.
