@@ -404,6 +404,8 @@
           ...(String(m.indic || '').trim() ? { indic: m.indic } : {}),
           options: m.options.map((o) => ({
             id: o.id, title: o.title || '', image: o.image || null, notes: o.notes || '',
+            // Marca de alimentación actual: solo si se cambió (movida o desmarcada), para no marcar como «cambiado» un plan ya publicado.
+            ...(typeof o.actual === 'boolean' ? { actual: o.actual } : {}),
             foods: pubLines(o.foods),
             // Por pasos: solo si la opción lo es, para no marcar como «cambiado» un plan ya publicado.
             ...(isSteps(o) ? { steps: o.steps.map((st) => ({ id: st.id, name: st.name || '', macro: st.macro || 'kcal', sel: stepSelIdx(st), items: stepItems(st).map((it) => ({ id: it.id, foods: pubLines(it.foods) })) })) } : {}),
@@ -3072,6 +3074,11 @@
     const nm = esc(String(name || '').trim() || `alimento ${li + 1}`);
     return `<span class="mv-pair"><button type="button" class="btn xs ghost icon mv-btn" data-action="moveLine" data-p="${p}" data-i="${li}" data-d="-1" ${li === 0 ? 'disabled' : ''} title="Subir" aria-label="Subir ${nm}">${ic('arrowUp', 12)}</button><button type="button" class="btn xs ghost icon mv-btn" data-action="moveLine" data-p="${p}" data-i="${li}" data-d="1" ${li === n - 1 ? 'disabled' : ''} title="Bajar" aria-label="Bajar ${nm}">${ic('arrowDown', 12)}</button></span>`;
   };
+  // Flechas para mover la opción visible dentro de su comida (izquierda / derecha): se intercambia con la vecina y las dos
+  // cambian de número (1.2 ⇄ 1.1). n = número de la comida, k = índice de la opción, len = cantidad de opciones.
+  const optMove = (mi, n, k, len) => `<span class="mv-pair opt-mv no-print" role="group" aria-label="Mover la opción ${n}.${k + 1}"><span class="opt-mv-l" aria-hidden="true">Mover</span>`
+    + `<button type="button" class="btn xs ghost icon" data-action="moveOpt" data-m="${mi}" data-k="${k}" data-d="-1" ${k === 0 ? 'disabled' : ''} title="${k ? `Mover a la izquierda: pasa a ser la opción ${n}.${k}` : 'Ya es la primera opción'}" aria-label="Mover la opción ${n}.${k + 1} a la izquierda">${ic('chevL', 14)}</button>`
+    + `<button type="button" class="btn xs ghost icon" data-action="moveOpt" data-m="${mi}" data-k="${k}" data-d="1" ${k === len - 1 ? 'disabled' : ''} title="${k < len - 1 ? `Mover a la derecha: pasa a ser la opción ${n}.${k + 2}` : 'Ya es la última opción'}" aria-label="Mover la opción ${n}.${k + 1} a la derecha">${ic('chevR', 14)}</button></span>`;
   function mealCard(a, dt, di, m, i, t) {
     const mi = `dayTypes.${di}.meals.${i}`;
     const oi = clamp(m.active || 0, 0, m.options.length - 1), o = m.options[oi], op = `${mi}.options.${oi}`;
@@ -3122,6 +3129,7 @@
         <button class="btn xs ghost" data-action="addStepsOpt" data-m="${mi}" title="Opción armada por pasos: listas de carbohidratos, proteínas, ensaladas y frutas; el atleta elige una fuente de cada lista">${ic('plus', 13)} Por pasos</button>
         <button class="btn xs ghost" data-action="mealFromRecipe" data-m="${mi}" title="Agregar a esta comida una receta guardada en el recetario">${ic('book', 13)} Del recetario <span class="seg-n">${recipesOf().length}</span></button>
         <span class="spacer"></span>
+        ${m.options.length > 1 ? optMove(mi, i + 1, oi, m.options.length) : ''}
         ${oi !== m.sel ? `<button class="btn xs" data-action="setMain" data-m="${mi}" data-k="${oi}">★ Usar en el total del día</button>` : '<span class="small muted">★ Cuenta en el total del día</span>'}
         <button class="btn xs" data-action="copyTo" data-m="${mi}" data-k="${oi}" title="Copiar esta opción o la comida completa a otro tipo de día">${ic('send', 13)} Copiar a otro día</button>
         ${(() => { const inRec = recipesOf().some((r) => r.srcOpt === o.id); return `<button class="btn xs${inRec ? ' in-rec' : ''}" data-action="saveRecipe" data-m="${mi}" data-k="${oi}" title="${inRec ? 'Esta opción ya está en el recetario: vuelve a guardarla para actualizar la receta' : 'Guardar esta opción como receta en el recetario'}">${ic(inRec ? 'check' : 'book', 13)} ${inRec ? 'En el recetario' : 'Guardar en recetario'}</button>`; })()}
@@ -3129,7 +3137,7 @@
         ${m.options.length > 1 ? `<button class="btn xs ghost danger" data-action="delOpt" data-m="${mi}" data-k="${oi}" data-n="${i + 1}.${oi + 1}" title="Eliminar la opción ${i + 1}.${oi + 1} de ${esc(m.name || 'esta comida')}">${ic('trash', 13)} Eliminar opción ${i + 1}.${oi + 1}</button>` : ''}
       </div>
       <div class="meal-body">
-        ${oi === 0 ? `<label class="chip cur-chip no-print${docActual(a) && o.actual !== false ? '' : ' off'}"><input type="checkbox" data-action="optActual" data-p="${op}" ${o.actual !== false ? 'checked' : ''} ${docActual(a) ? '' : 'disabled'}><span class="box"></span><span>Basada en su alimentación actual: en la minuta sale como «Opción 1 · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})${docActual(a) ? '' : ' <span class="muted">(la marca está desactivada para este atleta en Descargar planificación)</span>'}</span></label>` : ''}
+        ${(() => { const cur = curOptOf(m); return !cur || cur === o; })() ? `<label class="chip cur-chip no-print${docActual(a) && curOptOf(m) === o ? '' : ' off'}"><input type="checkbox" data-action="optActual" data-m="${mi}" data-p="${op}" ${curOptOf(m) === o ? 'checked' : ''} ${docActual(a) ? '' : 'disabled'}><span class="box"></span><span>Basada en su alimentación actual: en la minuta sale como «Opción ${oi + 1} · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})${docActual(a) ? '' : ' <span class="muted">(la marca está desactivada para este atleta en Descargar planificación)</span>'}</span></label>` : ''}
         ${o.image ? `<div class="img-drop img-has"><img src="${imgSrc(o.image)}" alt="Imagen de la opción"><div class="img-actions">${filePick(`${op}.image`, false, 'btn xs', `${ic('image', 13)} Cambiar`)}<button class="btn xs danger" data-action="clearImage" data-p="${op}.image">${ic('trash', 13)}</button></div></div>`
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
@@ -4777,10 +4785,11 @@
   // Solo se imprimen las opciones que tienen al menos un alimento; las comidas sin ninguna opción con alimentos se omiten.
   const minutaHasFood = (o) => optAllLines(o).some(lineHas);
   const minutaMeals = (dt) => dt.meals.map((m) => ({ m, opts: m.options.filter(minutaHasFood) })).filter((x) => x.opts.length);
-  // Opción «Tu alimentación actual, ajustada»: la 1.ª opción de cada comida en el Menú diario, que parte de lo que la persona
-  // come hoy con los ajustes del plan. Se marca en la minuta (vista previa, PDF, HTML y portal). Se desactiva en una comida
-  // (o.actual === false, casilla en el Menú diario) o en todo el atleta (a.ui.docActual === false, en Descargar planificación).
-  // Es la 1.ª del Menú diario, no la 1.ª que se imprime: la minuta omite las opciones sin alimentos y las numera de nuevo.
+  // Opción «Tu alimentación actual, ajustada»: la que parte de lo que la persona come hoy con los ajustes del plan. Por defecto
+  // es la 1.ª opción de cada comida en el Menú diario; si se mueve (moveOpt), la marca la sigue (actual: true en su nuevo
+  // lugar). Se marca en la minuta (vista previa, PDF, HTML y portal). Se desactiva en una comida (casilla en el Menú diario:
+  // la 1.ª queda con actual: false) o en todo el atleta (a.ui.docActual === false, en Descargar planificación).
+  // Es la del Menú diario, no la 1.ª que se imprime: la minuta omite las opciones sin alimentos y las numera de nuevo.
   const CUR_LABEL = 'Tu alimentación actual, ajustada';
   const CUR_NOTE = 'parte de lo que comes hoy, con los cambios del plan. Las demás opciones son alternativas para variar.';
   // En la minuta horizontal (vista previa y PDF) la marca reemplaza el título «Opción 1» en el mismo renglón, para no sumar
@@ -4796,7 +4805,15 @@
     return out.length ? out : '';
   };
   const docActual = (a) => !(a && a.ui && a.ui.docActual === false);
-  const isCurOpt = (a, m, o) => docActual(a) && !!m && !!o && m.options[0] === o && o.actual !== false;
+  // Opción marcada en una comida (sin mirar la casilla general): la que tiene actual: true o, si no hay, la 1.ª salvo que
+  // tenga actual: false.
+  const curOptOf = (m) => (m && m.options.find((o) => o.actual === true)) || (m && m.options[0] && m.options[0].actual !== false ? m.options[0] : null);
+  // Deja marcada la opción cur (null = ninguna) de la forma más simple: en la 1.ª, sin el campo; en otro lugar, actual: true,
+  // y la 1.ª con actual: false (así no toma la marca si después se desmarca la otra).
+  function setCurOpt(m, cur) {
+    m.options.forEach((o, k) => { if (o === cur) { if (k) o.actual = true; else delete o.actual; } else if (k) delete o.actual; else o.actual = false; });
+  }
+  const isCurOpt = (a, m, o) => docActual(a) && !!m && !!o && curOptOf(m) === o;
   const anyCurOpt = (a, pm) => pm.some(({ m, opts }) => opts.some((o) => isCurOpt(a, m, o)));
   const minutaLabel = () => 'Descargar planificación';
   // Contenido de la minuta: lo usan el archivo descargado, la impresión y la vista previa (imgOf resuelve cada imagen).
@@ -5894,7 +5911,7 @@
         } else {
           target = dest.meals.find((m) => m.id === mid);
           const o0 = target.options[0], empty = target.options.length === 1 && optEmpty(o0);
-          if (empty) { target.options = opts; target.sel = 0; target.active = 0; } else { target.active = target.options.length; target.options.push(...opts); }
+          if (empty) { target.options = opts; target.sel = 0; target.active = 0; } else { opts.forEach((o) => { if (o.actual === true) delete o.actual; }); target.active = target.options.length; target.options.push(...opts); }
           collapsed.delete(target.id); saveCollapsed();
         }
         copyCtx = null; closeModal(); commit();
@@ -6149,7 +6166,7 @@
       const dt = A().dayTypes.find((d) => d.meals.includes(m)), n = dt ? dt.meals.indexOf(m) + 1 : '';
       if (clip.kind === 'opt') {
         // Si la opción visible está vacía (p. ej., recién creada con «+ Opción»), la copia ocupa su lugar; si no, va como opción nueva.
-        const c = Object.assign(clone(clip.data), { id: uid() }), ai = clamp(m.active || 0, 0, m.options.length - 1), slot = !!m.options[ai] && optEmpty(m.options[ai]);
+        const c = Object.assign(clone(clip.data), { id: uid() }); if (c.actual === true) delete c.actual; const ai = clamp(m.active || 0, 0, m.options.length - 1), slot = !!m.options[ai] && optEmpty(m.options[ai]);
         if (slot) { m.options[ai] = c; m.active = ai; } else { m.options.push(c); m.active = m.options.length - 1; }
         toast(`Opción pegada en ${m.name} · Opción ${n}.${m.active + 1}.`);
       } else {
@@ -6162,20 +6179,31 @@
       collapsed.delete(m.id); saveCollapsed(); commit();
     },
     clearClip() { clip = null; render(); },
-    dupOpt(el) { const m = getP(el.dataset.m); const c = clone(m.options[+el.dataset.k]); c.id = uid(); m.options.splice(+el.dataset.k + 1, 0, c); m.active = +el.dataset.k + 1; if (m.sel > +el.dataset.k) m.sel++; commit(); },
-    // Eliminar una opción, nombrándola («opción 1.3») y su comida. Si es la 1.ª y estaba marcada como alimentación actual,
-    // la que pasa a ser 1.ª no hereda la marca (se puede marcar en su casilla).
+    dupOpt(el) { const m = getP(el.dataset.m); const c = clone(m.options[+el.dataset.k]); c.id = uid(); delete c.actual; m.options.splice(+el.dataset.k + 1, 0, c); m.active = +el.dataset.k + 1; if (m.sel > +el.dataset.k) m.sel++; commit(); },
+    // Eliminar una opción, nombrándola («opción 1.3») y su comida. Si estaba marcada como alimentación actual, ninguna otra
+    // hereda la marca (se puede marcar otra en su casilla).
     delOpt(el) {
       const a = A(), m = getP(el.dataset.m); const k = +el.dataset.k, n = el.dataset.n || String(k + 1), o = m.options[k];
-      const wasCur = isCurOpt(a, m, o), title = String((o && o.title) || '').trim();
-      confirmModal(`Eliminar opción ${esc(n)}`, `Se eliminará la <b>opción ${esc(n)}</b>${title ? ` «${esc(title)}»` : ''} de <b>${esc(m.name || 'esta comida')}</b>, con sus alimentos, imagen y notas.${wasCur ? ` Es la que se marca como «${CUR_LABEL}»: la opción que pase a ser la 1.ª no queda marcada; puedes marcarla en su casilla.` : ''}`, () => {
+      const wasCur = isCurOpt(a, m, o), cur = curOptOf(m), title = String((o && o.title) || '').trim();
+      confirmModal(`Eliminar opción ${esc(n)}`, `Se eliminará la <b>opción ${esc(n)}</b>${title ? ` «${esc(title)}»` : ''} de <b>${esc(m.name || 'esta comida')}</b>, con sus alimentos, imagen y notas.${wasCur ? ` Es la que se marca como «${CUR_LABEL}»: ninguna otra opción queda marcada; puedes marcar otra en su casilla.` : ''}`, () => {
         m.options.splice(k, 1); if (m.sel >= m.options.length || m.sel === k) m.sel = 0; else if (m.sel > k) m.sel--; m.active = clamp(k - 1, 0, m.options.length - 1);
-        if (k === 0 && wasCur && m.options[0]) m.options[0].actual = false;
+        setCurOpt(m, cur === o ? null : cur);
         closeModal(); commit();
       }, `Eliminar opción ${esc(n)}`);
     },
-    // Casilla de la opción 1: «Basada en su alimentación actual» (marca de la minuta). Desmarcada se guarda como actual: false.
-    optActual(el) { const o = getP(el.dataset.p); if (!o) return; if (el.checked) delete o.actual; else o.actual = false; commit(); },
+    // Casilla «Basada en su alimentación actual» (marca de la minuta): marca esa opción o deja la comida sin ninguna.
+    optActual(el) { const m = getP(el.dataset.m), o = getP(el.dataset.p); if (!m || !o) return; setCurOpt(m, el.checked ? o : null); commit(); },
+    // Mover la opción visible dentro de su comida: se intercambia con la vecina, así que las dos cambian de número. La ★,
+    // la pestaña visible y la marca de alimentación actual siguen a su opción; la comida de ejemplo de la Distribución
+    // (m.ej) y el recetario van por id, así que no cambian.
+    moveOpt(el) {
+      const mi = el.dataset.m, m = getP(mi), k = +el.dataset.k, d = +el.dataset.d, j = k + d;
+      if (!m || j < 0 || j >= m.options.length) return;
+      const cur = curOptOf(m), main = m.options[m.sel || 0];
+      [m.options[k], m.options[j]] = [m.options[j], m.options[k]];
+      m.sel = Math.max(0, m.options.indexOf(main)); m.active = j; setCurOpt(m, cur); commit();
+      refocus(`[data-action="moveOpt"][data-m="${mi}"][data-d="${d}"]`, `[data-action="moveOpt"][data-m="${mi}"]`);
+    },
     docActual() { const a = A(); if (docActual(a)) a.ui.docActual = false; else delete a.ui.docActual; save(); render(); },
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
     addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },

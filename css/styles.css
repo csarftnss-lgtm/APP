@@ -2163,3 +2163,8 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 .callout.bad { border-color: transparent; background: rgb(var(--bad-rgb) / .1); }
 .callout.bad > b:first-child, .callout.warn > b:first-child { color: var(--text); }
 @media print { .callout::before { display: none !important; } .callout:not(.gd-banner):not(.callout-edit):not(.row) { padding-left: 16px; } }
+
+/* Menú diario › mover la opción visible dentro de su comida (flechas izquierda / derecha) */
+.opt-mv { align-items: center; gap: 1px; padding: 1px 2px 1px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.opt-mv-l { font-size: 12px; color: var(--muted); margin-right: 3px; }
+.opt-mv .btn.icon { width: 26px; min-height: 24px; padding: 0; }
