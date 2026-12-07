@@ -4916,25 +4916,43 @@
   // Pestaña propia bajo «Menú diario»: muestra tal cual lo que saldrá en el archivo o la impresión del tipo de día elegido.
   function viewMinuta() {
     const a = A(), dl = MODE === 'sync', parts = docParts(a), nOn = parts.filter(([k]) => docOn(a, k)).length;
+    // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
+    // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
+    const partIc = (k) => { if (k.startsWith('min:')) { const dt = a.dayTypes.find((x) => `min:${x.id}` === k); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
+      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+    const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
+    const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
+      if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
+      return `<div class="mn-grp"><div class="mn-h"><span>Etapas en la Planificación y el calendario</span><span class="small muted">${nOnSt === all.length ? 'Se imprimen todas' : `Se ${nOnSt === 1 ? 'imprime' : 'imprimen'} ${nOnSt} de ${all.length}`}</span></div>
+        <div class="mn-chips" role="group" aria-label="Etapas que se imprimen en la Planificación y el calendario">${all.map((x) => { const on = !off.includes(x.s.id);
+          return chip(on, `<input type="checkbox" data-action="docStage" data-id="${esc(x.s.id)}" ${on ? 'checked' : ''}>`, `<span class="mn-chip-n">E${x.n}</span>`, esc(x.s.tipo)); }).join('')}</div></div>`; })();
+    const opt = (on, input, title, desc) => `<label class="mn-opt${on ? ' on' : ''}">${input}<span class="box">${on ? ic('check', 10) : ''}</span><span class="mn-opt-t"><b>${title}</b><span class="small muted">${desc}</span></span></label>`;
     return `
-    <div class="daytype-head no-print">
-      <div class="mn-picks" role="group" aria-label="Apartados que se imprimen"><span class="label mn-picks-l">Imprimir:</span>${parts.map(([k, l]) => `<label class="chip${docOn(a, k) ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="${esc(k)}" ${docOn(a, k) ? 'checked' : ''}><span class="box"></span>${esc(l)}</label>`).join('')}</div>
-      <span class="spacer"></span>
-      <button class="btn primary" data-action="printPlan" ${(!dl || cdownloads) && !T.pdfBusy && nOn ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 15)} ${T.pdfBusy ? 'Generando PDF…' : minutaLabel()}</button>
-    </div>
-    ${(() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
-      return (docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1 ? `<div class="row mn-stages no-print" role="group" aria-label="Etapas que se imprimen en la Planificación y el calendario"><span class="label mn-picks-l">Etapas en la Planificación y el calendario:</span>
-        ${all.map((x) => { const on = !off.includes(x.s.id); return `<label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docStage" data-id="${esc(x.s.id)}" ${on ? 'checked' : ''}><span class="box"></span>E${x.n} · ${esc(x.s.tipo)}</label>`; }).join('')}
-        <span class="small muted">${nOnSt === all.length ? 'Se imprimen todas.' : `Se ${nOnSt === 1 ? 'imprime' : 'imprimen'} ${nOnSt} de ${all.length}.`}</span></div>` : ''; })()}
-    <div class="row mn-opts no-print"><label class="chip mn-mac"><input type="checkbox" data-action="docMacros" ${docMac(a) ? 'checked' : ''}><span class="box"></span>Incluir calorías y macros en la minuta y la distribución</label>
-      <span class="small muted">${docMac(a) ? 'Cada opción y cada día muestran sus kcal y macros.' : 'El atleta solo ve los alimentos y sus cantidades, sin kcal ni macros.'}</span>${docMac(a) ? menuStageNote(a) : ''}</div>
-    <div class="row mn-opts no-print"><label class="chip mn-mac"><input type="checkbox" data-action="docActual" ${docActual(a) ? 'checked' : ''}><span class="box"></span>Marcar la opción 1 de cada comida como «${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})</label>
-      <span class="small muted">${docActual(a) ? 'La 1.ª opción de cada comida en el Menú diario sale como «Opción 1 · Actual ajustada», y el encabezado de la minuta explica qué significa. Para una comida que no parte de su alimentación actual, desmárcala en su opción 1 del Menú diario.' : 'Ninguna opción sale marcada.'}</span></div>
-    <div class="row mn-notes-bar no-print"><button type="button" class="btn sm${T.docNotes ? ' primary' : ''}" data-action="docNotesMode" aria-pressed="${!!T.docNotes}">${ic(T.docNotes ? 'check' : 'edit', 14)} ${T.docNotes ? 'Listo' : 'Editar notas'}</button>
-      <span class="small muted">${T.docNotes ? 'Toca una nota marcada en la vista previa para editarla, o «+» para agregarla. Se guarda en su lugar (Planificación, Menú diario o Distribución). Las marcas no salen en el PDF.' : 'Edita aquí los textos que se imprimen: los objetivos de cada etapa en la Planificación, las notas de cada opción y las generales del día en la minuta, y las indicaciones de cada comida, «Cómo organizarte» y «Tip» en la distribución.'}</span></div>
-    <div class="row mn-pick-sum no-print"><span class="small ${nOn ? 'muted' : 'warn-text'}">${nOn ? `Se imprimen <b>${nOn} de ${parts.length}</b> apartados. Marca o desmarca la casilla de cada apartado (aquí o sobre cada hoja de la vista previa).` : 'Marca al menos un apartado para descargar la planificación.'}</span>
-      ${nOn < parts.length ? '<button class="btn xs ghost" data-action="docAll" data-v="1">Marcar todos</button>' : '<button class="btn xs ghost" data-action="docAll" data-v="0">Desmarcar todos</button>'}</div>
-    <p class="mn-info muted small">Vista previa hoja por hoja, tal como sale el <b>PDF</b> (A4). Las minutas van en hojas horizontales, una por tipo de día, con todas sus comidas y opciones en una sola hoja. En la minuta solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>: en el PDF cada línea lleva a su apartado y, al pie de cada hoja, «Volver al índice» regresa a él.</p>
+    <section class="card mn-panel no-print">
+      <div class="card-head">${chIc('down')}<h3>Contenido del documento</h3>
+        <span class="sub">${nOn ? `Se imprimen <b>${nOn} de ${parts.length}</b> apartados` : '<span class="warn-text">Marca al menos un apartado para descargar la planificación</span>'}</span><span class="spacer"></span>
+        <button class="btn primary" data-action="printPlan" ${(!dl || cdownloads) && !T.pdfBusy && nOn ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 15)} ${T.pdfBusy ? 'Generando PDF…' : minutaLabel()}</button>
+      </div>
+      <div class="card-body mn-panel-body">
+        <div class="mn-col">
+          <div class="mn-grp"><div class="mn-h"><span>Apartados</span>${nOn < parts.length ? '<button class="btn xs ghost" data-action="docAll" data-v="1">Marcar todos</button>' : '<button class="btn xs ghost" data-action="docAll" data-v="0">Desmarcar todos</button>'}</div>
+            <div class="mn-chips" role="group" aria-label="Apartados que se imprimen">${parts.map(([k, l]) => chip(docOn(a, k), `<input type="checkbox" data-action="docPart" data-k="${esc(k)}" ${docOn(a, k) ? 'checked' : ''}>`, partIc(k), esc(l))).join('')}</div>
+            <div class="hint">Marca o desmarca cada apartado aquí o en la casilla sobre su hoja, en la vista previa.</div></div>
+          ${stages}
+        </div>
+        <div class="mn-col">
+          <div class="mn-grp"><div class="mn-h"><span>Opciones del documento</span></div>
+            ${opt(docMac(a), `<input type="checkbox" data-action="docMacros" ${docMac(a) ? 'checked' : ''}>`, 'Calorías y macros en la minuta y la distribución',
+              docMac(a) ? `Cada opción y cada día muestran sus kcal y macros.${menuStageNote(a) ? ` ${menuStageNote(a)}` : ''}` : 'El atleta solo ve los alimentos y sus cantidades, sin kcal ni macros.')}
+            ${opt(docActual(a), `<input type="checkbox" data-action="docActual" ${docActual(a) ? 'checked' : ''}>`, `Opción 1 como «${CUR_SHORT}»`,
+              docActual(a) ? `La 1.ª opción de cada comida sale como «Opción 1 · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()}) y el encabezado de la minuta explica qué significa. Si una comida no parte de su alimentación actual, desmárcala en su opción 1 del Menú diario.` : 'Ninguna opción sale marcada.')}
+            <div class="mn-opt mn-opt-notes${T.docNotes ? ' on' : ''}"><span class="mn-opt-ic">${ic('edit', 14)}</span><span class="mn-opt-t"><b>Notas que se imprimen</b><span class="small muted">${T.docNotes ? 'Toca una nota marcada en la vista previa para editarla, o «+» para agregarla. Se guarda en su lugar (Planificación, Menú diario o Distribución). Las marcas no salen en el PDF.' : 'Objetivos de cada etapa, notas de cada opción y del día en la minuta, e indicaciones, «Cómo organizarte» y «Tip» en la distribución.'}</span></span>
+              <button type="button" class="btn sm${T.docNotes ? ' primary' : ''}" data-action="docNotesMode" aria-pressed="${!!T.docNotes}">${ic(T.docNotes ? 'check' : 'edit', 14)} ${T.docNotes ? 'Listo' : 'Editar notas'}</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="callout small mn-info no-print">Vista previa hoja por hoja, tal como sale el <b>PDF</b> (A4). Las minutas van en hojas horizontales, una por tipo de día, con todas sus comidas y opciones en una sola hoja; solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>: en el PDF cada línea lleva a su apartado y, al pie de cada hoja, «Volver al índice» regresa a él.</div>
     <div class="mn-stage"><div class="mn-sheets" id="minuta-preview" role="document" aria-label="Vista previa de la planificación">${planDocBody(a, (v) => imgSrc(v), true)}</div></div>`;
   }
 
