@@ -81,6 +81,14 @@
     eyeOff: '<path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.4 18.4 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M1 1l22 22"/>',
     arrowR: '<path d="M5 12h14M13 5l7 7-7 7"/>',
     swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+    coffee: '<path d="M17 8h1a4 4 0 1 1 0 8h-1"/><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4Z"/><path d="M6 2v2M10 2v2M14 2v2"/>',
+    utensils: '<path d="M3 2v7a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3Zm0 0v7"/>',
+    cup: '<path d="M4 8h13v6a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6Z"/><path d="M17 10h1.5a2.5 2.5 0 0 1 0 5H16.5M8 2c0 1.5 1.5 1.5 1.5 3M12.5 2c0 1.5 1.5 1.5 1.5 3"/>',
+    apple: '<path d="M12 7c-1.6-1.1-4.2-1.3-5.8.4C4.4 9.3 4.5 12.8 6 15.8 7.2 18.3 9 21 10.6 21c.8 0 1-.5 1.4-.5s.6.5 1.4.5c1.6 0 3.4-2.7 4.6-5.2 1.5-3 1.6-6.5-.2-8.4C16.2 5.7 13.6 5.9 12 7Z"/><path d="M12 7c0-2 1-3.6 3-4.2"/>',
+    dumbbell: '<path d="M6.5 6.5v11M17.5 6.5v11M6.5 12h11M3.5 9v6M20.5 9v6"/>',
+    tag: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4Z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5Z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    store: '<path d="M3 9 4.5 4h15L21 9M4 9v11h16V9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9.5 20v-5h5v5"/>',
     cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 11.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L22 7H6"/>',
     sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
@@ -3211,19 +3219,125 @@
   }
 
   // ---------------- Lista de compras (Plan › Menú diario) ----------------
-  // Por ahora es una hoja base para imprimir y completar a mano: su contenido se definirá más adelante. Se imprime sola
-  // (printShop → deliverDoc), no va en Descargar planificación.
-  const SHOP_ROWS = 24;
-  const shopSheet = (a) => `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">Lista de compras</div><h2 class="pd-h">${esc(a.q.nombre || 'Atleta')}</h2></div><div class="pm-targets">Semana del ________ al ________</div></div>
-    <table class="shop-t"><thead><tr><th></th><th>Alimento</th><th>Cantidad</th></tr></thead><tbody>${'<tr><td><span class="shop-box"></span></td><td></td><td></td></tr>'.repeat(SHOP_ROWS)}</tbody></table></div>`;
+  // Compra de la semana (7 días), armada sola con la opción de la alimentación actual de cada comida (curOptOf). Va por
+  // tiempo de comida, sin separar por tipo de día: el Desayuno de Entrenamiento y el de Descanso son un solo grupo, y cada
+  // día de la semana suma su tipo de día (weekPlan, el mismo de Requerimientos y del Resumen). Cada producto sale una sola
+  // vez, en el primer tiempo de comida donde aparece, con el total de toda la semana (si también está en otros, se dice).
+  // Marca, formato comercial y lugar los anota el coach: a.compras[clave] = { marca, formato, lugar } (clave = id del
+  // alimento o «n_» + nombre), así que siguen ahí aunque el alimento salga y vuelva al menú.
+  const normName = (x) => String(x || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const MEAL_ICONS = [[/desayuno/, 'coffee'], [/entren|entreno|gym|workout/, 'dumbbell'], [/almuerzo|comida principal/, 'utensils'],
+    [/\b(once|merienda|te)\b/, 'cup'], [/cena|ultima comida|antes de dormir|noche/, 'moon'], [/colacion|snack|media manana|media tarde|refrigerio|fruta/, 'apple']];
+  const mealIcon = (name) => { const n = normName(name), hit = MEAL_ICONS.find(([re]) => re.test(n)); return hit ? hit[1] : 'utensils'; };
+  const shopKey = (l, f) => (f ? f.id : (slug(String(l.foodName || '')) ? 'n_' + slug(String(l.foodName)) : ''));
+  function shopData(a) {
+    const wp = weekPlan(a); if (!wp) return null;
+    const cnt = new Map(); wp.days.forEach((dt) => cnt.set(dt.id, (cnt.get(dt.id) || 0) + 1));
+    const dts = a.dayTypes.filter((dt) => cnt.get(dt.id)), mName = (m, i) => String(m.name || '').trim() || `Comida ${i + 1}`;
+    // Tiempos de comida de los tipos de día de la semana en un solo orden: uno que solo está en un tipo de día queda después
+    // del que lo precede en ese día.
+    const groups = [];
+    dts.forEach((dt) => { let prev = -1; dt.meals.forEach((m, i) => {
+      const k = normName(mName(m, i)); let j = groups.findIndex((g) => g.k === k);
+      if (j < 0) { j = prev + 1; groups.splice(j, 0, { k, name: mName(m, i), icon: mealIcon(mName(m, i)), dts: [], items: [] }); }
+      prev = Math.max(prev, j); if (!groups[j].dts.includes(dt)) groups[j].dts.push(dt); // un nombre repetido (2 colaciones) no hace retroceder el orden
+    }); });
+    const items = new Map(), missing = [], empty = [];
+    groups.forEach((g) => dts.forEach((dt) => dt.meals.forEach((m, i) => {
+      if (normName(mName(m, i)) !== g.k) return;
+      const o = curOptOf(m), n = cnt.get(dt.id);
+      if (!o) { missing.push(`${g.name} (${dt.name})`); return; }
+      const ls = optLines(o).filter(lineHas); if (!ls.length) { empty.push(`${g.name} (${dt.name})`); return; }
+      ls.forEach((l) => {
+        const x = lineCalc(l), key = shopKey(l, x.f); if (!key) return;
+        let it = items.get(key);
+        if (!it) { it = { key, name: x.f ? x.f.name : String(l.foodName).trim(), f: x.f, groups: [], grams: 0, por: 0, noQty: false, by: new Map() }; items.set(key, it); g.items.push(it); }
+        if (!it.groups.includes(g)) it.groups.push(g);
+        const por = num(l.porciones) ?? 0; if (!por) it.noQty = true;
+        it.grams += (x.gramos || 0) * n; it.por += por * n;
+        const b = it.by.get(dt.id) || { dt, n, grams: 0, por: 0 }; b.grams += x.gramos || 0; b.por += por; it.by.set(dt.id, b);
+      });
+    })));
+    const list = [...items.values()], c = (k) => { const v = a.compras && a.compras[k]; return v || {}; };
+    const full = (it) => { const v = c(it.key); return ['marca', 'formato', 'lugar'].every((f) => String(v[f] || '').trim()); };
+    return { wp, cnt, dts, groups: groups.filter((g) => g.items.length), list, missing, empty, full, c };
+  }
+  // Total semanal: gramos (y kg) si el alimento tiene gramos por porción en la base; si no, porciones; sin alimento de la
+  // base, sin dato.
+  function shopQty(it) {
+    if (it.f && it.f.gpp) return { main: it.grams ? `${fmt(Math.round(it.grams))} g` : '—', sub: it.grams >= 1000 ? `≈ ${fmt(it.grams / 1000, 1)} kg` : '' };
+    if (it.f) return { main: it.por ? `${fmt(it.por, it.por % 1 ? 1 : 0)} × ${esc(it.f.porcion || 'porción')}` : '—', sub: '' };
+    return { main: '—', sub: 'No está en la base de alimentos' };
+  }
+  const shopBy = (it) => [...it.by.values()].map((b) => { const v = it.f && it.f.gpp ? `${fmt(Math.round(b.grams))} g` : `${fmt(b.por, b.por % 1 ? 1 : 0)} porc.`;
+    return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
+  const shopWeekTxt = (d) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${esc(dt.name)}`).join(' y ');
+  const SHOP_STORES = ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus', 'Feria'];
+  // Hoja para imprimir: por tiempo de comida, con casilla, producto, marca, total semanal, formato y lugar (lo que falta
+  // queda en blanco para escribirlo a mano) y unas filas libres al final.
+  function shopSheet(a) {
+    const d = shopData(a), blank = (n) => '<tr><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(n);
+    const gRow = (icn, name, extra = '') => `<tr class="shop-g"><td colspan="6"><span class="shs-gi">${ic(icn, 13)}</span>${name}${extra}</td></tr>`;
+    const rows = d && d.groups.length ? d.groups.map((g) => gRow(g.icon, esc(g.name), ` <span class="shs-gn">· ${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span>`)
+      + g.items.map((it) => { const v = d.c(it.key), q = shopQty(it);
+        return `<tr><td><span class="shop-box"></span></td><td>${esc(it.name)}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${q.main}</b>${q.sub ? `<div class="shs-also">${q.sub}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
+      + gRow('plus', 'Otros') + blank(4) : blank(22);
+    const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="shop-hi">${ic(icn, 11)}</span>${l}</th>`;
+    return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">Lista de compras · semanal</div><h2 class="pd-h">${esc(a.q.nombre || 'Atleta')}</h2></div>
+      <div class="pm-targets">Semana del ________ al ________${d && d.dts.length ? `<br>Para 7 días: ${shopWeekTxt(d)}` : ''}</div></div>
+      <table class="shop-t"><thead><tr><th></th><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'r')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead><tbody>${rows}</tbody></table>
+      ${d && d.groups.length ? '<div class="shop-note">Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.</div>' : ''}</div>`;
+  }
   function viewShop(a) {
-    return `<section class="card mt16 shop-card">
-      <div class="card-head">${chIc('cart')}<h3>Lista de compras</h3><span class="sub">Hoja para imprimir</span><span class="spacer"></span>
-        <button class="btn sm primary" data-action="printShop">${ic('print', 14)} ${MODE === 'sync' ? 'Descargar para imprimir' : 'Imprimir'}</button></div>
-      <div class="card-body">
-        <div class="callout info small">Por ahora es una hoja en blanco para completarla a mano. Su contenido lo definiremos más adelante.</div>
-        <div class="shop-prev mt16"><div class="mn-paper">${shopSheet(a)}</div></div>
-      </div></section>`;
+    const d = shopData(a), printBtn = `<button class="btn sm primary" data-action="printShop">${ic('print', 14)} ${MODE === 'sync' ? 'Descargar para imprimir' : 'Imprimir'}</button>`;
+    const prevBtn = `<button class="btn sm ghost" data-action="shopPrev" aria-pressed="${!!T.shopPrev}">${ic(T.shopPrev ? 'eyeOff' : 'eye', 14)} ${T.shopPrev ? 'Ocultar la hoja' : 'Ver la hoja'}</button>`;
+    const head = `<div class="card-head">${chIc('cart')}<h3>Lista de compras</h3><span class="sub">Compra semanal · se arma sola con la alimentación actual</span><span class="spacer"></span>${prevBtn}${printBtn}</div>`;
+    if (!d) return `<section class="card mt16 shop-card">${head}<div class="card-body"><div class="callout small">Agrega un tipo de día en el Menú diario.</div></div></section>`;
+    const nFull = d.list.filter(d.full).length;
+    const kl = (icn, l) => `<span class="k-ic">${ic(icn, 14)}</span>${l}`;
+    const kpis = `<div class="card kpi-strip shop-kpis">
+      ${kpiCell(kl('cart', 'Productos'), `${d.list.length}`, d.list.length ? 'Sin repetir: cada uno una sola vez, con el total de la semana' : 'Aún no hay alimentos en la alimentación actual')}
+      ${kpiCell(kl('utensils', 'Tiempos de comida'), `${d.groups.length}`, 'Entrenamiento y descanso juntos en cada tiempo de comida')}
+      ${kpiCell(kl('cal', 'Compra para'), `7<small>días</small>`, d.dts.length ? shopWeekTxt(d) : '—')}
+      ${kpiCell(kl('check', 'Completos'), `<span data-shop-full>${nFull}</span><small>de ${d.list.length}</small>`, 'Con marca, formato y lugar')}
+    </div>`;
+    const days = weekDaysField(a, d.wp, ' Toca un día para cambiar su tipo (es el mismo de Plan › Requerimientos y del Resumen); no cambia la etapa.');
+    const notes = [!docActual(a) ? '<div class="callout warn small mt12">La marca «Actual ajustada» está desactivada en Descargar planificación; la lista usa igual la opción marcada como alimentación actual en cada comida.</div>' : '',
+      d.missing.length ? `<div class="callout warn small mt12"><b>Sin opción de alimentación actual:</b> ${d.missing.map(esc).join(', ')}. No suman en la lista: márcala en el Menú diario (casilla «Basada en su alimentación actual»).</div>` : '',
+      d.empty.length ? `<div class="callout small mt12"><b>La opción de alimentación actual no tiene alimentos:</b> ${d.empty.map(esc).join(', ')}.</div>` : ''].join('');
+    const vals = (f) => [...new Set(S.athletes.flatMap((x) => Object.values((x && x.compras) || {}).map((v) => String((v && v[f]) || '').trim())).filter(Boolean).concat(f === 'lugar' ? SHOP_STORES : []))].sort((x, y) => x.localeCompare(y, 'es'));
+    const lists = `<datalist id="shop-marcas">${vals('marca').map((v) => `<option value="${esc(v)}">`).join('')}</datalist><datalist id="shop-formatos">${vals('formato').map((v) => `<option value="${esc(v)}">`).join('')}</datalist><datalist id="shop-lugares">${vals('lugar').map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
+    const fld = (it, f, icn, l, ph, list) => `<label class="shop-f"><span class="shop-li">${ic(icn, 13)}${l}</span>${I(`compras.${it.key}.${f}`, { cls: 'input shop-in', ph, attrs: `list="${list}" autocomplete="off" aria-label="${l} de ${esc(it.name)}"` })}</label>`;
+    const row = (it) => { const q = shopQty(it), done = d.full(it);
+      return `<tr class="shop-row${done ? ' is-full' : ''}" data-shop="${it.key}">
+        <td class="shop-prod"><div class="shop-pn"><span class="shop-ok" title="Completo: marca, formato y lugar" aria-hidden="true">${ic('check', 11)}</span><b>${esc(it.name)}</b></div>
+          ${it.groups.length > 1 ? `<div class="shop-also">${ic('link', 11)} El total incluye ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}
+          ${it.noQty ? '<div class="shop-also warn">Falta la cantidad (porciones) en alguna comida</div>' : ''}</td>
+        <td>${fld(it, 'marca', 'tag', 'Marca', 'Marca', 'shop-marcas')}</td>
+        <td class="shop-qty"><span class="shop-li">${ic('scale', 13)}Total semanal</span><b>${q.main}</b>${q.sub ? `<small>${q.sub}</small>` : ''}<div class="shop-dd">${shopBy(it)}</div></td>
+        <td>${fld(it, 'formato', 'box', 'Formato comercial', 'Ej.: bolsa de 1 kg × 2', 'shop-formatos')}</td>
+        <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}</td></tr>`; };
+    const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="th-ic">${ic(icn, 13)}</span>${l}</th>`;
+    const groups = d.groups.map((g) => `<section class="shop-grp">
+      <div class="shop-gh"><span class="shop-gi" aria-hidden="true">${ic(g.icon, 18)}</span><h4>${esc(g.name)}</h4><span class="small muted">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span><span class="spacer"></span>
+        <span class="shop-gdt">${g.dts.map((dt) => `<span><i style="background:${dcol(dt.color)}"></i>${esc(dt.name)}</span>`).join('')}</span></div>
+      <div class="shop-tw"><table class="t shop-tbl"><thead><tr><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'num')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead>
+        <tbody>${g.items.map(row).join('')}</tbody></table></div></section>`).join('');
+    return `<section class="card mt16 shop-card">${head}<div class="card-body">
+      ${kpis}
+      <div class="mt16">${days}</div>
+      <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
+      ${notes}
+      ${d.groups.length ? `<div class="shop-groups mt16">${groups}</div>` : '<div class="callout small mt16">Aún no hay alimentos en las opciones de alimentación actual del Menú diario.</div>'}
+      ${lists}
+      ${T.shopPrev ? `<div class="shop-prev mt16"><div class="mn-paper">${shopSheet(a)}</div></div>` : ''}
+    </div></section>`;
+  }
+  // Al escribir marca, formato o lugar: marca la fila completa y actualiza «Completos» sin volver a dibujar (no se pierde el foco).
+  function shopSync(el) {
+    const tr = el.closest('.shop-row'); if (!tr) return;
+    tr.classList.toggle('is-full', [...tr.querySelectorAll('.shop-in')].every((x) => x.value.trim()));
+    const n = document.querySelector('[data-shop-full]'); if (n) n.textContent = document.querySelectorAll('.shop-row.is-full').length;
   }
 
   // ---------------- Intercambio de porciones (Plan › Menú diario) ----------------
@@ -4895,7 +5009,14 @@
     .pd-cal-m{table-layout:fixed;font-size:10px;break-inside:avoid}.pd-cal-m th,.pd-cal-m td{text-align:center!important;padding:2px 1px;border:1px solid #e3e3e3}
     .pd-cal-m thead tr:first-child th{font-size:11.5px;background:#fff;border:0;padding-bottom:4px}.pd-cal-m thead tr:last-child th{font-size:9px;color:#666;background:#f6f6f6}
     .pd-cal-m td.on{font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-cal-m td i{font-style:normal;font-size:7.5px;font-weight:700;margin-left:2px}
-    .shop-t{font-size:12px}.shop-t th,.shop-t td{text-align:left;border-bottom:1px solid #cfcfcb;padding:0 8px;height:27px}.shop-t th{height:auto;padding:6px 8px}.shop-t th:first-child,.shop-t td:first-child{width:22px;padding-right:0}.shop-t th:last-child,.shop-t td:last-child{width:32%}
+    .shop-t{font-size:11.5px;table-layout:fixed;width:100%}.shop-t th,.shop-t td{text-align:left;border-bottom:1px solid #cfcfcb;padding:4px 7px;height:26px;vertical-align:middle;overflow-wrap:anywhere}
+    .shop-t th{height:auto;padding:6px 7px;background:${DOC.fill};color:${DOC.th};font-weight:600;white-space:nowrap}.shop-t .r{text-align:right}
+    .shop-t th:nth-child(1),.shop-t td:nth-child(1){width:24px;padding-right:0}.shop-t th:nth-child(2){width:27%}.shop-t th:nth-child(3){width:17%}.shop-t th:nth-child(4){width:15%}.shop-t th:nth-child(5){width:20%}
+    .shop-hi{display:inline-block;vertical-align:-1px;margin-right:4px;color:${DOC.acc}}.shop-hi svg{display:block}
+    .shop-g td{height:auto;padding:12px 7px 5px;border-bottom:1.5px solid ${DOC.acc};font-weight:700;font-size:12.5px;color:#111;break-after:avoid;page-break-after:avoid}
+    .shs-gi{display:inline-block;vertical-align:-2px;margin-right:6px;color:${DOC.acc}}.shs-gi svg{display:block}.shs-gn{font-weight:400;color:#777;font-size:11px}
+    .shop-t tr{break-inside:avoid;page-break-inside:avoid}.shs-also{font-size:9.5px;color:#777;margin-top:1px}
+    .shop-note{font-size:10px;color:#666;margin-top:10px}
     .shop-box{display:inline-block;width:12px;height:12px;border:1.3px solid #8a8a86;border-radius:3px;vertical-align:-2px}`;
   const MINUTA_CSS = `body{margin:24px;${MINUTA_BASE}}
     ${MINUTA_RULES}`;
@@ -5962,6 +6083,7 @@
     // Requerimientos › Ecuaciones de TMB: plegar o desplegar la tabla (se recuerda, como las comidas contraídas).
     toggleEqs() { if (collapsed.has('req-eq')) collapsed.delete('req-eq'); else collapsed.add('req-eq'); saveCollapsed(); render(); },
     // Lista de compras: se imprime sola (no va en Descargar planificación).
+    shopPrev() { T.shopPrev = !T.shopPrev; render(); },
     printShop() { const a = A(); deliverDoc({ body: shopSheet(a), title: `Lista de compras · ${a.q.nombre || ''}`, fname: `lista-de-compras-${slug(a.q.nombre || 'atleta')}.html`, what: 'Lista de compras descargada', fail: 'No se pudo preparar la lista de compras.' }); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
@@ -6577,6 +6699,7 @@
       // Campos de una sola línea que se muestran en varias (nombre de la comida): sin saltos de línea.
       if (el.hasAttribute('data-oneline') && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
       readBound(el); if (el.dataset.bind[0] !== '#') save();
+      if (el.classList.contains('shop-in')) shopSync(el);
       if (el.dataset.bind.startsWith('#foodDraft.')) el.classList.remove('invalid');
       if (el.hasAttribute('data-live')) scheduleRender();
       else if (el.dataset.bind === 'q.nombre') renderHeader();
@@ -6776,6 +6899,8 @@
     }
   }
   function migrateAthlete(a) {
+    // Lista de compras: marca, formato comercial y lugar que anota el coach, por producto (campo nuevo, opcional).
+    if (!isPlain(a.compras)) a.compras = {};
     const base = newAthlete('');
     const hadReq = isPlain(a.req), oldKcalKg = hadReq ? a.req.kcalKg : undefined; // antes de completar con los valores por defecto
     a.q = Object.assign(base.q, a.q || {}); a.req = Object.assign(base.req, a.req || {});
