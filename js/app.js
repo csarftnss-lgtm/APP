@@ -3109,8 +3109,12 @@
         </div>
         <div class="small muted mt8 eq-legend"><span class="eq-d less">Verde</span> menos que la ★ · <span class="eq-d same">Azul</span> igual (±10 kcal · ±1 g) · <span class="eq-d more">Rojo</span> más que la ★</div>
       </div>` : '';
-    return `<section class="card meal ${col ? 'collapsed' : ''}" id="meal-${m.id}">
+    // Casilla «Lista» (m.listo): marca de trabajo del coach; la comida se ve en verde solo en pantalla (no se imprime ni
+    // va al plan publicado). Es un botón y no un <input>, para que tocarla no pliegue la comida (toggleMeal).
+    const done = !!m.listo, mName = esc(m.name || `la comida ${i + 1}`);
+    return `<section class="card meal ${col ? 'collapsed' : ''}${done ? ' is-done' : ''}" id="meal-${m.id}">
       <div class="meal-top" data-action="toggleMeal" data-id="${m.id}">
+        <button type="button" class="meal-done no-print" data-action="mealDone" data-m="${mi}" role="checkbox" aria-checked="${done}" aria-label="${mName}: lista" title="${done ? 'Lista. Toca para desmarcarla' : 'Marcar como lista'} (solo para ti: no se imprime ni la ve el cliente)">${done ? ic('check', 16) : ''}</button>
         <button type="button" class="meal-chev" aria-expanded="${!col}" aria-label="${col ? 'Mostrar' : 'Ocultar'} ${esc(m.name)}" title="${col ? 'Mostrar comida' : 'Ocultar comida'}">${ic('arrowDown', 16)}</button>
         <span class="meal-idx">${pad(i + 1)}</span>
         <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta">
@@ -5718,6 +5722,7 @@
       const src = S.athletes.find((x) => x.id === el.dataset.id); const c = clone(src);
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
+      c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
     delAthlete(el) {
@@ -5852,7 +5857,7 @@
     dupDayType(el) {
       const a = A(); const src = a.dayTypes.find((d) => d.id === el.dataset.id); const c = clone(src);
       c.id = uid(); c.name = src.name + ' (copia)'; c.color = DAY_COLORS[a.dayTypes.length % DAY_COLORS.length];
-      c.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej); m.id = uid(); m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; });
+      c.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej); m.id = uid(); delete m.listo; m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; });
       a.dayTypes.push(c); a.activeDay = c.id; commit();
     },
     delDayType(el) {
@@ -6112,6 +6117,8 @@
     },
     collapseStages() { stagesOf(A()).forEach((x) => collapsed.add(x.id)); saveCollapsed(); render(); },
     expandStages() { stagesOf(A()).forEach((x) => collapsed.delete(x.id)); saveCollapsed(); render(); },
+    // Casilla «Lista» de una comida del Menú diario (solo para el coach).
+    mealDone(el) { const mi = el.dataset.m, m = getP(mi); if (!m) return; if (m.listo) delete m.listo; else m.listo = true; commit(); refocus(`[data-action="mealDone"][data-m="${mi}"]`); },
     toggleMeal(el, ev) { if (ev && ev.target && ev.target.closest && ev.target.closest('input, textarea, select')) return; const id = el.dataset.id; collapsed.has(id) ? collapsed.delete(id) : collapsed.add(id); saveCollapsed(); render(); },
     collapseAll() { activeDay(A()).meals.forEach((m) => collapsed.add(m.id)); saveCollapsed(); render(); },
     expandAll() { activeDay(A()).meals.forEach((m) => collapsed.delete(m.id)); saveCollapsed(); render(); },

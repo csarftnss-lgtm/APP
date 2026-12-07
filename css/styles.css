@@ -2168,3 +2168,17 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 .opt-mv { align-items: center; gap: 1px; padding: 1px 2px 1px 8px; border: 1px solid var(--border); border-radius: 8px; }
 .opt-mv-l { font-size: 12px; color: var(--muted); margin-right: 3px; }
 .opt-mv .btn.icon { width: 26px; min-height: 24px; padding: 0; }
+
+/* Menú diario › casilla «Lista» de cada comida (marca del coach: la comida se ve en verde solo en pantalla) */
+.meal-done { width: 26px; height: 26px; flex: none; display: grid; place-items: center; padding: 0; cursor: pointer; border: 1.5px solid var(--border-2); border-radius: 7px; background: var(--surface); color: var(--bg); transition: background-color .15s, border-color .15s; }
+.meal-done:hover { border-color: var(--ok); }
+.meal-done:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.meal-done[aria-checked="true"] { background: var(--ok); border-color: var(--ok); }
+.meal-done svg { stroke-width: 3; }
+@media screen {
+  .meal.is-done { border-color: rgb(var(--ok-rgb) / .65); }
+  .meal.is-done .meal-top { background: rgb(var(--ok-rgb) / .15); }
+  .meal.is-done .meal-top:hover { background: rgb(var(--ok-rgb) / .21); }
+  /* :root y .meal-top suben la especificidad sobre el color de acento del modo claro (:root[data-pc-theme="light"] :is(… .meal-idx …)) */
+  :root .meal.is-done .meal-top > .meal-idx { background: var(--ok); color: var(--bg); }
+}
