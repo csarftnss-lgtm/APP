@@ -5690,6 +5690,17 @@
       + `<option value="__new" ${hit ? '' : 'selected'}>➕ Nueva comida: ${esc(name)}</option>`;
   }
   const commit = () => { save(); render(); };
+  // Mover comidas: posición en la pantalla de una tarjeta de comida (Menú diario o Distribución) y animación «FLIP»:
+  // la tarjeta, ya en su lugar nuevo, parte desde donde estaba (y0) y se desliza. Sin animación si el sistema pide
+  // reducir el movimiento.
+  const mealTop = (id) => { const c = document.querySelector(`[data-meal-id="${id}"]`); return c ? c.getBoundingClientRect().top : null; };
+  function mvSlide(c, y0, front) {
+    if (!c || y0 == null || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const dy = y0 - c.getBoundingClientRect().top; if (Math.abs(dy) < 2) return;
+    if (front) { c.style.position = 'relative'; c.style.zIndex = '2'; }
+    c.style.transition = 'none'; c.style.transform = `translateY(${dy}px)`; c.getBoundingClientRect();
+    c.style.transition = 'transform .3s cubic-bezier(.2, .7, .2, 1)'; c.style.transform = '';
+  }
 
   const actions = {
     newAthlete() {
@@ -5898,14 +5909,22 @@
       confirmModal('Eliminar comida', `Se eliminará <b>${esc(m.name)}</b> y todas sus opciones de menú.`, () => { dt.meals.splice(+el.dataset.i, 1); closeModal(); commit(); });
     },
     // Subir o bajar una comida (Menú diario y Distribución): se intercambia con la vecina y las dos cambian de número
-    // (01 ⇄ 02, opción 1.1 ⇄ 2.1) en todas partes. La comida movida queda en el mismo lugar de la pantalla (las demás se
-    // acomodan alrededor) y el foco sigue en su flecha.
+    // (01 ⇄ 02, opción 1.1 ⇄ 2.1) en todas partes. Para que el cambio se vea: las dos se deslizan a su lugar nuevo
+    // (mvSlide) y la movida queda resaltada un momento (.mv-flash; sin aviso, que taparía sus flechas). Si su encabezado
+    // quedaría fuera de la pantalla (comidas abiertas y altas), la página la sigue. El foco sigue en su flecha.
     moveMeal(el) {
       const dt = activeDay(A()); const i = +el.dataset.i, d = +el.dataset.d, j = i + d;
       if (j < 0 || j >= dt.meals.length) return;
-      const id = dt.meals[i].id, card = el.closest('[data-meal-id]'), y0 = card ? card.getBoundingClientRect().top : null;
+      const m = dt.meals[i], nb = dt.meals[j], y0 = mealTop(m.id), yn = mealTop(nb.id);
       [dt.meals[i], dt.meals[j]] = [dt.meals[j], dt.meals[i]]; commit();
-      const nc = card && document.querySelector(`[data-meal-id="${id}"]`); if (nc) window.scrollBy(0, nc.getBoundingClientRect().top - y0);
+      const card = document.querySelector(`[data-meal-id="${m.id}"]`);
+      if (card && y0 != null) {
+        const y1 = card.getBoundingClientRect().top, hh = Math.min(card.offsetHeight, 96);
+        // Arriba puede haber barras fijas: se considera a la vista si no sube más allá de donde estaba o del 30 % superior.
+        if (y1 < Math.min(y0, innerHeight * 0.3) || y1 + hh > innerHeight - 8) window.scrollBy(0, y1 - y0);
+        mvSlide(card, y0, true); mvSlide(document.querySelector(`[data-meal-id="${nb.id}"]`), yn);
+        card.classList.add('mv-flash');
+      }
       refocus(`[data-action="moveMeal"][data-i="${j}"][data-d="${d}"]`, `[data-action="moveMeal"][data-i="${j}"]`);
     },
 

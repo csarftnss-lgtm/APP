@@ -2194,6 +2194,9 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 :root[data-pc-theme="light"] .meal-main .mm-v.kg { color: #3f6fae !important; }
 /* Menú diario › subir / bajar la comida */
 .meal-mv { gap: 2px; }
+/* La comida recién movida (Menú diario y Distribución) queda resaltada un momento */
+@keyframes mvFlash { 0%, 35% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
+.mv-flash { animation: mvFlash 1.6s ease-out; }
 /* Celular: los aportes en su propio renglón y las flechas y el basurero arriba, junto al número (no en un renglón aparte) */
 @media (max-width: 640px) {
   .meal-target { flex: 1 1 100%; text-align: left; }
