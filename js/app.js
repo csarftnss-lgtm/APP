@@ -3258,9 +3258,12 @@
         const b = it.by.get(dt.id) || { dt, n, grams: 0, por: 0 }; b.grams += x.gramos || 0; b.por += por; it.by.set(dt.id, b);
       });
     })));
-    const list = [...items.values()], c = (k) => { const v = a.compras && a.compras[k]; return v || {}; };
+    const c = (k) => { const v = a.compras && a.compras[k]; return v || {}; };
+    // Quitados de la lista por el coach (a.compras[clave].fuera): siguen en el Menú diario, pero no se compran ni se imprimen.
+    const out = (it) => c(it.key).fuera === true, all = [...items.values()], list = all.filter((it) => !out(it)), removed = all.filter(out);
+    groups.forEach((g) => { g.items = g.items.filter((it) => !out(it)); });
     const full = (it) => { const v = c(it.key); return ['marca', 'formato', 'lugar'].every((f) => String(v[f] || '').trim()); };
-    return { wp, cnt, dts, groups: groups.filter((g) => g.items.length), list, missing, empty, full, c };
+    return { wp, cnt, dts, groups: groups.filter((g) => g.items.length), list, removed, missing, empty, full, c };
   }
   // Total semanal: gramos (y kg) si el alimento tiene gramos por porción en la base; si no, porciones; sin alimento de la
   // base, sin dato.
@@ -3296,7 +3299,7 @@
     const nFull = d.list.filter(d.full).length;
     const kl = (icn, l) => `<span class="k-ic">${ic(icn, 14)}</span>${l}`;
     const kpis = `<div class="card kpi-strip shop-kpis">
-      ${kpiCell(kl('cart', 'Productos'), `${d.list.length}`, d.list.length ? 'Sin repetir: cada uno una sola vez, con el total de la semana' : 'Aún no hay alimentos en la alimentación actual')}
+      ${kpiCell(kl('cart', 'Productos'), `${d.list.length}`, `${d.list.length ? 'Sin repetir: cada uno una sola vez, con el total de la semana' : 'Aún no hay alimentos en la lista'}${d.removed.length ? ` · ${d.removed.length} ${d.removed.length === 1 ? 'quitado' : 'quitados'} de la lista` : ''}`)}
       ${kpiCell(kl('utensils', 'Tiempos de comida'), `${d.groups.length}`, 'Entrenamiento y descanso juntos en cada tiempo de comida')}
       ${kpiCell(kl('cal', 'Compra para'), `7<small>días</small>`, d.dts.length ? shopWeekTxt(d) : '—')}
       ${kpiCell(kl('check', 'Completos'), `<span data-shop-full>${nFull}</span><small>de ${d.list.length}</small>`, 'Con marca, formato y lugar')}
@@ -3316,19 +3319,24 @@
         <td>${fld(it, 'marca', 'tag', 'Marca', 'Marca', 'shop-marcas')}</td>
         <td class="shop-qty"><span class="shop-li">${ic('scale', 13)}Total semanal</span><b>${q.main}</b>${q.sub ? `<small>${q.sub}</small>` : ''}<div class="shop-dd">${shopBy(it)}</div></td>
         <td>${fld(it, 'formato', 'box', 'Formato comercial', 'Ej.: bolsa de 1 kg × 2', 'shop-formatos')}</td>
-        <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}</td></tr>`; };
+        <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}</td>
+        <td class="shop-act"><button type="button" class="btn xs ghost icon danger" data-action="shopDel" data-k="${it.key}" title="Quitar de la lista (el Menú diario no cambia)" aria-label="Quitar ${esc(it.name)} de la lista">${ic('trash', 14)}</button></td></tr>`; };
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="th-ic">${ic(icn, 13)}</span>${l}</th>`;
     const groups = d.groups.map((g) => `<section class="shop-grp">
       <div class="shop-gh"><span class="shop-gi" aria-hidden="true">${ic(g.icon, 18)}</span><h4>${esc(g.name)}</h4><span class="small muted">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span><span class="spacer"></span>
         <span class="shop-gdt">${g.dts.map((dt) => `<span><i style="background:${dcol(dt.color)}"></i>${esc(dt.name)}</span>`).join('')}</span></div>
-      <div class="shop-tw"><table class="t shop-tbl"><thead><tr><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'num')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead>
+      <div class="shop-tw"><table class="t shop-tbl"><thead><tr><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'num')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}<th class="shop-act"><span class="sr-only">Quitar de la lista</span></th></tr></thead>
         <tbody>${g.items.map(row).join('')}</tbody></table></div></section>`).join('');
     return `<section class="card mt16 shop-card">${head}<div class="card-body">
       ${kpis}
       <div class="mt16">${days}</div>
       <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
       ${notes}
-      ${d.groups.length ? `<div class="shop-groups mt16">${groups}</div>` : '<div class="callout small mt16">Aún no hay alimentos en las opciones de alimentación actual del Menú diario.</div>'}
+      ${d.groups.length ? `<div class="shop-groups mt16">${groups}</div>` : `<div class="callout small mt16">${d.removed.length ? 'Todos los productos se quitaron de la lista.' : 'Aún no hay alimentos en las opciones de alimentación actual del Menú diario.'}</div>`}
+      ${d.removed.length ? `<section class="shop-out mt16" aria-label="Productos quitados de la lista">
+        <div class="shop-out-h"><span class="shop-out-ic" aria-hidden="true">${ic('eyeOff', 15)}</span><b>Quitados de la lista</b><span class="small muted">${d.removed.length} · siguen en el Menú diario, pero no se compran ni se imprimen</span></div>
+        <div class="shop-out-list">${d.removed.map((it) => `<div class="shop-out-i" data-shop-out="${it.key}"><span class="shop-out-n"><b>${esc(it.name)}</b><span class="small muted">${esc(it.groups[0].name)}</span></span>
+          <button type="button" class="btn xs ghost" data-action="shopRestore" data-k="${it.key}" aria-label="Volver a agregar ${esc(it.name)} a la lista">${ic('plus', 13)} Volver a agregar</button></div>`).join('')}</div></section>` : ''}
       ${lists}
       ${T.shopPrev ? `<div class="shop-prev mt16"><div class="mn-paper">${shopSheet(a)}</div></div>` : ''}
     </div></section>`;
@@ -6102,6 +6110,22 @@
     toggleEqs() { if (collapsed.has('req-eq')) collapsed.delete('req-eq'); else collapsed.add('req-eq'); saveCollapsed(); render(); },
     // Lista de compras: se imprime sola (no va en Descargar planificación).
     shopPrev() { T.shopPrev = !T.shopPrev; render(); },
+    // Lista de compras: quitar un producto solo de la lista (a.compras[clave].fuera = true; el Menú diario no cambia) y
+    // volver a agregarlo. El foco pasa al producto siguiente (o al anterior) para seguir quitando.
+    shopDel(el) {
+      const a = A(), k = el.dataset.k, tr = el.closest('.shop-row'), name = (tr && tr.querySelector('.shop-pn b') && tr.querySelector('.shop-pn b').textContent) || 'El producto';
+      const near = tr && (tr.nextElementSibling || tr.previousElementSibling), nk = near && near.dataset.shop;
+      if (!isPlain(a.compras)) a.compras = {};
+      if (!isPlain(a.compras[k])) a.compras[k] = {};
+      a.compras[k].fuera = true; commit();
+      const f = nk && document.querySelector(`[data-action="shopDel"][data-k="${CSS.escape(nk)}"]`); if (f) f.focus({ preventScroll: true });
+      toast(`«${name}» se quitó de la lista. El Menú diario no cambia; puedes volver a agregarlo abajo.`);
+    },
+    shopRestore(el) {
+      const a = A(), k = el.dataset.k, v = a.compras && a.compras[k]; if (v) delete v.fuera; commit();
+      const tr = document.querySelector(`.shop-row[data-shop="${CSS.escape(k)}"]`);
+      if (tr) { tr.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); tr.classList.add('mv-flash'); const b = tr.querySelector('[data-action="shopDel"]'); if (b) b.focus({ preventScroll: true }); }
+    },
     printShop() { const a = A(); deliverDoc({ body: shopSheet(a), title: `Lista de compras · ${a.q.nombre || ''}`, fname: `lista-de-compras-${slug(a.q.nombre || 'atleta')}.html`, what: 'Lista de compras descargada', fail: 'No se pudo preparar la lista de compras.' }); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
