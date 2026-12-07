@@ -2212,3 +2212,29 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 .rec-edit-top .field { margin: 0; }
 .rec-edit-foot { gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-top: 14px; }
 @media (max-width: 640px) { .rec-edit-top { grid-template-columns: 1fr; } }
+
+/* Menú diario › comidas listas de cada tipo de día («3/5»; en verde si están todas). Solo en la pantalla del coach. */
+.dt-done { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; padding: 0 6px; border-radius: 99px; font-size: 11px; font-weight: 600; line-height: 17px; font-variant-numeric: tabular-nums; background: var(--surface-3); color: var(--muted); }
+.dt-done.some { color: var(--ok); background: var(--ok-soft); }
+.dt-done.all { color: var(--bg); background: var(--ok); }
+.dt-done svg { stroke-width: 3; }
+.sb-subitem .dt-done { margin-left: auto; }
+@media print { .dt-done { display: none; } }
+
+/* Requerimientos › Ecuaciones de TMB desplegable (se recuerda en prepcoach-collapsed, id «req-eq»). */
+.eq-head { cursor: pointer; user-select: none; }
+.eq-head:hover { background: rgb(var(--tint) / calc(.02 * var(--tint-k))); }
+.eq-card.collapsed .meal-chev svg { transform: rotate(-90deg); }
+.eq-card.collapsed .eq-head { border-bottom: 0; }
+
+/* Menú diario › Resumen › Calorías de la semana: la meta de cada día, una marca sobre su barra. */
+.wkc-col { position: relative; }
+.wkm-goal { position: absolute; left: 50%; transform: translateX(-50%); width: min(100%, 72px); height: 0; border-top: 2px solid var(--text); pointer-events: none; z-index: 2; }
+.legend i.wkm-l { width: 14px; height: 0; border-top: 2px solid var(--text); background: none; border-radius: 0; }
+
+/* Distribución de comidas (dentro del Menú diario): qué tipo de día se muestra. */
+.dist-days { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -6px 0 16px; }
+
+/* Lista de compras: vista previa de la hoja. */
+.shop-prev { overflow-x: auto; }
+.shop-prev .mn-paper { max-width: 720px; margin: 0 auto; }

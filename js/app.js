@@ -81,6 +81,7 @@
     eyeOff: '<path d="M17.9 17.9A10.1 10.1 0 0 1 12 20c-7 0-11-8-11-8a18.4 18.4 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M1 1l22 22"/>',
     arrowR: '<path d="M5 12h14M13 5l7 7-7 7"/>',
     swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+    cart: '<circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.6 11.4a2 2 0 0 0 2 1.6h8.2a2 2 0 0 0 2-1.5L22 7H6"/>',
     sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
@@ -2419,7 +2420,8 @@
   const SEG_TABS = [['panel', 'Panel'], ['diario', 'Registro diario de peso'], ['semanal', 'Seguimiento semanal'], ['guia', 'Instrucciones y escalas']]; // la configuración del proceso está en Plan › Planificación
   const CLIENT_SEG_TABS = SEG_TABS.filter(([k]) => k !== 'config');
   const PLAN_NAV = [
-    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['dist', 'Distribución de comidas', 'clock'], ['minuta', 'Minuta', 'down']]],
+    // «Distribución de comidas» (ruta plan/dist) va dentro del Menú diario: es una de sus vistas (subítem y pestaña).
+    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['minuta', 'Minuta', 'down']]],
     ['Recursos', [['alimentos', 'Base de alimentos', 'db']]],
   ];
   const SEG_ICONS = { panel: 'chart', diario: 'edit', semanal: 'clip', guia: 'menu', config: 'target', acceso: 'user' };
@@ -2429,12 +2431,11 @@
   const PLAN_FLOW = [
     ['req', 'Requerimientos', 'calc', 'Calculadora: gasto energético, objetivo y macros de cada tipo de día.'],
     ['planif', 'Planificación', 'target', 'Configuración del proceso: etapas con fechas, requerimientos, metas, objetivos y gráficos.'],
-    ['menu', 'Menú diario', 'menu', 'Calendario de alimentación y comidas de cada tipo de día.'],
-    ['dist', 'Distribución de comidas', 'clock', 'Horarios e indicaciones de cada comida.'],
+    ['menu', 'Menú diario', 'menu', 'Calendario de alimentación, comidas de cada tipo de día y su distribución.'],
     ['minuta', 'Descargar planificación', 'down', 'Vista previa y descarga del documento en PDF.'],
   ];
   function nextStepCard(tab) {
-    const i = PLAN_FLOW.findIndex(([k]) => k === tab); if (i < 0) return '';
+    const i = PLAN_FLOW.findIndex(([k]) => k === (tab === 'dist' ? 'menu' : tab)); if (i < 0) return ''; // la Distribución es parte del Menú diario
     const nx = PLAN_FLOW[i + 1] || [null, 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.'];
     const href = nx[0] ? `#/plan/${nx[0]}` : '#/seg';
     return `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente apartado: ${esc(nx[1])}">
@@ -2457,14 +2458,14 @@
     const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab !== 'menu' ? '' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : '';
+    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
         <div class="page-head">
           <div class="plan-head">
             <button class="btn sm sb-toggle" data-action="openDrawer" aria-controls="plan-sidebar" aria-expanded="false">${ic('sidebar', 15)}<span>Secciones</span></button>
-            <div><div class="eyebrow">Plan · ${esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${tab === 'minuta' ? minutaLabel() : PLAN_LABEL[tab]}${segLabel ? ` <span class="title-sub">· ${segLabel}</span>` : ''}</div></div>
+            <div><div class="eyebrow">Plan · ${esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${tab === 'minuta' ? minutaLabel() : PLAN_LABEL[tab === 'dist' ? 'menu' : tab]}${segLabel ? ` <span class="title-sub">· ${segLabel}</span>` : ''}</div></div>
           </div>
         </div>
         ${views[tab]()}
@@ -2535,9 +2536,12 @@
     for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
     const initials = (a.q.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
     const sub = (k) => {
-      if ((k === 'menu' || k === 'dist') && k === tab) {
-        const mv = k === 'menu' ? a.ui.menuView : 'dia', rec = mv === 'recetas', res = mv === 'resumen', inter = mv === 'intercambio', other = rec || res || inter;
-        return `<div class="sb-sub" role="group" aria-label="Tipos de día">${a.dayTypes.map((d) => `<button class="sb-subitem ${d.id === cur.id && !other ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="${k}" ${d.id === cur.id && !other ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span></button>`).join('')}${k === 'menu' ? `<button class="sb-subitem ${inter ? 'active' : ''}" data-action="menuView" data-v="intercambio" ${inter ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('swap', 13)}</span><span class="sb-text">Intercambio de porciones</span></button><button class="sb-subitem ${res ? 'active' : ''}" data-action="menuView" data-v="resumen" ${res ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('calc', 13)}</span><span class="sb-text">Resumen</span></button><button class="sb-subitem ${rec ? 'active' : ''}" data-action="menuView" data-v="recetas" ${rec ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('book', 13)}</span><span class="sb-text">Recetario</span></button>` : ''}</div>`;
+      if (k === 'menu' && (tab === 'menu' || tab === 'dist')) {
+        const mv = tab === 'menu' ? a.ui.menuView : '', onDay = tab === 'menu' && !MENU_VIEWS.includes(mv);
+        const view = (v, icn, l) => `<button class="sb-subitem ${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" ${mv === v ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic(icn, 13)}</span><span class="sb-text">${l}</span></button>`;
+        return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
+          + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
+          + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -2556,7 +2560,7 @@
         <button class="btn xs ghost icon sb-close" data-action="closeDrawer" aria-label="Cerrar panel">${ic('x', 15)}</button>
       </div>
       <nav class="sb-nav">${PLAN_NAV.map(([g, items]) => `<div class="sb-group"><div class="sb-label">${g}</div>
-        ${items.map(([k, l0, icn0]) => { const l = k === 'minuta' ? minutaLabel() : l0, icn = icn0; return `<a class="sb-item ${k === tab ? 'active' : ''}" href="#/plan/${k}" ${k === tab ? 'aria-current="page"' : ''} title="${l}"><span class="sb-ic">${ic(icn, 17)}</span><span class="sb-text">${l}</span>${badge(k)}</a>${sub(k)}`; }).join('')}
+        ${items.map(([k, l0, icn0]) => { const l = k === 'minuta' ? minutaLabel() : l0, icn = icn0, on = k === tab || (k === 'menu' && tab === 'dist'); return `<a class="sb-item ${on ? 'active' : ''}" href="#/plan/${k}" ${on ? 'aria-current="page"' : ''} title="${l}"><span class="sb-ic">${ic(icn, 17)}</span><span class="sb-text">${l}</span>${badge(k)}</a>${sub(k)}`; }).join('')}
       </div>`).join('')}</nav>
       <button class="sb-collapse" data-action="toggleSidebar" aria-label="${sbCollapsed ? 'Expandir' : 'Contraer'} panel lateral" title="${sbCollapsed ? 'Expandir' : 'Contraer'} panel">${ic(sbCollapsed ? 'chevR' : 'chevL', 16)}<span class="sb-text">Contraer panel</span></button>
     </aside>
@@ -2564,13 +2568,26 @@
   }
 
   // withRec: agrega «Resumen» y «Recetario» junto a los tipos de día (solo en Menú diario).
-  function daySeg(a, extra = '', withRec = false) {
-    const cur = activeDay(a), mv = withRec ? a.ui.menuView : 'dia', rec = mv === 'recetas' || mv === 'resumen' || mv === 'intercambio';
+  // Vistas del Menú diario que no son un tipo de día (a.ui.menuView).
+  const MENU_VIEWS = ['compras', 'intercambio', 'resumen', 'recetas'];
+  // Comidas marcadas como listas en un tipo de día (casilla «Lista» de cada comida): «3/5», en verde si están todas.
+  // Solo en la pantalla del coach (pestañas y panel lateral).
+  const doneTag = (dt) => {
+    const t = dt.meals.length, n = dt.meals.filter((m) => m.listo).length; if (!t) return '';
+    return `<span class="dt-done${n === t ? ' all' : n ? ' some' : ''}" title="${n} de ${t} ${t === 1 ? 'comida lista' : 'comidas listas'}">${n === t ? ic('check', 11) : ''}${n}/${t}<span class="sr-only"> comidas listas</span></span>`;
+  };
+  // Pestañas del Menú diario. here = 'dist' en la Distribución de comidas: ahí los tipos de día llevan a su menú (la
+  // Distribución elige su día con distDayPick).
+  function daySeg(a, extra = '', withRec = false, here = '') {
+    const cur = activeDay(a), onDist = here === 'dist', mv = withRec && !onDist ? a.ui.menuView : 'dia', rec = onDist || MENU_VIEWS.includes(mv);
+    const tab = (v, icn, l, title, n = '') => `<div class="seg"><button class="${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" title="${title}">${ic(icn, 14)} ${l}${n}</button></div>`;
     return `<div class="daytype-head no-print">
-      <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" data-action="setDay" data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}</button>`).join('')}</div>
-      ${withRec ? `<div class="seg"><button class="${mv === 'intercambio' ? 'active' : ''}" data-action="menuView" data-v="intercambio" title="Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro">${ic('swap', 14)} Intercambio de porciones</button></div>` : ''}
-      ${withRec ? `<div class="seg"><button class="${mv === 'resumen' ? 'active' : ''}" data-action="menuView" data-v="resumen" title="Kcal y macros de cada tipo de día y lo que aporta cada comida">${ic('calc', 14)} Resumen</button></div>
-      <div class="seg"><button class="${mv === 'recetas' ? 'active' : ''}" data-action="menuView" data-v="recetas" title="Recetas guardadas, por tiempo de comida">${ic('book', 14)} Recetario <span class="seg-n">${recipesOf().length}</span></button></div>` : ''}
+      <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
+      ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
+      ${withRec ? tab('intercambio', 'swap', 'Intercambio de porciones', 'Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro') : ''}
+      ${withRec ? tab('resumen', 'calc', 'Resumen', 'Kcal y macros de cada tipo de día, lo que aporta cada comida y las calorías de la semana')
+        + tab('recetas', 'book', 'Recetario', 'Recetas guardadas, por tiempo de comida', ` <span class="seg-n">${recipesOf().length}</span>`)
+        + `<div class="seg"><button class="${onDist ? 'active' : ''}" data-action="goDist" title="Horario, comida de ejemplo e indicaciones de cada comida">${ic('clock', 14)} Distribución</button></div>` : ''}
       ${rec ? '' : `<button class="btn sm ghost" data-action="addDayType">${ic('plus', 14)} Tipo de día</button>
       <button class="btn sm ghost" data-action="editDayType" data-id="${cur.id}" title="Renombrar / color">${ic('edit', 14)}</button>
       <button class="btn sm ghost" data-action="dupDayType" data-id="${cur.id}" title="Duplicar tipo de día">${ic('copy', 14)}</button>
@@ -2578,6 +2595,13 @@
       <span class="spacer"></span>${rec ? '' : extra}
     </div>`;
   }
+  // Distribución de comidas: qué tipo de día se muestra (las pestañas de arriba llevan al menú de cada tipo de día).
+  const distDayPick = (a) => {
+    if (a.dayTypes.length < 2) return '';
+    const cur = activeDay(a);
+    return `<div class="dist-days no-print" role="group" aria-label="Tipo de día de la distribución"><span class="small muted">Distribución de</span>
+      <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id ? 'active' : ''}" data-action="distDay" data-id="${d.id}" ${d.id === cur.id ? 'aria-pressed="true"' : 'aria-pressed="false"'}><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}</button>`).join('')}</div></div>`;
+  };
   function activeDay(a) { return a.dayTypes.find((d) => d.id === a.activeDay) || a.dayTypes[0]; }
 
   function targetTiles(t, peso, totals, totLabel = 'Menú') {
@@ -2652,9 +2676,11 @@
       </section>
     </div>
 
-    <section class="card mt16">
-      <div class="card-head">${chIc('calc')}<h3>Ecuaciones de TMB</h3><span class="sub">Selecciona la ecuación que vinculará el cálculo</span></div>
-      <div class="table-wrap" style="border:0;border-radius:0">
+    <section class="card mt16 eq-card${collapsed.has('req-eq') ? ' collapsed' : ''}">
+      <div class="card-head eq-head" data-action="toggleEqs">
+        <button type="button" class="meal-chev" aria-expanded="${!collapsed.has('req-eq')}" aria-controls="eq-body" aria-label="${collapsed.has('req-eq') ? 'Mostrar' : 'Ocultar'} las ecuaciones de TMB" title="${collapsed.has('req-eq') ? 'Mostrar' : 'Ocultar'} la tabla">${ic('arrowDown', 16)}</button>
+        ${chIc('calc')}<h3>Ecuaciones de TMB</h3><span class="sub">${collapsed.has('req-eq') ? `Elegida: <b>${r.ecuacion === 'manual' ? 'Manual / calorimetría' : esc(rc.eq?.name || 'ninguna')}</b>${rc.tmb ? ` · TMB ${fmt(rc.tmb)} kcal` : ''}` : 'Selecciona la ecuación que vinculará el cálculo'}</span></div>
+      <div class="table-wrap" id="eq-body" style="border:0;border-radius:0" ${collapsed.has('req-eq') ? 'hidden' : ''}>
         <table class="t eq-table"><thead><tr><th></th><th>Fórmula y muestra</th><th class="num">TMB (kcal)</th><th class="num">× factor</th></tr></thead>
         <tbody>${eqRows}
           <tr class="${r.ecuacion === 'manual' ? 'selected' : ''}" data-action="setEq" data-id="manual"><td><span class="eq-radio"></span></td><td><b>Manual / calorimetría indirecta</b><div class="small muted">Ingresa un valor medido u otra ecuación.</div></td>
@@ -2731,14 +2757,22 @@
     const kc = new Map(a.dayTypes.map((dt) => [dt.id, calcTargets(a, dt, rc).kcal]));
     const vals = wp.days.map((dt) => kc.get(dt.id)), used = a.dayTypes.filter((dt) => wp.days.includes(dt));
     const ok = vals.every((v) => v != null) && rc.get != null && rc.obj != null;
+    const days = weekDaysField(a, wp, ' Toca un día para cambiar su tipo: solo cambia este gráfico, no la etapa.');
+    const head = `<div class="card-head">${chIc('bars')}<h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente al mantenimiento y al objetivo de la calculadora</span></div>`;
+    if (!ok) return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}<div class="callout small mt12">Completa peso, ecuación y objetivo (y las kcal de cada tipo de día) para ver las calorías de la semana.</div></div></section>`;
+    return weekKcalBody(a, rc, wp, kc, vals, used, days, head);
+  }
+  // Días de la semana con su tipo (lo mismo en Requerimientos y en el Resumen del menú): tocar un día cambia su tipo
+  // (a.req.semana). hint: qué cambia al tocarlo.
+  function weekDaysField(a, wp, hint) {
     const base = weekPlan(a, true);
     const srcTxt = wp.src === 'own' ? 'Marcados aquí.' : wp.src === 'stage' ? `Según los días de entrenamiento de E${wp.st.i + 1} «${esc(wp.st.s.tipo)}» (Plan › Planificación).`
       : wp.src === 'q' ? 'Según los días de entrenamiento del cuestionario.' : wp.src === 'qtxt' ? 'Según los días con entrenamiento anotados en el cuestionario.' : 'Aún no hay días de entrenamiento en las etapas ni en el cuestionario.';
     const reset = wp.src === 'own' ? ` <button type="button" class="btn xs ghost" data-action="resetWeekPlan">${base.src === 'stage' ? 'Usar los de la etapa' : base.src === 'q' || base.src === 'qtxt' ? 'Usar los del cuestionario' : 'Quitar lo marcado aquí'}</button>` : '';
     const pick = `<div class="dow-pick wk-pick" role="group" aria-label="Tipo de día de cada día de la semana">${wp.days.map((dt, d) => `<button type="button" class="dow wkp" style="--dc:${dcol(dt.color)}" data-action="cycleWeekDay" data-d="${d}" title="${WEEK[d]}: ${esc(dt.name)}${a.dayTypes.length > 1 ? '. Toca para cambiar' : ''}" aria-label="${WEEK[d]}: ${esc(dt.name)}"><span>${DOW_L[d]}</span><i>${esc(dtInitial(dt))}</i></button>`).join('')}</div>`;
-    const days = `<div class="field"><label>Días de la semana</label>${pick}<div class="hint">${srcTxt}${a.dayTypes.length > 1 ? ' Toca un día para cambiar su tipo: solo cambia este gráfico, no la etapa.' : ''}${reset}</div></div>`;
-    const head = `<div class="card-head">${chIc('bars')}<h3>Calorías de la semana</h3><span class="sub">Cada día según su tipo, frente al mantenimiento y al objetivo de la calculadora</span></div>`;
-    if (!ok) return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}<div class="callout small mt12">Completa peso, ecuación y objetivo (y las kcal de cada tipo de día) para ver las calorías de la semana.</div></div></section>`;
+    return `<div class="field"><label>Días de la semana</label>${pick}<div class="hint">${srcTxt}${a.dayTypes.length > 1 ? hint : ''}${reset}</div></div>`;
+  }
+  function weekKcalBody(a, rc, wp, kc, vals, used, days, head) {
     // Líneas: mantenimiento (GET) y objetivo diario de la calculadora. La etiqueta de la más alta va sobre su línea y la otra bajo la suya.
     const max = Math.max(...vals, rc.get, rc.obj) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2), objUp = rc.obj > rc.get;
     const ref = (cls, v, l, up) => `<div class="wkc-ref ${cls} ${up ? 'up' : 'down'}" style="bottom:${pc(v)}%"><span>${l} · ${fmt(v)}</span></div>`;
@@ -2890,7 +2924,8 @@
         <textarea class="textarea" id="dn-${k}" data-bind="distNotes.${k}" rows="4" placeholder="Escribe aquí…">${esc((a.distNotes && a.distNotes[k] != null) ? a.distNotes[k] : DIST_NOTES[k])}</textarea>
       </div>`;
     return `
-    ${daySeg(a)}
+    ${daySeg(a, '', true, 'dist')}
+    ${distDayPick(a)}
     ${menuStageNote(a) ? `<div class="ms-note-row">${menuStageNote(a)}</div>` : ''}
     ${t.ok ? `<div class="dm-sticky" role="group" aria-label="Calorías y macros del día · ${esc(dt.name)}">${targetTiles(t, t.peso, ex, 'Ejemplo')}</div>` : (reqMissing(a, dt, menuStageOf(a)) || '<div class="callout">Faltan los requerimientos de la etapa para ver las calorías y los macros del día.</div>')}
     ${t.ok ? '' : `<div class="callout small" style="margin-bottom:12px"><b>Día de ejemplo:</b> ${fmt(ex.kcal)} kcal · P ${fmt(ex.p)} g · C ${fmt(ex.c)} g · G ${fmt(ex.g)} g</div>`}
@@ -2978,6 +3013,7 @@
     if (A().ui.menuView === 'recetas') return `${daySeg(A(), '', true)}${viewRecetario(A())}`;
     if (A().ui.menuView === 'resumen') return `${daySeg(A(), '', true)}${viewMenuSummary(A())}`;
     if (A().ui.menuView === 'intercambio') return `${daySeg(A(), '', true)}${viewExchange(A())}`;
+    if (A().ui.menuView === 'compras') return `${daySeg(A(), '', true)}${viewShop(A())}`;
     const a = A(), dt = activeDay(a), di = a.dayTypes.indexOf(dt), ms = menuStageOf(a), t = menuTargets(a, dt), tot = dayTotals(dt);
     // Etapa de las metas: se elige aquí (a.ui.menuStage); por defecto, la vigente.
     const cur = currentStage(a), opts = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageFull(x.s));
@@ -3174,6 +3210,22 @@
     </section>`;
   }
 
+  // ---------------- Lista de compras (Plan › Menú diario) ----------------
+  // Por ahora es una hoja base para imprimir y completar a mano: su contenido se definirá más adelante. Se imprime sola
+  // (printShop → deliverDoc), no va en Descargar planificación.
+  const SHOP_ROWS = 24;
+  const shopSheet = (a) => `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">Lista de compras</div><h2 class="pd-h">${esc(a.q.nombre || 'Atleta')}</h2></div><div class="pm-targets">Semana del ________ al ________</div></div>
+    <table class="shop-t"><thead><tr><th></th><th>Alimento</th><th>Cantidad</th></tr></thead><tbody>${'<tr><td><span class="shop-box"></span></td><td></td><td></td></tr>'.repeat(SHOP_ROWS)}</tbody></table></div>`;
+  function viewShop(a) {
+    return `<section class="card mt16 shop-card">
+      <div class="card-head">${chIc('cart')}<h3>Lista de compras</h3><span class="sub">Hoja para imprimir</span><span class="spacer"></span>
+        <button class="btn sm primary" data-action="printShop">${ic('print', 14)} ${MODE === 'sync' ? 'Descargar para imprimir' : 'Imprimir'}</button></div>
+      <div class="card-body">
+        <div class="callout info small">Por ahora es una hoja en blanco para completarla a mano. Su contenido lo definiremos más adelante.</div>
+        <div class="shop-prev mt16"><div class="mn-paper">${shopSheet(a)}</div></div>
+      </div></section>`;
+  }
+
   // ---------------- Intercambio de porciones (Plan › Menú diario) ----------------
   // Tablas de referencia rápida (js/foods.js › EXCHANGE_TABLES): cada fila es 1 porción del grupo y equivale a cualquier
   // otra fila del mismo grupo (frutas: 60 kcal · 15 g de carbohidratos). No son cálculos exactos. Son las mismas para todos
@@ -3219,6 +3271,39 @@
   // ---------------- Resumen (Plan › Menú diario › Resumen) ----------------
   // Kcal y macros de cada tipo de día y lo que aporta cada comida (su opción ★, la que cuenta en el total del día),
   // sin el detalle de los alimentos. Las metas son las de la etapa elegida en el Menú diario (menuTargets).
+  // Resumen del menú › Calorías de la semana: cada día con las kcal de su tipo de día según el menú (suma de las opciones ★),
+  // con la meta de la etapa elegida marcada en cada barra y la línea de mantenimiento (GET) de la calculadora. Abajo, la
+  // semana según el menú, según las metas y frente al mantenimiento. El tipo de cada día es el mismo de Requerimientos.
+  function menuWeekCard(a) {
+    const wp = weekPlan(a); if (!wp) return '';
+    const rc = reqCalc(a), ms = menuStageOf(a), info = new Map(a.dayTypes.map((dt) => { const t = menuTargets(a, dt); return [dt.id, { kcal: dayTotals(dt).kcal, goal: t.ok ? t.kcal : null }]; }));
+    const vals = wp.days.map((dt) => info.get(dt.id).kcal), goals = wp.days.map((dt) => info.get(dt.id).goal), used = a.dayTypes.filter((dt) => wp.days.includes(dt));
+    const days = weekDaysField(a, wp, ' Toca un día para cambiar su tipo (es el mismo de Plan › Requerimientos); no cambia la etapa.');
+    const head = `<div class="card-head">${chIc('bars')}<h3>Calorías de la semana</h3><span class="sub">Kcal del menú de cada día (opciones ★) según su tipo, frente a la meta de la etapa</span></div>`;
+    if (!vals.some((v) => v > 0)) return `<section class="card mt16 wkc-card msum-week">${head}<div class="card-body">${days}<div class="callout small mt12">Aún no hay alimentos en las opciones principales (★) del menú.</div></div></section>`;
+    const get = rc.get != null && isFinite(rc.get) ? rc.get : null, hasGoal = goals.every((g) => g != null);
+    const max = Math.max(...vals, ...goals.filter((g) => g != null), get || 0) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2);
+    const hoy = dow(todayISO());
+    const bars = wp.days.map((dt, d) => `<div class="wkc-col${d === hoy ? ' now' : ''}" title="${WEEK[d]}${d === hoy ? ' (hoy)' : ''} · ${esc(dt.name)}: ${fmt(vals[d])} kcal${goals[d] != null ? ` · meta ${fmt(goals[d])} kcal` : ''}"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dcol(dt.color)}"></span>${goals[d] != null ? `<span class="wkm-goal" style="bottom:${pc(goals[d])}%"></span>` : ''}</div>`).join('');
+    const ref = get != null ? `<div class="wkc-ref get up" style="bottom:${pc(get)}%"><span>GET · ${fmt(get)}</span></div>` : '';
+    const aria = `Calorías de la semana según el menú: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}.`;
+    const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref}</div>
+      <div class="wkc-x" aria-hidden="true">${DOW_S.map((l, d) => (d === hoy ? `<span class="now"><b>${l}</b></span>` : `<span>${l}</span>`)).join('')}</div></div>`;
+    const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length, g = info.get(dt.id).goal;
+      return `<span><i class="dot" style="background:${dcol(dt.color)};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(info.get(dt.id).kcal)}</b> kcal${g != null ? ` (meta ${fmt(g)})` : ''} × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
+      ${goals.some((g) => g != null) ? `<span><i class="wkm-l"></i>Meta de la etapa${ms ? ` (E${ms.i + 1})` : ''}</span>` : ''}${get != null ? `<span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(get)}</b> kcal</span>` : ''}</div>`;
+    const sum = vals.reduce((x, v) => x + v, 0), gSum = hasGoal ? goals.reduce((x, v) => x + v, 0) : null, peso = rc.e && rc.e.peso;
+    const tile = (l, v, sub, c) => `<div class="target" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${sub}</div></div>`;
+    const p = gSum ? adq(sum, gSum) : null, dGet = get != null ? sum - get * 7 : null;
+    const tiles = `<div class="tg-wrap mt16"><div class="target-grid">
+      ${tile('Semana según el menú', fmt(sum), `Suma de los 7 días · promedio ${fmt(sum / 7)} kcal/día`, 'var(--c-kcal)')}
+      ${gSum != null ? tile('Semana según las metas', fmt(gSum), `${ms ? `E${ms.i + 1} «${esc(ms.s.tipo)}»` : 'Metas de la etapa'} · promedio ${fmt(gSum / 7)} kcal/día`, 'var(--accent)') : ''}
+      ${gSum != null ? tile('Menú frente a la meta', fmtS(Math.round(sum - gSum), 0), `Adecuación <span class="adq ${adqCls(p)}">${fmt(p)}%</span>`, 'var(--accent)') : ''}
+      ${dGet != null ? tile(Math.abs(dGet) < 70 ? 'Frente al mantenimiento' : dGet < 0 ? 'Déficit semanal del menú' : 'Superávit semanal del menú', fmtS(Math.round(dGet), 0), `Frente a GET × 7 (${fmt(get * 7)})${rc.kcalKg ? ` · ≈ ${fmtS(dGet / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS((dGet / rc.kcalKg / peso) * 100, 2)} % del peso)` : ''}` : ''}`, 'var(--text-2)') : ''}
+    </div></div>`;
+    return `<section class="card mt16 wkc-card msum-week">${head}<div class="card-body">${days}${chart}${legend}${tiles}
+      ${hasGoal ? '' : '<div class="callout small mt12">Faltan las metas de la etapa elegida en algún tipo de día: la semana según las metas no se puede sumar.</div>'}</div></section>`;
+  }
   function viewMenuSummary(a) {
     const ms = menuStageOf(a), cur = currentStage(a), days = a.dayTypes.map((dt) => ({ dt, t: menuTargets(a, dt), tot: dayTotals(dt) }));
     const pct = (v, t) => { const p = adq(v, t); return p != null ? `<span class="adq ${adqCls(p)}">${fmt(p)}%</span>` : '<span class="muted">—</span>'; };
@@ -3251,7 +3336,7 @@
           <tfoot><tr><td></td><td><b>Total del día</b></td>${mac(tot)}<td class="num">${tot.kcal ? '100%' : '—'}</td></tr>${tRow}</tfoot>
         </table></div></section>`;
     };
-    return `${top}<div class="msum-grid mt16">${days.map(card).join('')}</div>
+    return `${top}${menuWeekCard(a)}<div class="msum-grid mt16">${days.map(card).join('')}</div>
       <div class="hint mt12">Cada comida aporta lo de su opción principal (★), la que cuenta en el total del día. Toca el nombre de una comida para ir a ella. El detalle de los alimentos está en cada tipo de día.</div>`;
   }
 
@@ -4809,7 +4894,9 @@
     .pd-cal{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 16px}
     .pd-cal-m{table-layout:fixed;font-size:10px;break-inside:avoid}.pd-cal-m th,.pd-cal-m td{text-align:center!important;padding:2px 1px;border:1px solid #e3e3e3}
     .pd-cal-m thead tr:first-child th{font-size:11.5px;background:#fff;border:0;padding-bottom:4px}.pd-cal-m thead tr:last-child th{font-size:9px;color:#666;background:#f6f6f6}
-    .pd-cal-m td.on{font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-cal-m td i{font-style:normal;font-size:7.5px;font-weight:700;margin-left:2px}`;
+    .pd-cal-m td.on{font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-cal-m td i{font-style:normal;font-size:7.5px;font-weight:700;margin-left:2px}
+    .shop-t{font-size:12px}.shop-t th,.shop-t td{text-align:left;border-bottom:1px solid #cfcfcb;padding:0 8px;height:27px}.shop-t th{height:auto;padding:6px 8px}.shop-t th:first-child,.shop-t td:first-child{width:22px;padding-right:0}.shop-t th:last-child,.shop-t td:last-child{width:32%}
+    .shop-box{display:inline-block;width:12px;height:12px;border:1.3px solid #8a8a86;border-radius:3px;vertical-align:-2px}`;
   const MINUTA_CSS = `body{margin:24px;${MINUTA_BASE}}
     ${MINUTA_RULES}`;
   // Vista previa dentro de la app: las mismas reglas del archivo, limitadas a la hoja .mn-paper para que no afecten al resto.
@@ -5868,7 +5955,14 @@
     },
 
     setDay(el) { A().activeDay = el.dataset.id; A().ui.menuView = 'dia'; commit(); },
-    menuView(el) { const v = el.dataset.v; T.recEdit = null; A().ui.menuView = v === 'recetas' || v === 'resumen' || v === 'intercambio' ? v : 'dia'; save(); go('plan/menu'); },
+    menuView(el) { const v = el.dataset.v; T.recEdit = null; A().ui.menuView = MENU_VIEWS.includes(v) ? v : 'dia'; save(); go('plan/menu'); },
+    // Distribución de comidas (ruta plan/dist), dentro del Menú diario; distDay elige su tipo de día sin salir de ella.
+    goDist() { T.recEdit = null; go('plan/dist'); },
+    distDay(el) { A().activeDay = el.dataset.id; commit(); },
+    // Requerimientos › Ecuaciones de TMB: plegar o desplegar la tabla (se recuerda, como las comidas contraídas).
+    toggleEqs() { if (collapsed.has('req-eq')) collapsed.delete('req-eq'); else collapsed.add('req-eq'); saveCollapsed(); render(); },
+    // Lista de compras: se imprime sola (no va en Descargar planificación).
+    printShop() { const a = A(); deliverDoc({ body: shopSheet(a), title: `Lista de compras · ${a.q.nombre || ''}`, fname: `lista-de-compras-${slug(a.q.nombre || 'atleta')}.html`, what: 'Lista de compras descargada', fail: 'No se pudo preparar la lista de compras.' }); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
       const a = A(), id = el.dataset.id; a.activeDay = el.dataset.day; a.ui.menuView = 'dia'; collapsed.delete(id); saveCollapsed(); save(); go('plan/menu');
