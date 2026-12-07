@@ -2182,3 +2182,23 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
   /* :root y .meal-top suben la especificidad sobre el color de acento del modo claro (:root[data-pc-theme="light"] :is(… .meal-idx …)) */
   :root .meal.is-done .meal-top > .meal-idx { background: var(--ok); color: var(--bg); }
 }
+
+/* Menú diario › aportes del encabezado de cada comida (★ opción principal): cifras grandes y en negrita, macros con su color */
+.meal-target { font-size: 13px; }
+.meal-main { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 2px 14px; color: var(--text-2); }
+.meal-main .mm-l { font-weight: 500; }
+.meal-main .mm-v { font-size: 14.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.meal-main .mm-v b { font-weight: 700; }
+/* Modo claro: C y G en un tono más oscuro para que se lean sobre blanco (contraste ≥ 4,8:1); el color de los gráficos no cambia */
+:root[data-pc-theme="light"] .meal-main .mm-v.kcarb { color: #a85f1e !important; }
+:root[data-pc-theme="light"] .meal-main .mm-v.kg { color: #3f6fae !important; }
+/* Menú diario › subir / bajar la comida */
+.meal-mv { gap: 2px; }
+/* Celular: los aportes en su propio renglón y las flechas y el basurero arriba, junto al número (no en un renglón aparte) */
+@media (max-width: 640px) {
+  .meal-target { flex: 1 1 100%; text-align: left; }
+  .meal-main { justify-content: flex-start; }
+  .meal-top > :is(.meal-done, .meal-chev, .meal-idx) { order: -2; }
+  .meal-top > :is(.meal-mv, [data-action="delMeal"]) { order: -1; }
+  .meal-top > .meal-mv, .meal-top > [data-action="delMeal"]:not(.meal-mv + *) { margin-left: auto; }
+}

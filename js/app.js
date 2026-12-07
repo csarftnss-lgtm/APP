@@ -2851,7 +2851,7 @@
       // Tiempo de comida (m.name: Desayuno, Almuerzo…) y nombre de la comida (descripción de la opción ★ del Menú diario), enlazados.
       const si = exIndex(m), eo = m.options[si], dish = (eo && eo.title) || '', foods = optFoods(eo), nOpt = m.options.length;
       // El nombre ocupa todo el ancho del recuadro y crece hacia abajo si es largo, para que siempre se lea completo.
-      return `<article class="card dm-item">
+      return `<article class="card dm-item" data-meal-id="${m.id}">
         <div class="dm-name"><span class="meal-idx">${pad(i + 1)}</span>
           <div class="dm-names">
             <label class="dm-lab" for="dm-tm-${i}">Tiempo de comida</label>
@@ -3112,7 +3112,7 @@
     // Casilla «Lista» (m.listo): marca de trabajo del coach; la comida se ve en verde solo en pantalla (no se imprime ni
     // va al plan publicado). Es un botón y no un <input>, para que tocarla no pliegue la comida (toggleMeal).
     const done = !!m.listo, mName = esc(m.name || `la comida ${i + 1}`);
-    return `<section class="card meal ${col ? 'collapsed' : ''}${done ? ' is-done' : ''}" id="meal-${m.id}">
+    return `<section class="card meal ${col ? 'collapsed' : ''}${done ? ' is-done' : ''}" id="meal-${m.id}" data-meal-id="${m.id}">
       <div class="meal-top" data-action="toggleMeal" data-id="${m.id}">
         <button type="button" class="meal-done no-print" data-action="mealDone" data-m="${mi}" role="checkbox" aria-checked="${done}" aria-label="${mName}: lista" title="${done ? 'Lista. Toca para desmarcarla' : 'Marcar como lista'} (solo para ti: no se imprime ni la ve el cliente)">${done ? ic('check', 16) : ''}</button>
         <button type="button" class="meal-chev" aria-expanded="${!col}" aria-label="${col ? 'Mostrar' : 'Ocultar'} ${esc(m.name)}" title="${col ? 'Mostrar comida' : 'Ocultar comida'}">${ic('arrowDown', 16)}</button>
@@ -3121,9 +3121,13 @@
           <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}</div></div>
         <span class="spacer"></span>
         <div class="meal-target">
-          ${col || m.options.length > 1 ? `<div class="meal-main">★ Opción ${i + 1}.${(m.sel || 0) + 1}: <b>${fmt(main.kcal)} kcal</b> · P ${fmt(main.p)} · C ${fmt(main.c)} · G ${fmt(main.g)}</div>` : ''}
+          ${col || m.options.length > 1 ? `<div class="meal-main"><span class="mm-l">★ Opción ${i + 1}.${(m.sel || 0) + 1}</span><span class="mm-v kc"><b>${fmt(main.kcal)}</b> kcal</span><span class="mm-v kp">P <b>${fmt(main.p)}</b></span><span class="mm-v kcarb">C <b>${fmt(main.c)}</b></span><span class="mm-v kg">G <b>${fmt(main.g)}</b></span></div>` : ''}
         </div>
         ${clip ? `<button type="button" class="btn sm paste-btn no-print" data-action="pasteClip" data-m="${mi}" title="Pegar ${clip.kind === 'opt' ? 'en la opción visible si está vacía o, si no, como opción nueva de esta comida' : 'en la opción visible de esta comida'}: ${esc(clip.label)}">${ic('paste', 14)} Pegar ${clip.kind === 'opt' ? 'opción' : 'alimento'}</button>` : ''}
+        ${dt.meals.length > 1 ? `<span class="mv-pair meal-mv no-print" role="group" aria-label="Mover ${mName}">
+          <button type="button" class="btn sm ghost icon" data-action="moveMeal" data-i="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} title="${i ? `Subir: pasa a ser la comida ${pad(i)}` : 'Ya es la primera comida'}" aria-label="Subir ${mName}">${ic('arrowUp', 15)}</button>
+          <button type="button" class="btn sm ghost icon" data-action="moveMeal" data-i="${i}" data-d="1" ${i === dt.meals.length - 1 ? 'disabled' : ''} title="${i < dt.meals.length - 1 ? `Bajar: pasa a ser la comida ${pad(i + 2)}` : 'Ya es la última comida'}" aria-label="Bajar ${mName}">${ic('arrowDown', 15)}</button>
+        </span>` : ''}
         <button type="button" class="btn sm ghost icon danger no-print" data-action="delMeal" data-i="${i}" title="Eliminar esta comida" aria-label="Eliminar ${esc(m.name)}">${ic('trash', 15)}</button>
       </div>
       <div class="meal-content" ${col ? 'hidden' : ''}>
@@ -5893,9 +5897,16 @@
       const dt = activeDay(A()); const m = dt.meals[+el.dataset.i];
       confirmModal('Eliminar comida', `Se eliminará <b>${esc(m.name)}</b> y todas sus opciones de menú.`, () => { dt.meals.splice(+el.dataset.i, 1); closeModal(); commit(); });
     },
+    // Subir o bajar una comida (Menú diario y Distribución): se intercambia con la vecina y las dos cambian de número
+    // (01 ⇄ 02, opción 1.1 ⇄ 2.1) en todas partes. La comida movida queda en el mismo lugar de la pantalla (las demás se
+    // acomodan alrededor) y el foco sigue en su flecha.
     moveMeal(el) {
-      const dt = activeDay(A()); const i = +el.dataset.i, j = i + +el.dataset.d;
-      if (j < 0 || j >= dt.meals.length) return; [dt.meals[i], dt.meals[j]] = [dt.meals[j], dt.meals[i]]; commit();
+      const dt = activeDay(A()); const i = +el.dataset.i, d = +el.dataset.d, j = i + d;
+      if (j < 0 || j >= dt.meals.length) return;
+      const id = dt.meals[i].id, card = el.closest('[data-meal-id]'), y0 = card ? card.getBoundingClientRect().top : null;
+      [dt.meals[i], dt.meals[j]] = [dt.meals[j], dt.meals[i]]; commit();
+      const nc = card && document.querySelector(`[data-meal-id="${id}"]`); if (nc) window.scrollBy(0, nc.getBoundingClientRect().top - y0);
+      refocus(`[data-action="moveMeal"][data-i="${j}"][data-d="${d}"]`, `[data-action="moveMeal"][data-i="${j}"]`);
     },
 
     copyTo(el) {
