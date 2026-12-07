@@ -3267,18 +3267,18 @@
   }
   // Total semanal: gramos (y kg) si el alimento tiene gramos por porción en la base; si no, porciones; sin alimento de la
   // base, sin dato.
-  function shopQty(it) {
+  function shopQty(it, raw = false) {
     if (it.f && it.f.gpp) return { main: it.grams ? `${fmt(Math.round(it.grams))} g` : '—', sub: it.grams >= 1000 ? `≈ ${fmt(it.grams / 1000, 1)} kg` : '' };
-    if (it.f) return { main: it.por ? `${fmt(it.por, it.por % 1 ? 1 : 0)} × ${esc(it.f.porcion || 'porción')}` : '—', sub: '' };
+    if (it.f) return { main: it.por ? `${fmt(it.por, it.por % 1 ? 1 : 0)} × ${(raw ? String : esc)(it.f.porcion || 'porción')}` : '—', sub: '' };
     return { main: '—', sub: 'No está en la base de alimentos' };
   }
   const shopBy = (it) => [...it.by.values()].map((b) => { const v = it.f && it.f.gpp ? `${fmt(Math.round(b.grams))} g` : `${fmt(b.por, b.por % 1 ? 1 : 0)} porc.`;
     return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
-  const shopWeekTxt = (d) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${esc(dt.name)}`).join(' y ');
+  const shopWeekTxt = (d, raw = false) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${raw ? dt.name : esc(dt.name)}`).join(' y ');
   const SHOP_STORES = ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus', 'Feria'];
   // Hoja para imprimir: por tiempo de comida, con casilla, producto, marca, total semanal, formato y lugar (lo que falta
   // queda en blanco para escribirlo a mano) y unas filas libres al final.
-  function shopSheet(a) {
+  function shopSheet(a, inDoc = false) {
     const d = shopData(a), blank = (n) => '<tr><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(n);
     const gRow = (icn, name, extra = '') => `<tr class="shop-g"><td colspan="6"><span class="shs-gi">${ic(icn, 13)}</span>${name}${extra}</td></tr>`;
     const rows = d && d.groups.length ? d.groups.map((g) => gRow(g.icon, esc(g.name), ` <span class="shs-gn">· ${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span>`)
@@ -3286,7 +3286,7 @@
         return `<tr><td><span class="shop-box"></span></td><td>${esc(it.name)}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${q.main}</b>${q.sub ? `<div class="shs-also">${q.sub}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
       + gRow('plus', 'Otros') + blank(4) : blank(22);
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="shop-hi">${ic(icn, 11)}</span>${l}</th>`;
-    return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">Lista de compras · semanal</div><h2 class="pd-h">${esc(a.q.nombre || 'Atleta')}</h2></div>
+    return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">${inDoc ? 'Lista de compras' : 'Lista de compras · semanal'}</div><h2 class="pd-h">${inDoc ? 'Compra semanal' : esc(a.q.nombre || 'Atleta')}</h2></div>
       <div class="pm-targets">Semana del ________ al ________${d && d.dts.length ? `<br>Para 7 días: ${shopWeekTxt(d)}` : ''}</div></div>
       <table class="shop-t"><thead><tr><th></th><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'r')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead><tbody>${rows}</tbody></table>
       ${d && d.groups.length ? '<div class="shop-note">Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.</div>' : ''}</div>`;
@@ -3329,6 +3329,9 @@
         <tbody>${g.items.map(row).join('')}</tbody></table></div></section>`).join('');
     return `<section class="card mt16 shop-card">${head}<div class="card-body">
       ${kpis}
+      ${(() => { const on = docOn(a, 'compras'); return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="compras" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+        <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="compras">${ic('eye', 14)} Ver en la vista previa</a>
+        <span class="small muted">${on ? 'Va después de las minutas y antes del Intercambio de porciones, como en el Menú diario.' : 'Este atleta no la recibe en el documento.'}</span></div>`; })()}
       <div class="mt16">${days}</div>
       <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
       ${notes}
@@ -4927,7 +4930,7 @@
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
     const partIc = (k) => { if (k.startsWith('min:')) { const dt = a.dayTypes.find((x) => `min:${x.id}` === k); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
-      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
       if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
@@ -5197,7 +5200,7 @@
     <tbody>${tb.rows.map((r) => `<tr>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['min', 'Minuta ejemplo'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['min', 'Minuta ejemplo'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -5296,12 +5299,13 @@
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
         + land
+        + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)));
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
-    const html = { planif, cal: calHtml, min: minutas, inter: exchangeDocHtml(a), dist: dist + notes, seg };
+    const html = { planif, cal: calHtml, min: minutas, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
@@ -5577,6 +5581,28 @@
         .concat([{ columns: [tbl(h1), tbl(h2)], columnGap: 18 }, { text: `Cada fila es 1 porción y equivale a cualquier otra de esta tabla: por ejemplo, ${exExample(g)}.`, fontSize: 8, color: '#444', margin: [0, 6, 0, 0] }]) });
     });
 
+    // Lista de compras (como la hoja de la pestaña): por tiempo de comida con su ícono, casilla, producto, marca, total
+    // semanal, formato y lugar (lo vacío queda para escribir a mano) y 4 filas «Otros». Cada tiempo de comida es una tabla
+    // con su título como encabezado: el título nunca queda solo al pie de una hoja y, si la tabla sigue en la hoja
+    // siguiente, se repite. «Otros» va entero (título y sus 4 filas), para que no pase una fila en blanco suelta.
+    const sd = shopData(a), sIc = (n, sz = 9, col = DOC.acc) => ({ svg: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`, width: sz });
+    const sBox = () => ({ svg: '<svg width="8" height="8" viewBox="0 0 8 8"><rect x="0.5" y="0.5" width="7" height="7" rx="1.3" fill="none" stroke="#8a8a86" stroke-width="0.9"/></svg>', width: 8, margin: [0, 1, 0, 0] }); // un nodo por celda: pdfmake guarda la posición en el nodo
+    const sW = [9, '*', 78, 62, 92, 64];
+    const sTh = (icn, t) => ({ columns: [sIc(icn, 8), { text: t, width: 'auto' }], columnGap: 3, style: 'th', fillColor: '#f3f3f3' });
+    const sGroup = (icn, name, n) => [{ colSpan: 6, columns: [sIc(icn, 10), { text: [{ text: name, bold: true, fontSize: 10, color: '#111' }].concat(n != null ? [{ text: `  · ${n} ${n === 1 ? 'producto' : 'productos'}`, fontSize: 8, color: '#777' }] : []), width: '*' }], columnGap: 6, margin: [0, 7, 0, 1] }, {}, {}, {}, {}, {}];
+    const sBlank = () => [sBox(), { text: ' ', margin: [0, 4, 0, 4] }, '', '', '', ''];
+    const sLay = (head) => Object.assign({}, lines, { hLineWidth: (i) => (i === 0 ? 0 : head && i === 1 ? 1.2 : 0.5), hLineColor: (i) => (head && i === 1 ? DOC.acc : '#e3e3e3'), paddingTop: () => 3, paddingBottom: () => 3 });
+    const sTable = (body, keep) => ({ table: { headerRows: 1, keepWithHeaderRows: keep, dontBreakRows: true, widths: sW, body }, layout: sLay(true), fontSize: 8.5 });
+    const sTables = [{ table: { widths: sW, body: [[{ text: '', style: 'th', fillColor: '#f3f3f3' }, th('Producto'), sTh('tag', 'Marca'), th('Total semanal', 'right'), sTh('box', 'Formato comercial'), sTh('store', 'Lugar')]] }, layout: Object.assign({}, lines, { hLineWidth: () => 0 }), fontSize: 8.5 }];
+    if (sd && sd.groups.length) {
+      sd.groups.forEach((g) => sTables.push(sTable([sGroup(g.icon, str(g.name), g.items.length)].concat(g.items.map((it) => { const v = sd.c(it.key), q = shopQty(it, true);
+        return [sBox(), { stack: [{ text: str(it.name) }].concat(it.groups.length > 1 ? [{ text: `También en ${it.groups.slice(1).map((x) => str(x.name)).join(', ')}`, fontSize: 7, color: '#777' }] : []) },
+          str(v.marca), { stack: [{ text: q.main, bold: true, noWrap: true }].concat(q.sub ? [{ text: q.sub, fontSize: 7, color: '#777' }] : []), alignment: 'right' }, str(v.formato), str(v.lugar)]; })), 1)));
+      sTables.push(sTable([sGroup('plus', 'Otros', null)].concat([0, 1, 2, 3].map(sBlank)), 4));
+    } else sTables.push({ table: { dontBreakRows: true, widths: sW, body: Array.from({ length: 22 }, sBlank) }, layout: sLay(false), fontSize: 8.5 });
+    const compras = dayHead('Lista de compras', 'Compra semanal', `Semana del ________ al ________${sd && sd.dts.length ? `\nPara 7 días: ${shopWeekTxt(sd, true)}` : ''}`).concat(sTables)
+      .concat(sd && sd.groups.length ? [{ text: 'Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.', fontSize: 7.5, color: '#666', margin: [0, 8, 0, 0] }] : []);
+
     // 4 · Distribución de las comidas
     const dist = [];
     a.dayTypes.forEach((dt) => {
@@ -5622,7 +5648,7 @@
         layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#e3e3e3', paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 7, paddingBottom: () => 7 }, fontSize: 11 },
     ];
     // Cada apartado parte en hoja nueva: horizontal la minuta, vertical los demás.
-    const nodes = { planif, cal: calPdf, min: minutas, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    const nodes = { planif, cal: calPdf, min: minutas, compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -6593,7 +6619,7 @@
       setTimeout(() => $('#m-note')?.focus(), 30);
     },
     // Desde Menú diario › Intercambio de porciones: abre Descargar planificación en su hoja.
-    exPreview(el, ev) { if (ev) ev.preventDefault(); go('plan/minuta'); setTimeout(() => { const t = document.querySelector('.mn-part[data-part="inter"]'); if (t) t.scrollIntoView({ block: 'start' }); }, 120); },
+    exPreview(el, ev) { if (ev) ev.preventDefault(); const k = (el && el.dataset.k) || 'inter'; go('plan/minuta'); setTimeout(() => { const t = document.querySelector(`.mn-part[data-part="${CSS.escape(k)}"]`); if (t) t.scrollIntoView({ block: 'start' }); }, 120); },
     docJump(el) { const t = document.querySelector(`.mn-part[data-part="${CSS.escape(el.dataset.k)}"]`); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); },
     docAll(el) { const a = A(); a.ui.docOff = el.dataset.v === '1' ? [] : docParts(a).map(([k]) => k); save(); render(); },
 
