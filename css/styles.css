@@ -2343,10 +2343,15 @@ label.mn-opt:hover { border-color: var(--border-2); }
 @media print { .mn-panel, .mn-info { display: none !important; } }
 
 /* Panel de calorías bajo el gráfico del proceso: muestra de la leyenda y separador de la tarjeta flotante. */
+.legend i.pstep { width: 14px; height: 3px; border-radius: 2px; background: var(--vz-3) !important; }
 .legend i.kstep { width: 14px; height: 9px; border-radius: 0; background: linear-gradient(#e9a262 0 2.5px, transparent 2.5px 6.5px, #3d7fe6 6.5px 9px) !important; }
 .cx-tip .cx-sep { margin: 7px 0 3px; padding-top: 6px; border-top: 1px solid var(--border-2); font-size: 11.5px; color: var(--muted); }
 .cx-tip .cx-r i.dots { height: 0; border-top: 2.5px dotted var(--chart-label); border-radius: 0; }
 .cx-tip .cx-r.cx-diff { color: var(--muted); }
+/* La tarjeta flotante nunca pasa del ancho del gráfico (celular): los nombres largos bajan de línea, las cifras no. */
+.chart-box .cx-tip { max-width: 100%; box-sizing: border-box; }
+.cx-tip .cx-r { white-space: normal; }
+.cx-tip .cx-r b { white-space: nowrap; }
 .cx-tip .cx-r.cx-diff b { color: var(--tip-ink); }
 /* Tabla «Etapas del proceso»: kcal del plan con la inicial del tipo de día en su color. */
 .kc-cell > div { line-height: 1.5; }
