@@ -1529,8 +1529,6 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .stage-table summary { cursor: pointer; color: var(--text-2); font-size: 13px; }
 .stage-table summary:hover { color: var(--text); }
 @media (max-width: 640px) {
-  .stage-chart .chart-box { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .stage-chart .chart-box svg { min-width: 620px; }
   .vgroup-l { min-width: 100%; }
 }
 

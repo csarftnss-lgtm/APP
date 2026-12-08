@@ -2046,6 +2046,7 @@
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
+    chartFit();
     if (document.querySelector('.mn-land')) fitPreviewSheets();
     if (scrollers) {
       [...$('#app').querySelectorAll(SCROLLERS)].forEach((el, i) => { if (scrollers[i]) { el.scrollLeft = scrollers[i][0]; el.scrollTop = scrollers[i][1]; } });
@@ -3815,7 +3816,7 @@
     <section class="card mt16">
       <div class="card-head">${chIc('ruler')}<h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
         ${SEL('ui.chartMetric', metrics.map((x) => [x[0], x[1]]), { attrs: 'style="width:auto;height:32px"' })}</div>
-      <div class="card-body">${mPts.length ? chartSVG([bodySeries(mPts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, unit: bodyUnit(mdef) }) : '<div class="muted center" style="padding:30px">Registra pliegues o perímetros en el “Registro diario de peso” dentro de las fechas de esta etapa para ver la tendencia (se grafica el promedio de cada semana).</div>'}</div>
+      <div class="card-body">${mPts.length ? chartSVG([bodySeries(mPts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, unit: bodyUnit(mdef), key: 'body' }) : '<div class="muted center" style="padding:30px">Registra pliegues o perímetros en el “Registro diario de peso” dentro de las fechas de esta etapa para ver la tendencia (se grafica el promedio de cada semana).</div>'}</div>
     </section>`;
   }
 
@@ -3912,13 +3913,13 @@
     const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, long: `E${x.i + 1} · ${x.s.tipo}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
     const lines = weightLines(a, ks, Math.min(...byStart.map((x) => minWeighs(x.s))), show);
     const goals = !show('goal') ? [] : byStart.filter((x) => x.s.inicio <= today).map((x) => { const p0 = stageP0(a, x.s, stageNow(a, x.s).sk).p0; return p0 != null ? stageGoalSeries(a, x.s, p0, ks, `E${x.i + 1} · `) : null; }).filter(Boolean);
-    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', marks: show('marks') ? marks : [], xFrom: show('marks') && marks.length ? Math.min(...marks.map((m) => m.x)) : null, steps: show('kcal') ? kcalSteps(a, byStart) : null }) : null };
+    return { marks, svg: lines ? chartSVG([...goals, ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', key: 'weight', marks: show('marks') ? marks : [], xFrom: show('marks') && marks.length ? Math.min(...marks.map((m) => m.x)) : null, steps: show('kcal') ? kcalSteps(a, byStart) : null }) : null };
   }
   // Composición corporal por semana (la medida elegida en el Panel, a.ui.chartMetric) en las semanas ks.
   function bodyChart(a, ks, marks) {
     const metrics = bodyMetrics(absNav(ks.map((k) => weekMeasures(a, k)))), mdef = metrics.find((x) => x[0] === (a.ui.chartMetric || 'abd')) || metrics[0];
     const pts = ks.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekName(a, k), head: `${weekName(a, k)} · ${weekRangeTxt(a, k)}` })).filter((pt) => pt.y != null);
-    return { metrics, mdef, svg: pts.length ? chartSVG([bodySeries(pts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, marks, unit: bodyUnit(mdef) }) : null };
+    return { metrics, mdef, svg: pts.length ? chartSVG([bodySeries(pts, mdef)], { fmtY: (v) => fmt(v, 1), height: 220, marks, unit: bodyUnit(mdef), key: 'body' }) : null };
   }
   // Panel de todo el proceso: desde la semana previa a la primera etapa hasta la semana de hoy (o la última, si el proceso
   // ya terminó). Las semanas y las etapas nuevas se suman solas, porque salen de las fechas de las etapas (timeline).
@@ -4022,7 +4023,7 @@
   function weightChart(a, ks, p0, s, show = () => true) {
     if (!ks) ks = Array.from({ length: weekCount(a) + 1 }, (_, k) => k);
     const lines = weightLines(a, ks, minWeighs(s), show); if (!lines) return NO_WEIGHTS;
-    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg' });
+    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', key: 'weight' });
   }
   const NO_WEIGHTS = '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
   // ---- Qué se ve en el gráfico del peso (Panel y PDF) ----
@@ -4073,8 +4074,8 @@
   // tardar en esa fecha (para que se vea la línea de la primera etapa aunque los datos visibles empiecen después).
   // Gráficos de línea del Panel (peso y composición corporal): la meta como franja rayada, la marca «Hoy», el último
   // valor de las series con `last`, el nombre de cada etapa en una pastilla (marks) y una tarjeta flotante con los datos
-  // del día al pasar el mouse o tocar (cxShow; los datos quedan en CX, no en el HTML). En pantallas angostas (< 640 px) se
-  // dibuja con menos ancho y letra más grande, para que se lea sin zoom; al cruzar ese ancho se vuelve a dibujar.
+  // del día al pasar el mouse o tocar (cxShow; los datos quedan en CX, no en el HTML). Se dibuja al ancho real de su
+  // recuadro (fitBox, abajo); bajo 560 px va más bajo, con márgenes chicos y el subtítulo corto en las calorías.
   // Con CH_PRINT > 0 (mientras se arma el informe en PDF) es el mismo dibujo, siempre ancho, sin «Hoy» ni tarjeta flotante;
   // printSvg cambia sus colores por los de PRINT_COLORS.
   // marks: líneas verticales con nombre ({ x, label, long?, title }), p. ej. el inicio de cada etapa. xFrom: el eje x parte
@@ -4085,18 +4086,45 @@
   // unit: unidad de la tarjeta flotante y del último valor. head: título de la tarjeta (si no, el día).
   let CH_PRINT = 0;
   const CX = new Map(); let cxN = 0;
-  const chartNarrow = () => window.innerWidth < 640;
-  let chartWasNarrow = chartNarrow();
+  // Gráficos al ancho real (pedido del usuario: al cambiar el zoom del navegador, el gráfico cambia de tamaño como el resto).
+  // En la pantalla cada gráfico se dibuja con el ancho que mide su recuadro: 1 unidad del SVG = 1 px, así la letra, los
+  // márgenes y el alto quedan en px como en el resto de la app. El recuadro (.chart-box[data-fit]) sabe cómo dibujarse
+  // (FIT) y con qué ancho se dibujó (data-w); chartFit lo vuelve a dibujar si su ancho cambió: al terminar render y, con
+  // el ResizeObserver, al cambiar el zoom, la ventana o el panel lateral. fitGuess recuerda el último ancho de cada clase
+  // de gráfico (key) para acertar desde el primer dibujo. El informe en PDF (CH_PRINT) no cambia: siempre 1000 de ancho.
+  const FIT = new Map(), fitGuess = new Map(); let fitN = 0, fitRaf = 0;
+  const fitRO = window.ResizeObserver ? new ResizeObserver((es) => {
+    if (!fitRaf && es.some((e) => Math.abs(Math.round(e.contentRect.width) - +e.target.dataset.w) > 1)) fitRaf = requestAnimationFrame(() => { fitRaf = 0; chartFit(); });
+  }) : null;
+  function fitBox(key, draw) { const fid = `f${++fitN}`; FIT.set(fid, { key, draw }); return draw(fitGuess.get(key) || 1000, fid); }
+  const fitAttrs = (fid, W) => (fid ? ` data-fit="${fid}" data-w="${W}"` : '');
+  function chartFit() {
+    const live = new Set();
+    document.querySelectorAll('.chart-box[data-fit]').forEach((box) => {
+      const fid = box.dataset.fit, f = FIT.get(fid), w = Math.round(box.getBoundingClientRect().width); live.add(fid);
+      if (!f || w < 120) return; // oculto (pestaña o sección cerrada): se dibuja al verse
+      fitGuess.set(f.key, w);
+      if (Math.abs(w - +box.dataset.w) <= 1) return;
+      if (box.dataset.cx) CX.delete(box.dataset.cx);
+      box.outerHTML = f.draw(w, fid);
+    });
+    FIT.forEach((_, k) => { if (!live.has(k)) FIT.delete(k); });
+    if (fitRO) { fitRO.disconnect(); document.querySelectorAll('.chart-box[data-fit]').forEach((b) => fitRO.observe(b)); }
+  }
   function chartSVG(series, opts = {}) {
-    const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '', steps = null } = opts, prn = CH_PRINT > 0;
-    const narrow = !prn && chartNarrow(), fs = narrow ? 14 : prn ? 12 : 11;
-    const W = narrow ? 440 : 1000, H = narrow ? Math.round(height * 0.95) : height, L = narrow ? 46 : 52, R = narrow ? 10 : 18, B = narrow ? 34 : 30;
+    if (CH_PRINT > 0) return chartDraw(series, opts, 1000, null);
+    return fitBox(opts.key || 'chart', (w, fid) => chartDraw(series, opts, w, fid));
+  }
+  function chartDraw(series, opts, W, fid) {
+    const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '', steps = null } = opts, prn = !fid;
+    const narrow = !prn && W < 560, fs = 12;
+    const H = narrow ? Math.round(height * 0.8) : height, L = narrow ? 48 : 52, R = narrow ? 10 : 18, B = narrow ? 32 : 30;
     const all = series.flatMap((x) => x.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
     let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
     if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
     if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
-    const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1, Tp = hasNow ? (narrow ? 34 : 30) : 14;
+    const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1, Tp = hasNow ? 30 : 14;
     let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
     const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
     const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
@@ -4107,7 +4135,7 @@
       return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="${h / 2}" fill="${bg}"/><text x="${(x + w / 2).toFixed(1)}" y="${(y + size + 2.5).toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${ink}">${esc(txt)}</text>`; };
     let g = '';
     for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 10}" y="${sy(y) + 4}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmtY(y)}</text>`; }
-    const ticks = narrow ? 4 : 7;
+    const ticks = prn ? 7 : clamp(Math.round((W - L - R) / 120), 4, 10); // una fecha cada ~120 px
     for (let i = 0; i <= ticks; i++) { const x = x0 + ((x1 - x0) * i) / ticks; g += `<text x="${clamp(sx(x), L + 14, W - R - 14)}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(x)), true)}</text>`; }
     // Inicio de cada etapa: línea punteada y su nombre en una pastilla («E2 · Mini cut» si cabe antes de la siguiente; si no, «E2»).
     const mk = marks.filter((m) => m.x >= x0 && m.x <= x1).sort((p, q) => p.x - q.x);
@@ -4119,11 +4147,11 @@
     // semana punteado. Las líneas de inicio de etapa y de hoy siguen hasta abajo, para leer el peso y las kcal en la misma fecha.
     let KH = 0, kB = H - B, kRows = [];
     if (steps && steps.rows.length) {
-      KH = narrow ? 178 : prn ? 180 : 150; const kTop = H + 8, kT0 = kTop + fs + 16; kB = H + KH - 12;
+      KH = prn ? 180 : narrow ? 160 : 150; const kTop = H + 8, kT0 = kTop + fs + 16; kB = H + KH - 12;
       const vs = steps.rows.flatMap((r) => r.segs.map((q) => q.v)).filter((v) => v != null); let k0 = Math.min(...vs), k1 = Math.max(...vs);
       const kp = Math.max((k1 - k0) * 0.3, 120); k0 -= kp; k1 += kp;
       const sk = (v) => kT0 + (1 - (v - k0) / (k1 - k0)) * (kB - kT0), cx = (v) => clamp(sx(v), L, W - R);
-      g += `<line x1="${L}" x2="${W - R}" y1="${kTop}" y2="${kTop}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L}" y="${kTop + fs + 6}" font-size="${fs}" font-weight="600" fill="var(--text-2)">Calorías del plan <tspan font-weight="400" fill="var(--chart-label)">· kcal/día${narrow ? '' : ' de cada tipo de día y mantenimiento'}</tspan></text>`;
+      g += `<line x1="${L}" x2="${W - R}" y1="${kTop}" y2="${kTop}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L}" y="${kTop + fs + 6}" font-size="${fs}" font-weight="600" fill="var(--text-2)">Calorías del plan <tspan font-weight="400" fill="var(--chart-label)">· kcal/día${prn || W - L - R >= 480 ? ' de cada tipo de día y mantenimiento' : ''}</tspan></text>`;
       const st = [50, 100, 200, 250, 500, 1000].find((x) => (k1 - k0) / x <= 4) || 1000;
       for (let v = Math.ceil(k0 / st) * st; v <= k1; v += st) g += `<line x1="${L}" x2="${W - R}" y1="${sk(v).toFixed(1)}" y2="${sk(v).toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="2 4"/><text x="${L - 10}" y="${(sk(v) + 4).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmt(v)}</text>`;
       mk.forEach((m) => { const x = sx(m.x).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${kT0 - 6}" y2="${kB}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>`; });
@@ -4168,7 +4196,7 @@
     if (!prn) CX.set(id, { W, H, Tp, B, gB: kB, k: kRows, unit, day: sx(x0 + 86400000) - sx(x0), s: series.filter((x) => x.pts.length && x.name).map((x) => ({ n: x.name, c: col(x), t: x.type,
       p: [...x.pts].sort((p, q) => p.x - q.x).map((p) => ({ x: +sx(p.x).toFixed(1), y: +sy(p.y).toFixed(1), v: x.tipDec != null ? fmt(p.y, x.tipDec) : fmtY(p.y), r0: p.y, r1: p.y2, d: p.head || dl(p.x) })) })) });
     if (CX.size > 30) CX.delete(CX.keys().next().value);
-    return `<div class="chart-box"${prn ? '' : ` data-cx="${id}"`}><svg viewBox="0 0 ${W} ${H + KH}" role="img" aria-label="Gráfico"><defs>${defs}</defs>${g}${body}${top}</svg></div>`;
+    return `<div class="chart-box"${prn ? '' : ` data-cx="${id}"`}${fitAttrs(fid, W)}><svg viewBox="0 0 ${W} ${H + KH}" role="img" aria-label="Gráfico"><defs>${defs}</defs>${g}${body}${top}</svg></div>`;
   }
   // Tarjeta flotante de los gráficos: con el mouse sigue al puntero; al tocar se muestra en ese día y sigue al dedo si se
   // desliza de lado. Se cierra al salir del gráfico o al tocar fuera.
@@ -4545,43 +4573,49 @@
     return out;
   }
   // Gráfico de la etapa: un panel por unidad con el mismo eje de tiempo, etiqueta directa al final de cada línea.
+  // Cada panel se dibuja al ancho real de su recuadro (fitBox); bajo 560 px la etiqueta solo lleva el valor (el color
+  // de cada variable está en los botones de arriba) y el panel va más bajo.
   function stageChartSVG(a, s, series) {
-    const days = Math.max(1, daysBetween(s.inicio, s.fin)), W = 1000, L = 52, R = 190, Tp = 12, B = 26;
-    const sx = (t) => L + (t / days) * (W - L - R);
-    const ticks = Math.min(7, days);
     return VAR_GROUPS.filter(([g]) => series.some((x) => x.grp === g)).map(([g, gl, unit]) => {
       const ser = series.filter((x) => x.grp === g), all = ser.flatMap((x) => x.pts.flatMap((p) => (p.v2 != null ? [p.v, p.v2] : [p.v])));
       if (!all.length) return `<div class="sm-panel"><div class="sm-title">${gl} <span class="muted">· ${unit}</span></div><div class="muted small" style="padding:14px 0">Sin datos en estas fechas. Se anotan en «Registro diario de peso».</div></div>`;
-      const H = g === 'peso' ? 220 : 170;
-      let y0 = Math.min(...all), y1 = Math.max(...all);
-      if (g === 'esc') { y0 = 0; y1 = 5; } else { const pad = (y1 - y0) * 0.12 || Math.max(1, Math.abs(y1) * 0.02); y0 -= pad; y1 += pad; if (g === 'pasos') y0 = Math.max(0, y0); }
-      const sy = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (H - Tp - B);
-      const dec = g === 'pasos' ? 0 : 1;
-      let grid = '';
-      const nT = g === 'esc' ? 5 : 4;
-      for (let i = 0; i <= nT; i++) { const v = y0 + ((y1 - y0) * i) / nT; grid += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 8}" y="${sy(v) + 4}" text-anchor="end" font-size="11" fill="var(--chart-label)">${fmt(v, g === 'esc' ? 0 : dec)}</text>`; }
-      for (let i = 0; i <= ticks; i++) { const t = Math.round((days * i) / ticks); grid += `<text x="${sx(t)}" y="${H - 8}" text-anchor="middle" font-size="11" fill="var(--chart-label)">${fmtDate(addDays(s.inicio, t), true)}</text>`; }
-      // Etiquetas al final de cada línea, separadas para que no se pisen.
-      const labs = ser.filter((x) => x.pts.length).map((x) => { const lp = x.pts[x.pts.length - 1]; return { x, lp, y: sy(lp.v2 != null ? (lp.v + lp.v2) / 2 : lp.v), v: lp.v }; }).sort((p, q) => p.y - q.y);
-      for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 14) labs[i].y = labs[i - 1].y + 14;
-      const over = labs.length ? labs[labs.length - 1].y - (H - B) : 0; if (over > 0) labs.forEach((l) => { l.y -= over; });
-      const marks = ser.map((x) => {
-        if (!x.pts.length) return '';
-        const col = varColor(x.id), d = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
-        if (x.band) {
-          const top = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v2).toFixed(1)}`).join(' '), back = [...x.pts].reverse().map((p) => `L${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
-          return `<defs><pattern id="sh-${s.id}-${g}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--text)" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text)" stroke-opacity=".2" stroke-width="1.6"/></pattern></defs><path d="${top} ${back} Z" fill="url(#sh-${s.id}-${g})" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${top}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`
-            + x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy((p.v + p.v2) / 2).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
-        }
-        const line = `<path d="${d}" fill="none" stroke="${col}" stroke-width="${x.dash ? 1.5 : 2}" ${x.dash ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
-        const pts = x.dash ? '' : x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="${s.chart.modo === 'dia' ? 3 : 4}" fill="${col}" stroke="var(--surface)" stroke-width="2"/>`).join('');
-        const hit = x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
-        return line + pts + hit;
-      }).join('');
-      const tags = labs.map((l) => `<rect x="${W - R + 10}" y="${l.y - 4}" width="10" height="${l.x.band ? 8 : l.x.dash ? 2 : 8}" rx="2" fill="${l.x.band ? 'var(--text-2)' : varColor(l.x.id)}"${l.x.band ? ' fill-opacity=".35"' : ''}/><text x="${W - R + 26}" y="${l.y + 4}" font-size="12" fill="var(--text-2)">${esc(l.x.id === 'obj' ? (l.x.band ? l.x.label : 'Objetivo') : l.x.id === 'ma14' ? '14 días' : l.x.label)} ${l.x.band ? `${fmt(l.lp.v, dec)}–${fmt(l.lp.v2, dec)}` : fmt(l.v, dec)}</text>`).join('');
       return `<div class="sm-panel"><div class="sm-title">${gl} <span class="muted">· ${unit}</span></div>
-        <div class="chart-box"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(gl)}: ${esc(ser.map((x) => x.label).join(', '))}">${grid}${marks}${tags}</svg></div></div>`;
+        ${fitBox('stage', (W, fid) => stagePanelSvg(s, g, gl, ser, all, W, fid))}</div>`;
     }).join('');
+  }
+  function stagePanelSvg(s, g, gl, ser, all, W, fid) {
+    const days = Math.max(1, daysBetween(s.inicio, s.fin)), narrow = W < 560, L = 52, R = narrow ? 100 : 190, Tp = 12, B = 26;
+    const sx = (t) => L + (t / days) * (W - L - R);
+    const ticks = Math.min(clamp(Math.round((W - L - R) / 120), 2, 8), days);
+    const H = Math.round((g === 'peso' ? 220 : 170) * (narrow ? 0.85 : 1));
+    let y0 = Math.min(...all), y1 = Math.max(...all);
+    if (g === 'esc') { y0 = 0; y1 = 5; } else { const pad = (y1 - y0) * 0.12 || Math.max(1, Math.abs(y1) * 0.02); y0 -= pad; y1 += pad; if (g === 'pasos') y0 = Math.max(0, y0); }
+    const sy = (v) => Tp + (1 - (v - y0) / (y1 - y0)) * (H - Tp - B);
+    const dec = g === 'pasos' ? 0 : 1;
+    let grid = '';
+    const nT = g === 'esc' ? 5 : 4;
+    for (let i = 0; i <= nT; i++) { const v = y0 + ((y1 - y0) * i) / nT; grid += `<line x1="${L}" x2="${W - R}" y1="${sy(v)}" y2="${sy(v)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 8}" y="${sy(v) + 4}" text-anchor="end" font-size="12" fill="var(--chart-label)">${fmt(v, g === 'esc' ? 0 : dec)}</text>`; }
+    for (let i = 0; i <= ticks; i++) { const t = Math.round((days * i) / ticks); grid += `<text x="${clamp(sx(t), L + 16, W - R - 16)}" y="${H - 8}" text-anchor="middle" font-size="12" fill="var(--chart-label)">${fmtDate(addDays(s.inicio, t), true)}</text>`; }
+    // Etiquetas al final de cada línea, separadas para que no se pisen.
+    const labs = ser.filter((x) => x.pts.length).map((x) => { const lp = x.pts[x.pts.length - 1]; return { x, lp, y: sy(lp.v2 != null ? (lp.v + lp.v2) / 2 : lp.v), v: lp.v }; }).sort((p, q) => p.y - q.y);
+    for (let i = 1; i < labs.length; i++) if (labs[i].y - labs[i - 1].y < 15) labs[i].y = labs[i - 1].y + 15;
+    const over = labs.length ? labs[labs.length - 1].y - (H - B) : 0; if (over > 0) labs.forEach((l) => { l.y -= over; });
+    const marks = ser.map((x) => {
+      if (!x.pts.length) return '';
+      const col = varColor(x.id), d = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
+      if (x.band) {
+        const top = x.pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.t).toFixed(1)},${sy(p.v2).toFixed(1)}`).join(' '), back = [...x.pts].reverse().map((p) => `L${sx(p.t).toFixed(1)},${sy(p.v).toFixed(1)}`).join(' ');
+        return `<defs><pattern id="sh-${s.id}-${g}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="var(--text)" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--text)" stroke-opacity=".2" stroke-width="1.6"/></pattern></defs><path d="${top} ${back} Z" fill="url(#sh-${s.id}-${g})" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${top}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`
+          + x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy((p.v + p.v2) / 2).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
+      }
+      const line = `<path d="${d}" fill="none" stroke="${col}" stroke-width="${x.dash ? 1.5 : 2}" ${x.dash ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>`;
+      const pts = x.dash ? '' : x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="${s.chart.modo === 'dia' ? 3 : 4}" fill="${col}" stroke="var(--surface)" stroke-width="2"/>`).join('');
+      const hit = x.pts.map((p) => `<circle cx="${sx(p.t).toFixed(1)}" cy="${sy(p.v).toFixed(1)}" r="10" fill="transparent"><title>${esc(p.tip)}</title></circle>`).join('');
+      return line + pts + hit;
+    }).join('');
+    const tags = labs.map((l) => { const name = l.x.id === 'obj' ? (l.x.band ? l.x.label : 'Objetivo') : l.x.id === 'ma14' ? '14 días' : l.x.label, val = l.x.band ? `${fmt(l.lp.v, dec)}–${fmt(l.lp.v2, dec)}` : fmt(l.v, dec);
+      return `<rect x="${W - R + 10}" y="${l.y - 4}" width="10" height="${l.x.band ? 8 : l.x.dash ? 2 : 8}" rx="2" fill="${l.x.band ? 'var(--text-2)' : varColor(l.x.id)}"${l.x.band ? ' fill-opacity=".35"' : ''}/><text x="${W - R + 26}" y="${l.y + 4}" font-size="12" fill="var(--text-2)">${narrow ? '' : esc(name) + ' '}${val}${narrow ? `<title>${esc(name)}</title>` : ''}</text>`; }).join('');
+    return `<div class="chart-box"${fitAttrs(fid, W)}><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(gl)}: ${esc(ser.map((x) => x.label).join(', '))}">${grid}${marks}${tags}</svg></div>`;
   }
   // Tabla con los mismos datos del gráfico (también sirve cuando los colores no se distinguen bien).
   function stageTable(s, series) {
@@ -6949,7 +6983,7 @@
   });
   window.addEventListener('scroll', () => { if (FD.el) ddPos(); }, { passive: true, capture: true });
   window.addEventListener('resize', () => { if (FD.el) ddPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); }
-    if (chartNarrow() !== chartWasNarrow) { chartWasNarrow = chartNarrow(); if (document.querySelector('.chart-box[data-cx]')) render(); } });
+    if (!fitRO) chartFit(); });
   document.addEventListener('change', (ev) => {
     if (!CAL || !ev.target.closest || !ev.target.closest('#cal-pop')) return;
     if (ev.target.id === 'cal-m') CAL.m = +ev.target.value; else if (ev.target.id === 'cal-y') CAL.y = +ev.target.value; else return;
