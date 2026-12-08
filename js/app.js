@@ -3755,6 +3755,9 @@
     const mdef = metrics.find((x) => x[0] === metric) || metrics[0];
     const mPts = sk.map((k) => ({ x: parseISO(weekStart(a, k)).getTime(), y: mdef[2](weekMeasures(a, k)), label: weekLabel(a, k), head: `${weekLabel(a, k)} · ${weekRangeTxt(a, k)}` })).filter((pt) => pt.y != null);
     const rows = ks.map((k) => panelWeekRow(a, k, cw)).join('');
+    // Gráfico del peso con las calorías del plan de la etapa y sus pasos de cada día (paneles bajo las fechas).
+    const wc = weightChart(a, ks, p0, s, chartShow(a)), kcAny = stageKcal(a, s).types.length > 0;
+    const psAny = ks.some((k) => weekDays(a, k).some((d) => d <= todayISO() && num(dailyOf(a, d).pasos) != null));
     let diffCell;
     if (loss) {
       const x = l != null ? Math.round(-l * 100) / 100 : null, has = x != null && r;
@@ -3810,8 +3813,9 @@
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('chart')}<h3>Evolución del peso · E${sel.i + 1}</h3><span class="spacer"></span>
-        ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta de la recuperación' : 'Trayectoria objetivo', bandMode(s) === 'line' ? '<i class="dash"></i>' : '<i class="band"></i>']])}</div>
-      <div class="card-body">${weightChart(a, ks, p0, s, chartShow(a))}</div>
+        ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta de la recuperación' : 'Trayectoria objetivo', bandMode(s) === 'line' ? '<i class="dash"></i>' : '<i class="band"></i>'],
+          ...(kcAny ? [['kcal', 'Kcal por tipo de día', '<i class="kstep"></i>']] : []), ...(psAny ? [['pasos', 'Pasos diarios', '<i class="pstep"></i>']] : [])])}</div>
+      <div class="card-body">${wc}${((sk, sp) => (wc !== NO_WEIGHTS && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, true) + ' ' : ''}${sp ? PASOS_DAY_NOTE(meta) + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${sk && sp ? 'el peso, las calorías y los pasos' : sk ? 'el peso y las calorías' : 'el peso y los pasos'} de ese día.</div>` : ''))(kcAny && chartShow(a)('kcal'), psAny && chartShow(a)('pasos'))}</div>
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('ruler')}<h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
@@ -3895,7 +3899,8 @@
   // gráfico del proceso. Con 2 o más tipos de día, también el promedio de la semana: cada día con su tipo según los días de
   // entrenamiento de la etapa (o, si no tiene, la semana del plan). → { rows: [{ name, color, dash?, nolab?, segs: [{ a, b, v, tag }] }] } o null.
   // Nota de las calorías del plan (bajo el gráfico y en el informe). lines: el gráfico las muestra (nombra sus líneas).
-  const KCAL_NOTE = (a, lines = true) => `Calorías del plan: las kcal diarias de cada tipo de día en cada etapa (Plan › Planificación)${(a.dayTypes || []).length > 1 ? `; ${lines ? 'la línea discontinua es ' : ''}el promedio de la semana, con cada día según su tipo (los días de entrenamiento de la etapa)` : ''}. Mantenimiento (GET${lines ? ', línea de puntos' : ''}): estimado con la ecuación, el factor de actividad y los pasos de Plan › Requerimientos y el peso de inicio de cada etapa; es una estimación.`;
+  // one: el gráfico de una sola etapa (Panel por etapa). Los pasos de Requerimientos solo cuentan si está marcado «Sumar al GET».
+  const KCAL_NOTE = (a, lines = true, one = false) => `Calorías del plan: las kcal diarias de cada tipo de día ${one ? 'de la etapa' : 'en cada etapa'} (Plan › Planificación)${(a.dayTypes || []).length > 1 ? `; ${lines ? 'la línea discontinua es ' : ''}el promedio de la semana, con cada día según su tipo (los días de entrenamiento de la etapa)` : ''}. Mantenimiento (GET${lines ? ', línea de puntos' : ''}): estimado con la ecuación${a.req && a.req.sumarPasos ? ', el factor de actividad y los pasos' : ' y el factor de actividad'} de Plan › Requerimientos y el peso de inicio de ${one ? 'la etapa' : 'cada etapa'}; es una estimación.`;
   function kcalSteps(a, byStart) {
     const t = (d) => parseISO(d).getTime(), ok = byStart.filter((x) => x.s.inicio && x.s.fin).map((x) => Object.assign({ k: stageKcal(a, x.s) }, x));
     const seg = (x, v, txt) => ({ a: t(x.s.inicio), b: t(addDays(x.s.fin, 1)), v: v != null ? Math.round(v) : null, txt, tag: `E${x.i + 1} · ${x.s.tipo}` });
@@ -3929,6 +3934,24 @@
     if (pct.length) rows.push({ name: 'De la meta', kind: 'diff', segs: pct });
     rows.push({ name: 'Días con pasos', kind: 'diff', segs: has.map((x) => seg(x, null, `${x.p.n} de ${x.p.days}`)) });
     return { rows };
+  }
+  // Panel de pasos del gráfico de una etapa (Panel por etapa): los pasos de cada día anotado (barras) en las semanas ks hasta
+  // hoy, su media de 7 días (con al menos 3 días anotados) y la meta de la etapa. En la tarjeta flotante, también el promedio
+  // de la etapa y los días con pasos. null sin pasos anotados.
+  const PASOS_DAY_NOTE = (meta) => `Pasos diarios: los pasos anotados cada día en el Registro diario (barras) y su media de 7 días (línea, con al menos 3 días anotados)${meta ? `, frente a la meta de la etapa (${fmt(meta)} pasos, línea de puntos)` : ''}.`;
+  function pasosDaily(a, x, ks, today) {
+    const t = (d) => parseISO(d).getTime(), s = x.s, tag = `E${x.i + 1} · ${s.tipo}`, ps = (d) => num(dailyOf(a, d).pasos);
+    const one = (d, v) => ({ a: t(d), b: t(addDays(d, 1)), v, tag: d >= s.inicio && d <= s.fin ? tag : 'Semana previa' });
+    const days = ks.flatMap((k) => weekDays(a, k)).filter((d) => d <= today && ps(d) != null);
+    if (!days.length) return null;
+    const ma = days.map((d) => { const v = Array.from({ length: 7 }, (_, j) => ps(addDays(d, -j))).filter((y) => y != null); return v.length >= 3 ? one(d, Math.round(mean(v))) : null; }).filter(Boolean);
+    const p = stageSteps(a, s, today), whole = (v, txt) => ({ a: t(s.inicio), b: t(addDays(s.fin, 1)), v, txt, tag });
+    const rows = [{ name: 'Pasos del día', color: 'var(--vz-3)', kind: 'bar', segs: days.map((d) => one(d, ps(d))) }];
+    if (ma.length) rows.push({ name: 'Media de 7 días', color: 'var(--vz-3)', kind: 'ma', segs: ma });
+    if (p.meta) rows.push({ name: 'Meta de pasos', color: 'var(--chart-label)', kind: 'get', lab: 'Meta', segs: [whole(p.meta)] });
+    if (p.avg != null) rows.push({ name: 'Promedio de la etapa', kind: 'diff', segs: [whole(null, `${fmt(p.avg)} pasos${p.pct != null ? ` · ${fmt(p.pct)} % de la meta` : ''}`)] });
+    if (p.n) rows.push({ name: 'Días con pasos', kind: 'diff', segs: [whole(null, `${p.n} de ${p.days}`)] });
+    return { rows, tall: true, sub: 'pasos de cada día, su media de 7 días y la meta', subS: 'por día' }; // tall: más alto, por las barras
   }
   function processChart(a, byStart, ks, today, show = () => true) {
     const tt = (d) => parseISO(d).getTime(), marks = byStart.map((x) => ({ x: tt(x.s.inicio), label: `E${x.i + 1}`, long: `E${x.i + 1} · ${x.s.tipo}`, title: `E${x.i + 1} · ${x.s.tipo} · desde el ${fmtDate(x.s.inicio)}` }));
@@ -4046,7 +4069,10 @@
   function weightChart(a, ks, p0, s, show = () => true) {
     if (!ks) ks = Array.from({ length: weekCount(a) + 1 }, (_, k) => k);
     const lines = weightLines(a, ks, minWeighs(s), show); if (!lines) return NO_WEIGHTS;
-    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', key: 'weight' });
+    // Bajo las fechas, las calorías del plan de la etapa y sus pasos de cada día (como en el gráfico de todo el proceso).
+    const x = s ? { s, i: stagesOf(a).indexOf(s) } : null;
+    return chartSVG([...(s && p0 != null && show('goal') ? [stageGoalSeries(a, s, p0, ks)] : []), ...lines], { fmtY: (v) => fmt(v, 1), height: 300, unit: 'kg', key: 'weight',
+      steps: x && show('kcal') ? kcalSteps(a, [x]) : null, pasos: x && show('pasos') ? pasosDaily(a, x, ks, todayISO()) : null });
   }
   const NO_WEIGHTS = '<div class="muted center" style="padding:40px">Aún no hay pesajes en estas fechas. Regístralos en “Registro diario de peso”.</div>';
   // ---- Qué se ve en el gráfico del peso (Panel y PDF) ----
@@ -4169,24 +4195,30 @@
     // Paneles bajo las fechas, con el mismo eje x. steps: calorías del plan (una línea escalonada por tipo de día, el promedio
     // de la semana discontinuo y el GET de puntos). pasos: el promedio de pasos diarios de cada etapa y su meta de puntos.
     // Las líneas de inicio de etapa y de hoy siguen hasta abajo, para leer el peso, las kcal y los pasos en la misma fecha.
+    const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], dl = (t) => { const dd = new Date(t); return `${DOW[dd.getDay()]} ${fmtDate(iso(dd))}`; };
     let KH = 0, kB = H - B; const kGroups = [];
     const PANELS = [steps && Object.assign({ title: 'Calorías del plan', sub: 'kcal/día de cada tipo de día y mantenimiento', subS: 'kcal/día', u: 'kcal', pad: 120, nT: 4, ph: prn ? 180 : narrow ? 160 : 150 }, steps),
-      pasos && Object.assign({ title: 'Pasos diarios', sub: 'promedio de los días anotados en cada etapa y su meta', subS: 'promedio por etapa', u: 'pasos', pad: 800, nT: 3, ph: prn ? 150 : narrow ? 140 : 130 }, pasos)].filter((P) => P && P.rows.length);
+      pasos && Object.assign({ title: 'Pasos diarios', sub: 'promedio de los días anotados en cada etapa y su meta', subS: 'promedio por etapa', u: 'pasos', pad: 800, nT: 3, ph: (prn ? 150 : narrow ? 140 : 130) + (pasos.tall ? 25 : 0) }, pasos)].filter((P) => P && P.rows.length);
     PANELS.forEach((P) => {
       const kTop = H + KH + 8, kT0 = kTop + fs + 16; KH += P.ph; kB = H + KH - 12;
       const vs = P.rows.flatMap((r) => r.segs.map((q) => q.v)).filter((v) => v != null); let k0 = Math.min(...vs), k1 = Math.max(...vs);
-      const kp = Math.max((k1 - k0) * 0.3, P.pad); k0 = Math.max(0, k0 - kp); k1 += kp;
+      const bars = P.rows.some((r) => r.kind === 'bar'), kp = Math.max((k1 - k0) * 0.3, P.pad); k0 = bars ? 0 : Math.max(0, k0 - kp); k1 += kp; // barras: desde 0
       const sk = (v) => kT0 + (1 - (v - k0) / (k1 - k0)) * (kB - kT0), cx = (v) => clamp(sx(v), L, W - R);
       g += `<line x1="${L}" x2="${W - R}" y1="${kTop}" y2="${kTop}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L}" y="${kTop + fs + 6}" font-size="${fs}" font-weight="600" fill="var(--text-2)">${P.title} <tspan font-weight="400" fill="var(--chart-label)">· ${prn || W - L - R >= 480 ? P.sub : P.subS}</tspan></text>`;
       // Líneas guía: kcal, hasta 4 tramos; pasos, hasta 3 líneas (al menos 2 cifras en el eje).
-      const st = P.u === 'pasos' ? [500, 1000, 2000, 2500, 5000].find((x) => Math.floor(k1 / x) - Math.ceil(k0 / x) + 1 <= P.nT) || 5000 : [50, 100, 200, 250, 500, 1000].find((x) => (k1 - k0) / x <= P.nT) || 1000;
+      const st = P.u === 'pasos' ? [500, 1000, 2000, 2500, 5000, 10000].find((x) => Math.floor(k1 / x) - Math.ceil(k0 / x) + 1 <= P.nT) || 10000 : [50, 100, 200, 250, 500, 1000].find((x) => (k1 - k0) / x <= P.nT) || 1000;
       for (let v = Math.ceil(k0 / st) * st; v <= k1; v += st) g += `<line x1="${L}" x2="${W - R}" y1="${sk(v).toFixed(1)}" y2="${sk(v).toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="2 4"/><text x="${L - 8}" y="${(sk(v) + 4).toFixed(1)}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmt(v)}</text>`;
       mk.forEach((m) => { const x = sx(m.x).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${kT0 - 6}" y2="${kB}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>`; });
       if (hasNow) { const x = sx(tNow).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${kT0 - 6}" y2="${kB}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>`; }
       const day = 86400000, labRows = P.rows.filter((r) => !r.kind), halo = prn ? '' : ' stroke="var(--surface)" stroke-width="3" paint-order="stroke"';
-      const Z = { get: 0, avg: 1 }; // atrás la referencia (GET o meta), luego el promedio y encima los tipos de día (o los pasos)
+      // atrás las barras de cada día, luego la referencia (GET o meta), el promedio y encima los tipos de día (o los pasos) y la media
+      const Z = { bar: -1, get: 0, avg: 1, ma: 3 };
       [...P.rows].filter((r) => r.kind !== 'diff').sort((p, q) => (Z[p.kind] ?? 2) - (Z[q.kind] ?? 2)).forEach((r) => {
-        const sg = r.segs.filter((q) => q.b > x0 && q.a < x1).sort((p, q) => p.a - q.a); if (!sg.length) return;
+        const daily = r.kind === 'bar' || r.kind === 'ma'; // un valor por día, en la misma x que el peso de ese día
+        const sg = r.segs.filter((q) => (daily ? q.a >= x0 && q.a <= x1 : q.b > x0 && q.a < x1)).sort((p, q) => p.a - q.a); if (!sg.length) return;
+        if (r.kind === 'bar') { const bw = clamp((sx(x0 + day) - sx(x0)) * 0.62, 1.5, 12);
+          sg.forEach((q) => { const y = sk(q.v); g += `<rect x="${(sx(q.a) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, kB - y).toFixed(1)}" rx="${Math.min(2, bw / 2).toFixed(1)}" fill="${r.color}" fill-opacity="${prn ? 0.4 : 0.35}"/>`; }); return; }
+        if (r.kind === 'ma') { g += `<path d="${sg.map((q, i) => `${i ? 'L' : 'M'}${sx(q.a).toFixed(1)},${sk(q.v).toFixed(1)}`).join(' ')}" fill="none" stroke="${r.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`; return; }
         let d = ''; sg.forEach((q, i) => { const y = sk(q.v).toFixed(1); d += i && q.a - sg[i - 1].b <= day ? `V${y} H${cx(q.b).toFixed(1)}` : `${i ? ' ' : ''}M${cx(q.a).toFixed(1)},${y} H${cx(q.b).toFixed(1)}`; });
         const line = r.kind === 'avg' ? 'stroke-width="1.75" stroke-dasharray="5 4" stroke-opacity=".8"' : r.kind === 'get' ? 'stroke-width="2.4" stroke-dasharray="0.1 5.5"' : 'stroke-width="3"';
         g += `<path d="${d}" fill="none" stroke="${r.color}" ${line} stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -4198,7 +4230,7 @@
           const up = labRows.every((o) => o === r || !o.segs.some((z) => z.tag === q.tag && z.v > q.v));
           g += `<text x="${x.toFixed(1)}" y="${(up ? sk(q.v) - 7 : sk(q.v) + fs + 4).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${r.color}"${halo}>${txt}</text>`; });
       });
-      kGroups.push({ t: P.title, r: P.rows.map((r) => ({ n: r.name, c: r.color, kind: r.kind || '', s: r.segs.map((q) => ({ x0: +sx(q.a).toFixed(1), x1: +sx(q.b).toFixed(1), v: q.txt || `${fmt(q.v)} ${P.u}`, tag: q.tag })) })) });
+      kGroups.push({ t: P.title, r: P.rows.map((r) => ({ n: r.name, c: r.color, kind: r.kind || '', s: r.segs.map((q) => ({ x0: +sx(q.a).toFixed(1), x1: +sx(q.b).toFixed(1), v: q.txt || `${fmt(q.v)} ${P.u}`, tag: q.tag, d: r.kind === 'bar' ? dl(q.a) : undefined })) })) });
     });
     let top = '';
     const col = (x) => x.scrColor || x.color;
@@ -4219,7 +4251,6 @@
       return `${area}<path d="${d}" fill="none" stroke="${c}" stroke-width="${x.type === 'dash' ? 1.5 : 2.5}" ${x.type === 'dash' ? 'stroke-dasharray="5 5"' : ''} stroke-linejoin="round" stroke-linecap="round"/>${dots}`;
     }).join('');
     // Datos de la tarjeta flotante (en unidades del SVG): una fila por serie con nombre; la meta (franja o trayectoria) se interpola.
-    const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'], dl = (t) => { const dd = new Date(t); return `${DOW[dd.getDay()]} ${fmtDate(iso(dd))}`; };
     if (!prn) CX.set(id, { W, H, Tp, B, gB: kB, k: kGroups, unit, day: sx(x0 + 86400000) - sx(x0), s: series.filter((x) => x.pts.length && x.name).map((x) => ({ n: x.name, c: col(x), t: x.type,
       p: [...x.pts].sort((p, q) => p.x - q.x).map((p) => ({ x: +sx(p.x).toFixed(1), y: +sy(p.y).toFixed(1), v: x.tipDec != null ? fmt(p.y, x.tipDec) : fmtY(p.y), r0: p.y, r1: p.y2, d: p.head || dl(p.x) })) })) });
     if (CX.size > 30) CX.delete(CX.keys().next().value);
@@ -4233,6 +4264,7 @@
     const r = svg.getBoundingClientRect(), k = r.width / d.W, vx = (clientX - r.left) / k;
     let best = null; // día más cercano entre las series de datos (no las metas)
     d.s.forEach((x) => { if (x.t !== 'band' && x.t !== 'dash') x.p.forEach((p) => { const dx = Math.abs(p.x - vx); if (!best || dx < best.dx) best = { dx, x: p.x, d: p.d }; }); });
+    (d.k || []).forEach((G) => G.r.forEach((x) => { if (x.kind === 'bar') x.s.forEach((q) => { const dx = Math.abs(q.x0 - vx); if (!best || dx < best.dx) best = { dx, x: q.x0, d: q.d }; }); })); // días con pasos sin pesaje
     if (!best) return;
     const u = d.unit ? ' ' + esc(d.unit) : '', rows = [], dots = [];
     const at = (ps, f) => { const i = ps.findIndex((p) => p.x >= best.x); if (i < 0 || (i === 0 && ps[0].x > best.x)) return null; const p1 = ps[i], p0 = ps[Math.max(0, i - 1)], t = p1.x === p0.x ? 0 : (best.x - p0.x) / (p1.x - p0.x); return f(p0) + (f(p1) - f(p0)) * t; };
@@ -4249,7 +4281,7 @@
       rows.push(`<div class="cx-r"><i style="background:${x.c}"></i>${esc(x.n)}<b>${esc(q.v)}${u}</b></div>`);
       dots.push(`<span class="cx-dot" style="left:${(q.x * k).toFixed(1)}px;top:${(q.y * k).toFixed(1)}px;background:${x.c}"></span>`);
     });
-    const kIc = (x) => (x.kind === 'avg' ? '<i class="dash"></i>' : x.kind === 'get' ? '<i class="dots"></i>' : x.kind === 'diff' ? '<i></i>' : `<i style="background:${x.c}"></i>`);
+    const kIc = (x) => (x.kind === 'avg' ? '<i class="dash"></i>' : x.kind === 'get' ? '<i class="dots"></i>' : x.kind === 'diff' ? '<i></i>' : x.kind === 'ma' ? `<i class="ln" style="border-color:${x.c}"></i>` : `<i style="background:${x.c}${x.kind === 'bar' ? ';opacity:.5' : ''}"></i>`);
     let tagged = false; // la etapa va en el título del primer bloque (calorías del plan o pasos)
     const kHtml = (d.k || []).map((G) => {
       const kc = G.r.map((x) => ({ x, q: x.s.find((q) => best.x >= q.x0 && best.x < q.x1) })).filter((z) => z.q); if (!kc.length) return '';
@@ -5853,6 +5885,7 @@
     vmark: `<line x1="9" y1="0" x2="9" y2="10" stroke="${PRINT_COLORS['--chart-label']}" stroke-width="1" stroke-dasharray="2 1.8"/>`,
     comp: `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.6"/><circle cx="9" cy="5" r="2.4" fill="#ffffff" stroke="${PRINT_COLORS['--c-c']}" stroke-width="1.3"/>` };
   LEGEND_SVG.kavg = `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--text-2']}" stroke-width="1.3" stroke-dasharray="3.5 2.5"/>`;
+  LEGEND_SVG.pbar = `<rect x="2" y="2" width="4" height="8" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/><rect x="7.5" y="5" width="4" height="5" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/><rect x="13" y="3.5" width="4" height="6.5" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/>`;
   LEGEND_SVG.kget = `<line x1="1" y1="5" x2="17" y2="5" stroke="${PRINT_COLORS['--chart-label']}" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="0.1 3.6"/>`;
   const legendSvg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="10" viewBox="0 0 18 10">${String(k).startsWith('kc:') ? `<line x1="0" y1="5" x2="18" y2="5" stroke="${esc(k.slice(3))}" stroke-width="2.2"/>` : LEGEND_SVG[k] || ''}</svg>`;
   // SVG de chartSVG listo para imprimir: sin las zonas invisibles para el puntero ni las etiquetas emergentes, y con colores fijos.
@@ -5896,6 +5929,26 @@
       ...(kinds.has('gain') ? ['En una ganancia el ritmo se mide al mes: cada semana frente a la de 4 semanas antes.'] : []),
       'La primera semana de una pérdida, una ganancia o un descanso de la dieta es de ajuste: el peso se mueve por agua y glucógeno, así que no se evalúa.',
       'Una semana con menos pesajes de los necesarios no se evalúa; su % va con * y es solo una referencia. Escalas de 0 a 5 (5 = mejor).', ...(extra || [])];
+    // Calorías del plan por etapa (las mismas del panel bajo el gráfico): cada tipo de día, promedio, mantenimiento y ritmo.
+    // Pasos/día: el promedio de los pasos anotados en cada etapa y el % de su meta (el mismo panel del gráfico y la misma columna).
+    // xs: las etapas ({ s, i }); WS: weightSummaryData (ritmo de cada etapa); one: el informe de una sola etapa.
+    const kcalPart = (xs, WS, one = false) => {
+      const KS = xs.map((x) => ({ x, k: stageKcal(a, x.s), p: stageSteps(a, x.s, today), w: WS && WS.rows.find((r) => r.x.s === x.s) })).filter((z) => z.k.types.length || z.p.avg != null);
+      const kAny = KS.some((z) => z.k.types.length), kPs = KS.some((z) => z.p.avg != null), kDts = (a.dayTypes || []).filter((dt) => KS.some((z) => z.k.types.some((y) => y.dt === dt)));
+      const kMulti = kAny && (a.dayTypes || []).length > 1, kGet = KS.some((z) => z.k.get) && kAny;
+      const por = one ? 'de la etapa' : 'por etapa', kTitle = kAny && kPs ? `Calorías del plan y pasos ${por}` : kAny ? `Calorías del plan ${por}` : `Pasos ${por}`;
+      const kTable = KS.length ? { t: 'table', head: ['Etapa', ...kDts.map((dt) => `${dt.name} (kcal)`), ...(kMulti ? ['Promedio semanal'] : []), ...(kGet ? ['Mantenimiento (GET)', 'Diferencia'] : []), ...(kPs ? ['Pasos/día'] : []), 'Ritmo prom.'],
+        noWrap: ((j) => [...(kPs ? [j] : []), j + (kPs ? 1 : 0)])(1 + kDts.length + (kMulti ? 1 : 0) + (kGet ? 2 : 0)), // pasos y ritmo: cada línea en un renglón
+        right: [0, ...kDts.map(() => 1), ...(kMulti ? [1] : []), ...(kGet ? [1, 1] : []), ...(kPs ? [1] : []), 1], widths: ['*', ...kDts.map(() => 'auto'), ...(kMulti ? ['auto'] : []), ...(kGet ? ['auto', 'auto'] : []), ...(kPs ? ['auto'] : []), 'auto'],
+        rows: KS.map(({ x, k, p, w }) => ({ st: 'none', cells: [`E${x.i + 1} · ${x.s.tipo}\n${fmtDate(x.s.inicio, true)} – ${fmtDate(x.s.fin, true)}`, ...kDts.map((dt) => { const y = k.types.find((z) => z.dt === dt); return y ? fmt(y.kcal) : '—'; }),
+          ...(kMulti ? [k.avg != null ? `${fmt(k.avg)}${k.nTrain != null ? `\n${k.nTrain} entr. · ${7 - k.nTrain} desc.` : ''}` : '—'] : []),
+          ...(kGet ? [k.get ? `${fmt(k.get.v)}\ncon ${fmt(k.get.peso, 1)} kg` : '—', k.diff != null ? `${fmtS(Math.round(k.diff), 0)} kcal\n${fmtS(k.pct, 0)} %` : '—'] : []),
+          ...(kPs ? [p.avg != null ? `${fmt(p.avg)}\n${p.pct != null ? `${fmt(p.pct)} % meta` : `${p.n} días`}` : '—'] : []),
+          w && w.rate != null ? `${fmtS(w.rate)} %/sem` : x.s.inicio > today ? 'Próxima' : '—'] })) } : null;
+      const kLegend = show('kcal') && kAny ? [...kDts.map((dt) => ({ k: `kc:${dcol(dt.color)}`, label: dt.name })), ...(kMulti ? [{ k: 'kavg', label: 'Promedio de la semana' }] : []), ...(kGet ? [{ k: 'kget', label: 'Mantenimiento (GET)' }] : [])] : [];
+      const pLegend = show('pasos') && kPs ? [{ k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · promedio de la etapa' }, { k: 'kget', label: 'Meta de pasos' }] : [];
+      return { KS, kAny, kPs, kMulti, kTable, kTitle, kLegend, pLegend };
+    };
     if (!all) {
       const sc = trackScope(a, false), sel = sc.sel, s = sel.s, ks = sc.ks, N = stageNow(a, s), P0 = stageP0(a, s, N.sk), ro = N.ro, wRef = wkOf(a, N.kRef);
       kinds.add(N.kind);
@@ -5908,6 +5961,10 @@
       const [mL, mR] = stShort(s), v = avgs(s), np = (s.diasPeso || []).length, past = N.sk.filter((k) => k <= cw).length, meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
       const goalLg = bandMode(s) === 'line' ? { k: 'goal', label: 'Trayectoria de la meta' } : { k: 'band', label: stageKind(s) === 'loss' ? 'Rango de pérdida' : stageKind(s) === 'rec' ? 'Meta de la recuperación' : 'Ritmo de ganancia' };
       const bc = bodyChart(a, N.sk, []);
+      // Paneles bajo el gráfico (los mismos de la pantalla): calorías del plan de la etapa y pasos de cada día, con su leyenda.
+      const KP = kcalPart([sel], weightSummaryData(a, dated), true), psAny = ks.some((k) => weekDays(a, k).some((dd) => dd <= today && num(dailyOf(a, dd).pasos) != null));
+      const pLg = show('pasos') && psAny ? [{ k: 'pbar', label: 'Pasos de cada día' }, { k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · media de 7 días' }, ...(meta ? [{ k: 'kget', label: 'Meta de pasos' }] : [])] : [];
+      const kNote = `${KP.kAny ? `${KCAL_NOTE(a, show('kcal'), true)} Diferencia: ${KP.kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente a ese mantenimiento (negativo = déficit). ` : ''}${pLg.length ? `${PASOS_DAY_NOTE(meta)} ` : ''}${KP.kPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa y el % de su meta. ' : ''}${KP.kTable ? 'Ritmo prom.: el cambio de peso de la etapa por semana.' : ''}`.trim();
       const blocks = [
         { t: 'stats', items: [
           stat('Estado de la etapa', N.stt === 'next' ? 'Aún no empieza' : N.st.label, N.stt === 'now' && wRef.s === s ? `semana ${wRef.j + 1} de ${wRef.n}` : N.stt === 'done' ? 'etapa terminada' : `empieza el ${fmtDate(s.inicio)}`, ST_INK[N.stt === 'next' ? 'none' : N.st.key]),
@@ -5915,10 +5972,11 @@
           stat('Peso inicial', kg(P0.p0), P0.short), stat(N.stt === 'done' ? 'Peso final' : 'Peso actual', kg(pF), ro ? `media de 7 días al ${fmtDate(ro.d, true)}` : 'sin pesajes'),
           stat('Diferencia', d != null ? `${fmtS(d, 2)} kg` : '—', d != null ? `${fmtS((d / r2(P0.p0)) * 100, 1)} %${rt != null ? ` · ${fmtS(rt)} % por semana` : ''}` : ''),
           change, ...dayStats(v, meta, np * past, 'días con peso / días de pesaje de la etapa')] },
-        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s, show)), legend: legend(goalLg) },
+        { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s, show)), legend: legend(goalLg), legend2: KP.kLegend, legend3: pLg },
+        ...(KP.kTable ? [{ t: 'h', text: KP.kTitle }, KP.kTable] : []),
         { t: 'h', text: 'Semanas de la etapa' }, weekTable(ks.map(weekRow)),
         ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
-        { t: 'note', items: notes() }];
+        { t: 'note', items: notes(kNote ? [kNote] : []) }];
       return { name, date: today, eyebrow: `Informe de progreso · E${sel.i + 1} · ${s.tipo}`, sub: `${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}`,
         title: `Progreso E${sel.i + 1} · ${name}`, fname: `progreso-e${sel.i + 1}-${slug(name)}`, blocks };
     }
@@ -5931,22 +5989,7 @@
     const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
     const v = avgs({ inicio: P.first.s.inicio, fin: P.end }), procWk = P.begun ? Math.ceil((daysBetween(P.first.s.inicio, P.end) + 1) / 7) : 0;
     const pc = processChart(a, P.byStart, ks, today, show), bc = bodyChart(a, ks, pc.marks);
-    // Calorías del plan por etapa (las mismas del panel bajo el gráfico): cada tipo de día, promedio, mantenimiento y ritmo.
-    // Pasos/día: el promedio de los pasos anotados en cada etapa y el % de su meta (el mismo panel del gráfico y la misma columna).
-    const KS = P.byStart.map((x) => ({ x, k: stageKcal(a, x.s), p: stageSteps(a, x.s, today), w: WS && WS.rows.find((r) => r.x.s === x.s) })).filter((z) => z.k.types.length || z.p.avg != null);
-    const kAny = KS.some((z) => z.k.types.length), kPs = KS.some((z) => z.p.avg != null), kDts = (a.dayTypes || []).filter((dt) => KS.some((z) => z.k.types.some((y) => y.dt === dt)));
-    const kMulti = kAny && (a.dayTypes || []).length > 1, kGet = KS.some((z) => z.k.get) && kAny;
-    const kTitle = kAny && kPs ? 'Calorías del plan y pasos por etapa' : kAny ? 'Calorías del plan por etapa' : 'Pasos por etapa';
-    const kTable = KS.length ? { t: 'table', head: ['Etapa', ...kDts.map((dt) => `${dt.name} (kcal)`), ...(kMulti ? ['Promedio semanal'] : []), ...(kGet ? ['Mantenimiento (GET)', 'Diferencia'] : []), ...(kPs ? ['Pasos/día'] : []), 'Ritmo prom.'],
-      noWrap: ((j) => [...(kPs ? [j] : []), j + (kPs ? 1 : 0)])(1 + kDts.length + (kMulti ? 1 : 0) + (kGet ? 2 : 0)), // pasos y ritmo: cada línea en un renglón
-      right: [0, ...kDts.map(() => 1), ...(kMulti ? [1] : []), ...(kGet ? [1, 1] : []), ...(kPs ? [1] : []), 1], widths: ['*', ...kDts.map(() => 'auto'), ...(kMulti ? ['auto'] : []), ...(kGet ? ['auto', 'auto'] : []), ...(kPs ? ['auto'] : []), 'auto'],
-      rows: KS.map(({ x, k, p, w }) => ({ st: 'none', cells: [`E${x.i + 1} · ${x.s.tipo}\n${fmtDate(x.s.inicio, true)} – ${fmtDate(x.s.fin, true)}`, ...kDts.map((dt) => { const y = k.types.find((z) => z.dt === dt); return y ? fmt(y.kcal) : '—'; }),
-        ...(kMulti ? [k.avg != null ? `${fmt(k.avg)}${k.nTrain != null ? `\n${k.nTrain} entr. · ${7 - k.nTrain} desc.` : ''}` : '—'] : []),
-        ...(kGet ? [k.get ? `${fmt(k.get.v)}\ncon ${fmt(k.get.peso, 1)} kg` : '—', k.diff != null ? `${fmtS(Math.round(k.diff), 0)} kcal\n${fmtS(k.pct, 0)} %` : '—'] : []),
-        ...(kPs ? [p.avg != null ? `${fmt(p.avg)}\n${p.pct != null ? `${fmt(p.pct)} % meta` : `${p.n} días`}` : '—'] : []),
-        w && w.rate != null ? `${fmtS(w.rate)} %/sem` : x.s.inicio > today ? 'Próxima' : '—'] })) } : null;
-    const kLegend = show('kcal') && kAny ? [...kDts.map((dt) => ({ k: `kc:${dcol(dt.color)}`, label: dt.name })), ...(kMulti ? [{ k: 'kavg', label: 'Promedio de la semana' }] : []), ...(kGet ? [{ k: 'kget', label: 'Mantenimiento (GET)' }] : [])] : [];
-    const pLegend = show('pasos') && kPs ? [{ k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · promedio de la etapa' }, { k: 'kget', label: 'Meta de pasos' }] : [];
+    const { KS, kAny, kPs, kMulti, kTable, kTitle, kLegend, pLegend } = kcalPart(P.byStart, WS);
     let prevG = null; const wkRows = [];
     ks.forEach((k) => { const w = wkOf(a, k), s = w.s || (w.pre ? w.forS : null), g = s ? s.id : '__gap', x = s && dated.find((y) => y.s === s);
       if (g !== prevG) wkRows.push({ group: x ? `E${x.i + 1} · ${s.tipo} · ${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)} · ${stageMetaShort(s)}` : 'Sin etapa · días entre etapas' });
