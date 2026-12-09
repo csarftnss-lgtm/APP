@@ -918,8 +918,15 @@
   }
   function reqCalc(a) {
     const e = eff(a), r = a.req;
-    const { eq, tmb, factor, pasos, pasosKcal, get } = getOf(a, e);
+    const { eq, tmb, factor, pasos, pasosKcal, get: formula } = getOf(a, e);
     const kcalKg = num(r.kcalKg) ?? 7700;
+    // Base de la calculadora (r.getBase): sin el campo, la fórmula; 'obs:<idEtapa>' = el mantenimiento observado de esa
+    // etapa (obsMaint). Si ya no se puede calcular (se borró la etapa o le faltan datos), vuelve a la fórmula.
+    let get = formula, baseInfo = null;
+    if (typeof r.getBase === 'string' && r.getBase.startsWith('obs:')) {
+      const st = stagesOf(a), bi = st.findIndex((x) => 'obs:' + x.id === r.getBase), bo = bi >= 0 ? obsMaint(a, st[bi]) : null;
+      if (bo && bo.v != null) { get = bo.v; baseInfo = { s: st[bi], i: bi, o: bo }; }
+    }
     const objetivo = ENERGY_L[r.objetivo] ? r.objetivo : 'deficit'; // la calculadora es libre: su resultado se trae a cada etapa desde Planificación
     const def = {}; const vol = {}; const mant = {};
     if (e.peso != null) {
@@ -940,8 +947,11 @@
       mant.kcal = get != null ? get + mant.kcalDia : null;
     }
     const obj = objetivo === 'deficit' ? def.kcal : objetivo === 'volumen' ? vol.kcal : (mant.kcal ?? get);
-    return { e, eq, tmb, factor, get, pasos, pasosKcal, def, vol, mant, obj, kcalKg, objetivo };
+    return { e, eq, tmb, factor, get, formula, baseInfo, pasos, pasosKcal, def, vol, mant, obj, kcalKg, objetivo };
   }
+  // Nombre del mantenimiento de la calculadora: el GET o, si se eligió, el observado de una etapa.
+  const mName = (rc) => (rc.baseInfo ? `Mantenimiento (observado E${rc.baseInfo.i + 1})` : 'Mantenimiento (GET)');
+  const mAbbr = (rc) => (rc.baseInfo ? 'Mant.' : 'GET');
   function objPanel(r, rc) {
     const L = (l, v) => `<div class="stat-line"><span>${l}</span><b>${v}</b></div>`;
     if (rc.objetivo === 'volumen') {
@@ -963,7 +973,7 @@
         <div class="mt8">
           ${L('kg mensual', sg(m.kgMes))}${L('g mensual', m.gMes != null ? fmtS(Math.round(m.gMes), 0) : '—')}
           ${L('kg semanal', sg(m.kgSem))}
-          ${L('kcal diarias vs GET', m.kcalDia != null ? fmtS(Math.round(m.kcalDia), 0) : '—')}
+          ${L(`kcal diarias vs ${rc.baseInfo ? 'la base' : 'GET'}`, m.kcalDia != null ? fmtS(Math.round(m.kcalDia), 0) : '—')}
           <div class="stat-line"><span>Kcal a consumir</span><b class="kc">${fmt(m.kcal ?? rc.get)}</b></div>
         </div>`;
     }
@@ -1005,12 +1015,17 @@
   }
   // Mantenimiento (GET) estimado de una etapa: la ecuación, el factor de actividad y los pasos de Requerimientos con el peso
   // de referencia de la etapa (stageRefPeso) y su % de grasa inicial si está anotado (si no, el de Requerimientos). Así el
-  // GET de una etapa antigua no usa el peso de hoy. → { v, peso, src } o null.
+  // GET de una etapa antigua no usa el peso de hoy. → { v, peso, src, tmb, factor, pk } o null (tmb, factor y pk = kcal de los
+  // pasos si se suman al GET: el cálculo que se muestra en Panel › Por etapa).
   function stageGet(a, s) {
-    const e0 = eff(a), rp = stageRefPeso(a, s), peso = rp.v ?? e0.peso, grasa = num(s && s.grasaInicial) ?? e0.grasa;
-    const e = Object.assign({}, e0, { peso, grasa, ffm: peso != null && grasa != null ? peso * (1 - grasa / 100) : null, fm: peso != null && grasa != null ? (peso * grasa) / 100 : null });
-    const g = getOf(a, e).get;
-    return g != null ? { v: g, peso, src: rp.src } : null;
+    const rp = stageRefPeso(a, s), e = stageE(a, s, rp.v), G = getOf(a, e);
+    return G.get != null ? { v: G.get, peso: e.peso, src: rp.src, tmb: G.tmb, factor: G.factor, pk: a.req.sumarPasos && G.pasosKcal ? G.pasosKcal : null } : null;
+  }
+  // Datos de Requerimientos para la ecuación con el peso indicado (si falta, el de Requerimientos) y el % de grasa inicial
+  // de la etapa si está anotado.
+  function stageE(a, s, peso) {
+    const e0 = eff(a), grasa = num(s && s.grasaInicial) ?? e0.grasa; peso = peso ?? e0.peso;
+    return Object.assign({}, e0, { peso, grasa, ffm: peso != null && grasa != null ? peso * (1 - grasa / 100) : null, fm: peso != null && grasa != null ? (peso * grasa) / 100 : null });
   }
   // Calorías del plan de una etapa: las de cada tipo de día, el promedio de la semana (con 2 o más tipos: cada día con su
   // tipo según los días de entrenamiento de la etapa o, si no tiene, la semana del plan) y la diferencia con su GET estimado.
@@ -1025,7 +1040,31 @@
     } else if (types.length) avg = types[0].kcal;
     const get = stageGet(a, s), diff = avg != null && get ? avg - get.v : null;
     // days / wp: el tipo de cada día de la semana y de dónde sale (wp.src: 'etapa' = días de entrenamiento de la etapa; si no, el de weekPlan).
-    return { types, avg, nTrain, days, wp, multi: dts.length > 1, get, diff, pct: diff != null ? (diff / get.v) * 100 : null };
+    return { s, types, avg, nTrain, days, wp, multi: dts.length > 1, get, diff, pct: diff != null ? (diff / get.v) * 100 : null };
+  }
+  // Mantenimiento observado de una etapa: las kcal promedio del plan (stageKcal) corregidas por el cambio de peso, con la
+  // tendencia (mínimos cuadrados) de los pesajes de sus últimas 4 semanas hasta hoy, sin la semana 1 (agua y glucógeno):
+  // kcal − kg por día × kcal por kg. Supone que comió lo del plan. Necesita 6 pesajes en al menos 2 semanas (13 días).
+  // → { v, avg, kgSem, tissue, kk, from, to, n, closed, pF (peso de los últimos 7 días), gF (la fórmula con ese peso) }
+  // o { why: 'next' (aún no empieza) | 'kcal' (faltan las kcal del plan) | 'few' (faltan pesajes), n }.
+  function obsMaint(a, s, today = todayISO()) {
+    if (!stageDated(s) || s.inicio > today) return { why: 'next' };
+    const k = stageKcal(a, s); if (k.avg == null) return { why: 'kcal' };
+    const to = s.fin < today ? s.fin : today, lo = addDays(s.inicio, 7), f = addDays(to, -27), from = f > lo ? f : lo, pts = [];
+    for (let d = from; d <= to; d = addDays(d, 1)) { const v = num(dailyOf(a, d).peso); if (v != null) pts.push([daysBetween(from, d), v]); }
+    if (pts.length < 6 || pts[pts.length - 1][0] - pts[0][0] < 13) return { why: 'few', n: pts.length };
+    const mx = mean(pts.map((q) => q[0])), my = mean(pts.map((q) => q[1]));
+    const slope = pts.reduce((t, [x, y]) => t + (x - mx) * (y - my), 0) / pts.reduce((t, [x]) => t + (x - mx) ** 2, 0);
+    const kk = num(a.req.kcalKg) ?? 7700, tissue = -slope * kk, last = weightsIn(a, addDays(to, -6), to);
+    const pF = last.length ? mean(last) : my + slope * (daysBetween(from, to) - mx);
+    return { v: k.avg + tissue, avg: k.avg, kgSem: slope * 7, tissue, kk, from, to, n: pts.length, closed: s.fin < today, pF, gF: getOf(a, stageE(a, s, pF)).get };
+  }
+  // «bajó 0,44 kg/sem» (etapa terminada) o «sube 0,18 kg/sem» (en curso).
+  const obsTxt = (o) => (Math.abs(o.kgSem) < 0.005 ? 'peso estable' : `${o.kgSem < 0 ? (o.closed ? 'bajó' : 'baja') : o.closed ? 'subió' : 'sube'} ${fmt(Math.abs(o.kgSem), 2)} kg/sem`);
+  // El mantenimiento observado de la etapa anterior (la última que terminó antes de que empiece s). → { s, i, o } o null.
+  function prevObs(a, s) {
+    const all = stagesOf(a), p = all.filter((x) => x !== s && stageDated(x) && x.fin < s.inicio).sort((x, y) => (x.fin < y.fin ? 1 : -1))[0];
+    const o = p ? obsMaint(a, p) : null; return o && o.v != null ? { s: p, i: all.indexOf(p), o } : null;
   }
   // Requerimientos que una ETAPA tiene anotados para un tipo de día: s.reqs = { idTipoDeDía: { kcal, p, c, g } } (macros en gramos).
   // Con s.macroMode = 'gkg' los macros se anotan en g/kg de peso ({ pk, ck, gk }): los gramos salen del peso de referencia
@@ -2694,14 +2733,13 @@
       <section class="card">
         <div class="card-head">${chIc('flame')}<h3>Gasto energético</h3></div>
         <div class="card-body">
-          <div class="label">Kcal diarias (GET)</div>
-          <div class="big-num">${fmt(rc.get)}<small> kcal</small></div>
+          ${getBaseBlock(a, rc)}
           <div class="mt12">
             <div class="stat-line"><span>Ecuación TMB</span><b class="small">${r.ecuacion === 'manual' ? 'Manual / calorimetría' : rc.eq?.name || '—'}</b></div>
             <div class="stat-line"><span>TMB</span><b>${fmt(rc.tmb)} kcal</b></div>
             <div class="stat-line"><span>Factor</span><b>× ${fmt(rc.factor, 3)}</b></div>
           </div>
-          <div class="callout mt16" style="padding:12px">
+          <div class="callout plain mt16" style="padding:12px">
             <div class="label">Gasto energético de los pasos diarios</div>
             <div class="small muted">(2,74 × kg × pasos / 2) / 4184</div>
             <div class="grid g2 mt8">
@@ -2735,9 +2773,9 @@
         <div class="obj-panel">${objPanel(r, rc)}</div>
         <div class="obj-summary">
           <div class="label">Kcal objetivo · ${ENERGY_L[rc.objetivo].toLowerCase()}</div>
-          <div class="big-num kc">${fmt(rc.obj)}<small> kcal</small>${rc.obj != null && rc.get ? dpill(`${fmtS(((rc.obj - rc.get) / rc.get) * 100, 1)} % vs GET`) : ''}</div>
-          <div class="stat-line"><span>GET (mantenimiento)</span><b>${fmt(rc.get)}</b></div>
-          <div class="stat-line"><span>Diferencia vs GET</span><b>${rc.obj != null && rc.get != null ? fmtS(Math.round(rc.obj - rc.get), 0) : '—'} kcal</b></div>
+          <div class="big-num kc">${fmt(rc.obj)}<small> kcal</small>${rc.obj != null && rc.get ? dpill(`${fmtS(((rc.obj - rc.get) / rc.get) * 100, 1)} % vs ${rc.baseInfo ? 'la base' : 'GET'}`) : ''}</div>
+          <div class="stat-line"><span>${rc.baseInfo ? `Mantenimiento base (observado E${rc.baseInfo.i + 1})` : 'GET (mantenimiento)'}</span><b>${fmt(rc.get)}</b></div>
+          <div class="stat-line"><span>Diferencia vs ${rc.baseInfo ? 'la base' : 'GET'}</span><b>${rc.obj != null && rc.get != null ? fmtS(Math.round(rc.obj - rc.get), 0) : '—'} kcal</b></div>
           ${F('Kcal por kg de tejido', I('req.kcalKg', { num: true, live: true, ph: '7700' }), 'Referencia: ~7.700 kcal por kg de grasa (≈ 3.500 kcal por libra).', 'mt12')}
           <div class="callout mt12 small">Durante restricciones calóricas prolongadas, la estimación de 3585 kcal para perder 0,46 kg de grasa deja de ser válida; sigue siendo útil para períodos cortos (~10 semanas). Según el modelo Body Weight Planner, el déficit real para perder 0,46 kg de grasa se acerca más a 5500 kcal. <span class="muted">— Asker Jeukendrup, p. 609</span></div>
         </div>
@@ -2750,6 +2788,26 @@
     </div>
     <div class="grid g2 mt12">${a.dayTypes.map((dt, i) => dayTypeCard(a, dt, i, rc)).join('')}</div>
     ${weekKcalCard(a, rc)}`;
+  }
+
+  // Requerimientos › Gasto energético: el mantenimiento de la calculadora y de dónde sale (r.getBase): la fórmula o el
+  // mantenimiento observado de una etapa (Panel › Por etapa, «Usar como base en Requerimientos»).
+  function getBaseBlock(a, rc) {
+    const r = a.req, B = rc.baseInfo, st = stagesOf(a);
+    const opts = st.map((s, i) => ({ s, i, o: obsMaint(a, s) })).filter((z) => z.o.v != null);
+    const lost = typeof r.getBase === 'string' && r.getBase.startsWith('obs:') && !B;
+    const head = `<div class="label">${B ? `Mantenimiento base · observado ${B.o.closed ? 'al cierre' : 'a la fecha'} de E${B.i + 1}` : 'Kcal diarias (GET)'}</div>
+          <div class="big-num">${fmt(rc.get)}<small> kcal</small></div>
+          ${B ? `<div class="small muted">Fórmula: ${fmt(rc.formula)} kcal${rc.formula != null ? ` (${fmtS(Math.round(rc.get - rc.formula), 0)})` : ''}</div>` : ''}`;
+    if (!opts.length && !lost) return !st.some(stageDated) ? head : `${head}<div class="hint mt8">Cuando una etapa tenga al menos 2 semanas de pesajes desde su semana 2, podrás usar su mantenimiento observado (Panel › Por etapa) como base de la calculadora.</div>`;
+    const cur = B ? r.getBase : 'formula';
+    const opt = (k, l, d, v) => { const on = cur === k;
+      return `<button type="button" class="factor-opt gb-opt${on ? ' active' : ''}" aria-pressed="${on}" data-action="setGetBase" data-v="${esc(k)}"><span class="eq-radio"></span><span class="gb-t"><b>${l}</b><span class="small muted">${d}</span></span><b class="gb-v">${v}</b></button>`; };
+    return `${head}
+          <div class="label mt12">Base para la calculadora</div>
+          ${lost ? '<div class="callout warn small mb8">La base elegida ya no se puede calcular (se borró la etapa o le faltan datos): se usa la fórmula.</div>' : ''}
+          <div class="gb-opts" role="group" aria-label="Base para la calculadora">${opt('formula', 'Fórmula', 'TMB × factor con el peso de Requerimientos', fmt(rc.formula))}${opts.map((z) =>
+            opt(`obs:${z.s.id}`, `Observado ${z.o.closed ? 'al cierre' : 'a la fecha'} de E${z.i + 1} · ${esc(z.s.tipo)}`, `${fmt(z.o.avg)} kcal del plan, ${obsTxt(z.o)} (${fmtDate(z.o.from, true)} – ${fmtDate(z.o.to, true)})`, fmt(z.o.v))).join('')}</div>`;
   }
 
   // ---- Cuestionario › Nivel de actividad física: días de entrenamiento y de descanso ----
@@ -2819,11 +2877,11 @@
     const sum = vals.reduce((s, v) => s + v, 0), getW = rc.get * 7, objW = rc.obj * 7, peso = rc.e.peso;
     const pctOf = (kcalW) => (peso ? (kcalW / rc.kcalKg / peso) * 100 : null);
     const aria = `Calorías de la semana: ${wp.days.map((dt, d) => `${WEEK[d]}${d === hoy ? ' (hoy)' : ''} ${fmt(vals[d])}`).join(', ')}. Mantenimiento ${fmt(rc.get)} y objetivo de la calculadora ${fmt(rc.obj)} kcal por día.`;
-    const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, 'GET', !objUp)}${ref('calc', rc.obj, 'Obj.', objUp)}</div>
+    const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref('get', rc.get, mAbbr(rc), !objUp)}${ref('calc', rc.obj, 'Obj.', objUp)}</div>
       <div class="wkc-x" aria-hidden="true">${DOW_S.map((l, d) => (d === hoy ? `<span class="now"><b>${l}</b></span>` : `<span>${l}</span>`)).join('')}</div></div>`;
     const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length;
       return `<span><i class="dot" style="background:${dcol(dt.color)};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(kc.get(dt.id))}</b> kcal × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
-      <span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l calc"></i>Objetivo de la calculadora: <b>${fmt(rc.obj)}</b> kcal</span></div>`;
+      <span><i class="wkc-l get"></i>${mName(rc)}: <b>${fmt(rc.get)}</b> kcal</span><span><i class="wkc-l calc"></i>Objetivo de la calculadora: <b>${fmt(rc.obj)}</b> kcal</span></div>`;
     const tile = (l, v, s, c, cls = '') => `<div class="target ${cls}" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${s}</div></div>`;
     const dTile = (d, c, cls) => tile(Math.abs(d) < 70 ? 'Diferencia vs mantenimiento' : d < 0 ? 'Déficit semanal' : 'Superávit semanal', fmtS(Math.round(d), 0),
       `≈ ${fmtS(d / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS(pctOf(d), 2)} % del peso)` : ''}`, c, cls);
@@ -2831,7 +2889,7 @@
     const manC = used.length > 1 ? `linear-gradient(180deg, ${used.map((dt, i) => `${dcol(dt.color)} ${(i / used.length) * 100}% ${((i + 1) / used.length) * 100}%`).join(', ')})` : dcol(used[0].color);
     const grp = (cls, cap, body) => `<div class="wkc-grp ${cls}"><div class="wkc-cap">${cap}</div><div class="wkc-gt">${body}</div></div>`;
     const tiles = `<div class="wkc-groups">
-      ${grp('g-get', 'Mantenimiento', tile('Semana a mantenimiento (GET)', fmt(getW), `GET ${fmt(rc.get)} × 7 días`, 'var(--text-2)', 'w-get'))}
+      ${grp('g-get', 'Mantenimiento', tile(rc.baseInfo ? 'Semana a mantenimiento' : 'Semana a mantenimiento (GET)', fmt(getW), `${mAbbr(rc)} ${fmt(rc.get)} × 7 días`, 'var(--text-2)', 'w-get'))}
       ${grp('g-calc', `Según la calculadora · ${ENERGY_L[rc.objetivo].toLowerCase()}`, tile('Semana según el objetivo', fmt(objW), `${fmt(rc.obj)} kcal × 7 días`, 'var(--vz-5)', 'w-calc') + dTile(objW - getW, 'var(--vz-5)', 'w-calc-d'))}
       ${grp('g-man', 'Manual · objetivos por tipo de día', tile('Semana según el objetivo', fmt(sum), `Suma de los días · promedio ${fmt(sum / 7)} kcal/día`, manC, 'w-man') + dTile(sum - getW, manC, 'w-man-d'))}
     </div>`;
@@ -2839,7 +2897,7 @@
     const adj = used.filter((dt) => dt.kcalMode === 'manual' || num(dt.ajuste));
     const mismatch = Math.abs(sum - objW) >= 70 ? `<div class="callout small mt12">La semana manual suma ${fmt(Math.abs(sum - objW))} kcal ${sum < objW ? 'menos' : 'más'} que la de la calculadora por el ajuste de cada tipo de día (${adj.map((dt) => `${esc(dt.name)} ${dt.kcalMode === 'manual' ? 'con kcal a mano' : fmtS(num(dt.ajuste), 0) + ' %'}`).join(', ') || 'kcal distintas'}): el cambio esperado es ≈ ${fmtS(pctOf(sum - getW), 2)} % semanal y no ${fmtS(pctOf(objW - getW), 2)} %.</div>` : '';
     return `<section class="card mt16 wkc-card">${head}<div class="card-body">${days}${chart}${legend}${tiles}${mismatch}
-      <div class="hint mt12">El déficit o superávit se mide frente al mantenimiento (GET = TMB × factor de actividad${rc.pasosKcal && a.req.sumarPasos ? ' + pasos' : ''}). El cambio de peso usa ${fmt(rc.kcalKg)} kcal por kg (Kcal por kg de tejido).</div></div></section>`;
+      <div class="hint mt12">El déficit o superávit se mide frente al mantenimiento (${rc.baseInfo ? `el observado ${rc.baseInfo.o.closed ? 'al cierre' : 'a la fecha'} de E${rc.baseInfo.i + 1}, la base elegida en Gasto energético` : `GET = TMB × factor de actividad${rc.pasosKcal && a.req.sumarPasos ? ' + pasos' : ''}`}). El cambio de peso usa ${fmt(rc.kcalKg)} kcal por kg (Kcal por kg de tejido).</div></div></section>`;
   }
 
   function dayTypeCard(a, dt, i, rc) {
@@ -3440,13 +3498,13 @@
     const max = Math.max(...vals, ...goals.filter((g) => g != null), get || 0) * 1.08, pc = (v) => clamp((v / max) * 100, 0, 100).toFixed(2);
     const hoy = dow(todayISO());
     const bars = wp.days.map((dt, d) => `<div class="wkc-col${d === hoy ? ' now' : ''}" title="${WEEK[d]}${d === hoy ? ' (hoy)' : ''} · ${esc(dt.name)}: ${fmt(vals[d])} kcal${goals[d] != null ? ` · meta ${fmt(goals[d])} kcal` : ''}"><span class="wkc-bar" style="height:${pc(vals[d])}%;--dc:${dcol(dt.color)}"></span>${goals[d] != null ? `<span class="wkm-goal" style="bottom:${pc(goals[d])}%"></span>` : ''}</div>`).join('');
-    const ref = get != null ? `<div class="wkc-ref get up" style="bottom:${pc(get)}%"><span>GET · ${fmt(get)}</span></div>` : '';
+    const ref = get != null ? `<div class="wkc-ref get up" style="bottom:${pc(get)}%"><span>${mAbbr(rc)} · ${fmt(get)}</span></div>` : '';
     const aria = `Calorías de la semana según el menú: ${wp.days.map((dt, d) => `${WEEK[d]} ${fmt(vals[d])}`).join(', ')}.`;
     const chart = `<div class="wkc" role="img" aria-label="${esc(aria)}"><div class="wkc-plot">${bars}${ref}</div>
       <div class="wkc-x" aria-hidden="true">${DOW_S.map((l, d) => (d === hoy ? `<span class="now"><b>${l}</b></span>` : `<span>${l}</span>`)).join('')}</div></div>`;
     const legend = `<div class="legend wkc-legend">${used.map((dt) => { const n = wp.days.filter((x) => x === dt).length, g = info.get(dt.id).goal;
       return `<span><i class="dot" style="background:${dcol(dt.color)};border-radius:3px;width:10px;height:10px"></i>${esc(dt.name)}: <b>${fmt(info.get(dt.id).kcal)}</b> kcal${g != null ? ` (meta ${fmt(g)})` : ''} × ${n} ${n === 1 ? 'día' : 'días'}</span>`; }).join('')}
-      ${goals.some((g) => g != null) ? `<span><i class="wkm-l"></i>Meta de la etapa${ms ? ` (E${ms.i + 1})` : ''}</span>` : ''}${get != null ? `<span><i class="wkc-l get"></i>Mantenimiento (GET): <b>${fmt(get)}</b> kcal</span>` : ''}</div>`;
+      ${goals.some((g) => g != null) ? `<span><i class="wkm-l"></i>Meta de la etapa${ms ? ` (E${ms.i + 1})` : ''}</span>` : ''}${get != null ? `<span><i class="wkc-l get"></i>${mName(rc)}: <b>${fmt(get)}</b> kcal</span>` : ''}</div>`;
     const sum = vals.reduce((x, v) => x + v, 0), gSum = hasGoal ? goals.reduce((x, v) => x + v, 0) : null, peso = rc.e && rc.e.peso;
     const tile = (l, v, sub, c) => `<div class="target" style="--c:${c}"><div class="t-l">${l}</div><div class="t-v">${v}<small> kcal</small></div><div class="t-s">${sub}</div></div>`;
     const p = gSum ? adq(sum, gSum) : null, dGet = get != null ? sum - get * 7 : null;
@@ -3454,7 +3512,7 @@
       ${tile('Semana según el menú', fmt(sum), `Suma de los 7 días · promedio ${fmt(sum / 7)} kcal/día`, 'var(--c-kcal)')}
       ${gSum != null ? tile('Semana según las metas', fmt(gSum), `${ms ? `E${ms.i + 1} «${esc(ms.s.tipo)}»` : 'Metas de la etapa'} · promedio ${fmt(gSum / 7)} kcal/día`, 'var(--accent)') : ''}
       ${gSum != null ? tile('Menú frente a la meta', fmtS(Math.round(sum - gSum), 0), `Adecuación <span class="adq ${adqCls(p)}">${fmt(p)}%</span>`, 'var(--accent)') : ''}
-      ${dGet != null ? tile(Math.abs(dGet) < 70 ? 'Frente al mantenimiento' : dGet < 0 ? 'Déficit semanal del menú' : 'Superávit semanal del menú', fmtS(Math.round(dGet), 0), `Frente a GET × 7 (${fmt(get * 7)})${rc.kcalKg ? ` · ≈ ${fmtS(dGet / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS((dGet / rc.kcalKg / peso) * 100, 2)} % del peso)` : ''}` : ''}`, 'var(--text-2)') : ''}
+      ${dGet != null ? tile(Math.abs(dGet) < 70 ? 'Frente al mantenimiento' : dGet < 0 ? 'Déficit semanal del menú' : 'Superávit semanal del menú', fmtS(Math.round(dGet), 0), `Frente a ${rc.baseInfo ? 'mantenimiento' : 'GET'} × 7 (${fmt(get * 7)})${rc.kcalKg ? ` · ≈ ${fmtS(dGet / rc.kcalKg, 2)} kg/sem${peso ? ` (${fmtS((dGet / rc.kcalKg / peso) * 100, 2)} % del peso)` : ''}` : ''}`, 'var(--text-2)') : ''}
     </div></div>`;
     return `<section class="card mt16 wkc-card msum-week">${head}<div class="card-body">${days}${chart}${legend}${tiles}
       ${hasGoal ? '' : '<div class="callout small mt12">Faltan las metas de la etapa elegida en algún tipo de día: la semana según las metas no se puede sumar.</div>'}</div></section>`;
@@ -3740,14 +3798,56 @@
       cells.push(kpiCell('Promedio de la semana', `${fmt(k.avg)}<small>kcal/día</small>`, `Cada día con su tipo: ${txt}${src ? ` (según ${src})` : ''}.`));
     }
     if (k.get) {
-      const g = `GET estimado: ${fmt(k.get.v)} kcal, con ${fmt(k.get.peso, 1)} kg (${k.get.src}). Es una estimación.`;
+      const g = `GET de la etapa: ${fmt(k.get.v)} kcal (el cálculo va abajo).`;
       cells.push(kpiCell('vs. mantenimiento', k.diff != null ? `${fmtS(Math.round(k.diff), 0)}<small>kcal/día</small>${dpill(`${fmtS(k.pct, 0)} %`)}` : '—',
         k.diff != null ? `${k.diff < 0 ? 'Déficit' : k.diff > 0 ? 'Superávit' : 'Igual al mantenimiento'}: ${k.multi ? 'el promedio de la semana' : 'las kcal del plan'} frente al mantenimiento. ${g}` : `Falta anotar las kcal de algún tipo de día de la semana. ${g}`));
     }
     return `<section class="card mt16 kc-card">
       <div class="card-head">${chIc('flame')}<h3>Calorías del plan · E${i + 1}</h3><span class="sub">kcal/día de cada tipo de día en la etapa</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
-      <div class="kpi-strip kc-n${Math.min(cells.length, 4)}">${cells.join('')}</div>
+      <div class="kpi-strip kc-n${Math.min(cells.length, 4)}">${cells.join('')}</div>${maintBlock(a, s, i, k)}
     </section>`;
+  }
+  const OBS_WHY = { next: 'Se calcula desde la semana 2 de la etapa, cuando tenga al menos 6 pesajes en 2 semanas.', few: 'Faltan pesajes: se calcula desde la semana 2, con al menos 6 pesajes en 2 semanas o más.', kcal: 'Faltan las kcal del plan de algún tipo de día de la semana.' };
+  // Bajo las calorías del plan de la etapa: el GET de la fórmula (con su cálculo), el mantenimiento observado (obsMaint) y,
+  // con el observado, la comparación al cierre de la etapa (o a la fecha) y «Usar como base en Requerimientos».
+  function maintBlock(a, s, i, k) {
+    const o = obsMaint(a, s), G = k.get, cl = isClientView(); if (!G && o.v == null) return '';
+    const r = (l, v, cls = '') => `<span class="gc-l ${cls}">${l}</span><span class="gc-v ${cls}">${v}</span>`;
+    const fx = (f) => fmt(f, (String(f).split('.')[1] || '').length > 2 ? 3 : 2);
+    const getCol = !G ? '' : `<div class="km-col"><div class="km-h"><i class="km-dots"></i>GET de la etapa · fórmula</div>
+        <div class="get-calc">${r(a.req.ecuacion === 'manual' ? 'TMB (manual)' : `TMB · ${fmt(G.peso, 1)} kg`, fmt(G.tmb))}${r(`× factor ${fx(G.factor)}`, fmt(G.tmb * G.factor))}${G.pk ? r('+ pasos', fmtS(Math.round(G.pk), 0)) : ''}${r('GET', fmt(G.v), 'gc-tot')}</div>
+        <div class="km-note">Cuánto debería gastar según la ecuación, con el ${esc(G.src)}. Es una estimación.</div></div>`;
+    const pv = o.why === 'next' ? prevObs(a, s) : null, t = o.v != null ? obsTxt(o) : '';
+    const obsCol = `<div class="km-col"><div class="km-h"><i class="km-dots obs"></i>Mantenimiento observado · últimas 4 semanas</div>${o.v != null
+      ? `<div class="get-calc">${r('Kcal del plan (prom.)', fmt(o.avg))}${r(t[0].toUpperCase() + t.slice(1), fmtS(Math.round(o.tissue), 0), 'gc-obs')}${r('Observado', fmt(o.v), 'gc-tot')}</div>
+        <div class="km-note">Cuánto parece que gastó del ${fmtDate(o.from, true)} al ${fmtDate(o.to, true)} (${o.n} pesajes; ${fmt(o.kk)} kcal por kg). Supone que comió lo del plan.</div>`
+      : `<div class="km-note">${OBS_WHY[o.why] || ''}${pv ? (pv.o.closed ? ` Al cierre de E${pv.i + 1} su mantenimiento observado fue <b>${fmt(pv.o.v)} kcal</b>.` : ` En E${pv.i + 1}, a la fecha, su mantenimiento observado es <b>${fmt(pv.o.v)} kcal</b>.`) : ''}</div>`}</div>`;
+    const gap = o.v != null && o.gF != null ? o.v - o.gF : null, isBase = a.req.getBase === 'obs:' + s.id;
+    const resCol = o.v == null ? '' : `<div class="km-col km-res"><div class="km-h">${o.closed ? 'Al cierre' : 'A la fecha'} de E${i + 1}</div>
+        ${o.gF != null ? `<div class="km-line"><span>Fórmula con el peso ${o.closed ? 'final' : 'actual'} (${fmt(o.pF, 1)} kg)</span><b>${fmt(o.gF)}</b></div>` : ''}
+        <div class="km-line"><span>Observado</span><b class="obs">${fmt(o.v)}</b></div>
+        ${gap != null ? `<div class="km-line"><span>Diferencia</span><b>${fmtS(Math.round(gap), 0)} kcal</b></div>` : ''}
+        ${cl ? '' : `<div class="km-note">${gap == null ? '' : Math.abs(gap) <= 100 ? 'La fórmula y lo observado coinciden. ' : gap < 0 ? 'Gasta menos de lo que dice la fórmula: adaptación, menos actividad o error de la ecuación (o comió algo más que el plan). ' : 'Gasta más de lo que dice la fórmula (o comió algo menos que el plan). '}${o.closed ? `Para la etapa siguiente, toma ≈ ${fmt(Math.round(o.v / 10) * 10)} kcal como mantenimiento y ajusta con el peso de las semanas 2–3.` : ''}</div>
+        ${isBase ? '<div class="km-on">✓ Es la base de la calculadora de Requerimientos</div>' : `<button type="button" class="btn sm mt8" data-action="setGetBase" data-v="obs:${esc(s.id)}">Usar como base en Requerimientos</button>`}`}</div>`;
+    const cols = [getCol, obsCol, resCol].filter(Boolean);
+    return `<div class="kc-maint km-n${cols.length}">${cols.join('')}</div>`;
+  }
+  // Comprobación del mantenimiento (Panel › Por etapa): en una etapa de Mantenimiento, Descanso de la dieta o Reverse diet en
+  // curso, ¿el peso confirma las kcal del plan? Desde la semana 2 (obsMaint). Si el mantenimiento que muestra el peso (más la
+  // meta de la etapa, si tiene % semanal) se aleja más de 100 kcal del plan, sugiere ajustar 100–150 kcal. Solo para el coach.
+  const MAINT_CHECK = ['Mantenimiento', DIET_BREAK, 'Reverse diet'];
+  function maintCheck(a, s, i) {
+    if (isClientView() || !MAINT_CHECK.includes(s.tipo) || stageState(s) !== 'now') return '';
+    const o = obsMaint(a, s); if (o.why === 'kcal') return '';
+    const wk = Math.floor(daysBetween(s.inicio, todayISO()) / 7) + 1, pv = prevObs(a, s), h = `<b>Comprobación del mantenimiento · E${i + 1}, semana ${wk}</b>`;
+    const pvTxt = pv ? `Al cerrar E${pv.i + 1} su mantenimiento observado era <b>${fmt(pv.o.v)} kcal</b>` : '';
+    if (o.v == null) return `<div class="callout info mt16 mc-call">${h}<div class="mt8">${pvTxt ? `${pvTxt}. ` : ''}Se comprueba desde la semana 2, con al menos 6 pesajes en 2 semanas: la semana 1 no cuenta, porque al cambiar las calorías el peso se mueve por glucógeno y agua.${o.n ? ` Por ahora hay ${o.n} ${o.n === 1 ? 'pesaje' : 'pesajes'} desde la semana 2.` : ''}</div></div>`;
+    const pct = stageObjNum(s) ?? 0, need = o.v + ((pct / 100) * o.pF * o.kk) / 7, diff = need - o.avg, ok = Math.abs(diff) <= 100, rnd = (v) => fmt(Math.round(v / 10) * 10);
+    const mv = Math.abs(o.kgSem) < 0.005 ? 'se mantiene' : `${o.kgSem > 0 ? 'sube' : 'baja'} <b>${fmt(Math.abs(o.kgSem), 2)} kg/sem</b> (${fmtS((o.kgSem / o.pF) * 100, 2)} %/sem)`;
+    return `<div class="callout ${ok ? 'info' : 'warn'} mt16 mc-call">${h}
+      <div class="mt8">${pvTxt ? `${pvTxt}, y E${i + 1} tiene` : `E${i + 1} tiene`} <b>${fmt(o.avg)} kcal/día</b> en el plan. Del ${fmtDate(o.from, true)} al ${fmtDate(o.to, true)} (${o.n} pesajes; la semana 1 no cuenta) el peso ${mv}.</div>
+      <div class="mt8">Con estas kcal su mantenimiento parece ser <b>≈ ${rnd(o.v)} kcal</b>${pct ? `; para la meta de la etapa (${fmtS(pct, 2)} %/sem) serían ≈ ${rnd(need)} kcal` : ''}${ok ? ', a menos de 100 kcal del plan: no hace falta ajustar.' : `, unas ${fmt(Math.abs(Math.round(diff)))} kcal ${diff < 0 ? 'menos' : 'más'} que el plan. <b>Sugerencia: ${diff < 0 ? 'baja' : 'sube'} 100–150 kcal</b> y vuelve a revisar en 2 semanas.`}</div>
+      ${ok ? '' : '<div class="small muted mt8">Si cambias las kcal, hazlo en una etapa nueva desde ese día: la comprobación usa las kcal de la etapa para todas sus semanas.</div>'}</div>`;
   }
   function segPanel(a) {
     const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
@@ -3828,6 +3928,7 @@
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio de la etapa. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div>
+    ${maintCheck(a, s, sel.i)}
     ${stageKcalCard(a, s, sel.i)}
     ${weightSummary(a, dated, s.id)}
     <section class="card mt16">
@@ -3840,7 +3941,7 @@
       <div class="card-head">${chIc('chart')}<h3>Evolución del peso · E${sel.i + 1}</h3><span class="spacer"></span>
         ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta de la recuperación' : 'Trayectoria objetivo', bandMode(s) === 'line' ? '<i class="dash"></i>' : '<i class="band"></i>'],
           ...(kcAny ? [['kcal', 'Kcal por tipo de día', '<i class="kstep"></i>']] : []), ...(psAny ? [['pasos', 'Pasos diarios', '<i class="pstep"></i>']] : [])])}</div>
-      <div class="card-body">${wc}${((sk, sp) => (wc !== NO_WEIGHTS && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, true) + ' ' : ''}${sp ? PASOS_DAY_NOTE(meta) + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${sk && sp ? 'el peso, las calorías y los pasos' : sk ? 'el peso y las calorías' : 'el peso y los pasos'} de ese día.</div>` : ''))(kcAny && chartShow(a)('kcal'), psAny && chartShow(a)('pasos'))}</div>
+      <div class="card-body">${wc}${((sk, sp) => (wc !== NO_WEIGHTS && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, true, obsMaint(a, s).v != null) + ' ' : ''}${sp ? PASOS_DAY_NOTE(meta) + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${sk && sp ? 'el peso, las calorías y los pasos' : sk ? 'el peso y las calorías' : 'el peso y los pasos'} de ese día.</div>` : ''))(kcAny && chartShow(a)('kcal'), psAny && chartShow(a)('pasos'))}</div>
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('ruler')}<h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
@@ -3925,7 +4026,7 @@
   // entrenamiento de la etapa (o, si no tiene, la semana del plan). → { rows: [{ name, color, dash?, nolab?, segs: [{ a, b, v, tag }] }] } o null.
   // Nota de las calorías del plan (bajo el gráfico y en el informe). lines: el gráfico las muestra (nombra sus líneas).
   // one: el gráfico de una sola etapa (Panel por etapa). Los pasos de Requerimientos solo cuentan si está marcado «Sumar al GET».
-  const KCAL_NOTE = (a, lines = true, one = false) => `Calorías del plan: las kcal diarias de cada tipo de día ${one ? 'de la etapa' : 'en cada etapa'} (Plan › Planificación)${(a.dayTypes || []).length > 1 ? `; ${lines ? 'la línea discontinua es ' : ''}el promedio de la semana, con cada día según su tipo (los días de entrenamiento de la etapa)` : ''}. Mantenimiento (GET${lines ? ', línea de puntos' : ''}): estimado con la ecuación${a.req && a.req.sumarPasos ? ', el factor de actividad y los pasos' : ' y el factor de actividad'} de Plan › Requerimientos y el peso de inicio de ${one ? 'la etapa' : 'cada etapa'}; es una estimación.`;
+  const KCAL_NOTE = (a, lines = true, one = false, obs = false) => `Calorías del plan: las kcal diarias de cada tipo de día ${one ? 'de la etapa' : 'en cada etapa'} (Plan › Planificación)${(a.dayTypes || []).length > 1 ? `; ${lines ? 'la línea discontinua es ' : ''}el promedio de la semana, con cada día según su tipo (los días de entrenamiento de la etapa)` : ''}. Mantenimiento (GET${lines ? ', línea de puntos' : ''}): estimado con la ecuación${a.req && a.req.sumarPasos ? ', el factor de actividad y los pasos' : ' y el factor de actividad'} de Plan › Requerimientos y el peso de inicio de ${one ? 'la etapa' : 'cada etapa'}; es una estimación.${obs ? ` Mantenimiento observado${lines ? ' (línea de puntos de color, sobre las semanas que usa)' : ''}: las kcal promedio del plan más lo que aportó el cambio de peso en las últimas 4 semanas de ${one ? 'la etapa' : 'cada etapa'} (sin la 1.ª), con ${fmt(num(a.req && a.req.kcalKg) ?? 7700)} kcal por kg; supone que comió lo del plan.` : ''}`;
   function kcalSteps(a, byStart) {
     const t = (d) => parseISO(d).getTime(), ok = byStart.filter((x) => x.s.inicio && x.s.fin).map((x) => Object.assign({ k: stageKcal(a, x.s) }, x));
     const seg = (x, v, txt) => ({ a: t(x.s.inicio), b: t(addDays(x.s.fin, 1)), v: v != null ? Math.round(v) : null, txt, tag: `E${x.i + 1} · ${x.s.tipo}` });
@@ -3935,6 +4036,9 @@
     if (avg.length) rows.push({ name: 'Promedio de la semana', color: 'var(--text-2)', kind: 'avg', segs: avg });
     const get = ok.filter((x) => x.k.get).map((x) => seg(x, x.k.get.v));
     if (get.length) rows.push({ name: 'Mantenimiento (GET)', color: 'var(--chart-label)', kind: 'get', segs: get });
+    // Mantenimiento observado: sobre las semanas que usa (obsMaint), con su cifra bajo la línea.
+    const obs = ok.map((x) => ({ x, o: obsMaint(a, x.s) })).filter((z) => z.o.v != null).map((z) => ({ a: t(z.o.from), b: t(addDays(z.o.to, 1)), v: Math.round(z.o.v), txt: `${fmt(Math.round(z.o.v))} kcal (${obsTxt(z.o)})`, tag: `E${z.x.i + 1} · ${z.x.s.tipo}` }));
+    if (obs.length) rows.push({ name: 'Mantenimiento observado', color: 'var(--vz-5)', kind: 'get', lab: 'Observado', below: true, segs: obs });
     const dif = ok.filter((x) => x.k.diff != null).map((x) => seg(x, null, `${fmtS(Math.round(x.k.diff), 0)} kcal (${fmtS(x.k.pct, 0)} %)`));
     if (dif.length) rows.push({ name: multi ? 'Promedio vs mantenimiento' : 'Plan vs mantenimiento', kind: 'diff', segs: dif });
     return { rows };
@@ -4016,8 +4120,12 @@
     const procWk = begun ? Math.ceil((daysBetween(first.s.inicio, end) + 1) / 7) : 0;
     const eName = (x) => `E${x.i + 1} · ${esc(x.s.tipo)}`;
     const KC = new Map(byStart.map((x) => [x.s, stageKcal(a, x.s)])), anyKc = [...KC.values()].some((k) => k.types.length), anyGet = [...KC.values()].some((k) => k.get);
+    const OB = new Map(byStart.map((x) => [x.s, obsMaint(a, x.s, today)])), anyObs = [...OB.values()].some((o) => o.v != null), anyMt = anyGet || anyObs;
+    // Mantenimiento: el GET de la etapa y el observado (con su diferencia en la pastilla; verde hasta ±100 kcal).
+    const maintCell = (k) => { const o = OB.get(k.s), G = k.get, d = G && o.v != null ? Math.round(o.v - G.v) : null;
+      return `<td class="num nowrap"><div class="mt-pair">${G ? `<span>GET</span><b>${fmt(G.v)}</b>` : ''}<span>Observado</span><b class="${o.v != null ? 'obs' : 'muted'}">${o.v != null ? fmt(o.v) : '—'}</b></div>${d != null ? `<div><span class="gc-cmp ${Math.abs(d) <= 100 ? 'near' : 'far'}" title="Observado frente al GET de la etapa">${fmtS(d, 0)} kcal vs GET</span></div>` : o.v == null ? `<div class="muted small">${{ next: 'aún no empieza', few: 'faltan pesajes', kcal: 'faltan kcal' }[o.why] || ''}</div>` : ''}</td>`; };
     const kcCells = (k) => (!anyKc ? '' : `<td class="num nowrap kc-cell">${k.types.length ? k.types.map((y) => `<div><span class="kdt" style="--dc:${dcol(y.dt.color)}" title="${esc(y.dt.name)}">${esc(dtInitial(y.dt))}</span>${fmt(y.kcal)}</div>`).join('') + (k.multi && k.avg != null ? `<div class="muted small">prom. ${fmt(k.avg)}</div>` : '') : '—'}</td>`
-      + (anyGet ? `<td class="num nowrap">${k.diff != null ? `<b>${fmtS(Math.round(k.diff), 0)}</b><div class="muted small">${fmtS(k.pct, 0)} % · GET ${fmt(k.get.v)}</div>` : k.get ? `<span class="muted">GET ${fmt(k.get.v)}</span>` : '—'}</td>` : ''));
+      + (anyMt ? maintCell(k) : '') + (anyGet ? `<td class="num nowrap">${k.diff != null ? `<b>${fmtS(Math.round(k.diff), 0)}</b><div class="muted small">${fmtS(k.pct, 0)} %</div>` : '—'}</td>` : ''));
     const PS = new Map(byStart.map((x) => [x.s, stageSteps(a, x.s, today)])), anyPs = [...PS.values()].some((p) => p.avg != null);
     const psCell = (p) => (!anyPs ? '' : `<td class="num nowrap">${p.avg != null ? `${fmt(p.avg)}<div class="muted small">${p.pct != null ? `${fmt(p.pct)} % de ${fmt(p.meta)}` : `${p.n} ${p.n === 1 ? 'día' : 'días'}`}</div>` : '—'}</td>`);
     const stRows = byStart.map((x) => {
@@ -4068,14 +4176,14 @@
     ${weightSummary(a, dated, null)}
     <section class="card mt16">
       <div class="card-head">${chIc('layers')}<h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
-      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th>${anyKc ? `<th class="num">Kcal/día del plan</th>${anyGet ? '<th class="num" title="Promedio de la semana frente al mantenimiento (GET) estimado de la etapa">vs. mantenimiento</th>' : ''}` : ''}${anyPs ? '<th class="num" title="Promedio de los pasos diarios anotados en la etapa y % de su meta">Pasos/día</th>' : ''}<th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
+      <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th>${anyKc ? `<th class="num">Kcal/día del plan</th>${anyMt ? '<th class="num" title="GET de la etapa (fórmula) y mantenimiento observado (últimas 4 semanas de la etapa)">Mantenimiento</th>' : ''}${anyGet ? '<th class="num" title="Promedio de la semana frente al mantenimiento (GET) estimado de la etapa">vs. mantenimiento</th>' : ''}` : ''}${anyPs ? '<th class="num" title="Promedio de los pasos diarios anotados en la etapa y % de su meta">Pasos/día</th>' : ''}<th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
         <tbody>${stRows}</tbody></table></div>
-      <div class="card-body hint" style="padding-top:10px">${anyKc ? `Kcal/día del plan: las de cada tipo de día en la etapa${a.dayTypes.length > 1 ? ' y su promedio de la semana' : ''}.${anyGet ? ' vs. mantenimiento: ese promedio frente al GET estimado con el peso de inicio de la etapa (kcal/día y %).' : ''} ` : ''}${anyPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa (Registro diario) y el % de su meta de pasos. ' : ''}Ritmo prom.: el cambio de peso de la etapa (ver el resumen de arriba) repartido por semana. Estado: el «Cómo va» de cada etapa. Toca una etapa para verla en detalle.</div>
+      <div class="card-body hint" style="padding-top:10px">${anyKc ? `Kcal/día del plan: las de cada tipo de día en la etapa${a.dayTypes.length > 1 ? ' y su promedio de la semana' : ''}.${anyMt ? ` Mantenimiento: ${anyGet ? 'el GET de la etapa (fórmula con su peso de inicio) y ' : ''}el observado (kcal del plan corregidas por el cambio de peso de las últimas 4 semanas de la etapa, sin la 1.ª)${anyGet ? '; la pastilla es su diferencia (verde: hasta ±100 kcal)' : ''}. El cálculo de cada uno está en Por etapa.` : ''}${anyGet ? ' vs. mantenimiento: ese promedio frente al GET (kcal/día y %).' : ''} ` : ''}${anyPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa (Registro diario) y el % de su meta de pasos. ' : ''}Ritmo prom.: el cambio de peso de la etapa (ver el resumen de arriba) repartido por semana. Estado: el «Cómo va» de cada etapa. Toca una etapa para verla en detalle.</div>
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('chart')}<h3>Evolución del peso · todo el proceso</h3><span class="spacer"></span>
         ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', 'Meta de cada etapa', '<i class="band"></i>'], ['marks', 'Inicio de etapa', '<i class="vmark"></i>'], ['kcal', 'Kcal por tipo de día', '<i class="kstep"></i>'], ...(anyPs ? [['pasos', 'Pasos por etapa', '<i class="pstep"></i>']] : [])])}</div>
-      <div class="card-body">${pc.svg || NO_WEIGHTS}${((sk, sp) => (pc.svg && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a) + ' ' : ''}${sp ? PASOS_NOTE() + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${((l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0]))(['el peso', ...(sk ? ['las calorías'] : []), ...(sp ? ['los pasos'] : [])])} de ese día.</div>` : ''))(chartShow(a)('kcal'), anyPs && chartShow(a)('pasos'))}</div>
+      <div class="card-body">${pc.svg || NO_WEIGHTS}${((sk, sp) => (pc.svg && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, false, byStart.some((x) => obsMaint(a, x.s, today).v != null)) + ' ' : ''}${sp ? PASOS_NOTE() + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${((l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l[l.length - 1]}` : l[0]))(['el peso', ...(sk ? ['las calorías'] : []), ...(sp ? ['los pasos'] : [])])} de ese día.</div>` : ''))(chartShow(a)('kcal'), anyPs && chartShow(a)('pasos'))}</div>
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('list')}<h3>Todas las semanas</h3><span class="sub">${ks.length} ${ks.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(weekStart(a, ks[0]), true)} – ${fmtDate(wkOf(a, ks[ks.length - 1]).end, true)}</span><span class="spacer"></span>${chGoTab('semanal', 'Abrir el Seguimiento semanal')}</div>
@@ -4238,6 +4346,14 @@
       const day = 86400000, labRows = P.rows.filter((r) => !r.kind), halo = prn ? '' : ' stroke="var(--surface)" stroke-width="3" paint-order="stroke"';
       // atrás las barras de cada día, luego la referencia (GET o meta), el promedio y encima los tipos de día (o los pasos) y la media
       const Z = { bar: -1, get: 0, avg: 1, ma: 3 };
+      // Cajas de las cifras de los tipos de día (las mismas posiciones de abajo) y de las etiquetas ya escritas: la del
+      // mantenimiento observado va bajo su línea, o sobre ella si choca, o no se escribe (queda en la tarjeta flotante).
+      const lbBox = [], hit = (b) => lbBox.some((o) => b[0] < o[1] && b[1] > o[0] && b[2] < o[3] && b[3] > o[2]);
+      labRows.forEach((o) => o.segs.filter((q) => q.b > x0 && q.a < x1).forEach((q) => {
+        const w = fmt(q.v).length * fs * 0.62, x = (cx(q.a) + cx(q.b)) / 2; if (cx(q.b) - cx(q.a) < w + 10) return;
+        const up = labRows.every((o2) => o2 === o || !o2.segs.some((z) => z.tag === q.tag && z.v > q.v)), y = up ? sk(q.v) - 7 : sk(q.v) + fs + 4;
+        lbBox.push([x - w / 2 - 3, x + w / 2 + 3, y - fs, y + 3]); }));
+      P.rows.filter((r) => !r.below && !['diff', 'bar', 'ma'].includes(r.kind)).forEach((r) => r.segs.filter((q) => q.v != null && q.b > x0 && q.a < x1).forEach((q) => lbBox.push([cx(q.a), cx(q.b), sk(q.v) - 2, sk(q.v) + 2]))); // y sus líneas
       [...P.rows].filter((r) => r.kind !== 'diff').sort((p, q) => (Z[p.kind] ?? 2) - (Z[q.kind] ?? 2)).forEach((r) => {
         const daily = r.kind === 'bar' || r.kind === 'ma'; // un valor por día, en la misma x que el peso de ese día
         const sg = r.segs.filter((q) => (daily ? q.a >= x0 && q.a <= x1 : q.b > x0 && q.a < x1)).sort((p, q) => p.a - q.a); if (!sg.length) return;
@@ -4248,8 +4364,10 @@
         const line = r.kind === 'avg' ? 'stroke-width="1.75" stroke-dasharray="5 4" stroke-opacity=".8"' : r.kind === 'get' ? 'stroke-width="2.4" stroke-dasharray="0.1 5.5"' : 'stroke-width="3"';
         g += `<path d="${d}" fill="none" stroke="${r.color}" ${line} stroke-linejoin="round" stroke-linecap="round"/>`;
         if (r.kind === 'get') sg.forEach((q) => { // «GET 2.650» (o «Meta 10.000») al final de la etapa, sobre la línea, si cabe junto a la otra cifra
-          const txt = `${r.lab || 'GET'} ${fmt(q.v)}`, w = txt.length * (fs - 1) * 0.6; if (cx(q.b) - cx(q.a) < w * 2 + 50) return;
-          g += `<text x="${(cx(q.b) - 6).toFixed(1)}" y="${(sk(q.v) - 6).toFixed(1)}" text-anchor="end" font-size="${fs - 1}" fill="var(--chart-label)"${halo}>${txt}</text>`; });
+          const txt = `${r.lab || 'GET'} ${fmt(q.v)}`, w = txt.length * (fs - 1) * 0.6; if (cx(q.b) - cx(q.a) < (r.below ? w + 12 : w * 2 + 50)) return;
+          const xr = cx(q.b) - 6, y = (r.below ? [sk(q.v) + fs + 3, sk(q.v) - 6] : [sk(q.v) - 6]).find((yy) => !r.below || !hit([xr - w, xr, yy - fs + 1, yy + 2]));
+          if (y == null) return; lbBox.push([xr - w, xr, y - fs + 1, y + 2]);
+          g += `<text x="${xr.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="end" font-size="${fs - 1}" fill="${r.below ? r.color : 'var(--chart-label)'}"${halo}>${txt}</text>`; });
         if (!r.kind) sg.forEach((q) => { // cifra sobre la línea (bajo ella si otro tipo de día tiene más kcal en esa etapa)
           const txt = fmt(q.v), w = txt.length * fs * 0.62, x = (cx(q.a) + cx(q.b)) / 2; if (cx(q.b) - cx(q.a) < w + 10) return;
           const up = labRows.every((o) => o === r || !o.segs.some((z) => z.tag === q.tag && z.v > q.v));
@@ -4306,7 +4424,7 @@
       rows.push(`<div class="cx-r"><i style="background:${x.c}"></i>${esc(x.n)}<b>${esc(q.v)}${u}</b></div>`);
       dots.push(`<span class="cx-dot" style="left:${(q.x * k).toFixed(1)}px;top:${(q.y * k).toFixed(1)}px;background:${x.c}"></span>`);
     });
-    const kIc = (x) => (x.kind === 'avg' ? '<i class="dash"></i>' : x.kind === 'get' ? '<i class="dots"></i>' : x.kind === 'diff' ? '<i></i>' : x.kind === 'ma' ? `<i class="ln" style="border-color:${x.c}"></i>` : `<i style="background:${x.c}${x.kind === 'bar' ? ';opacity:.5' : ''}"></i>`);
+    const kIc = (x) => (x.kind === 'avg' ? '<i class="dash"></i>' : x.kind === 'get' ? `<i class="dots"${x.c && x.c !== 'var(--chart-label)' ? ` style="border-top-color:${x.c}"` : ''}></i>` : x.kind === 'diff' ? '<i></i>' : x.kind === 'ma' ? `<i class="ln" style="border-color:${x.c}"></i>` : `<i style="background:${x.c}${x.kind === 'bar' ? ';opacity:.5' : ''}"></i>`);
     let tagged = false; // la etapa va en el título del primer bloque (calorías del plan o pasos)
     const kHtml = (d.k || []).map((G) => {
       const kc = G.r.map((x) => ({ x, q: x.s.find((q) => best.x >= q.x0 && best.x < q.x1) })).filter((z) => z.q); if (!kc.length) return '';
@@ -5898,7 +6016,7 @@
   // Colores del modo claro para los gráficos impresos (en papel no hay variables CSS): media de 7 días en azul, de 14 días
   // en celeste, la meta rayada en gris y las pastillas como en la pantalla.
   const PRINT_COLORS = { '--accent': DOC.acc, '--chart-dots': '#8f8f8f', '--vz-1': '#7eaae8', '--ok': '#1a8f5c', '--muted': '#777777', '--chart-grid': '#e4e4e4', '--chart-label': '#666666',
-    '--bg': '#ffffff', '--surface': '#ffffff', '--surface-3': '#ececea', '--text': '#1d1d1f', '--text-2': '#555555', '--c-c': DOC.acc, '--vz-3': '#2f9e62' };
+    '--bg': '#ffffff', '--surface': '#ffffff', '--surface-3': '#ececea', '--text': '#1d1d1f', '--text-2': '#555555', '--c-c': DOC.acc, '--vz-3': '#2f9e62', '--vz-5': '#e2457c' };
   // Leyenda de los gráficos impresos: cada elemento con su muestra, como en la pantalla (punto, línea, línea punteada,
   // franja…), en un SVG chico de 18 × 10 pt que sirve para el PDF (nodo svg) y para el HTML. Mismos colores que printSvg.
   const LEGEND_SVG = {
@@ -5912,6 +6030,7 @@
   LEGEND_SVG.kavg = `<line x1="0" y1="5" x2="18" y2="5" stroke="${PRINT_COLORS['--text-2']}" stroke-width="1.3" stroke-dasharray="3.5 2.5"/>`;
   LEGEND_SVG.pbar = `<rect x="2" y="2" width="4" height="8" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/><rect x="7.5" y="5" width="4" height="5" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/><rect x="13" y="3.5" width="4" height="6.5" fill="${PRINT_COLORS['--vz-3']}" fill-opacity=".45"/>`;
   LEGEND_SVG.kget = `<line x1="1" y1="5" x2="17" y2="5" stroke="${PRINT_COLORS['--chart-label']}" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="0.1 3.6"/>`;
+  LEGEND_SVG.kobs = `<line x1="1" y1="5" x2="17" y2="5" stroke="${PRINT_COLORS['--vz-5']}" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="0.1 3.6"/>`;
   const legendSvg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="10" viewBox="0 0 18 10">${String(k).startsWith('kc:') ? `<line x1="0" y1="5" x2="18" y2="5" stroke="${esc(k.slice(3))}" stroke-width="2.2"/>` : LEGEND_SVG[k] || ''}</svg>`;
   // SVG de chartSVG listo para imprimir: sin las zonas invisibles para el puntero ni las etiquetas emergentes, y con colores fijos.
   function printSvg(html) {
@@ -5958,21 +6077,22 @@
     // Pasos/día: el promedio de los pasos anotados en cada etapa y el % de su meta (el mismo panel del gráfico y la misma columna).
     // xs: las etapas ({ s, i }); WS: weightSummaryData (ritmo de cada etapa); one: el informe de una sola etapa.
     const kcalPart = (xs, WS, one = false) => {
-      const KS = xs.map((x) => ({ x, k: stageKcal(a, x.s), p: stageSteps(a, x.s, today), w: WS && WS.rows.find((r) => r.x.s === x.s) })).filter((z) => z.k.types.length || z.p.avg != null);
+      const KS = xs.map((x) => ({ x, k: stageKcal(a, x.s), p: stageSteps(a, x.s, today), o: obsMaint(a, x.s, today), w: WS && WS.rows.find((r) => r.x.s === x.s) })).filter((z) => z.k.types.length || z.p.avg != null);
       const kAny = KS.some((z) => z.k.types.length), kPs = KS.some((z) => z.p.avg != null), kDts = (a.dayTypes || []).filter((dt) => KS.some((z) => z.k.types.some((y) => y.dt === dt)));
-      const kMulti = kAny && (a.dayTypes || []).length > 1, kGet = KS.some((z) => z.k.get) && kAny;
+      const kMulti = kAny && (a.dayTypes || []).length > 1, kGet = KS.some((z) => z.k.get) && kAny, kOT = kAny && KS.some((z) => z.o.v != null), kObs = kOT && show('kcal'); // kOT: columna «Observado» de la tabla
       const por = one ? 'de la etapa' : 'por etapa', kTitle = kAny && kPs ? `Calorías del plan y pasos ${por}` : kAny ? `Calorías del plan ${por}` : `Pasos ${por}`;
-      const kTable = KS.length ? { t: 'table', head: ['Etapa', ...kDts.map((dt) => `${dt.name} (kcal)`), ...(kMulti ? ['Promedio semanal'] : []), ...(kGet ? ['Mantenimiento (GET)', 'Diferencia'] : []), ...(kPs ? ['Pasos/día'] : []), 'Ritmo prom.'],
-        noWrap: ((j) => [...(kPs ? [j] : []), j + (kPs ? 1 : 0)])(1 + kDts.length + (kMulti ? 1 : 0) + (kGet ? 2 : 0)), // pasos y ritmo: cada línea en un renglón
-        right: [0, ...kDts.map(() => 1), ...(kMulti ? [1] : []), ...(kGet ? [1, 1] : []), ...(kPs ? [1] : []), 1], widths: ['*', ...kDts.map(() => 'auto'), ...(kMulti ? ['auto'] : []), ...(kGet ? ['auto', 'auto'] : []), ...(kPs ? ['auto'] : []), 'auto'],
-        rows: KS.map(({ x, k, p, w }) => ({ st: 'none', cells: [`E${x.i + 1} · ${x.s.tipo}\n${fmtDate(x.s.inicio, true)} – ${fmtDate(x.s.fin, true)}`, ...kDts.map((dt) => { const y = k.types.find((z) => z.dt === dt); return y ? fmt(y.kcal) : '—'; }),
+      const kTable = KS.length ? { t: 'table', head: ['Etapa', ...kDts.map((dt) => `${dt.name} (kcal)`), ...(kMulti ? ['Promedio semanal'] : []), ...(kGet ? ['Mantenimiento (GET)', 'Diferencia'] : []), ...(kOT ? ['Mant. observado'] : []), ...(kPs ? ['Pasos/día'] : []), 'Ritmo prom.'],
+        noWrap: ((j) => [...(kOT ? [j - 1] : []), ...(kPs ? [j] : []), j + (kPs ? 1 : 0)])(1 + kDts.length + (kMulti ? 1 : 0) + (kGet ? 2 : 0) + (kOT ? 1 : 0)), // observado, pasos y ritmo: cada línea en un renglón
+        right: [0, ...kDts.map(() => 1), ...(kMulti ? [1] : []), ...(kGet ? [1, 1] : []), ...(kOT ? [1] : []), ...(kPs ? [1] : []), 1], widths: ['*', ...kDts.map(() => 'auto'), ...(kMulti ? ['auto'] : []), ...(kGet ? ['auto', 'auto'] : []), ...(kOT ? ['auto'] : []), ...(kPs ? ['auto'] : []), 'auto'],
+        rows: KS.map(({ x, k, p, o, w }) => ({ st: 'none', cells: [`E${x.i + 1} · ${x.s.tipo}\n${fmtDate(x.s.inicio, true)} – ${fmtDate(x.s.fin, true)}`, ...kDts.map((dt) => { const y = k.types.find((z) => z.dt === dt); return y ? fmt(y.kcal) : '—'; }),
           ...(kMulti ? [k.avg != null ? `${fmt(k.avg)}${k.nTrain != null ? `\n${k.nTrain} entr. · ${7 - k.nTrain} desc.` : ''}` : '—'] : []),
           ...(kGet ? [k.get ? `${fmt(k.get.v)}\ncon ${fmt(k.get.peso, 1)} kg` : '—', k.diff != null ? `${fmtS(Math.round(k.diff), 0)} kcal\n${fmtS(k.pct, 0)} %` : '—'] : []),
+          ...(kOT ? [o.v != null ? `${fmt(o.v)}\n${obsTxt(o)}` : '—'] : []),
           ...(kPs ? [p.avg != null ? `${fmt(p.avg)}\n${p.pct != null ? `${fmt(p.pct)} % meta` : `${p.n} días`}` : '—'] : []),
           w && w.rate != null ? `${fmtS(w.rate)} %/sem` : x.s.inicio > today ? 'Próxima' : '—'] })) } : null;
-      const kLegend = show('kcal') && kAny ? [...kDts.map((dt) => ({ k: `kc:${dcol(dt.color)}`, label: dt.name })), ...(kMulti ? [{ k: 'kavg', label: 'Promedio de la semana' }] : []), ...(kGet ? [{ k: 'kget', label: 'Mantenimiento (GET)' }] : [])] : [];
+      const kLegend = show('kcal') && kAny ? [...kDts.map((dt) => ({ k: `kc:${dcol(dt.color)}`, label: dt.name })), ...(kMulti ? [{ k: 'kavg', label: 'Promedio de la semana' }] : []), ...(kGet ? [{ k: 'kget', label: 'Mantenimiento (GET)' }] : []), ...(kObs ? [{ k: 'kobs', label: 'Mantenimiento observado' }] : [])] : [];
       const pLegend = show('pasos') && kPs ? [{ k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · promedio de la etapa' }, { k: 'kget', label: 'Meta de pasos' }] : [];
-      return { KS, kAny, kPs, kMulti, kTable, kTitle, kLegend, pLegend };
+      return { KS, kAny, kPs, kMulti, kObs, kOT, kTable, kTitle, kLegend, pLegend };
     };
     if (!all) {
       const sc = trackScope(a, false), sel = sc.sel, s = sel.s, ks = sc.ks, N = stageNow(a, s), P0 = stageP0(a, s, N.sk), ro = N.ro, wRef = wkOf(a, N.kRef);
@@ -5989,7 +6109,7 @@
       // Paneles bajo el gráfico (los mismos de la pantalla): calorías del plan de la etapa y pasos de cada día, con su leyenda.
       const KP = kcalPart([sel], weightSummaryData(a, dated), true), psAny = ks.some((k) => weekDays(a, k).some((dd) => dd <= today && num(dailyOf(a, dd).pasos) != null));
       const pLg = show('pasos') && psAny ? [{ k: 'pbar', label: 'Pasos de cada día' }, { k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · media de 7 días' }, ...(meta ? [{ k: 'kget', label: 'Meta de pasos' }] : [])] : [];
-      const kNote = `${KP.kAny ? `${KCAL_NOTE(a, show('kcal'), true)} Diferencia: ${KP.kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente a ese mantenimiento (negativo = déficit). ` : ''}${pLg.length ? `${PASOS_DAY_NOTE(meta)} ` : ''}${KP.kPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa y el % de su meta. ' : ''}${KP.kTable ? 'Ritmo prom.: el cambio de peso de la etapa por semana.' : ''}`.trim();
+      const kNote = `${KP.kAny ? `${KCAL_NOTE(a, show('kcal'), true, KP.kOT)} Diferencia: ${KP.kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${pLg.length ? `${PASOS_DAY_NOTE(meta)} ` : ''}${KP.kPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa y el % de su meta. ' : ''}${KP.kTable ? 'Ritmo prom.: el cambio de peso de la etapa por semana.' : ''}`.trim();
       const blocks = [
         { t: 'stats', items: [
           stat('Estado de la etapa', N.stt === 'next' ? 'Aún no empieza' : N.st.label, N.stt === 'now' && wRef.s === s ? `semana ${wRef.j + 1} de ${wRef.n}` : N.stt === 'done' ? 'etapa terminada' : `empieza el ${fmtDate(s.inicio)}`, ST_INK[N.stt === 'next' ? 'none' : N.st.key]),
@@ -6014,7 +6134,7 @@
     const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
     const v = avgs({ inicio: P.first.s.inicio, fin: P.end }), procWk = P.begun ? Math.ceil((daysBetween(P.first.s.inicio, P.end) + 1) / 7) : 0;
     const pc = processChart(a, P.byStart, ks, today, show), bc = bodyChart(a, ks, pc.marks);
-    const { KS, kAny, kPs, kMulti, kTable, kTitle, kLegend, pLegend } = kcalPart(P.byStart, WS);
+    const { KS, kAny, kPs, kMulti, kObs, kOT, kTable, kTitle, kLegend, pLegend } = kcalPart(P.byStart, WS);
     let prevG = null; const wkRows = [];
     ks.forEach((k) => { const w = wkOf(a, k), s = w.s || (w.pre ? w.forS : null), g = s ? s.id : '__gap', x = s && dated.find((y) => y.s === s);
       if (g !== prevG) wkRows.push({ group: x ? `E${x.i + 1} · ${s.tipo} · ${fmtDate(s.inicio, true)} – ${fmtDate(s.fin, true)} · ${stageMetaShort(s)}` : 'Sin etapa · días entre etapas' });
@@ -6038,7 +6158,7 @@
       ...(kTable ? [{ t: 'h', text: kTitle }, kTable] : []),
       { t: 'h', text: 'Todas las semanas' }, weekTable(wkRows),
       ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
-      { t: 'note', items: notes(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'))} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente a ese mantenimiento (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => z.p.meta))].map((v) => { const es = KS.filter((z) => z.p.meta === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${fmt(v)}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : []) }];
+      { t: 'note', items: notes(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'), false, kOT)} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => z.p.meta))].map((v) => { const es = KS.filter((z) => z.p.meta === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${fmt(v)}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : []) }];
     return { name, date: today, eyebrow: 'Informe de progreso · todo el proceso', sub: `${P.byStart.length} ${P.byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(P.first.s.inicio)} – ${fmtDate(P.lastEnd)}`,
       title: `Progreso del proceso · ${name}`, fname: `progreso-proceso-${slug(name)}`, blocks };
   }
@@ -6348,6 +6468,9 @@
     setEq(el, ev) { if (ev.target.closest('input')) return; A().req.ecuacion = el.dataset.id; commit(); },
     setFactor(el) { A().req.factor = parseFloat(el.dataset.v); commit(); },
     setObj(el) { A().req.objetivo = el.dataset.v; commit(); },
+    // Base de la calculadora de Requerimientos: la fórmula (sin el campo) o el mantenimiento observado de una etapa.
+    setGetBase(el) { const a = A(), v = el.dataset.v, fromPanel = !!el.closest('.kc-maint'); if (v === 'formula') delete a.req.getBase; else a.req.getBase = v;
+      commit(); if (fromPanel) toast('Listo: es la base de la calculadora de Plan › Requerimientos.'); },
     // Calorías de la semana: cada toque pasa el día al siguiente tipo de día (solo en la calculadora, no en la etapa).
     cycleWeekDay(el) {
       const a = A(), dts = a.dayTypes || [], wp = weekPlan(a); if (!wp || dts.length < 2) return;

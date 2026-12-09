@@ -2154,8 +2154,8 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 }
 
 /* Avisos: fondo suave y un ícono al comienzo según el tipo (neutro, info, atención, problema). */
-.callout:not(.gd-banner):not(.callout-edit):not(.row) { position: relative; padding-left: 42px; }
-.callout:not(.gd-banner):not(.callout-edit):not(.row)::before {
+.callout:not(.gd-banner):not(.callout-edit):not(.row):not(.plain) { position: relative; padding-left: 42px; }
+.callout:not(.gd-banner):not(.callout-edit):not(.row):not(.plain)::before {
   content: ""; position: absolute; left: 15px; top: calc(14px + (1.55em - 16px) / 2); width: 16px; height: 16px; background: var(--co-c, var(--muted));
   -webkit-mask: var(--co-ic) center / contain no-repeat; mask: var(--co-ic) center / contain no-repeat;
 }
@@ -2167,7 +2167,7 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
 .callout.alert-callout { border-color: transparent; background: rgb(var(--warn-rgb) / .1); }
 .callout.bad { border-color: transparent; background: rgb(var(--bad-rgb) / .1); }
 .callout.bad > b:first-child, .callout.warn > b:first-child { color: var(--text); }
-@media print { .callout::before { display: none !important; } .callout:not(.gd-banner):not(.callout-edit):not(.row) { padding-left: 16px; } }
+@media print { .callout::before { display: none !important; } .callout:not(.gd-banner):not(.callout-edit):not(.row):not(.plain) { padding-left: 16px; } }
 
 /* Menú diario › mover la opción visible dentro de su comida (flechas izquierda / derecha) */
 .opt-mv { align-items: center; gap: 1px; padding: 1px 2px 1px 8px; border: 1px solid var(--border); border-radius: 8px; }
@@ -2364,3 +2364,41 @@ label.mn-opt:hover { border-color: var(--border-2); }
 /* Tabla «Etapas del proceso»: kcal del plan con la inicial del tipo de día en su color. */
 .kc-cell > div { line-height: 1.5; }
 .kdt { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 5px; background: color-mix(in srgb, var(--dc) 22%, transparent); color: var(--dc); font-size: 10px; font-weight: 700; vertical-align: 1px; }
+
+/* Mantenimiento observado (Panel › Por etapa, «Etapas del proceso» y Requerimientos › Gasto energético). */
+.kc-maint { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.kc-maint.km-n3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr); }
+.kc-maint.km-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kc-maint.km-n1 { grid-template-columns: minmax(0, 1fr); }
+.km-col { padding: 16px 20px 18px; border-left: 1px solid var(--border); min-width: 0; }
+.km-col:first-child { border-left: 0; }
+.km-h { font-size: 13px; font-weight: 500; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.km-dots { width: 18px; border-top: 3px dotted var(--chart-label); flex: none; }
+.km-dots.obs { border-top-color: var(--vz-5); }
+.km-note { font-size: 12px; line-height: 1.45; color: var(--muted); margin-top: 8px; }
+.km-res { background: var(--surface-2); }
+.km-res .km-h { color: var(--text); font-weight: 600; }
+.km-line { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; padding: 2px 0; }
+.km-line span { color: var(--muted); }
+.km-line b.obs, .mt-pair b.obs { color: var(--vz-5); }
+.km-on { margin-top: 10px; font-size: 12.5px; font-weight: 600; color: rgb(var(--ok-rgb)); }
+.get-calc { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 0; font-size: 12.5px; line-height: 1.5; }
+.get-calc .gc-l { color: var(--muted); min-width: 0; }
+.get-calc .gc-v { padding-left: 12px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.get-calc .gc-obs { color: var(--vz-5); }
+.get-calc .gc-tot { margin-top: 3px; padding-top: 4px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 600; color: var(--text); }
+.gc-cmp { display: inline-block; margin-top: 6px; padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.gc-cmp.near { background: rgb(var(--ok-rgb) / .14); color: rgb(var(--ok-rgb)); }
+.gc-cmp.far { background: rgb(var(--warn-rgb) / .16); color: rgb(var(--warn-rgb)); }
+.mt-pair { display: inline-grid; grid-template-columns: auto auto; gap: 1px 10px; text-align: right; font-size: 13px; }
+.mt-pair span { color: var(--muted); text-align: left; font-size: 12px; align-self: center; }
+.mt-pair b { font-weight: 600; }
+@media (max-width: 1100px) { .kc-maint, .kc-maint.km-n2, .kc-maint.km-n3 { grid-template-columns: minmax(0, 1fr); } .km-col { border-left: 0; border-top: 1px solid var(--border); } .km-col:first-child { border-top: 0; } }
+@media print { .kc-maint .btn { display: none !important; } }
+.gb-opts { display: grid; gap: 8px; }
+.gb-opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; color: inherit; }
+.gb-opt .eq-radio { flex: none; }
+.gb-opt .gb-t { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.gb-opt .gb-t b { font-size: 13.5px; min-width: 0; }
+.gb-opt.active .eq-radio { border: 4.5px solid var(--accent); }
+.gb-opt .gb-v { font-size: 15px; flex: none; }
