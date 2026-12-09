@@ -2807,7 +2807,20 @@
           <div class="label mt12">Base para la calculadora</div>
           ${lost ? '<div class="callout warn small mb8">La base elegida ya no se puede calcular (se borró la etapa o le faltan datos): se usa la fórmula.</div>' : ''}
           <div class="gb-opts" role="group" aria-label="Base para la calculadora">${opt('formula', 'Fórmula', 'TMB × factor con el peso de Requerimientos', fmt(rc.formula))}${opts.map((z) =>
-            opt(`obs:${z.s.id}`, `Observado ${z.o.closed ? 'al cierre' : 'a la fecha'} de E${z.i + 1} · ${esc(z.s.tipo)}`, `${fmt(z.o.avg)} kcal del plan, ${obsTxt(z.o)} (${fmtDate(z.o.from, true)} – ${fmtDate(z.o.to, true)})`, fmt(z.o.v))).join('')}</div>`;
+            opt(`obs:${z.s.id}`, `Observado ${z.o.closed ? 'al cierre' : 'a la fecha'} de E${z.i + 1} · ${esc(z.s.tipo)}`, `${fmt(z.o.avg)} kcal del plan, ${obsTxt(z.o)} (${fmtDate(z.o.from, true)} – ${fmtDate(z.o.to, true)})`, fmt(z.o.v))).join('')}</div>
+          ${gbHow(a, rc, opts)}`;
+  }
+
+  function gbHow(a, rc, opts) {
+    const open = !!T.gbHow, z = rc.baseInfo || opts[0], kk = fmt(rc.kcalKg);
+    const head = `<button type="button" class="km-how-t" data-action="toggleGbHow" aria-expanded="${open}">${ic('arrowDown', 14)}<span>Cómo se calcula</span></button>`;
+    if (!open) return `<div class="km-how gb-how">${head}</div>`;
+    const kd = z ? Math.abs(z.o.kgSem / 7) : 0;
+    return `<div class="km-how gb-how open">${head}<div class="km-how-b"><ol class="km-steps one">
+      <li class="km-step"><div class="km-sn">1</div><div class="km-sb"><b>Fórmula</b><div class="km-eq">${eqUsed(a, rc.e)} = ${fmt(rc.tmb)} kcal<br>${fmt(rc.tmb)} × factor ${fmt(rc.factor, 2)}${a.req.sumarPasos && rc.pasosKcal ? ` + ${fmt(rc.pasosKcal)} de los pasos` : ''} = <b>${fmt(rc.formula)} kcal</b></div><p>Con los datos de esta página. Es lo que debería gastar según la ecuación.</p></div></li>
+      ${z ? `<li class="km-step"><div class="km-sn">2</div><div class="km-sb"><b>Observado de E${z.i + 1}</b><div class="km-eq">${fmt(z.o.avg)} kcal del plan ${z.o.kgSem < 0 ? '+' : '−'} ${fmt(kd, 3)} kg/día × ${kk} kcal/kg = <b class="obs">${fmt(z.o.v)} kcal</b></div><p>Las kcal del plan de la etapa, corregidas por cómo cambió su peso en sus últimas semanas (hasta 4, sin la semana 1). El detalle está en Seguimiento › Panel › Por etapa › E${z.i + 1} › Cómo se calcula.</p></div></li>` : ''}
+      <li class="km-step"><div class="km-sn">${z ? 3 : 2}</div><div class="km-sb"><b>Kcal objetivo</b><div class="km-eq">base ${rc.objetivo === 'volumen' ? '+' : rc.objetivo === 'deficit' ? '−' : '±'} (kg por semana × ${kk} / 7)</div><p>La base elegida (${rc.baseInfo ? `observado de E${rc.baseInfo.i + 1}` : 'fórmula'}: ${fmt(rc.get)} kcal) es el punto de partida del déficit, el mantenimiento o el volumen de abajo, y de los objetivos por tipo de día.</p></div></li>
+    </ol></div></div>`;
   }
 
   // ---- Cuestionario › Nivel de actividad física: días de entrenamiento y de descanso ----
@@ -3830,7 +3843,50 @@
         ${cl ? '' : `<div class="km-note">${gap == null ? '' : Math.abs(gap) <= 100 ? 'La fórmula y lo observado coinciden. ' : gap < 0 ? 'Gasta menos de lo que dice la fórmula: adaptación, menos actividad o error de la ecuación (o comió algo más que el plan). ' : 'Gasta más de lo que dice la fórmula (o comió algo menos que el plan). '}${o.closed ? `Para la etapa siguiente, toma ≈ ${fmt(Math.round(o.v / 10) * 10)} kcal como mantenimiento y ajusta con el peso de las semanas 2–3.` : ''}</div>
         ${isBase ? '<div class="km-on">✓ Es la base de la calculadora de Requerimientos</div>' : `<button type="button" class="btn sm mt8" data-action="setGetBase" data-v="obs:${esc(s.id)}">Usar como base en Requerimientos</button>`}`}</div>`;
     const cols = [getCol, obsCol, resCol].filter(Boolean);
-    return `<div class="kc-maint km-n${cols.length}">${cols.join('')}</div>`;
+    return `<div class="kc-maint km-n${cols.length}">${cols.join('')}</div>${cl ? '' : maintHow(a, s, i, k, o)}`;
+  }
+  // Ecuación de la TMB con los datos que usa: «Mifflin-St Jeor (1990): hombre, 29 años, 176 cm y 84,0 kg».
+  function eqUsed(a, e) {
+    const eq = EQS.find((x) => x.id === a.req.ecuacion); if (!eq) return 'manual / calorimetría (anotada en Requerimientos)';
+    const d = { peso: `${fmt(e.peso, 1)} kg`, altura: `${fmt(e.altura)} cm`, edad: `${e.edad} años`, ffm: `${fmt(e.ffm, 1)} kg de masa libre de grasa (${fmt(e.grasa, 1)} % de grasa)` };
+    const xs = [e.male ? 'hombre' : 'mujer', ...['edad', 'altura', 'peso', 'ffm'].filter((k) => eq.need.includes(k)).map((k) => d[k])];
+    return `${esc(eq.name)}: ${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`;
+  }
+  // «Cómo se calcula» (Panel › Por etapa, bajo el mantenimiento; solo el coach): las cuentas con los números de la etapa.
+  function maintHow(a, s, i, k, o) {
+    const open = !!T.kmHow, G = k.get, E = `E${i + 1}`, fx = (f) => fmt(f, (String(f).split('.')[1] || '').length > 2 ? 3 : 2);
+    const head = `<button type="button" class="km-how-t" data-action="toggleKmHow" aria-expanded="${open}">${ic('arrowDown', 14)}<span>Cómo se calcula</span><span class="km-how-s">${open ? '' : 'el GET, el mantenimiento observado y la comparación, con los números de ' + E}</span></button>`;
+    if (!open) return `<div class="km-how">${head}</div>`;
+    const step = (n, t, eq, note) => `<li class="km-step"><div class="km-sn">${n}</div><div class="km-sb"><b>${t}</b>${eq ? `<div class="km-eq">${eq}</div>` : ''}${note ? `<p>${note}</p>` : ''}</div></li>`;
+    const st = [];
+    if (G) { const e = stageE(a, s, G.peso);
+      st.push(step(st.length + 1, 'GET de la etapa · fórmula', `TMB = ${eqUsed(a, e)} = <b>${fmt(G.tmb)} kcal</b><br>GET = ${fmt(G.tmb)} × factor ${fx(G.factor)}${G.pk ? ` + ${fmt(G.pk)} de los pasos` : ''} = <b>${fmt(G.v)} kcal</b>`,
+        `Con el ${esc(G.src)} y el factor de actividad de Plan › Requerimientos${G.pk ? ' (los pasos suman porque está marcado «Sumar al GET»)' : ''}. Es lo que debería gastar según la ecuación: no mira cómo cambió su peso.`)); }
+    if (k.avg != null) {
+      const n = (a.dayTypes || []).map((dt) => [dt, (k.days || []).filter((d) => d === dt).length]).filter((x) => x[1]), ty = (dt) => k.types.find((y) => y.dt === dt);
+      st.push(step(st.length + 1, 'Kcal del plan', k.multi && n.length > 1 ? `(${n.map(([dt, c]) => `${c} × ${fmt(ty(dt).kcal)}`).join(' + ')}) / 7 = <b>${fmt(k.avg)} kcal/día</b>` : `<b>${fmt(k.avg)} kcal/día</b>`,
+        k.multi && n.length > 1 ? `El promedio de la semana, con cada día según su tipo (${n.map(([dt, c]) => `${c} de ${esc(dt.name)}`).join(' y ')}).` : 'Las kcal del plan de la etapa.'));
+    }
+    if (o.v != null) {
+      const w0 = Math.floor(daysBetween(s.inicio, o.from) / 7) + 1, w1 = Math.floor(daysBetween(s.inicio, o.to) / 7) + 1, kd = Math.abs(o.kgSem / 7), down = o.kgSem < 0;
+      st.push(step(st.length + 1, 'Cambio de peso', `${o.n} pesajes del ${fmtDate(o.from, true)} al ${fmtDate(o.to, true)} (semanas ${w0} a ${w1})<br>Tendencia: ${down ? 'baja' : 'sube'} <b>${fmt(kd, 3)} kg/día</b> = ${fmt(Math.abs(o.kgSem), 2)} kg/sem`,
+        `${daysBetween(o.from, o.to) >= 27 ? `Las últimas 4 semanas de la etapa${o.closed ? '' : ', hasta hoy'}` : `Hasta 4 semanas: aquí, desde la semana 2 hasta ${o.closed ? 'el final de la etapa' : 'hoy'}`}. La semana 1 no se usa: al cambiar las calorías el peso se mueve por agua y glucógeno. Se usa la línea de tendencia de todos los pesajes, no el primero contra el último: así un pesaje alto o bajo no cambia el resultado.`));
+      st.push(step(st.length + 1, 'Mantenimiento observado', `${fmt(kd, 3)} kg/día × ${fmt(o.kk)} kcal/kg = <b>${fmt(Math.abs(o.tissue))} kcal/día</b><br>${fmt(o.avg)} ${down ? '+' : '−'} ${fmt(Math.abs(o.tissue))} = <b class="obs">${fmt(o.v)} kcal/día</b>`,
+        down ? 'Como bajó, comió menos de lo que gastó: la diferencia salió de sus reservas y se suma a las kcal del plan.' : 'Como subió, comió más de lo que gastó: lo que guardó se resta de las kcal del plan.'));
+      if (o.gF != null) { const e = stageE(a, s, o.pF), g = o.v - o.gF;
+        st.push(step(st.length + 1, o.closed ? `Al cierre de ${E}` : `A la fecha de ${E}`, `Fórmula con el peso ${o.closed ? 'final' : 'actual'} (${fmt(o.pF, 1)} kg, promedio de sus últimos 7 días): ${fmt(getOf(a, e).tmb)} × ${fx(G ? G.factor : num(a.req.factor) ?? 1.55)} = <b>${fmt(o.gF)} kcal</b><br>Observado − fórmula = ${fmt(o.v)} − ${fmt(o.gF)} = <b>${fmtS(Math.round(g), 0)} kcal</b>`,
+          `Hasta ±100 kcal se toman como iguales. ${Math.abs(g) <= 100 ? 'Aquí coinciden.' : g < 0 ? 'Aquí gasta menos de lo que dice la ecuación.' : 'Aquí gasta más de lo que dice la ecuación.'}${o.closed ? ` Para la etapa siguiente, el observado redondeado (≈ ${fmt(Math.round(o.v / 10) * 10)} kcal) es el mejor punto de partida: «Usar como base en Requerimientos» lo lleva a la calculadora.` : ''}`)); }
+      if (MAINT_CHECK.includes(s.tipo) && stageState(s) === 'now') {
+        const pct = stageObjNum(s) ?? 0, add = ((pct / 100) * o.pF * o.kk) / 7, need = o.v + add, diff = need - o.avg;
+        st.push(step(st.length + 1, 'Comprobación', `Kcal para la meta = observado ${pct ? `${fmtS(Math.round(add), 0)} (meta ${fmtS(pct, 2)} %/sem)` : '+ 0 (meta: mantener)'} = <b>${fmt(need)} kcal</b><br>Frente al plan: ${fmt(need)} − ${fmt(o.avg)} = <b>${fmtS(Math.round(diff), 0)} kcal</b>`,
+          `${Math.abs(diff) <= 100 ? 'Hasta ±100 kcal: no hace falta ajustar.' : `Más de 100 kcal: sugiere ${diff < 0 ? 'bajar' : 'subir'} 100–150 kcal. Es un cambio chico a propósito: el observado es una estimación, y en 2 semanas el peso dice si alcanzó.`}`));
+      }
+    } else st.push(step(st.length + 1, 'Mantenimiento observado', '', `${OBS_WHY[o.why] || ''} Será: kcal del plan ± lo que aportó el cambio de peso (kg por día × ${fmt(num(a.req.kcalKg) ?? 7700)} kcal por kg) en las últimas semanas de la etapa (hasta 4, sin la semana 1).`));
+    return `<div class="km-how open">${head}<div class="km-how-b"><ol class="km-steps">${st.join('')}</ol>
+      <div class="km-lims"><b>Supuestos</b><ul>
+        <li>Supone que comió lo del plan. Si comió más, el observado sale más bajo que su gasto real; si comió menos, más alto.</li>
+        <li>${fmt(num(a.req.kcalKg) ?? 7700)} kcal por kg es el valor de la grasa (Plan › Requerimientos › Kcal por kg de tejido). Parte del cambio de peso es agua y glucógeno: por eso se deja fuera la semana 1 y se usan hasta 4 semanas.</li>
+        <li>Es una estimación: el peso de las semanas 2–3 de la etapa siguiente la confirma (la comprobación del mantenimiento).</li></ul></div></div></div>`;
   }
   // Comprobación del mantenimiento (Panel › Por etapa): en una etapa de Mantenimiento, Descanso de la dieta o Reverse diet en
   // curso, ¿el peso confirma las kcal del plan? Desde la semana 2 (obsMaint). Si el mantenimiento que muestra el peso (más la
@@ -6468,6 +6524,8 @@
     setEq(el, ev) { if (ev.target.closest('input')) return; A().req.ecuacion = el.dataset.id; commit(); },
     setFactor(el) { A().req.factor = parseFloat(el.dataset.v); commit(); },
     setObj(el) { A().req.objetivo = el.dataset.v; commit(); },
+    toggleKmHow() { T.kmHow = !T.kmHow; render(); },
+    toggleGbHow() { T.gbHow = !T.gbHow; render(); },
     // Base de la calculadora de Requerimientos: la fórmula (sin el campo) o el mantenimiento observado de una etapa.
     setGetBase(el) { const a = A(), v = el.dataset.v, fromPanel = !!el.closest('.kc-maint'); if (v === 'formula') delete a.req.getBase; else a.req.getBase = v;
       commit(); if (fromPanel) toast('Listo: es la base de la calculadora de Plan › Requerimientos.'); },

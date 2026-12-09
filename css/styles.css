@@ -2402,3 +2402,30 @@ label.mn-opt:hover { border-color: var(--border-2); }
 .gb-opt .gb-t b { font-size: 13.5px; min-width: 0; }
 .gb-opt.active .eq-radio { border: 4.5px solid var(--accent); }
 .gb-opt .gb-v { font-size: 15px; flex: none; }
+
+/* «Cómo se calcula» (mantenimiento de la etapa y base de la calculadora) */
+.km-how { border-top: 1px solid var(--border); }
+.km-how-t { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 20px; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.km-how-t svg { transform: rotate(-90deg); transition: transform .15s; color: var(--muted); flex: none; }
+.km-how.open .km-how-t svg { transform: none; }
+.km-how-s { font-weight: 400; color: var(--muted); }
+.km-how-t:hover { background: var(--bg-2); }
+.km-how-b { padding: 4px 20px 18px; }
+.km-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.km-steps.one { grid-template-columns: minmax(0, 1fr); }
+.km-step { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-2); min-width: 0; }
+.km-sn { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.km-sb { min-width: 0; font-size: 13px; }
+.km-sb > b { display: block; margin-bottom: 6px; }
+.km-eq { font-size: 12.5px; line-height: 1.6; padding: 6px 10px; border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.km-eq b { color: var(--text); } .km-eq b.obs { color: var(--vz-5); }
+.km-sb p { margin: 6px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.km-lims { margin-top: 12px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.km-lims b { color: var(--text-2); }
+.km-lims ul { margin: 4px 0 0; padding-left: 18px; }
+.gb-how { border: 1px solid var(--border); border-radius: 12px; margin-top: 10px; }
+.gb-how .km-how-t { padding: 10px 12px; border-radius: 12px; }
+.gb-how .km-how-b { padding: 2px 12px 12px; }
+@media (max-width: 1300px) { .km-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .km-steps { grid-template-columns: minmax(0, 1fr); } .km-how-s { display: none; } }
+@media print { .km-how { display: none !important; } }
