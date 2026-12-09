@@ -1017,14 +1017,15 @@
   function stageKcal(a, s) {
     const dts = a.dayTypes || [], { train, rest } = trainRest(a);
     const types = dts.map((dt) => ({ dt, kcal: stageTargets(a, s, dt).kcal })).filter((x) => x.kcal != null);
-    let avg = null, nTrain = null;
+    let avg = null, nTrain = null, days = null, wp = null;
     if (dts.length > 1) {
-      const own = (s.diasEntreno || []).length, wp = own ? null : weekPlan(a), days = own ? DOW_L.map((_, d) => (s.diasEntreno.includes(d) ? train : rest)) : wp && wp.days;
+      const own = (s.diasEntreno || []).length; wp = own ? { src: 'etapa' } : weekPlan(a); days = own ? DOW_L.map((_, d) => (s.diasEntreno.includes(d) ? train : rest)) : wp && wp.days;
       const v = days ? days.map((dt) => stageTargets(a, s, dt).kcal) : [];
       if (v.length === 7 && v.every((y) => y != null)) { avg = v.reduce((p, q) => p + q, 0) / 7; nTrain = days.filter((dt) => dt === train).length; }
     } else if (types.length) avg = types[0].kcal;
     const get = stageGet(a, s), diff = avg != null && get ? avg - get.v : null;
-    return { types, avg, nTrain, multi: dts.length > 1, get, diff, pct: diff != null ? (diff / get.v) * 100 : null };
+    // days / wp: el tipo de cada día de la semana y de dónde sale (wp.src: 'etapa' = días de entrenamiento de la etapa; si no, el de weekPlan).
+    return { types, avg, nTrain, days, wp, multi: dts.length > 1, get, diff, pct: diff != null ? (diff / get.v) * 100 : null };
   }
   // Requerimientos que una ETAPA tiene anotados para un tipo de día: s.reqs = { idTipoDeDía: { kcal, p, c, g } } (macros en gramos).
   // Con s.macroMode = 'gkg' los macros se anotan en g/kg de peso ({ pk, ck, gk }): los gramos salen del peso de referencia
@@ -3725,6 +3726,29 @@
   const panelModeSeg = (a) => `<div class="seg sm" role="group" aria-label="Qué consultar en el Panel">${[['stage', 'Por etapa'], ['all', 'Todo el proceso']].map(([k, l]) => { const on = (a.ui.panelAll ? 'all' : 'stage') === k;
     return `<button class="${on ? 'active' : ''}" aria-pressed="${on}" data-action="panelMode" data-v="${k}">${l}</button>`; }).join('')}</div>`;
   // Panel del seguimiento: se consulta por etapa (las de Plan › Planificación, con sus fechas) o todo el proceso.
+  // Calorías del plan de la etapa (Panel › Por etapa; las mismas de «Etapas del proceso» en Todo el proceso): las kcal de
+  // cada tipo de día con sus macros, el promedio de la semana y la diferencia con el mantenimiento (GET) estimado.
+  function stageKcalCard(a, s, i) {
+    const k = stageKcal(a, s); if (!k.types.length) return '';
+    const mac = (t) => [['P', t.p], ['C', t.c], ['G', t.g]].filter((x) => x[1] != null).map(([l, v]) => `${l} ${fmt(v)} g`).join(' · ');
+    const cells = k.types.map((y) => { const m = mac(stageTargets(a, s, y.dt));
+      return kpiCell(`<span class="kdt" style="--dc:${dcol(y.dt.color)}">${esc(dtInitial(y.dt))}</span>${esc(y.dt.name)}`, `${fmt(y.kcal)}<small>kcal</small>`, m ? `${m}.` : 'Kcal del día en la etapa.'); });
+    if (k.multi && k.avg != null) {
+      const n = (a.dayTypes || []).map((dt) => [dt, k.days.filter((d) => d === dt).length]).filter((x) => x[1]);
+      const lst = n.map(([dt, c]) => `${c} de ${esc(dt.name)}`), txt = lst.length > 1 ? `${lst.slice(0, -1).join(', ')} y ${lst[lst.length - 1]}` : lst[0];
+      const src = { etapa: 'los días de entrenamiento de la etapa', own: 'la semana de Plan › Requerimientos', stage: `los días de entrenamiento de E${k.wp.st ? k.wp.st.i + 1 : ''}`, q: 'el cuestionario', qtxt: 'el cuestionario' }[k.wp.src];
+      cells.push(kpiCell('Promedio de la semana', `${fmt(k.avg)}<small>kcal/día</small>`, `Cada día con su tipo: ${txt}${src ? ` (según ${src})` : ''}.`));
+    }
+    if (k.get) {
+      const g = `GET estimado: ${fmt(k.get.v)} kcal, con ${fmt(k.get.peso, 1)} kg (${k.get.src}). Es una estimación.`;
+      cells.push(kpiCell('vs. mantenimiento', k.diff != null ? `${fmtS(Math.round(k.diff), 0)}<small>kcal/día</small>${dpill(`${fmtS(k.pct, 0)} %`)}` : '—',
+        k.diff != null ? `${k.diff < 0 ? 'Déficit' : k.diff > 0 ? 'Superávit' : 'Igual al mantenimiento'}: ${k.multi ? 'el promedio de la semana' : 'las kcal del plan'} frente al mantenimiento. ${g}` : `Falta anotar las kcal de algún tipo de día de la semana. ${g}`));
+    }
+    return `<section class="card mt16 kc-card">
+      <div class="card-head">${chIc('flame')}<h3>Calorías del plan · E${i + 1}</h3><span class="sub">kcal/día de cada tipo de día en la etapa</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
+      <div class="kpi-strip kc-n${Math.min(cells.length, 4)}">${cells.join('')}</div>
+    </section>`;
+  }
   function segPanel(a) {
     const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s));
     if (!dated.length) return `<div class="card empty"><div class="e-ic">${ic('target', 30)}</div><h2>Aún no hay etapas con objetivo y fechas</h2>
@@ -3804,6 +3828,7 @@
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio de la etapa. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div>
+    ${stageKcalCard(a, s, sel.i)}
     ${weightSummary(a, dated, s.id)}
     <section class="card mt16">
       <div class="card-head">${chIc('list')}<h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span><span class="spacer"></span>${chGoTab('semanal', 'Abrir el Seguimiento semanal')}</div>
