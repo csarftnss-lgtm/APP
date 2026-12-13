@@ -3616,6 +3616,15 @@
   // El recetario es del coach (S.recipes): sirve para todos los atletas. Cada receta guarda una copia de la opción
   // (nombre, imagen, alimentos y notas) y se agrega como opción nueva en cualquier comida de cualquier tipo de día.
   const recipesOf = () => (Array.isArray(S.recipes) ? S.recipes : (S.recipes = []));
+  // Imagen de una opción para la minuta y los documentos: la suya o, si no tiene, la de su receta (la que se agregó desde el
+  // Recetario, recipeId, o la que se guardó en él desde esta opción, srcOpt). Así una imagen que se suma a la receta después
+  // también se ve en la minuta. Solo se lee: no cambia los datos.
+  function optImage(o) {
+    if (!o) return null;
+    if (o.image) return o.image;
+    const rs = recipesOf(), r = (o.recipeId && rs.find((x) => x.id === o.recipeId)) || rs.find((x) => x.srcOpt && x.srcOpt === o.id);
+    return (r && r.image) || null;
+  }
   const recCat = (r) => String(r.cat || '').trim() || 'Sin tiempo de comida';
   const normTxt = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   // Tiempos de comida conocidos: los de las comidas del atleta (en el orden de sus tipos de día) y los de las recetas.
@@ -5476,7 +5485,7 @@
     const meals = pmeals.map(({ m, opts }, i) => `<div class="pm-meal"><h2>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}${m.time ? ` <span>${esc(m.time)}</span>` : ''}</h2>
       ${opts.map((o, k) => { const ot = optTotals(o), cur = isCurOpt(a, m, o); return `<div class="pm-opt${cur ? ' is-cur' : ''}">
         <h3>Opción ${k + 1}${o.title ? ' — ' + esc(o.title) : ''}</h3>${cur ? `<div class="pm-cur">${CUR_LABEL}</div>` : ''}
-        ${o.image && imgOf(o.image) ? `<img src="${imgOf(o.image)}" alt="">` : ''}
+        ${optImage(o) && imgOf(optImage(o)) ? `<img src="${imgOf(optImage(o))}" alt="">` : ''}
         <table><thead><tr><th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
         ${((pr) => (pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="2">${esc(stepHead(x))}</td></tr>${x.srcs.map(([n, q]) => `<tr><td>${esc(n)}</td><td>${esc(q || '—')}</td></tr>`).join('')}`).join('')
           : pr.foods.map(([n, q]) => `<tr><td>${esc(n)}</td><td>${esc(q || '—')}</td></tr>`).join('')))(optPrint(o))}
@@ -5492,7 +5501,7 @@
   async function printMenu() {
     const a = A(), dt = activeDay(a), pmeals = minutaMeals(dt);
     if (!pmeals.length) { toast('No hay opciones con alimentos para incluir en la minuta.'); return; }
-    const base = `minuta-${slug(dt.name)}-${slug(a.q.nombre || 'atleta')}`, images = pmeals.flatMap(({ opts }) => opts.map((o) => o.image)).filter(Boolean);
+    const base = `minuta-${slug(dt.name)}-${slug(a.q.nombre || 'atleta')}`, images = pmeals.flatMap(({ opts }) => opts.map(optImage)).filter(Boolean);
     await savePdf({ base, images, build: (imgOf) => minutaPdfDef(a, dt, pmeals, imgOf), okMsg: 'Minuta descargada en PDF.', failMsg: 'No se pudo descargar la minuta.',
       fallback: async () => { const imgs = await htmlImages(images); await deliverDoc({ body: minutaBody(a, dt, pmeals, (v) => imgs.get(v)), title: `Minuta ${dt.name} · ${a.q.nombre || ''}`, fname: `${base}.html`, what: 'Minuta descargada', fail: 'No se pudo descargar la minuta.' }); } });
   }
@@ -5696,15 +5705,17 @@
   }
   function minutaGridHTML(dt, pm, imgOf, mac = true, ed = null) {
     // Una sola cuadrícula: la columna de los tiempos de comida toma el ancho del título más largo y el resto queda para las opciones.
+    // Cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada) o, si así la minuta no
+    // cabe en una hoja, a la izquierda de los alimentos (clase mg-side de la hoja). fitPreviewSheets elige, igual que el PDF.
     const rows = pm.map(({ m, opts }, i) => {
       const cells = opts.map((o, k) => {
-        const ot = optTotals(o), img = o.image ? imgOf(o.image) : '', cur = isCurOpt(A(), m, o);
+        const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o);
         const pr = optPrint(o), row = ([n, c]) => `<tr><td>${esc(n)}</td><td class="${c ? (c.length > 16 ? 'mg-q-long' : '') : 'mg-miss'}">${esc(c || '—')}</td></tr>`;
         const foods = pr.steps ? '' : pr.foods.map(row).join('');
         const steps = pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.srcs.map(row).join('')}</tbody></table>`).join('') : '';
-        return `<div class="mg-opt${cur ? ' is-cur' : ''}">${cur ? `<div class="mg-on"><span class="mg-cur">Opción ${k + 1} · ${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}
-          ${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
-          ${pr.steps ? steps : `<table class="mg-ft"><tbody>${foods}</tbody></table>`}
+        return `<div class="mg-opt${cur ? ' is-cur' : ''}${img ? ' has-img' : ''}">${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
+          <div class="mg-hd">${cur ? `<div class="mg-on"><span class="mg-cur">Opción ${k + 1} · ${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}</div>
+          <div class="mg-ls">${pr.steps ? steps : `<table class="mg-ft"><tbody>${foods}</tbody></table>`}</div>
           ${mac ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
           ${noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
       }).join('');
@@ -5728,16 +5739,16 @@
       const fit = el.querySelector('.mg-fit'); if (!fit) return;
       const wrap = el.closest('.mn-land-wrap'); el.style.height = ''; if (wrap) delete wrap.dataset.pages;
       const hasImg = !!fit.querySelector('.mg-img');
-      const ok = (f, ih) => { el.style.setProperty('--mg-fs', f); el.style.setProperty('--mg-ih', ih); el.classList.toggle('mg-noimg', !ih); return fit.offsetHeight <= LAND_PX.avail; };
-      for (const [ih, fonts] of MINUTA_FITS) {
-        if (ih && !hasImg) continue;
+      const ok = (f, ih, md) => { el.style.setProperty('--mg-fs', f); el.style.setProperty('--mg-ih', ih); el.classList.toggle('mg-side', md === 'side'); return fit.offsetHeight <= LAND_PX.avail; };
+      for (const [md, ih, fonts] of MINUTA_FITS) {
+        if ((md === 'none') === hasImg) continue;
         let lo = 0, hi = fonts.length - 1, best = -1;
-        while (lo <= hi) { const mid = (lo + hi) >> 1; if (ok(fonts[mid], ih)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
-        if (best >= 0) { ok(fonts[best], ih); return; }
+        while (lo <= hi) { const mid = (lo + hi) >> 1; if (ok(fonts[mid], ih, md)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
+        if (best >= 0) { ok(fonts[best], ih, md); return; }
       }
-      // Ni con la letra mínima cabe en una hoja: en el PDF continúa en otra hoja horizontal. La vista previa muestra
-      // la minuta completa (la hoja se alarga) y avisa cuántas hojas ocupa.
-      ok(5, 0);
+      // Ni con la letra mínima cabe en una hoja: en el PDF continúa en otra hoja horizontal (las imágenes no se quitan: van como
+      // miniatura al lado, minutaLast). La vista previa muestra la minuta completa (la hoja se alarga) y avisa cuántas hojas ocupa.
+      ok(...minutaLast(hasImg));
       const need = fit.offsetHeight;
       if (need > LAND_PX.avail) { el.style.height = `${need + 53 + 61}px`; if (wrap) wrap.dataset.pages = Math.ceil(need / LAND_PX.avail); }
     });
@@ -5785,7 +5796,7 @@
     const { str, rule, lines, th } = kit, out = [], sc = dayScheme(dt), BAR = sc.c;
     const box = (content, mt = 6) => ({ table: { widths: ['*'], body: [[Object.assign({ fillColor: sc.soft2, margin: [3, 2, 3, 2] }, content)]] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => sc.line, vLineColor: () => sc.line }, margin: [0, mt, 0, 0] });
     const optBlock = (m, o, i, k) => {
-      const ot = optTotals(o), img = o.image ? imgOf(o.image) : null;
+      const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || null : null;
       const foods = o.foods.filter((l) => l.foodId || str(l.foodName).trim()).map((l) => { const x = lineCalc(l); return [str(x.f ? x.f.name : l.foodName), str(l.cantidad) || '—']; });
       const stack = [{ text: `Opción ${k + 1}${o.title ? ' — ' + o.title : ''}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 5] }];
       if (img) stack.push({ image: img, fit: [210, 135], margin: [0, 0, 0, 6] });
@@ -5809,42 +5820,83 @@
   // Letra e imágenes se ajustan para que la minuta completa quepa en una hoja, según cuántas comidas y opciones tenga:
   // se prueban tamaños de mayor a menor y se usa el primero que el generador confirma que ocupa una sola hoja.
   const PDF_LAND_W = 770; // ancho útil de A4 horizontal con los márgenes del documento
-  // Grupos por tamaño de imagen (de mayor a menor) con la letra mínima aceptable para conservar la imagen; el último, sin imágenes.
-  const MINUTA_FITS = [[64, [9.5, 9, 8.5, 8, 7.5]], [54, [9.5, 9, 8.5, 8, 7.5]], [46, [9, 8.5, 8, 7.5]], [38, [8, 7.5, 7, 6.5]], [30, [7, 6.5, 6]], [24, [6.5, 6]], [0, [9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5]]];
+  // Tamaños que se prueban para que la minuta quepa en una hoja, de mayor a menor: [modo, alto de la imagen (pt), letras].
+  // 'top': la imagen arriba de todo en cada tarjeta (miniatura centrada); 'side': a la izquierda de los alimentos (casi no suma
+  // alto), solo si con la imagen arriba la minuta no cabe en una hoja. Las imágenes nunca se quitan: si no cabe ni con la
+  // miniatura más chica, la minuta sigue en otra hoja (minutaLast). 'none': minuta sin imágenes (la letra baja hasta 5, como antes).
+  const MINUTA_FITS = [['top', 72, [9.5, 9, 8.5, 8]], ['top', 58, [9.5, 9, 8.5, 8]], ['top', 46, [9, 8.5, 8, 7.5]], ['top', 38, [8.5, 8, 7.5]],
+    ['side', 52, [9.5, 9, 8.5, 8, 7.5]], ['side', 42, [9, 8.5, 8, 7.5, 7]], ['side', 34, [8.5, 8, 7.5, 7, 6.5]], ['side', 28, [8, 7.5, 7, 6.5, 6, 5.5, 5]],
+    ['none', 0, [9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5]]];
+  // Si nada cabe en una hoja: [letra, imagen, modo]. Con imágenes, la minuta sigue en otra hoja con letra legible y miniaturas al
+  // lado (ya ocupa 2 hojas: achicar más no sirve); sin imágenes, como antes, la letra mínima.
+  const minutaLast = (hasImg) => (hasImg ? [8, 42, 'side'] : [5, 0, 'none']);
   function minutaGridData(kit, pm, imgOf) {
     const { str } = kit;
-    return pm.map(({ m, opts }) => ({ m, opts: opts.map((o) => { const pr = optPrint(o, str); return { o, ot: optTotals(o), img: o.image ? imgOf(o.image) : null, foods: pr.foods, steps: pr.steps, cur: isCurOpt(A(), m, o) }; }) }));
+    return pm.map(({ m, opts }) => ({ m, opts: opts.map((o) => { const pr = optPrint(o, str), src = optImage(o); return { o, ot: optTotals(o), img: src ? imgOf(src) || null : null, foods: pr.foods, steps: pr.steps, cur: isCurOpt(A(), m, o) }; }) }));
   }
-  const MG = { MW: 92, GAP: 5 };
+  const MG = { MW: 92, GAP: 6 };
+  // Tarjetas de la minuta: radio de las esquinas, espacio entre tarjetas, margen interior y grosor del borde (pt).
+  const CARD = { R: 4, GAP: 6, PAD: 6, LW: 0.8 };
   // Ancho de la franja de tiempos de comida: el del título (u hora) más largo, para dejar el resto a las opciones.
   const mgMealW = (data, fs) => Math.round(Math.min(170, Math.max(52, Math.max(...data.map(({ m }) => Math.max(String(m.name || 'Comida 10').trim().length * (fs + 1.5) * 0.57, String(m.time || '').length * fs * 0.6))) + 14)));
-  const mgOptW = (n, mw = MG.MW) => (PDF_LAND_W - mw - 4 - 2 * n) / n - 12;
-  function pdfMinutaGrid(kit, dt, data, fs, imgH, mac = true) {
-    const { str } = kit, sc = dayScheme(dt), MW = mgMealW(data, fs);
+  // Imagen recortada para llenar w × h (como object-fit: cover), con las esquinas redondeadas que se indiquen
+  // [arriba izq., arriba der., abajo der., abajo izq.]. Va como SVG: pdfmake no redondea imágenes.
+  function mgImgSvg(src, w, h, rr) {
+    const W = +w.toFixed(2), H = +h.toFixed(2), [a, b, c, d] = rr.map((r) => Math.max(0, Math.min(r, W / 2, H / 2)));
+    const arc = (r, x, y) => (r ? ` A${r},${r} 0 0 1 ${x},${y}` : '');
+    const path = `M${a},0 H${W - b}${arc(b, W, b)} V${H - c}${arc(c, W - c, H)} H${d}${arc(d, 0, H - d)} V${a}${arc(a, a, 0)} Z`;
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="c"><path d="${path}"/></clipPath></defs><image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" xlink:href="${src}" clip-path="url(#c)"/></svg>`, width: W, height: H };
+  }
+  // hs: alto de cada fila (medido con mk = true en fitMinutaPage); con él, cada tarjeta y cada tiempo de comida se dibujan como
+  // un rectángulo redondeado del alto de su fila (un canvas que no suma altura). Sin hs (la minuta no cabe en una hoja), las
+  // tarjetas van con el fondo de la celda, en esquina recta.
+  function pdfMinutaGrid(kit, dt, data, fs, imgH, mac = true, mode = 'top', hs = null, mk = false) {
+    const { str } = kit, sc = dayScheme(dt), MW = mgMealW(data, fs), AV = PDF_LAND_W - MW - 4 - 0.01, { R, GAP, PAD, LW } = CARD;
+    const bg = (w, h, fill, line) => ({ canvas: [Object.assign({ type: 'rect', x: 0, y: 0, w, h: h - 0.2, r: R, color: fill }, line ? { lineColor: line, lineWidth: LW } : {})], margin: [0, 0, 0, -(h - 0.2)] });
+    const mark = (id) => ({ id, canvas: [{ type: 'rect', x: 0, y: 0, w: 0, h: 0, color: '#ffffff' }] });
     const rows = data.map(({ m, opts }, i) => {
-      const iw = Math.max(40, mgOptW(opts.length, MW));
+      const n = opts.length, cw = (AV - GAP * (n - 1)) / n, H = hs && hs[i];
       const cells = opts.map((d, k) => {
-        // Arriba y centrado: «Opción N», el nombre de la comida y la imagen; abajo, los alimentos con su cantidad en columnas separadas.
+        const fill = d.cur ? sc.soft2 : sc.soft, line = d.cur ? sc.c : sc.line;
+        // La imagen, recortada para llenar su recuadro: arriba de todo, centrada (1,4 : 1), o a la izquierda de los alimentos (1,25 : 1).
+        const img = !!(d.img && imgH), side = img && mode === 'side', tw = side ? Math.round(imgH * 1.25) : Math.min(cw - 2 * PAD, Math.round(imgH * 1.4));
+        const st = [];
+        if (H) st.push(bg(cw, H, fill, line));
+        if (img && !side) st.push(Object.assign(mgImgSvg(d.img, tw, imgH, [3, 3, 3, 3]), { alignment: 'center', margin: [0, PAD, 0, 0] }));
+        // Arriba y centrado: «Opción N» y el nombre de la comida; abajo, los alimentos con su cantidad en columnas separadas.
         // La opción de la alimentación actual: en vez de «Opción N», una franja oscura «Opción N · Actual ajustada» en el mismo
-        // renglón (sin sumar altura), y la celda con un tinte más fuerte.
-        const st = [d.cur
-          ? { columns: [{ width: '*', text: '' }, { width: 'auto', table: { body: [[{ text: `Opción ${k + 1} · ${CUR_SHORT}`, fontSize: fs, bold: true, color: '#ffffff', fillColor: sc.band, margin: [4, 0.3, 4, 0] }]] }, layout: 'noBorders' }, { width: '*', text: '' }] }
+        // renglón (sin sumar altura), y la tarjeta con un tinte más fuerte y el borde del color del día.
+        // (La franja va como fondo del texto: el fondo de una celda se dibujaría debajo de la tarjeta y no se vería.)
+        const body = [d.cur
+          ? { text: `\u00a0\u00a0Opción ${k + 1} · ${CUR_SHORT}\u00a0\u00a0`, fontSize: fs, bold: true, color: '#ffffff', background: sc.band, alignment: 'center', lineHeight: 1.2 }
           : { text: `Opción ${k + 1}`, bold: true, color: sc.ink, fontSize: fs + 0.5, alignment: 'center' }];
-        if (d.o.title) st.push({ text: d.o.title, bold: true, fontSize: fs + 0.5, alignment: 'center', margin: [0, 1, 0, 0] });
-        if (d.img && imgH) st.push({ image: d.img, fit: [iw, imgH], alignment: 'center', margin: [0, 4, 0, 0] });
+        if (d.o.title) body.push({ text: d.o.title, bold: true, fontSize: fs + 0.5, alignment: 'center', margin: [0, 1, 0, 0] });
         const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: ['*', 'auto'], body: rows.map(([nm, c]) => [{ text: nm, fontSize: fs }, { text: c || '—', bold: true, fontSize: fs, alignment: 'right', color: c ? '#111' : '#999' }]) },
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
-        if (d.steps) d.steps.forEach((x) => { st.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); st.push(ftable(x.srcs, 1)); });
-        else if (d.foods.length) st.push(ftable(d.foods, 4));
-        if (mac) st.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
-        if (d.o.notes) st.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
-        return { stack: st, fillColor: d.cur ? sc.soft2 : sc.soft };
+        const list = [];
+        if (d.steps) d.steps.forEach((x, j) => { list.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, j || !side ? 4 : 0, 0, 0] }); list.push(ftable(x.srcs, 1)); });
+        else if (d.foods.length) list.push(ftable(d.foods, side ? 0 : 4));
+        if (side) body.push({ columns: [Object.assign(mgImgSvg(d.img, tw, imgH, [3, 3, 3, 3]), { width: tw }), { width: '*', stack: list }], columnGap: 6, margin: [0, 4, 0, 0] });
+        else body.push(...list);
+        if (mac) body.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
+        if (d.o.notes) body.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
+        st.push({ stack: body, margin: [PAD, img && !side ? 4 : 5, PAD, 5] });
+        return H ? { stack: st } : { stack: st, fillColor: fill };
       });
-      const meal = { fillColor: sc.band, margin: [4, 4, 4, 4], alignment: 'center', stack: [{ text: str(m.name).trim() || `Comida ${i + 1}`, bold: true, color: '#fff', fontSize: fs + 1.5, alignment: 'center' }, m.time ? { text: str(m.time), bold: true, color: sc.light, fontSize: fs, alignment: 'center', margin: [0, 2, 0, 0] } : ''] };
-      const opt = { table: { widths: cells.map(() => '*'), body: [cells] }, layout: { hLineWidth: () => 1, vLineWidth: (j) => (j === 0 ? 3 : 1), hLineColor: () => sc.c, vLineColor: () => sc.c, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 3, paddingBottom: () => 3 } };
+      const mealTxt = { margin: [4, 5, 4, 5], stack: [{ text: str(m.name).trim() || `Comida ${i + 1}`, bold: true, color: '#fff', fontSize: fs + 1.5, alignment: 'center' }, m.time ? { text: str(m.time), bold: true, color: sc.light, fontSize: fs, alignment: 'center', margin: [0, 2, 0, 0] } : ''] };
+      const meal = H ? { stack: [bg(MW, H, sc.band), mealTxt] } : mk ? { stack: [mark(`mgm-${i}`), mealTxt], fillColor: sc.band } : { stack: [mealTxt], fillColor: sc.band };
+      // Tarjetas con un espacio entre ellas: columnas [tarjeta, espacio, tarjeta…], sin líneas.
+      const body = [];
+      cells.forEach((c, k) => { if (k) body.push({ text: '' }); body.push(c); });
+      const widths = []; cells.forEach((c, k) => { if (k) widths.push(GAP); widths.push(cw); });
+      const opt = { table: { widths, body: [body] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } };
       return [meal, opt];
     });
-    const out = [{ lineHeight: 1.05, table: { widths: [MW, '*'], dontBreakRows: true, body: rows }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (j) => (j ? 4 : 0), paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => MG.GAP } }];
+    const tbl = (body, x) => Object.assign({ lineHeight: 1.05, table: { widths: [MW, '*'], dontBreakRows: !mk, body }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (j) => (j ? 4 : 0), paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => MG.GAP } }, x);
+    // Para medir (mk), cada fila va sola en su hoja, con una marca al comienzo y otra al final, y sin dontBreakRows (en una fila
+    // que no se parte, pdfmake guarda posiciones relativas a la fila). El alto de una fila no depende de dónde quede.
+    if (mk) return rows.flatMap((r, i) => [tbl([r], i ? { pageBreak: 'before' } : {}), mark(`mgm-e${i}`)]);
+    const out = [tbl(rows)];
     if (dt.notes) out.push({ text: [{ text: 'Notas generales: ', bold: true }, str(dt.notes)], fontSize: fs, color: '#333', margin: [0, 4, 0, 0] });
     return out;
   }
@@ -5852,19 +5904,33 @@
   const pdfPages = (pdfMake, def) => new Promise((res) => {
     try { pdfMake.createPdf(def).getBuffer((buf) => { let n = 0; const sstr = new TextDecoder('latin1').decode(buf); const re = /\/Type\s*\/Page(?!s)/g; while (re.exec(sstr)) n++; res(n || 1); }); } catch { res(99); }
   });
-  // Elige letra/imagen para una hoja: makeNodes(fs, imgH) devuelve el contenido completo de esa hoja (encabezado + minuta).
+  // Alto de cada fila de la minuta (para dibujar las tarjetas redondeadas): cada fila se arma sola en una hoja con marcas al
+  // comienzo y al final (mk) y se leen sus posiciones con pageBreakBefore. null si algo falla.
+  const mgMeasure = (pdfMake, kit, nodes, n) => new Promise((res) => {
+    const pos = {};
+    const def = Object.assign(pdfDoc(kit, 't', 't', nodes), { pageOrientation: 'landscape', pageBreakBefore: (nd) => { if (nd.id && nd.id.startsWith('mgm-')) pos[nd.id] = nd.startPosition; return false; } });
+    try {
+      pdfMake.createPdf(def).getBuffer(() => {
+        const hs = Array.from({ length: n }, (_, i) => { const a = pos[`mgm-${i}`], b = pos[`mgm-e${i}`]; return a && b && a.pageNumber === b.pageNumber ? b.top - a.top - MG.GAP : null; });
+        res(hs.every((h) => h > 4) ? hs : null);
+      });
+    } catch { res(null); }
+  });
+  // Elige letra, imagen y modo para una hoja: makeNodes(fs, imgH, mode) devuelve el contenido completo de esa hoja (encabezado +
+  // minuta); makeNodes(fs, imgH, mode, null, true), la minuta preparada para medir. → { fs, ih, mode, hs }.
   async function fitMinutaPage(kit, data, makeNodes) {
-    const pdfMake = window.pdfMake; if (!pdfMake) return [7, 0];
-    const hasImg = data.some((d) => d.opts.some((o) => o.img));
-    const fits = async (f, ih) => (await pdfPages(pdfMake, Object.assign(pdfDoc(kit, 't', 't', makeNodes(f, ih)), { pageOrientation: 'landscape' }))) === 1;
-    for (const [ih, fonts] of MINUTA_FITS) {
-      if (ih && !hasImg) continue;
+    const pdfMake = window.pdfMake, hasImg = data.some((d) => d.opts.some((o) => o.img)), last = minutaLast(hasImg);
+    if (!pdfMake) return { fs: last[0], ih: last[1], mode: last[2], hs: null };
+    const done = async (fs, ih, mode) => ({ fs, ih, mode, hs: await mgMeasure(pdfMake, kit, makeNodes(fs, ih, mode, null, true), data.length) });
+    const fits = async (f, ih, md) => (await pdfPages(pdfMake, Object.assign(pdfDoc(kit, 't', 't', makeNodes(f, ih, md)), { pageOrientation: 'landscape' }))) === 1;
+    for (const [md, ih, fonts] of MINUTA_FITS) {
+      if ((md === 'none') === hasImg) continue;
       // búsqueda binaria: la letra más grande de este grupo que deja la minuta en una sola hoja
       let lo = 0, hi = fonts.length - 1, best = -1;
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (await fits(fonts[mid], ih)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
-      if (best >= 0) return [fonts[best], ih];
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (await fits(fonts[mid], ih, md)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
+      if (best >= 0) return done(fonts[best], ih, md);
     }
-    return [5, 0]; // minuta muy extensa: letra mínima; si aun así no cabe, continúa en otra hoja horizontal
+    return done(...last); // minuta muy extensa: continúa en otra hoja horizontal
   }
 
   const landRule = (w, c, mt, mb) => ({ canvas: [{ type: 'line', x1: 0, y1: 0, x2: PDF_LAND_W, y2: 0, lineWidth: w, lineColor: c }], margin: [0, mt, 0, mb] });
@@ -5887,8 +5953,8 @@
       { columns: [{ width: '*', stack: [{ text: `Minuta · ${kit.str(dt.name)}`, style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
         { width: 'auto', text: minutaHeadRight(a, dt, pm, mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''), style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
       landRule(2.5, dayScheme(dt).c, 5, 8)];
-    const [fs, ih] = await fitMinutaPage(kit, data, (f, h) => head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac)));
-    return Object.assign(pdfDoc(kit, `Minuta ${dt.name} · ${name}`, `Minuta ${dt.name} · ${name}`, head().concat(pdfMinutaGrid(kit, dt, data, fs, ih, mac))), { pageOrientation: 'landscape' });
+    const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
+    return Object.assign(pdfDoc(kit, `Minuta ${dt.name} · ${name}`, `Minuta ${dt.name} · ${name}`, head().concat(pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs))), { pageOrientation: 'landscape' });
   }
   // Mismo contenido y orden que la vista previa (planDocBody), descrito para pdfmake.
   async function planPdfDef(a, imgOf) {
@@ -5947,8 +6013,8 @@
       const data = minutaGridData(kit, pm, imgOf);
       // Para medir, la hoja se arma igual que en el documento (la primera minuta lleva además el título de la sección).
       const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
-      const [fs, ih] = await fitMinutaPage(kit, data, (f, h) => testHead().concat(pdfMinutaGrid(kit, dt, data, f, h, mac)));
-      minutas.push(...pdfMinutaGrid(kit, dt, data, fs, ih, mac));
+      const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : testHead().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
+      minutas.push(...pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs));
     }
 
     // Intercambio de porciones: las tablas en dos columnas (las kcal y macros de 1 porción, solo con docMac)
@@ -6059,7 +6125,7 @@
   async function printPlan() {
     const a = A(), base = `planificacion-${slug(a.q.nombre || 'atleta')}`;
     if (!docSecs(a).length) { toast('Marca al menos un apartado para descargar la planificación.'); return; }
-    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map((o) => o.image))).filter(Boolean);
+    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map(optImage))).filter(Boolean);
     await savePdf({ base, images, build: (imgOf) => planPdfDef(a, imgOf), okMsg: 'Planificación descargada en PDF.', failMsg: 'No se pudo descargar la planificación.',
       fallback: async () => { const imgs = await htmlImages(images); await deliverDoc({ body: planDocBody(a, (v) => imgs.get(v)), title: `Planificación · ${a.q.nombre || ''}`, fname: `${base}.html`, what: 'Planificación descargada', fail: 'No se pudo descargar la planificación.' }); } });
   }

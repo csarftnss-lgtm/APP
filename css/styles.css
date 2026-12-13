@@ -1440,7 +1440,6 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-opts.side .mg-body { display: flex; gap: 8px; align-items: flex-start; }
 .mg-opts.side .mg-img { width: calc(var(--mg-ih) * 1.8px); flex: none; margin: 0; }
 .mg-list { min-width: 0; flex: 1; }
-.mg-noimg .mg-img { display: none; }
 .mg-f { margin-bottom: 1px; }
 .mg-f .mg-miss { color: #999; }
 .mg-tot { margin-top: 4px; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) - .5) * 1.333px); }
@@ -1456,7 +1455,6 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-on { font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mg-dish { font-weight: 700; margin-top: 1px; font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mn-land .mg-img { display: block; margin: 4px auto 0; max-width: 100%; }
-.mn-land.mg-noimg .mg-img { display: none; }
 .mn-land table.mg-ft { width: 100%; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
 .mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; }
 .mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 8px; }
@@ -1471,7 +1469,23 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-step + table.mg-ft { margin-top: 1px; }
 .mg-opt .mg-notes { text-align: left; }
 
-.mn-land .mg-opt { padding: 4px 8px; }
+/* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
+   cabe en una hoja, a la izquierda de los alimentos (mg-side, 1,25 : 1). */
+.mn-land .mg-meal { border-radius: 4px; }
+.mn-land .mg-opts { gap: 8px; border: 0; background: none; }
+.mn-land .mg-opt, .mn-land .mg-opt:first-child { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "img" "hd" "ls" "tot" "nt"; align-content: start; padding: 0 0 6px; border: 1px solid var(--pm-line, #d4d4d0); border-radius: 5px; background: var(--pm-soft, #fafafa); overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mn-land .mg-opt.is-cur { background: var(--pm-soft2, #eeeeec); border-color: var(--pm-c, #999); }
+.mn-land .mg-opt > .mg-img { grid-area: img; display: block; justify-self: center; width: calc(var(--mg-ih) * 1.4 * 1.333px); max-width: calc(100% - 16px); height: calc(var(--mg-ih) * 1.333px); margin: 8px 0 0; border-radius: 4px; object-fit: cover; }
+.mn-land .mg-hd { grid-area: hd; padding: 6px 8px 0; min-width: 0; }
+.mn-land .mg-opt.has-img .mg-hd { padding-top: 5px; }
+.mn-land .mg-ls { grid-area: ls; padding: 0 8px; min-width: 0; }
+.mn-land .mg-opt > .mg-tot { grid-area: tot; padding: 0 8px; }
+.mn-land .mg-opt > .mg-notes { grid-area: nt; margin: 3px 8px 0; }
+.mn-land.mg-side .mg-opt.has-img { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "hd hd" "img ls" "tot tot" "nt nt"; }
+.mn-land.mg-side .mg-opt.has-img > .mg-img { justify-self: start; align-self: start; width: calc(var(--mg-ih) * 1.25 * 1.333px); max-width: none; margin: 5px 0 0 8px; }
+.mn-land.mg-side .mg-opt.has-img .mg-hd { padding-top: 6px; }
+.mn-land.mg-side .mg-opt.has-img .mg-ls { padding-top: 5px; }
+.mn-land.mg-side .mg-opt.has-img .mg-ls > table.mg-ft:first-child, .mn-land.mg-side .mg-opt.has-img .mg-ls > .mg-step:first-child { margin-top: 0; }
 
 /* Fechas: botón que abre el calendario (no se escriben a mano) */
 .date-btn { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer; }
