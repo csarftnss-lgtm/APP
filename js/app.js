@@ -2083,6 +2083,7 @@
     // Conserva el desplazamiento de la página y de las tablas al redibujar en la misma vista
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
     const view = curRoute + '|' + (A() ? A().id + '|' + A().ui.trackTab : '');
+    if (T.wdDay && T.wdDay.v !== view) T.wdDay = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
@@ -3806,6 +3807,109 @@
   const panelModeSeg = (a) => `<div class="seg sm" role="group" aria-label="Qué consultar en el Panel">${[['stage', 'Por etapa'], ['all', 'Todo el proceso']].map(([k, l]) => { const on = (a.ui.panelAll ? 'all' : 'stage') === k;
     return `<button class="${on ? 'active' : ''}" aria-pressed="${on}" data-action="panelMode" data-v="${k}">${l}</button>`; }).join('')}</div>`;
   // Panel del seguimiento: se consulta por etapa (las de Plan › Planificación, con sus fechas) o todo el proceso.
+  // ---- Peso inicial frente al peso de un día (Panel: por etapa y todo el proceso; informe en PDF) ----
+  // Por defecto, el último pesaje hasta hoy (en una etapa terminada, el último de la etapa); con las flechas, cualquier
+  // otro pesaje (T.wdDay = { k, d, v }, transitorio: se olvida al cambiar de vista o al recargar). El cambio va como
+  // pérdida o ganancia y se compara con lo esperado a esa fecha y al final de la etapa según su meta (expectedAt, la
+  // misma franja del gráfico). En todo el proceso parte del peso inicial de E1 y la meta es la de la etapa de ese día.
+  // El peso de un solo día varía (agua, sal, comida): las etapas se siguen evaluando con la media de 7 días.
+  function wdDays(a, d0, d1) { const dly = a.tracking.daily || {}; return Object.keys(dly).filter((d) => d >= d0 && d <= d1 && num(dly[d].peso) != null).sort(); }
+  function wdCtx(a) {
+    const dated = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s)); if (!dated.length) return null;
+    let C;
+    if (a.ui.panelAll) {
+      const P = processWeight(a, dated);
+      C = { all: true, P, dated, s: P.first.s, i: P.first.i, key: `${a.id}|all`, days: P.begun ? wdDays(a, P.first.s.inicio, P.end) : [], p0: P.P0, p0short: P.p0short };
+    } else {
+      const sel = trackScope(a, false).sel, s = sel.s, lim = todayISO() < s.fin ? todayISO() : s.fin, p = stageP0(a, s, stageNow(a, s).sk);
+      C = { all: false, dated, s, i: sel.i, key: `${a.id}|${s.id}`, days: stageState(s) === 'next' ? [] : wdDays(a, s.inicio, lim), p0: p.p0, p0short: p.short };
+    }
+    if (!C.days.length || C.p0 == null) return null;
+    const want = T.wdDay && T.wdDay.k === C.key ? T.wdDay.d : null;
+    C.j = C.days.includes(want) ? C.days.indexOf(want) : C.days.length - 1; C.d = C.days[C.j];
+    return C;
+  }
+  // Etapa que contiene un día (si dos se tocan, la que empezó después).
+  const wdStageOf = (dated, d) => dated.filter((x) => d >= x.s.inicio && d <= x.s.fin).sort((x, y) => (x.s.inicio < y.s.inicio ? 1 : -1))[0] || null;
+  // Peso del día d frente a p0 en la etapa s: kg, %, el cambio en el sentido de la meta (x: pérdida o ganancia, positivo =
+  // hacia la meta), lo esperado a esa fecha (eD) y al final (eF) en el mismo sentido, el estado y el ritmo promedio.
+  function wdEval(a, s, p0, d) {
+    const r2 = (v) => Math.round(v * 100) / 100, pD = num(dailyOf(a, d).peso), dk = r2(r2(pD) - r2(p0)), pct = (dk / r2(p0)) * 100;
+    const kind = stageKind(s), lvl = isGainLvl(s), obj = stageTarget(s);
+    const up = kind === 'gain' || kind === 'rec' || (kind === 'signed' && obj != null && obj > 0), dn = kind === 'loss' || (kind === 'signed' && obj != null && obj < 0);
+    const sg = up ? 1 : -1, x = sg * pct, toPct = (w) => (w / p0 - 1) * 100;
+    const band = (e) => { if (!e) return null; if (e.v != null) return { v: toPct(e.v) }; const lo = sg * toPct(sg > 0 ? e.lo : e.hi), hi = sg * toPct(sg > 0 ? e.hi : e.lo);
+      return Math.abs(hi - lo) < 1e-9 && Math.abs(lo) < 1e-9 ? null : { lo: Math.min(lo, hi), hi: Math.max(lo, hi) }; };
+    const eD = band(expectedAt(a, s, p0, d)), eF = band(expectedAt(a, s, p0, s.fin));
+    const st = !eD || eD.lo == null ? null : x < eD.lo - 1e-9 ? { key: 'slow', label: kind === 'rec' ? 'Bajo lo esperado' : 'Más lento de lo esperado' }
+      : x > eD.hi + 1e-9 ? { key: 'warn', label: kind === 'rec' ? 'Sobre la meta' : 'Más rápido de lo esperado' } : { key: 'ok', label: 'Dentro de lo esperado' };
+    const n = daysBetween(s.inicio, d), rate = n >= 7 ? (Math.pow(r2(pD) / r2(p0), (lvl ? SEM_MES * 7 : 7) / n) - 1) * 100 : null;
+    const dir = kind === 'rec' ? 'Aumento' : up ? 'Ganancia' : dn ? 'Pérdida' : '';
+    return { s, p0, pD, dk, pct, x, kind, lvl, up, dn, eD, eF, st, n, rate, dir };
+  }
+  const wdPv = (v) => `${pctTxt(Math.round(Math.abs(v) * 10) / 10)} %`;
+  const wdWord = (pct) => (Math.abs(pct) < 0.05 ? 'Sin cambio' : `${pct < 0 ? 'Pérdida' : 'Ganancia'} ${wdPv(pct)}`);
+  const wdRng = (e) => (e.v != null ? `${fmtS(e.v, 1)}\u00a0%` : `${pctTxt(Math.round(e.lo * 10) / 10)}\u00a0–\u00a0${wdPv(e.hi).replace(' ', '\u00a0')}`);
+  const wdMetaNote = (E) => (E.up || E.dn ? `${E.kind === 'rec' ? 'Aumento' : E.up ? 'Ganancia' : 'Pérdida'} esperada según ${E.kind === 'loss' ? 'el rango' : E.lvl ? 'el ritmo' : 'la meta'} de la etapa: ${stageMetaShort(E.s)}.` : `Meta de la etapa: ${stageMetaShort(E.s)}.`);
+  const durTxt = (n) => { const w = Math.floor(n / 7), r = n % 7; return w ? `${w} ${w === 1 ? 'semana' : 'semanas'}${r ? ` y ${r} ${r === 1 ? 'día' : 'días'}` : ''}` : `${n} ${n === 1 ? 'día' : 'días'}`; };
+  const dayShort = (d) => `${WEEK[dow(d)].slice(0, 3).toLowerCase()} ${fmtDate(d, true)}`;
+  // Frente al objetivo: barra con lo esperado a la fecha (rayado), la meta al final y un punto con lo que lleva.
+  function wdGoal(E, d) {
+    const { eD, eF, st, pct, kind } = E;
+    if (eD && eD.lo != null) {
+      const x = E.x, lo = Math.min(0, x), hiV = Math.max(eF && eF.lo != null ? eF.hi : eD.hi, eD.hi, x) * 1.12 + 0.2, span = hiV - lo, p = (v) => ((v - lo) / span) * 100;
+      return `<div class="wd-st"><span class="st-dot ${st.key}" aria-hidden="true"></span>${st.label}</div>
+        <div class="wd-bar" aria-hidden="true">${eF && eF.lo != null ? `<i class="end" style="left:${p(eF.lo).toFixed(1)}%;width:${(p(eF.hi) - p(eF.lo)).toFixed(1)}%"></i>` : ''}<i class="rg" style="left:${p(eD.lo).toFixed(1)}%;width:${Math.max(p(eD.hi) - p(eD.lo), 0.8).toFixed(1)}%"></i>${lo < 0 ? `<i class="zero" style="left:${p(0).toFixed(1)}%"></i>` : ''}<i class="mk ${st.key}" style="left:${p(x).toFixed(1)}%"></i></div>
+        <div class="wd-leg"><span title="Esperado al ${fmtDate(d)}"><i class="sw rg"></i>A la fecha: ${wdRng(eD)}</span>${eF && eF.lo != null ? `<span title="Al final de la etapa, el ${fmtDate(E.s.fin)}"><i class="sw end"></i>Al final (${fmtDate(E.s.fin, true)}): ${wdRng(eF)}</span>` : ''}</div>`;
+    }
+    if (eD && eD.v != null) {
+      const df = pct - eD.v;
+      return `<div class="wd-leg"><span>Esperado al ${fmtDate(d, true)}: ${fmtS(eD.v, 1)} %${eF && eF.v != null ? ` · al final: ${fmtS(eF.v, 1)} %` : ''}</span><span>${Math.abs(df) < 0.05 ? 'Igual a lo esperado' : `${pctTxt(Math.round(Math.abs(df) * 10) / 10)} pp ${df > 0 ? 'sobre' : 'bajo'} lo esperado`}</span></div>`;
+    }
+    return `<div class="wd-leg"><span class="wd-wrap">${kind === 'loss' ? 'Elige el rango de pérdida' : E.lvl ? 'Elige el ritmo de ganancia' : 'Define la meta'} de la etapa en Plan › Planificación para compararlo.</span></div>`;
+  }
+  function wdCard(a) {
+    const C = wdCtx(a); if (!C) return '';
+    const { all, s, i, d, j, days, p0, p0short } = C, today = d === todayISO(), last = j === days.length - 1;
+    const ds = all ? wdStageOf(C.dated, d) : { s, i }, dp0 = ds ? (all ? stageP0(a, ds.s, stageNow(a, ds.s).sk).p0 : p0) : null;
+    const E = ds && dp0 != null ? wdEval(a, ds.s, dp0, d) : null;
+    // Cambio que se muestra: el de la etapa (por etapa) o el de todo el proceso, desde el peso inicial de E1.
+    const r2 = (v) => Math.round(v * 100) / 100, pD = num(dailyOf(a, d).peso), dk = r2(r2(pD) - r2(p0)), pct = (dk / r2(p0)) * 100, n = daysBetween(s.inicio, d);
+    const rate = all ? (n >= 7 ? (Math.pow(r2(pD) / r2(p0), 7 / n) - 1) * 100 : null) : E.rate, perMes = !all && E.lvl;
+    const nav = days.length > 1 ? `<div class="wd-nav" role="group" aria-label="Día que se compara">
+        <button class="btn sm icon" data-action="wdDay" data-d="-1" ${j ? '' : 'disabled'} aria-label="Pesaje anterior" title="Pesaje anterior">${ic('chevL', 14)}</button>
+        <span class="wd-dt" aria-live="polite">${dayShort(d)}${today ? ' · hoy' : ''}<small>pesaje ${j + 1} de ${days.length}</small></span>
+        <button class="btn sm icon" data-action="wdDay" data-d="1" ${last ? 'disabled' : ''} aria-label="Pesaje siguiente" title="Pesaje siguiente">${ic('chevR', 14)}</button></div>` : '';
+    const ended = all ? C.P.end < todayISO() : stageState(s) === 'done';
+    const lab2 = today ? 'Peso de hoy' : last ? `Último pesaje${ended ? (all ? ' del proceso' : ' de la etapa') : ''}` : 'Peso del día';
+    const dsName = ds ? `E${ds.i + 1}` : '';
+    const goal = !all ? wdGoal(E, d) : !ds ? '<div class="wd-leg"><span class="wd-wrap">Ese día no pertenece a ninguna etapa: no hay meta con qué compararlo.</span></div>'
+      : !E ? `<div class="wd-leg"><span class="wd-wrap">Falta el peso inicial de ${dsName} para compararlo con su meta.</span></div>` : wdGoal(E, d);
+    const goalNote = !E ? '' : all ? `En ${dsName} · ${esc(ds.s.tipo)}, desde ${fmt(E.p0, 2)} kg: ${wdWord(E.pct).toLowerCase()} (${fmtS(E.dk, 2)} kg). ${esc(wdMetaNote(E))}` : esc(wdMetaNote(E));
+    return `<div class="wd" role="group" aria-label="Peso inicial frente al peso del día">
+      <div class="wd-head"><span class="wd-t">Peso inicial → peso del día · ${all ? 'todo el proceso' : `E${i + 1}`}</span><span class="spacer"></span>${nav}</div>
+      <div class="wd-grid">
+        <div class="wd-c"><div class="k-label">Peso inicial${all ? ` · E${i + 1}` : ''}</div><div class="k-value">${fmt(p0, 2)}<small>kg</small></div><div class="k-note">${dayShort(s.inicio)} · ${esc(p0short)}</div><span class="wd-arr" aria-hidden="true">${ic('arrowR', 18)}</span></div>
+        <div class="wd-c"><div class="k-label">${lab2}</div><div class="k-value">${fmt(pD, 2)}<small>kg</small></div><div class="k-note">${dayShort(d)} · día ${n + 1} ${all ? `del proceso${ds ? ` · ${dsName}` : ''}` : 'de la etapa'}</div></div>
+        <div class="wd-c"><div class="k-label">${all ? 'Cambio en el proceso' : 'Cambio · peso del día'}</div><div class="k-value">${fmtS(dk, 2)}<small>kg</small>${dpill(wdWord(pct), !all && E.st ? E.st.key : '')}</div><div class="k-note">${rate != null ? `≈ ${fmtS(rate, 2)} %${perMes ? '/mes' : '/sem'} en promedio, en ${durTxt(n)}.` : n ? `En ${durTxt(n)}.` : `Primer día ${all ? 'del proceso' : 'de la etapa'}.`}</div></div>
+        <div class="wd-c wd-goal"><div class="k-label">Frente al objetivo${all && ds ? ` · ${dsName}` : ''}</div>${goal}${goalNote ? `<div class="k-note">${goalNote}</div>` : ''}</div>
+        <div class="wd-foot">El peso de un solo día varía (agua, sal, comida): sirve para ver todo lo que lleva ${all ? 'el proceso' : 'la etapa'}, pero ${all ? 'cada etapa' : 'la etapa'} se evalúa con la media de 7 días.</div>
+      </div>
+    </div>`;
+  }
+  // Para el informe en PDF: la misma comparación (el día elegido en el Panel) en una tabla.
+  function wdReport(a) {
+    const C = wdCtx(a); if (!C) return null;
+    const { all, s, i, d, p0 } = C, ds = all ? wdStageOf(C.dated, d) : { s, i }, dp0 = ds ? (all ? stageP0(a, ds.s, stageNow(a, ds.s).sk).p0 : p0) : null;
+    const E = ds && dp0 != null ? wdEval(a, ds.s, dp0, d) : null, r2 = (v) => Math.round(v * 100) / 100, pD = num(dailyOf(a, d).peso), day = `${fmt(pD, 2)}\n${dayShort(d)}`;
+    const exp = (e) => (!e ? '—' : e.v != null ? `${fmtS(e.v, 1)} %` : `${E.dir ? `${E.dir} ` : ''}${wdRng(e)}`);
+    const row = (lab, P0, x, bold) => ({ bold, st: x && x.st ? x.st.key : 'none', cells: [lab, `${fmt(P0, 2)}\n${dayShort(x ? x.s.inicio : s.inicio)}`, day,
+      ((dk) => `${fmtS(dk, 2)} kg\n${wdWord((dk / r2(P0)) * 100)}`)(r2(r2(pD) - r2(P0))), x ? exp(x.eD) : '—', x ? exp(x.eF) : '—', x && x.st ? x.st.label : x && x.eD && x.eD.v != null ? 'Sin rango' : '—'] });
+    const rows = all ? [row(`Todo el proceso\ndesde E${i + 1}`, p0, null, true), ...(E ? [row(`E${ds.i + 1} · ${ds.s.tipo}\netapa de ese día`, dp0, E)] : [])] : [row(`E${i + 1} · ${s.tipo}`, p0, E)];
+    return { d, table: { t: 'table', head: ['Desde', 'Peso inicial (kg)', 'Peso del día (kg)', 'Cambio', 'Esperado a la fecha', 'Meta al final', 'Estado'], right: [0, 1, 1, 1, 0, 0, 0], stCol: 6, noWrap: [1, 2, 3, 4, 5],
+      widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], rows },
+      note: `Peso inicial y peso del día: el pesaje del ${fmtDate(d)} frente al peso inicial${all ? ' de la primera etapa y al de la etapa de ese día' : ' de la etapa'}. «Esperado a la fecha» y «Meta al final» salen de la meta de la etapa (su rango o ritmo). El peso de un solo día varía por agua, sal y comida; por eso cada etapa se evalúa con la media de 7 días.` };
+  }
   // Calorías del plan de la etapa (Panel › Por etapa; las mismas de «Etapas del proceso» en Todo el proceso): las kcal de
   // cada tipo de día con sus macros, el promedio de la semana y la diferencia con el mantenimiento (GET) estimado.
   function stageKcalCard(a, s, i) {
@@ -3983,7 +4087,7 @@
       ${metaCell}
       ${diffCell}
     </section>
-    <div class="card kpi-strip mt16">
+    <div class="card mt16 kpi-box">${wdCard(a)}<div class="kpi-strip">
       ${kpi(`Etapa · E${sel.i + 1}`, stt === 'now' && wNow.s === s ? `Semana ${wNow.j + 1}<small>/ ${wNow.n}</small>` : stt === 'next' ? 'Próxima' : stt === 'done' ? 'Terminada' : 'En curso', `${esc(s.tipo)} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}.`, stt === 'now' && wNow.s === s ? wkSeg(wNow.n, wNow.j) : '')}
       ${kpi('Peso actual · media 7 días', pL != null ? `${fmt(pL, 2)}<small>kg</small>` : '—', ro ? `Promedio de los 7 días al ${fmtDate(ro.d)} (${ro.nA} ${ro.nA === 1 ? 'pesaje' : 'pesajes'}). La media, no el peso de un día.` : 'Aún no hay pesajes en esta etapa.')}
       ${kpi('Cambio en la etapa', pL != null && p0 != null ? `${fmtS(pL - p0, 1)}<small>kg</small>${dpill(`${fmtS(((pL - p0) / p0) * 100, 1)} %`)}` : '—', `${p0 != null ? `Desde ${fmt(p0, 1)} kg (${p0src})${pL != null ? `: ${fmtS(((pL - p0) / p0) * 100, 1)} %` : ''}. ` : ''}${exTxt}`)}
@@ -3992,7 +4096,7 @@
       ${kpi('Adherencia · promedio', adh.avg != null ? `${scTxt(adh)}<small>/ 5</small>` : '—', nDias(adh) + 'Si baja de 4, el problema es la adherencia, no la dieta.', dscale(adh))}
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio de la etapa. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
-    </div>
+    </div></div>
     ${maintCheck(a, s, sel.i)}
     ${stageKcalCard(a, s, sel.i)}
     ${weightSummary(a, dated, s.id)}
@@ -4228,7 +4332,7 @@
       <div><div class="label">Ritmo promedio</div><div class="big-num" style="font-size:28px">${rate != null ? `${fmtS(rate)}%<small>/sem</small>` : '—'}</div><div class="small muted">${rate != null ? `Cambio total repartido en ${fmt(wks, 1)} semanas${anyGain ? ` (${fmtS((Math.pow(1 + rate / 100, SEM_MES) - 1) * 100)} %/mes)` : ''}.` : 'Se calcula desde la primera semana del proceso.'}</div></div>
       <div><div class="label">Tendencia 14 días</div><div class="big-num" style="font-size:28px">${r14 && r14.pct != null ? `${fmtS(r14.pct)}%<small>/sem</small>` : '—'}${r14 && r14.pct != null && r14.partial ? '<span class="inc-pill hero-inc">Faltan datos</span>' : ''}</div><div class="small muted">${r14 ? (r14.pct != null ? `Últimos 14 días al ${fmtDate(r14.d, true)} frente a los 14 anteriores, aunque crucen etapas.` : 'Faltan pesajes en los 14 días anteriores.') : 'Sin pesajes todavía.'}</div></div>
     </section>
-    <div class="card kpi-strip mt16">
+    <div class="card mt16 kpi-box">${wdCard(a)}<div class="kpi-strip">
       ${kpi(`Proceso · ${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'}`, begun ? `Semana ${procWk}` : 'Próximo', `Desde el ${fmtDate(first.s.inicio)}${cnt.done ? ` · ${cnt.done} ${cnt.done === 1 ? 'terminada' : 'terminadas'}` : ''}${cnt.now ? ' · 1 en curso' : ''}${cnt.next ? ` · ${cnt.next} ${cnt.next === 1 ? 'próxima' : 'próximas'}` : ''}.`, byStart.length > 1 ? wkSeg(byStart.length, cnt.now ? cnt.done : -1, cnt.done) : '')}
       ${kpi('Peso actual · media 7 días', pL != null ? `${fmt(pL, 2)}<small>kg</small>` : '—', ro ? `Promedio de los 7 días al ${fmtDate(ro.d)} (${ro.nA} ${ro.nA === 1 ? 'pesaje' : 'pesajes'}).` : 'Aún no hay pesajes en el proceso.')}
       ${kpi('Semanas en la meta', judged.length ? `${inGoal}<small>/ ${judged.length}</small>${dpill(`${fmt((inGoal / judged.length) * 100)} %`)}` : '—', judged.length ? `Evaluadas: ${Object.keys(byLab).map((l) => `${byLab[l]} ${esc(l.toLowerCase())}`).join(', ')}.${evals.length > judged.length ? ` ${evals.length - judged.length} sin evaluar (ajuste, faltan pesajes o en curso).` : ''}` : 'Aún no hay semanas evaluadas.')}
@@ -4237,7 +4341,7 @@
       ${kpi('Adherencia · promedio', adh.avg != null ? `${scTxt(adh)}<small>/ 5</small>` : '—', nDias(adh) + 'Si baja de 4, el problema es la adherencia, no la dieta.', dscale(adh))}
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
-    </div>
+    </div></div>
     ${weightSummary(a, dated, null)}
     <section class="card mt16">
       <div class="card-head">${chIc('layers')}<h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
@@ -6227,7 +6331,7 @@
         : stat('Cambio semanal', ro && ro.pct != null ? `${fmtS(ro.pct)} %` : '—', ro && ro.pct != null ? `media de 7 días al ${fmtDate(ro.d, true)} frente a los 7 anteriores${ro.partial ? ' (referencia: faltan pesajes)' : ''}` : 'sin datos suficientes');
       const [mL, mR] = stShort(s), v = avgs(s), np = (s.diasPeso || []).length, past = N.sk.filter((k) => k <= cw).length, meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
       const goalLg = bandMode(s) === 'line' ? { k: 'goal', label: 'Trayectoria de la meta' } : { k: 'band', label: stageKind(s) === 'loss' ? 'Rango de pérdida' : stageKind(s) === 'rec' ? 'Meta de la recuperación' : 'Ritmo de ganancia' };
-      const bc = bodyChart(a, N.sk, []);
+      const bc = bodyChart(a, N.sk, []), WD = wdReport(a);
       // Paneles bajo el gráfico (los mismos de la pantalla): calorías del plan de la etapa y pasos de cada día, con su leyenda.
       const KP = kcalPart([sel], weightSummaryData(a, dated), true), psAny = ks.some((k) => weekDays(a, k).some((dd) => dd <= today && num(dailyOf(a, dd).pasos) != null));
       const pLg = show('pasos') && psAny ? [{ k: 'pbar', label: 'Pasos de cada día' }, { k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · media de 7 días' }, ...(meta ? [{ k: 'kget', label: 'Meta de pasos' }] : [])] : [];
@@ -6239,11 +6343,12 @@
           stat('Peso inicial', kg(P0.p0), P0.short), stat(N.stt === 'done' ? 'Peso final' : 'Peso actual', kg(pF), ro ? `media de 7 días al ${fmtDate(ro.d, true)}` : 'sin pesajes'),
           stat('Diferencia', d != null ? `${fmtS(d, 2)} kg` : '—', d != null ? `${fmtS((d / r2(P0.p0)) * 100, 1)} %${rt != null ? ` · ${fmtS(rt)} % por semana` : ''}` : ''),
           change, ...dayStats(v, meta, np * past, 'días con peso / días de pesaje de la etapa')] },
+        ...(WD ? [{ t: 'h', text: 'Peso inicial y peso del día' }, WD.table] : []),
         { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s, show)), legend: legend(goalLg), legend2: KP.kLegend, legend3: pLg },
         ...(KP.kTable ? [{ t: 'h', text: KP.kTitle }, KP.kTable] : []),
         { t: 'h', text: 'Semanas de la etapa' }, weekTable(ks.map(weekRow)),
         ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
-        { t: 'note', items: notes(kNote ? [kNote] : []) }];
+        { t: 'note', items: notes([...(WD ? [WD.note] : []), ...(kNote ? [kNote] : [])]) }];
       return { name, date: today, eyebrow: `Informe de progreso · E${sel.i + 1} · ${s.tipo}`, sub: `${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}`,
         title: `Progreso E${sel.i + 1} · ${name}`, fname: `progreso-e${sel.i + 1}-${slug(name)}`, blocks };
     }
@@ -6255,7 +6360,7 @@
     const evals = ks.filter((k) => { const w = wkOf(a, k); return w.s && w.start <= today; }).map((k) => status(a, k)), judged = evals.filter((x) => x.key !== 'none');
     const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
     const v = avgs({ inicio: P.first.s.inicio, fin: P.end }), procWk = P.begun ? Math.ceil((daysBetween(P.first.s.inicio, P.end) + 1) / 7) : 0;
-    const pc = processChart(a, P.byStart, ks, today, show), bc = bodyChart(a, ks, pc.marks);
+    const pc = processChart(a, P.byStart, ks, today, show), bc = bodyChart(a, ks, pc.marks), WD = wdReport(a);
     const { KS, kAny, kPs, kMulti, kObs, kOT, kTable, kTitle, kLegend, pLegend } = kcalPart(P.byStart, WS);
     let prevG = null; const wkRows = [];
     ks.forEach((k) => { const w = wkOf(a, k), s = w.s || (w.pre ? w.forS : null), g = s ? s.id : '__gap', x = s && dated.find((y) => y.s === s);
@@ -6274,13 +6379,14 @@
         stat('Ritmo promedio', rate != null ? `${fmtS(rate)} % por semana` : '—', rate != null ? `en ${fmt(wks, 1)} semanas` : ''),
         stat('Tendencia 14 días', r14 && r14.pct != null ? `${fmtS(r14.pct)} % por semana` : '—', r14 && r14.pct != null ? `últimos 14 días frente a los 14 anteriores${r14.partial ? ' (referencia)' : ''}` : 'faltan pesajes'),
         ...dayStats(v, num(P.ref.s.pasos) ?? num(cfgOf(a).metaPasos), planned, 'días con peso / días de pesaje de las etapas')] },
+      ...(WD ? [{ t: 'h', text: 'Peso inicial y peso del día' }, WD.table] : []),
       ...(WS ? [{ t: 'h', text: WS.title }, { t: 'table', head: ['Etapa', 'Meta', 'Peso inicial (kg)', 'Peso final (kg)', 'Diferencia', 'Ritmo prom.', 'Estado'], right: [0, 0, 1, 1, 1, 1, 0], stCol: 6, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], rows: sumRows },
         { t: 'note', items: [WS.hint] }] : []),
       { t: 'h', text: 'Evolución del peso · todo el proceso' }, { t: 'chart', svg: printSvg(pc.svg), legend: legend(...((m) => (m.has('line') && m.size > 1 ? [{ k: 'band', label: 'Meta (rango o ritmo)' }, { k: 'goal', label: 'Meta (trayectoria)' }] : [{ k: m.has('line') ? 'goal' : 'band', label: 'Meta de cada etapa' }]))(new Set(P.byStart.filter((x) => x.s.inicio <= today).map((x) => (bandMode(x.s) === 'line' ? 'line' : 'band')))), { k: 'vmark', label: 'Inicio de etapa' }), legend2: kLegend, legend3: pLegend },
       ...(kTable ? [{ t: 'h', text: kTitle }, kTable] : []),
       { t: 'h', text: 'Todas las semanas' }, weekTable(wkRows),
       ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
-      { t: 'note', items: notes(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'), false, kOT)} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => z.p.meta))].map((v) => { const es = KS.filter((z) => z.p.meta === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${fmt(v)}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : []) }];
+      { t: 'note', items: notes([...(WD ? [WD.note] : [])].concat(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'), false, kOT)} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => z.p.meta))].map((v) => { const es = KS.filter((z) => z.p.meta === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${fmt(v)}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : [])) }];
     return { name, date: today, eyebrow: 'Informe de progreso · todo el proceso', sub: `${P.byStart.length} ${P.byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(P.first.s.inicio)} – ${fmtDate(P.lastEnd)}`,
       title: `Progreso del proceso · ${name}`, fname: `progreso-proceso-${slug(name)}`, blocks };
   }
@@ -7151,6 +7257,11 @@
     closeDrawer() { closeDrawer(); },
     // Panel: por etapa o todo el proceso; desde todo el proceso, tocar una etapa la abre en el Panel por etapa.
     panelMode(el) { A().ui.panelAll = el.dataset.v === 'all'; save(); render(); },
+    wdDay(el) {
+      const C = wdCtx(A()); if (!C) return;
+      const j = clamp(C.j + +el.dataset.d, 0, C.days.length - 1); T.wdDay = { k: C.key, d: C.days[j], v: lastView }; render();
+      const b = $(`.wd-nav [data-d="${el.dataset.d}"]`); if (b && !b.disabled) b.focus(); else $('.wd-nav button:not([disabled])')?.focus();
+    },
     segPdf() { segPdf(); },
     // Gráfico del peso: mostrar u ocultar una serie (siempre queda al menos una del peso) o volver a mostrar todo.
     chartSeries(el) {
