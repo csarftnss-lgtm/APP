@@ -1456,12 +1456,11 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-dish { font-weight: 700; margin-top: 1px; font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mn-land .mg-img { display: block; margin: 4px auto 0; max-width: 100%; }
 .mn-land table.mg-ft { width: 100%; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
-.mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; }
-.mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; white-space: nowrap; padding-left: 8px; }
-/* Cantidades largas («Verduras a gusto como tomate, espinacas, etc»): se reparten en varias líneas, como en el PDF,
-   para no dejar sin espacio la columna de los alimentos. Las cortas siguen en una sola línea. */
+.mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; vertical-align: top; }
+.mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; padding-left: 8px; overflow-wrap: break-word; text-wrap: balance; }
+/* Cantidades: si no caben en una línea se reparten en varias, como en el PDF, para no dejar sin espacio la columna de los
+   alimentos; el número va pegado a su unidad (qtyKeep), así nunca queda «40» en una línea y «g» en la siguiente. */
 .mn-land .mg-ft td:first-child { min-width: 5.5em; }
-.mn-land .mg-ft td.mg-q-long { white-space: normal; overflow-wrap: break-word; text-wrap: balance; }
 .mn-land .mg-ft td.mg-miss { color: #999; }
 .mn-land .mg-ft tr:last-child td { border-bottom: 0; }
 .mg-opt .mg-tot { text-align: center; }
@@ -1470,7 +1469,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-opt .mg-notes { text-align: left; }
 
 /* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
-   cabe en una hoja, a la izquierda de los alimentos (mg-side, 1,25 : 1). */
+   cabe en una hoja, junto al título de la opción (mg-side, 1,25 : 1; ver abajo). */
 .mn-land .mg-meal { border-radius: 4px; }
 .mn-land .mg-opts { gap: 8px; border: 0; background: none; }
 .mn-land .mg-opt, .mn-land .mg-opt:first-child { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "img" "hd" "ls" "tot" "nt"; align-content: start; padding: 0 0 6px; border: 1px solid var(--pm-line, #d4d4d0); border-radius: 5px; background: var(--pm-soft, #fafafa); overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -1481,11 +1480,20 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-ls { grid-area: ls; padding: 0 8px; min-width: 0; }
 .mn-land .mg-opt > .mg-tot { grid-area: tot; padding: 0 8px; }
 .mn-land .mg-opt > .mg-notes { grid-area: nt; margin: 3px 8px 0; }
-.mn-land.mg-side .mg-opt.has-img { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "hd hd" "img ls" "tot tot" "nt nt"; }
-.mn-land.mg-side .mg-opt.has-img > .mg-img { justify-self: start; align-self: start; width: calc(var(--mg-ih) * 1.25 * 1.333px); max-width: none; margin: 5px 0 0 8px; }
-.mn-land.mg-side .mg-opt.has-img .mg-hd { padding-top: 6px; }
-.mn-land.mg-side .mg-opt.has-img .mg-ls { padding-top: 5px; }
-.mn-land.mg-side .mg-opt.has-img .mg-ls > table.mg-ft:first-child, .mn-land.mg-side .mg-opt.has-img .mg-ls > .mg-step:first-child { margin-top: 0; }
+/* Miniatura al lado (mg-side): junto al título de la opción, que va a su derecha alineado a la izquierda; los alimentos debajo,
+   con todo el ancho de la tarjeta (al lado de los alimentos les quitaba casi la mitad del ancho y se partían en varias líneas).
+   La miniatura mide a lo más el 38 % del ancho de la tarjeta (igual que en el PDF). */
+.mn-land.mg-side .mg-opt { container-type: inline-size; }
+.mn-land.mg-side .mg-hd { text-align: left; }
+.mn-land.mg-side .mg-opt.has-img { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "img hd" "ls ls" "tot tot" "nt nt"; }
+.mn-land.mg-side .mg-opt.has-img > .mg-img { justify-self: start; align-self: start; width: min(calc(var(--mg-ih) * 1.25 * 1.333px), calc((100cqw - 16px) * .38)); height: auto; aspect-ratio: 1.25; max-width: none; margin: 6px 0 0 8px; }
+.mn-land.mg-side .mg-opt.has-img .mg-hd { padding: 6px 8px 0 8px; }
+/* Opción de la alimentación actual: con la imagen arriba, una franja «Opción N · Actual ajustada»; con la miniatura al lado
+   (título más angosto), «Opción N» y la franja «Actual ajustada» a su lado, o debajo si no cabe. */
+.mn-land .mg-on.is-cur > .mg-cn { display: none; }
+.mn-land.mg-side .mg-on.is-cur > .mg-cn { display: inline; }
+.mn-land.mg-side .mg-on.is-cur .mg-cur .mg-cn { display: none; }
+.mn-land.mg-side .mg-on.is-cur .mg-cur { white-space: nowrap; }
 
 /* Fechas: botón que abre el calendario (no se escriben a mano) */
 .date-btn { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; cursor: pointer; }

@@ -1224,6 +1224,9 @@
     return { foods: [], steps };
   }
   const stepHead = (x) => `${x.name}${x.srcs.length > 1 ? ' · elige 1' : ''}`;
+  // Cantidad para la minuta: el número queda pegado a la palabra que sigue («40 g», «2 unidades», «½ taza», «(5 ml)»), así,
+  // si la cantidad no cabe en una línea, se corta entre palabras y nunca deja «40» en una línea y «g» en la siguiente.
+  const qtyKeep = (c) => String(c || '').replace(/(\d+(?:[.,]\d+)?(?:\/\d+)?|[½¼¾⅓⅔⅛])[ \t]+(?=\S)/g, '$1\u00a0');
   function dayTotals(dt) {
     const t = { kcal: 0, p: 0, c: 0, g: 0 };
     dt.meals.forEach((m) => { const o = m.options[m.sel] || m.options[0]; const x = optTotals(o); t.kcal += x.kcal; t.p += x.p; t.c += x.c; t.g += x.g; });
@@ -5810,15 +5813,16 @@
   function minutaGridHTML(dt, pm, imgOf, mac = true, ed = null) {
     // Una sola cuadrícula: la columna de los tiempos de comida toma el ancho del título más largo y el resto queda para las opciones.
     // Cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada) o, si así la minuta no
-    // cabe en una hoja, a la izquierda de los alimentos (clase mg-side de la hoja). fitPreviewSheets elige, igual que el PDF.
+    // cabe en una hoja, junto al título de la opción (clase mg-side de la hoja): los alimentos van debajo, con todo el ancho de
+    // la tarjeta. fitPreviewSheets elige, igual que el PDF.
     const rows = pm.map(({ m, opts }, i) => {
       const cells = opts.map((o, k) => {
         const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o);
-        const pr = optPrint(o), row = ([n, c]) => `<tr><td>${esc(n)}</td><td class="${c ? (c.length > 16 ? 'mg-q-long' : '') : 'mg-miss'}">${esc(c || '—')}</td></tr>`;
+        const pr = optPrint(o), row = ([n, c]) => `<tr><td>${esc(n)}</td><td${c ? '' : ' class="mg-miss"'}>${esc(c ? qtyKeep(c) : '—')}</td></tr>`;
         const foods = pr.steps ? '' : pr.foods.map(row).join('');
         const steps = pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.srcs.map(row).join('')}</tbody></table>`).join('') : '';
         return `<div class="mg-opt${cur ? ' is-cur' : ''}${img ? ' has-img' : ''}">${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
-          <div class="mg-hd">${cur ? `<div class="mg-on"><span class="mg-cur">Opción ${k + 1} · ${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}</div>
+          <div class="mg-hd">${cur ? `<div class="mg-on is-cur"><span class="mg-cn">Opción ${k + 1} </span><span class="mg-cur"><span class="mg-cn">Opción ${k + 1} · </span>${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}</div>
           <div class="mg-ls">${pr.steps ? steps : `<table class="mg-ft"><tbody>${foods}</tbody></table>`}</div>
           ${mac ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
           ${noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
@@ -5850,8 +5854,8 @@
         while (lo <= hi) { const mid = (lo + hi) >> 1; if (ok(fonts[mid], ih, md)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
         if (best >= 0) { ok(fonts[best], ih, md); return; }
       }
-      // Ni con la letra mínima cabe en una hoja: en el PDF continúa en otra hoja horizontal (las imágenes no se quitan: van como
-      // miniatura al lado, minutaLast). La vista previa muestra la minuta completa (la hoja se alarga) y avisa cuántas hojas ocupa.
+      // Ni con la letra mínima (7) cabe en una hoja: en el PDF continúa en otra hoja horizontal (las imágenes no se quitan: van
+      // como miniatura junto al título, minutaLast). La vista previa muestra la minuta completa (la hoja se alarga) y avisa cuántas hojas ocupa.
       ok(...minutaLast(hasImg));
       const need = fit.offsetHeight;
       if (need > LAND_PX.avail) { el.style.height = `${need + 53 + 61}px`; if (wrap) wrap.dataset.pages = Math.ceil(need / LAND_PX.avail); }
@@ -5925,15 +5929,15 @@
   // se prueban tamaños de mayor a menor y se usa el primero que el generador confirma que ocupa una sola hoja.
   const PDF_LAND_W = 770; // ancho útil de A4 horizontal con los márgenes del documento
   // Tamaños que se prueban para que la minuta quepa en una hoja, de mayor a menor: [modo, alto de la imagen (pt), letras].
-  // 'top': la imagen arriba de todo en cada tarjeta (miniatura centrada); 'side': a la izquierda de los alimentos (casi no suma
-  // alto), solo si con la imagen arriba la minuta no cabe en una hoja. Las imágenes nunca se quitan: si no cabe ni con la
-  // miniatura más chica, la minuta sigue en otra hoja (minutaLast). 'none': minuta sin imágenes (la letra baja hasta 5, como antes).
+  // 'top': la imagen arriba de todo en cada tarjeta (miniatura centrada); 'side': junto al título de la opción, con los alimentos
+  // debajo a todo el ancho (suma poco alto), solo si con la imagen arriba la minuta no cabe en una hoja. Las imágenes nunca se
+  // quitan. 'none': minuta sin imágenes. La letra nunca baja de 7 (pedido del usuario: mejor más hojas que letra ilegible).
   const MINUTA_FITS = [['top', 72, [9.5, 9, 8.5, 8]], ['top', 58, [9.5, 9, 8.5, 8]], ['top', 46, [9, 8.5, 8, 7.5]], ['top', 38, [8.5, 8, 7.5]],
-    ['side', 52, [9.5, 9, 8.5, 8, 7.5]], ['side', 42, [9, 8.5, 8, 7.5, 7]], ['side', 34, [8.5, 8, 7.5, 7, 6.5]], ['side', 28, [8, 7.5, 7, 6.5, 6, 5.5, 5]],
-    ['none', 0, [9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5]]];
-  // Si nada cabe en una hoja: [letra, imagen, modo]. Con imágenes, la minuta sigue en otra hoja con letra legible y miniaturas al
-  // lado (ya ocupa 2 hojas: achicar más no sirve); sin imágenes, como antes, la letra mínima.
-  const minutaLast = (hasImg) => (hasImg ? [8, 42, 'side'] : [5, 0, 'none']);
+    ['side', 44, [9.5, 9, 8.5, 8, 7.5]], ['side', 36, [9, 8.5, 8, 7.5, 7]], ['side', 30, [8.5, 8, 7.5, 7]], ['side', 24, [8, 7.5, 7]],
+    ['none', 0, [9.5, 9, 8.5, 8, 7.5, 7]]];
+  // Si nada cabe en una hoja con letra 7: [letra, imagen, modo]. La minuta sigue en otra hoja horizontal con letra 8 (ya ocupa
+  // 2 hojas: achicar más no sirve) y, si tiene imágenes, con la miniatura junto al título.
+  const minutaLast = (hasImg) => (hasImg ? [8, 36, 'side'] : [8, 0, 'none']);
   function minutaGridData(kit, pm, imgOf) {
     const { str } = kit;
     return pm.map(({ m, opts }) => ({ m, opts: opts.map((o) => { const pr = optPrint(o, str), src = optImage(o); return { o, ot: optTotals(o), img: src ? imgOf(src) || null : null, foods: pr.foods, steps: pr.steps, cur: isCurOpt(A(), m, o) }; }) }));
@@ -5962,26 +5966,29 @@
       const n = opts.length, cw = (AV - GAP * (n - 1)) / n, H = hs && hs[i];
       const cells = opts.map((d, k) => {
         const fill = d.cur ? sc.soft2 : sc.soft, line = d.cur ? sc.c : sc.line;
-        // La imagen, recortada para llenar su recuadro: arriba de todo, centrada (1,4 : 1), o a la izquierda de los alimentos (1,25 : 1).
-        const img = !!(d.img && imgH), side = img && mode === 'side', tw = side ? Math.round(imgH * 1.25) : Math.min(cw - 2 * PAD, Math.round(imgH * 1.4));
+        // La imagen, recortada para llenar su recuadro: arriba de todo, centrada (1,4 : 1), o junto al título de la opción (1,25 : 1).
+        // Al lado (side): la miniatura junto al título, a lo más el 38 % del ancho de la tarjeta (si no, el título no cabe).
+        const img = !!(d.img && imgH), sm = mode === 'side', side = img && sm, inner = cw - 2 * PAD;
+        const tw = side ? Math.min(Math.round(imgH * 1.25), Math.round(inner * 0.38)) : Math.min(inner, Math.round(imgH * 1.4)), th = side ? +(tw / 1.25).toFixed(2) : imgH;
         const st = [];
         if (H) st.push(bg(cw, H, fill, line));
         if (img && !side) st.push(Object.assign(mgImgSvg(d.img, tw, imgH, [3, 3, 3, 3]), { alignment: 'center', margin: [0, PAD, 0, 0] }));
-        // Arriba y centrado: «Opción N» y el nombre de la comida; abajo, los alimentos con su cantidad en columnas separadas.
+        // Arriba: «Opción N» y el nombre de la comida (centrados bajo la imagen; con la miniatura al lado, a su derecha y alineados a
+        // la izquierda); abajo, los alimentos con su cantidad en columnas separadas, con todo el ancho de la tarjeta.
         // La opción de la alimentación actual: en vez de «Opción N», una franja oscura «Opción N · Actual ajustada» en el mismo
         // renglón (sin sumar altura), y la tarjeta con un tinte más fuerte y el borde del color del día.
         // (La franja va como fondo del texto: el fondo de una celda se dibujaría debajo de la tarjeta y no se vería.)
-        const body = [d.cur
-          ? { text: `\u00a0\u00a0Opción ${k + 1} · ${CUR_SHORT}\u00a0\u00a0`, fontSize: fs, bold: true, color: '#ffffff', background: sc.band, alignment: 'center', lineHeight: 1.2 }
-          : { text: `Opción ${k + 1}`, bold: true, color: sc.ink, fontSize: fs + 0.5, alignment: 'center' }];
-        if (d.o.title) body.push({ text: d.o.title, bold: true, fontSize: fs + 0.5, alignment: 'center', margin: [0, 1, 0, 0] });
-        const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: ['*', 'auto'], body: rows.map(([nm, c]) => [{ text: nm, fontSize: fs }, { text: c || '—', bold: true, fontSize: fs, alignment: 'right', color: c ? '#111' : '#999' }]) },
+        const al = sm ? 'left' : 'center';
+        // Con la miniatura al lado (título más angosto): «Opción N» y la franja «Actual ajustada» a su lado, o debajo si no cabe.
+        const band = (t) => ({ text: `\u00a0\u00a0${t.replace(/ /g, '\u00a0')}\u00a0\u00a0`, fontSize: fs, bold: true, color: '#ffffff', background: sc.band });
+        const on = { text: `Opción ${k + 1}`, bold: true, color: sc.ink, fontSize: fs + 0.5 };
+        const hd = [Object.assign(d.cur ? (sm ? { text: [on, ' ', band(CUR_SHORT)] } : band(`Opción ${k + 1} · ${CUR_SHORT}`)) : on, { alignment: al }, d.cur ? { lineHeight: 1.2 } : {})];
+        if (d.o.title) hd.push({ text: d.o.title, bold: true, fontSize: fs + 0.5, alignment: al, margin: [0, 1, 0, 0] });
+        const body = side ? [{ columns: [Object.assign(mgImgSvg(d.img, tw, th, [3, 3, 3, 3]), { width: tw }), { width: '*', stack: hd }], columnGap: 6 }] : hd;
+        const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: ['*', 'auto'], body: rows.map(([nm, c]) => [{ text: nm, fontSize: fs }, { text: c ? qtyKeep(c) : '—', bold: true, fontSize: fs, alignment: 'right', color: c ? '#111' : '#999' }]) },
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
-        const list = [];
-        if (d.steps) d.steps.forEach((x, j) => { list.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, j || !side ? 4 : 0, 0, 0] }); list.push(ftable(x.srcs, 1)); });
-        else if (d.foods.length) list.push(ftable(d.foods, side ? 0 : 4));
-        if (side) body.push({ columns: [Object.assign(mgImgSvg(d.img, tw, imgH, [3, 3, 3, 3]), { width: tw }), { width: '*', stack: list }], columnGap: 6, margin: [0, 4, 0, 0] });
-        else body.push(...list);
+        if (d.steps) d.steps.forEach((x) => { body.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); body.push(ftable(x.srcs, 1)); });
+        else if (d.foods.length) body.push(ftable(d.foods, 4));
         if (mac) body.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes) body.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
         st.push({ stack: body, margin: [PAD, img && !side ? 4 : 5, PAD, 5] });
