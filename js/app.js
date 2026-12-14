@@ -3310,7 +3310,13 @@
         ${m.options.length > 1 ? `<button class="btn xs ghost danger" data-action="delOpt" data-m="${mi}" data-k="${oi}" data-n="${i + 1}.${oi + 1}" title="Eliminar la opción ${i + 1}.${oi + 1} de ${esc(m.name || 'esta comida')}">${ic('trash', 13)} Eliminar opción ${i + 1}.${oi + 1}</button>` : ''}
       </div>
       <div class="meal-body">
-        ${(() => { const cur = curOptOf(m); return !cur || cur === o; })() ? `<label class="chip cur-chip no-print${docActual(a) && curOptOf(m) === o ? '' : ' off'}"><input type="checkbox" data-action="optActual" data-m="${mi}" data-p="${op}" ${curOptOf(m) === o ? 'checked' : ''} ${docActual(a) ? '' : 'disabled'}><span class="box"></span><span>Basada en su alimentación actual: en la minuta sale como «Opción ${oi + 1} · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})${docActual(a) ? '' : ' <span class="muted">(la marca está desactivada para este atleta en Descargar planificación)</span>'}</span></label>` : ''}
+        ${(() => {
+          // Casilla en todas las opciones: marcar una mueve la marca desde la que la tenía (solo hay una por comida).
+          const cur = curOptOf(m), here = cur === o, other = cur && !here ? m.options.indexOf(cur) : -1;
+          const txt = here || other < 0 ? `Basada en su alimentación actual: en la minuta sale como «Opción ${oi + 1} · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()})`
+            : `Basada en su alimentación actual: márcala para que en la minuta salga esta como «Opción ${oi + 1} · ${CUR_SHORT}». Ahora está marcada la opción ${i + 1}.${other + 1}: al marcar esta, esa se desmarca (solo una por comida)`;
+          return `<label class="chip cur-chip no-print${docActual(a) && here ? '' : ' off'}"><input type="checkbox" data-action="optActual" data-m="${mi}" data-p="${op}" ${here ? 'checked' : ''} ${docActual(a) ? '' : 'disabled'}><span class="box"></span><span>${txt}${docActual(a) ? '' : ' <span class="muted">(la marca está desactivada para este atleta en Descargar planificación)</span>'}</span></label>`;
+        })()}
         ${o.image ? `<div class="img-drop img-has"><img src="${imgSrc(o.image)}" alt="Imagen de la opción"><div class="img-actions">${filePick(`${op}.image`, false, 'btn xs', `${ic('image', 13)} Cambiar`)}<button class="btn xs danger" data-action="clearImage" data-p="${op}.image">${ic('trash', 13)}</button></div></div>`
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
@@ -7139,8 +7145,14 @@
         closeModal(); commit();
       }, `Eliminar opción ${esc(n)}`);
     },
-    // Casilla «Basada en su alimentación actual» (marca de la minuta): marca esa opción o deja la comida sin ninguna.
-    optActual(el) { const m = getP(el.dataset.m), o = getP(el.dataset.p); if (!m || !o) return; setCurOpt(m, el.checked ? o : null); commit(); },
+    // Casilla «Basada en su alimentación actual» (marca de la minuta), en todas las opciones: marca esa opción (si otra la
+    // tenía, la marca pasa a esta: solo hay una por comida) o deja la comida sin ninguna.
+    optActual(el) {
+      const m = getP(el.dataset.m), o = getP(el.dataset.p); if (!m || !o) return;
+      const prev = curOptOf(m), dt = A().dayTypes.find((d) => d.meals.includes(m)), mn = dt ? dt.meals.indexOf(m) + 1 : 0;
+      setCurOpt(m, el.checked ? o : null); commit();
+      if (el.checked && prev && prev !== o && mn) toast(`La marca «actual» pasó de la opción ${mn}.${m.options.indexOf(prev) + 1} a la ${mn}.${m.options.indexOf(o) + 1}.`);
+    },
     // Mover la opción visible dentro de su comida: se intercambia con la vecina, así que las dos cambian de número. La ★,
     // la pestaña visible y la marca de alimentación actual siguen a su opción; la comida de ejemplo de la Distribución
     // (m.ej) y el recetario van por id, así que no cambian.
