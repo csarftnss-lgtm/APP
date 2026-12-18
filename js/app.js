@@ -3644,9 +3644,6 @@
   const qaOf = (el) => pwQAOf(stagesOf(A())[+el.dataset.i]).find((x) => x.id === el.dataset.q) || null;
   const qaFocus = (id, f) => setTimeout(() => { const t = document.querySelector(`.qa-item[data-qa="${id}"] [data-qa-f="${f}"]`); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } }, 0);
   // Después de redibujar, devuelve el foco al botón equivalente (o, si quedó desactivado en un extremo, a su par).
-  // Pregunta del peak week de un botón (data-i = etapa, data-q = id) y foco en su campo al editarla.
-  const qaOf = (el) => pwQAOf(stagesOf(A())[+el.dataset.i]).find((x) => x.id === el.dataset.q) || null;
-  const qaFocus = (id, f) => setTimeout(() => { const t = document.querySelector(`.qa-item[data-qa="${id}"] [data-qa-f="${f}"]`); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } }, 0);
   function refocus(sel, alt) {
     setTimeout(() => { const b = document.querySelector(sel); const t = b && !b.disabled ? b : alt ? [...document.querySelectorAll(alt)].find((x) => !x.disabled) : null; if (t) t.focus({ preventScroll: true }); }, 0);
   }
