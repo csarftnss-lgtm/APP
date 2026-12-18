@@ -4427,7 +4427,7 @@
     const d0 = weekStart(a, ks[0]), d1 = wkOf(a, ks[ks.length - 1]).end;
     const mv = movingAvg(a, d0, d1, m).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 7 días ${fmt(p.v, 2)} kg (${p.n} ${p.n === 1 ? 'pesaje' : 'pesajes'})` }));
     const mv14 = movingAvg(a, d0, d1, 2 * m, 14).map((p) => ({ x: t(p.d), y: p.v, label: `${fmtDate(p.d)} · media 14 días ${fmt(p.v, 2)} kg (${p.n} pesajes)` }));
-    return [['dots', { pts: daily, color: 'var(--chart-dots)', type: 'dots', name: 'Peso diario' }], ['ma14', { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true, name: 'Media 14 días', tipDec: 2 }], ['ma7', { pts: mv, color: 'var(--accent)', type: 'mline', name: 'Media 7 días', last: true, lastDec: 2, tipDec: 2 }]].filter(([k]) => show(k)).map(([, x]) => x);
+    return [['dots', { pts: daily, color: 'var(--chart-dots)', type: 'dots', name: 'Peso diario' }], ['ma14', { pts: mv14, color: 'var(--vz-1)', type: 'mline', dash: true, name: 'Media 14 días', tipDec: 2 }], ['ma7', { pts: mv, color: 'var(--accent)', type: 'mline', name: 'Media 7 días', last: true, lastLab: 'Media 7 días', lastDec: 2, tipDec: 2 }]].filter(([k]) => show(k)).map(([, x]) => x);
   }
   // Meta de la etapa s en el gráfico, desde p0 (su peso de partida) y semana a semana en las semanas ks que son suyas:
   // franja del rango de pérdida o del ritmo de ganancia, meta de la recuperación o trayectoria del % buscado.
@@ -4494,12 +4494,21 @@
   function chartDraw(series, opts, W, fid) {
     const { height = 280, fmtY = (v) => v, marks = [], xFrom = null, unit = '', steps = null, pasos = null } = opts, prn = !fid;
     const narrow = !prn && W < 560, fs = 12;
-    const H = narrow ? Math.round(height * 0.8) : height, L = narrow ? 48 : 52, R = narrow ? 10 : 18, B = narrow ? 32 : 30;
+    const H = narrow ? Math.round(height * 0.8) : height, L = narrow ? 48 : 52, B = narrow ? 32 : 30; let R = narrow ? 10 : 18;
     const all = series.flatMap((x) => x.pts.flatMap((p) => (p.y2 != null ? [p, { x: p.x, y: p.y2 }] : [p])));
     if (!all.length) return '';
     let x0 = Math.min(...all.map((p) => p.x)), x1 = Math.max(...all.map((p) => p.x));
     if (xFrom != null && xFrom < x0 && xFrom < x1) x0 = xFrom;
     if (x0 === x1) { x0 -= 86400000 * 3; x1 += 86400000 * 3; }
+    // Último valor (series con `last`): va a la derecha del final de la línea, donde ya no hay datos, sin recuadro que tape
+    // las líneas. Si no cabe (la etapa terminó y la línea llega al borde), el gráfico deja ese espacio a la derecha.
+    const endLabs = series.filter((x) => x.last && x.pts.length).map((x) => {
+      const p = x.pts.reduce((m, q) => (q.x > m.x ? q : m)), txt = `${x.lastDec != null ? fmt(p.y, x.lastDec) : fmtY(p.y)}${unit ? ' ' + unit : ''}`;
+      const sub = x.lastLab ? (narrow ? x.lastLab.replace(' días', ' d') : x.lastLab) : '', fv = fs + 1, fsub = fs - 1;
+      const w = Math.max(txt.length * fv * 0.6, sub.length * fsub * 0.56) + 6, h = sub ? fsub + fv + 7 : fv + 6;
+      return { x, p, txt, sub, fv, fsub, w, h, f: (p.x - x0) / ((x1 - x0) || 1) };
+    });
+    const GAP = 10; endLabs.forEach((e) => { if (e.f > 0) R = Math.max(R, Math.ceil(W - L - (W - 3 - GAP - e.w - L) / e.f)); });
     const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1, Tp = hasNow ? 30 : 14;
     let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
     const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
@@ -4512,7 +4521,11 @@
     let g = '';
     for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 10}" y="${sy(y) + 4}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmtY(y)}</text>`; }
     const ticks = prn ? 7 : clamp(Math.round((W - L - R) / 120), 4, 10); // una fecha cada ~120 px
-    for (let i = 0; i <= ticks; i++) { const x = x0 + ((x1 - x0) * i) / ticks; g += `<text x="${clamp(sx(x), L + 14, W - R - 14)}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(x)), true)}</text>`; }
+    // Fechas del eje: la primera y la última siempre; una de en medio que chocaría con su vecina no se escribe.
+    const tks = Array.from({ length: ticks + 1 }, (_, i) => { const x = x0 + ((x1 - x0) * i) / ticks; return { x, tx: clamp(sx(x), L + 14, W - R - 14) }; }), tGap = fs * 3.6;
+    let tPrev = -1e9; tks.forEach((t, i) => { const end = i === ticks;
+      if (!end && (t.tx - tPrev < tGap || tks[ticks].tx - t.tx < tGap)) return; if (end && t.tx - tPrev < tGap && i) return; tPrev = t.tx;
+      g += `<text x="${t.tx}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(t.x)), true)}</text>`; });
     // Inicio de cada etapa: línea punteada y su nombre en una pastilla («E2 · Mini cut» si cabe antes de la siguiente; si no, «E2»).
     const mk = marks.filter((m) => m.x >= x0 && m.x <= x1).sort((p, q) => p.x - q.x);
     mk.forEach((m, i) => { const x = sx(m.x), room = (i + 1 < mk.length ? sx(mk[i + 1].x) : W - R) - x - 10, wOf = (t) => t.length * fs * 0.6 + 16;
@@ -4575,8 +4588,11 @@
       if (!x.pts.length) return '';
       const c = col(x), pts = [...x.pts].sort((p, q) => p.x - q.x);
       const path = (f) => pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p[f]).toFixed(1)}`).join(' '), d = path('y');
-      if (x.last) { const p = pts[pts.length - 1], px = sx(p.x), py = sy(p.y), txt = `${x.lastDec != null ? fmt(p.y, x.lastDec) : fmtY(p.y)}${unit ? ' ' + unit : ''}`, w = txt.length * (fs + 1) * 0.6 + 16, lx = clamp(px - w / 2, L, W - R - w), ly = py - 34 < Tp - 4 ? py + 12 : py - 34;
-        top += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="var(--surface)" stroke="${c}" stroke-width="2.5"/>${pill(lx, ly, txt, 'var(--text)', 'var(--bg)', 'start', fs + 1)}`; }
+      if (x.last) { const e = endLabs.find((q) => q.x === x), p = e.p, px = sx(p.x), py = sy(p.y), lx = px + GAP, ly = clamp(py - e.h / 2, Tp - 2, H - B - e.h);
+        top += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="5.5" fill="var(--surface)" stroke="${c}" stroke-width="2.5"/>`
+          + `<g class="chart-endlab"><rect x="${(lx - 3).toFixed(1)}" y="${ly.toFixed(1)}" width="${(e.w + 3).toFixed(1)}" height="${e.h}" rx="6" fill="var(--surface)" fill-opacity=".9"/>`
+          + (e.sub ? `<text x="${lx.toFixed(1)}" y="${(ly + e.fsub + 1).toFixed(1)}" font-size="${e.fsub}" fill="var(--text-2)">${esc(e.sub)}</text>` : '')
+          + `<text x="${lx.toFixed(1)}" y="${(ly + e.h - 5).toFixed(1)}" font-size="${e.fv}" font-weight="700" fill="var(--text)">${esc(e.txt)}</text></g>`; }
       if (x.type === 'band') { // franja entre y (abajo) e y2 (arriba), rayada
         const back = [...pts].reverse().map((p) => `L${sx(p.x).toFixed(1)},${sy(p.y).toFixed(1)}`).join(' ');
         return `<path d="${path('y2')} ${back} Z" fill="${hatch('var(--text)', prn ? 0.15 : 0.2)}" stroke="none"/><path d="${d}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/><path d="${path('y2')}" fill="none" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="3 4"/>`;
