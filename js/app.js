@@ -123,10 +123,10 @@
   // =====================================================================
   // Modelo de datos
   // =====================================================================
-  // Peak week · backloading (antes «Peak week»): la etapa tiene sus propios tipos de día (s.pwDays: nombre, color, líquido, sodio,
-  // potasio, pasos, entrenamiento y comentarios), con sus requerimientos en s.reqs[id] (igual que los tipos de día del Menú diario, así
-  // sirven stageTargets y el modo g/kg; además, un rango de carbohidratos opcional: cmin/cmax o ckmin/ckmax), qué tipo toca cada día
-  // de la etapa (s.pwSeq = { n.º de día: id }) y una nota por día (s.pwNote = { n.º de día: texto }).
+  // Peak week · backloading (antes «Peak week»): se configura por día (s.pwDia = { n.º de día: { name, liq, na, k, pasos, entreno,
+  // coment } }), con los requerimientos de cada día en s.reqs['pwd<n>'] (como los tipos de día del Menú diario, así sirven
+  // stageTargets y el modo g/kg; además, un rango de carbohidratos opcional: cmin/cmax o ckmin/ckmax). Ver stagePeakBlock.
+  // Hasta diciembre de 2026 tenía tipos de día propios (s.pwDays) asignados a cada día (s.pwSeq, s.pwNote): migración pwPorDia.
   const PEAK_TYPE = 'Peak week · backloading', PEAK_OLD = 'Peak week';
   const isPeak = (s) => !!s && s.tipo === PEAK_TYPE;
   const pwDaysOf = (s) => (s && Array.isArray(s.pwDays) ? s.pwDays : []);
@@ -230,7 +230,7 @@
       id: uid(), createdAt: todayISO(), q: newQ(nombre),
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
-      tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, peakName: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
+      tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, peakName: true, pwPorDia: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
       ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'fibra' (hoja de fibra diaria, por ahora en blanco), 'compras' (lista de compras), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
@@ -5185,14 +5185,22 @@
         : `La calculadora (<a href="#/plan/req">Plan › Requerimientos</a>) aún no tiene resultados: complétala para poder traerlos, o anota los requerimientos a mano.`}</div>
     </div>`;
   }
-  // Peak week · backloading: tipos de día propios de la etapa, cada uno con sus requerimientos (gramos o g/kg, como las demás
-  // etapas), líquido, sodio, potasio, entrenamiento y comentarios; y «Día a día»: qué tipo toca cada día de la etapa.
+  // Peak week · backloading: se configura POR DÍA. Cada día de la etapa (1…n, hasta 21) tiene su nombre (p. ej. «Low»), sus
+  // requerimientos (gramos o g/kg, como las demás etapas, en s.reqs['pwd<n>'], así sirven stageTargets, el modo g/kg y el rango),
+  // líquido, sodio, potasio, pasos, entrenamiento y comentarios (s.pwDia = { n.º de día: { name, liq, na, k, pasos, entreno, coment } }).
+  // Un día se copia a otros (todo, y después cada uno se edita por separado). El color de cada día sale de su nombre.
   const pwLen = (s) => (stageDated(s) ? daysBetween(s.inicio, s.fin) + 1 : 0);
+  const PW_MAX = 21;
+  const pwKey = (n) => `pwd${n}`;
+  const pwDayOf = (s, n) => (isPlain(s.pwDia) && isPlain(s.pwDia[n]) ? s.pwDia[n] : {});
+  const PW_FIELDS = ['name', 'liq', 'na', 'k', 'pasos', 'entreno', 'coment'];
+  // Antes (hasta diciembre de 2026): tipos de día de la etapa (s.pwDays) y qué tipo tocaba cada día (s.pwSeq) con una nota (s.pwNote).
+  // Solo se leen para pasarlos a los días (migración pwPorDia) y para los tipos que no tenían día (s.pwOld = ids).
   const pwSeqOf = (s, n) => (isPlain(s.pwSeq) ? s.pwSeq[n] || '' : '');
+  const pwNoteOf = (s, n) => (isPlain(s.pwNote) ? String(s.pwNote[n] || '').trim() : '');
   // Valor escrito con su unidad: «6» → «6 L», «3500» → «3.500 mg», «3000-3500» → «3.000-3.500 mg»; un texto («a sorbos») va tal cual.
   const pwUnit = (v, u) => { const t = String(v == null ? '' : v).trim(); return !t ? '' : /^[\d.,\s–-]+$/.test(t) ? `${t.replace(/\d{4,}/g, (m) => fmt(+m))} ${u}` : t; };
-  const pwNoteOf = (s, n) => (isPlain(s.pwNote) ? String(s.pwNote[n] || '').trim() : '');
-  // Rango de carbohidratos de un tipo de día del peak week (opcional): mínimo y máximo en gramos (cmin, cmax) o en g/kg (ckmin, ckmax),
+  // Rango de carbohidratos de un día del peak week (opcional): mínimo y máximo en gramos (cmin, cmax) o en g/kg (ckmin, ckmax),
   // según cómo se anotan los macros de la etapa. Las kcal del día siguen saliendo de la cantidad de referencia (Carbohidratos); el rango
   // es una indicación, con las kcal de sus extremos. → { lo, hi, ok, any, klo, khi, out } (gramos).
   function pwRange(a, s, id) {
@@ -5204,7 +5212,46 @@
     const kc = (c) => (t.kcal != null && t.c != null ? t.kcal + (c - t.c) * 4 : t.p != null && t.g != null ? t.p * 4 + c * 4 + t.g * 9 : null);
     return { lo, hi, ok: true, any, klo: kc(lo), khi: kc(hi), out: t.c != null && (t.c < lo - 0.5 || t.c > hi + 0.5) };
   }
-  const PW_TEMPLATE = ['Depleción', 'Carga de carbohidratos', 'Día de competencia'];
+  // ¿El día n tiene algo anotado (nombre, requerimientos, rango o indicaciones)?
+  const pwFilled = (v) => v != null && String(v).trim() !== '';
+  const pwHas = (s, n) => PW_FIELDS.some((f) => pwFilled(pwDayOf(s, n)[f])) || (isPlain(s.reqs) && isPlain(s.reqs[pwKey(n)]) && Object.values(s.reqs[pwKey(n)]).some((v) => num(v) != null));
+  // Color de cada día según su nombre: los días con el mismo nombre (sin mayúsculas ni tildes) comparten color, en orden de aparición.
+  function pwColorOf(s) {
+    const m = new Map(), n = Math.min(pwLen(s), PW_MAX);
+    for (let k = 1; k <= n; k++) { const key = normName(pwDayOf(s, k).name); if (key && !m.has(key)) m.set(key, DAY_COLORS[m.size % DAY_COLORS.length]); }
+    return (name) => m.get(normName(name)) || null;
+  }
+  // Nombres sugeridos para un día (más los que ya se usan en la etapa).
+  const PW_NAMES = ['Low', 'Depleción', 'Carga de carbohidratos', 'Ajuste', 'Día de competencia'];
+  // Pasa todo de una fuente (un día o un tipo de día de antes) al día n: reemplaza lo que el día tenía.
+  function pwPut(s, n, src, reqs) {
+    if (!isPlain(s.pwDia)) s.pwDia = {}; if (!isPlain(s.reqs)) s.reqs = {};
+    const o = {}; PW_FIELDS.forEach((f) => { if (pwFilled(src[f])) o[f] = src[f]; }); s.pwDia[n] = o;
+    if (isPlain(reqs) && Object.keys(reqs).length) s.reqs[pwKey(n)] = clone(reqs); else delete s.reqs[pwKey(n)];
+  }
+  // Migración pwPorDia: cada día con tipo asignado recibe todo lo de su tipo, y su nota va a los comentarios. Los tipos con datos
+  // que no tenían ningún día quedan en s.pwOld (se ofrecen para copiarlos a los días). No se borra nada de antes.
+  function pwToDays(s) {
+    const types = pwDaysOf(s); if (!types.length && !isPlain(s.pwNote)) return;
+    const n = Math.min(pwLen(s), PW_MAX), used = new Set();
+    for (let k = 1; k <= n; k++) {
+      const d = types.find((x) => x.id === pwSeqOf(s, k)), note = pwNoteOf(s, k);
+      if ((!d && !note) || pwHas(s, k)) continue;
+      if (d) used.add(d.id);
+      pwPut(s, k, d || {}, d && isPlain(s.reqs) ? s.reqs[d.id] : null);
+      if (note) s.pwDia[k].coment = pwFilled(s.pwDia[k].coment) ? `${s.pwDia[k].coment}\n${note}` : note;
+    }
+    const left = types.filter((d) => !used.has(d.id) && (['liq', 'na', 'k', 'pasos', 'entreno', 'coment'].some((f) => pwFilled(d[f])) || (isPlain(s.reqs) && isPlain(s.reqs[d.id]) && Object.values(s.reqs[d.id]).some((v) => num(v) != null))));
+    if (left.length) s.pwOld = left.map((d) => d.id);
+  }
+  const pwOldOf = (s) => (Array.isArray(s.pwOld) ? pwDaysOf(s).filter((d) => s.pwOld.includes(d.id)) : []);
+  // Día que se ve en el editor (T.pwSel = { idEtapa: n }, transitorio): el elegido, o hoy si cae en la etapa, o el día 1.
+  function pwSel(s) {
+    const n = Math.min(pwLen(s), PW_MAX), v = T.pwSel && T.pwSel[s.id];
+    if (v >= 1 && v <= n) return v;
+    const t = todayISO(); return stageDated(s) && t >= s.inicio && t <= s.fin ? daysBetween(s.inicio, t) + 1 : 1;
+  }
+  const pwDate = (s, n) => { const day = addDays(s.inicio, n - 1); return `${DOW_N[dow(day)].slice(0, 3).toLowerCase()} ${fmtDate(day, true)}`; };
   // Preguntas y respuestas del peak week · backloading (s.pwQA = [{ id, q, a, t? }], t = tabla { head, rows }), propias de la etapa.
   // Las de base son texto general del coach; en la tabla de la pregunta 4 van los g/kg y los gramos se calculan con el peso de la etapa.
   const pwQAOf = (s) => (s && Array.isArray(s.pwQA) ? s.pwQA : []);
@@ -5255,66 +5302,70 @@
       <div class="hint mt8">Salen en el documento (Descargar planificación), después de los objetivos de la etapa.</div>
     </div>`;
   }
+  // Peak week por día: arriba, una ficha por día (nombre, kcal y rango; tocarla abre ese día); debajo, todo lo del día elegido,
+  // con «Copiar a otros días» y «Vaciar día».
   function stagePeakBlock(a, s, i) {
-    const p = `tracking.config.stages.${i}`, days = pwDaysOf(s), gkg = s.macroMode === 'gkg', ref = stageRefPeso(a, s), peso = ref.v, n = pwLen(s);
+    const p = `tracking.config.stages.${i}`, gkg = s.macroMode === 'gkg', ref = stageRefPeso(a, s), peso = ref.v, n = pwLen(s);
     const perKg = (v) => (v != null && peso ? `${fmt(v / peso, 2)} g/kg` : '— g/kg'), grams = (v) => (v != null ? `${fmt(v)} g` : '— g');
     const mode = `<div class="seg sm" role="group" aria-label="Cómo se anotan los macros de la etapa ${i + 1}">${[['g', 'Gramos totales'], ['gkg', 'g/kg de peso']].map(([k, l]) => { const on = (gkg ? 'gkg' : 'g') === k;
       return `<button type="button" class="${on ? 'active' : ''}" data-action="setMacroMode" data-i="${i}" data-v="${k}" aria-pressed="${on}">${l}</button>`; }).join('')}</div>`;
     const pesoTxt = peso != null ? `Peso de referencia: <b>${fmt(peso, 1)} kg</b> <span class="muted">(${ref.src})</span>` : '<span class="muted">Sin peso de referencia: anota el peso inicial de la etapa para ver los g/kg.</span>';
-    const card = (d, j) => {
-      const dt = { id: d.id, name: d.name }, t = stageTargets(a, s, dt), rp = `${p}.reqs.${d.id}`, dp = `${p}.pwDays.${j}`, nm = d.name || `Tipo de día ${j + 1}`;
-      const cnt = n ? Array.from({ length: n }, (_, k) => k + 1).filter((k) => pwSeqOf(s, k) === d.id).length : 0;
-      const box = (f, lab, side) => `<div class="field pw-f"><label>${lab}</label><div class="mcell">${I(`${rp}.${f}`, { cls: 'input', num: true, live: true, ph: '—', attrs: `aria-label="${esc(lab)} · ${esc(nm)}"` })}${side != null ? `<span class="mc-side">${side}</span>` : ''}</div></div>`;
-      let req;
-      if (gkg) req = box('pk', 'Proteínas (g/kg)', grams(t.p)) + box('ck', 'Carbohidratos (g/kg)', grams(t.c)) + box('gk', 'Grasas (g/kg)', grams(t.g))
-        + `<div class="field pw-f pw-sum"><label>Kcal (calculadas)</label><div class="pw-sum-v">${t.kcal != null ? `<b>${fmt(t.kcal)} kcal</b>` : '<span class="muted">—</span>'}</div></div>`;
-      else {
-        const parts = [['p', 4, 'proteínas'], ['c', 4, 'carbohidratos'], ['g', 9, 'grasas']], got = parts.filter(([f]) => t[f] != null);
-        const sum = got.length ? got.reduce((x, [f, k]) => x + t[f] * k, 0) : null, has = got.length === 3, diff = has && t.kcal ? Math.round(sum - t.kcal) : null, off = diff != null && Math.abs(diff) / t.kcal > 0.03;
-        const sub = !has ? `Faltan ${parts.filter(([f]) => t[f] == null).map(([, , l]) => l).join(' y ')}` : diff == null ? 'Anota las kcal para comparar' : diff === 0 ? 'Igual a las kcal anotadas' : `${fmt(Math.abs(diff))} kcal ${diff > 0 ? 'más' : 'menos'} que las anotadas`;
-        req = box('kcal', 'Kcal', null) + box('p', 'Proteínas (g)', perKg(t.p)) + box('c', 'Carbohidratos (g)', perKg(t.c)) + box('g', 'Grasas (g)', perKg(t.g))
-          + `<div class="field pw-f pw-sum"><label>Suma de macros</label><div class="pw-sum-v">${sum != null ? `<b${off ? ' class="warn-text"' : ''}>${fmt(sum)} kcal</b><span class="ms-sub${off ? ' warn-text' : ''}">${sub}</span>` : '<span class="muted">—</span>'}</div></div>`;
-      }
-      const txt = (k, lab, ph) => F(lab, I(`${dp}.${k}`, { ph, attrs: `aria-label="${lab} · ${esc(nm)}"` }));
-      // Rango de carbohidratos (opcional), en la misma unidad que los macros de la etapa.
-      const rg = pwRange(a, s, d.id), rk = gkg ? ['ckmin', 'ckmax'] : ['cmin', 'cmax'];
-      const rIn = (f, ph, lab) => I(`${rp}.${f}`, { cls: 'input', num: true, live: true, ph, attrs: `aria-label="${lab} · ${esc(nm)}"` });
-      const rTxt = rg.ok ? [gkg ? `${fmt(rg.lo)}–${fmt(rg.hi)} g` : peso ? `${fmt(rg.lo / peso, 2)}–${fmt(rg.hi / peso, 2)} g/kg` : '', rg.klo != null ? `≈ ${fmt(rg.klo)}–${fmt(rg.khi)} kcal` : ''].filter(Boolean).join(' · ') : '';
-      const rMsg = !rg.any ? '' : !rg.ok ? (gkg && peso == null ? 'Falta el peso de referencia para calcular los gramos.' : 'Anota el mínimo y el máximo.') : rg.out ? `La cantidad de referencia (${fmt(t.c)} g) queda fuera del rango.` : '';
-      const rng = `<div class="pw-rng"><div class="field pw-f"><label>Rango de carbohidratos (${gkg ? 'g/kg' : 'g'}) <span class="muted">· opcional</span></label><div class="pw-rng-in">${rIn(rk[0], 'Mín.', 'Carbohidratos mínimos')}<span class="muted">a</span>${rIn(rk[1], 'Máx.', 'Carbohidratos máximos')}</div></div>
-        <div class="pw-rng-v">${rTxt ? `<b>${rTxt}</b>` : ''}${rMsg ? `<span class="warn-text">${rMsg}</span>` : ''}<span class="muted">${rg.any ? 'Las kcal del día usan la cantidad de referencia (Carbohidratos); el rango sale en el documento junto a ella.' : 'Para cuando la cantidad depende de cómo se vea el físico (por ejemplo, de pasado a plano).'}</span></div></div>`;
-      return `<article class="pw-day" style="--dc:${esc(dcol(d.color) || 'var(--border-2)')}">
-        <div class="pw-head"><span class="pw-nm"><span class="color-dot" style="background:${esc(dcol(d.color) || 'var(--muted)')}"></span>${I(`${dp}.name`, { cls: 'input pw-name', ph: `Tipo de día ${j + 1}`, attrs: `aria-label="Nombre del tipo de día ${j + 1}"` })}</span>
-          ${t.ok ? '<span class="pill ok">Completo</span>' : '<span class="pill warn">Faltan requerimientos</span>'}${n ? `<span class="pw-meta">${cnt ? `${cnt} ${cnt === 1 ? 'día' : 'días'}<span class="pw-meta-l"> en la etapa</span>` : 'Sin días<span class="pw-meta-l"> asignados</span>'}</span>` : ''}<span class="pw-acts">
-          ${days.length > 1 ? `<span class="mv-pair"><button type="button" class="btn sm ghost icon" data-action="movePwDay" data-i="${i}" data-j="${j}" data-d="-1" ${j === 0 ? 'disabled' : ''} title="Subir" aria-label="Subir ${esc(nm)}">${ic('arrowUp', 14)}</button><button type="button" class="btn sm ghost icon" data-action="movePwDay" data-i="${i}" data-j="${j}" data-d="1" ${j === days.length - 1 ? 'disabled' : ''} title="Bajar" aria-label="Bajar ${esc(nm)}">${ic('arrowDown', 14)}</button></span>` : ''}
-          <button type="button" class="btn sm ghost icon" data-action="dupPwDay" data-i="${i}" data-j="${j}" title="Duplicar" aria-label="Duplicar ${esc(nm)}">${ic('copy', 14)}</button>
-          <button type="button" class="btn sm ghost icon danger" data-action="delPwDay" data-i="${i}" data-j="${j}" title="Eliminar" aria-label="Eliminar ${esc(nm)}">${ic('trash', 14)}</button></span></div>
-        <div class="pw-sec"><div class="pw-sec-t">Requerimientos</div><div class="pw-grid pw-req${gkg ? ' is-gkg' : ''}">${req}</div>${rng}</div>
-        <div class="pw-sec"><div class="pw-sec-t">Hidratación y electrolitos</div><div class="pw-grid pw-hid">${txt('liq', 'Líquido (L)', 'Litros al día')}${txt('na', 'Sodio (mg)', 'mg al día')}${txt('k', 'Potasio (mg)', 'mg al día')}</div></div>
-        <div class="pw-grid pw-txt">${F('Entrenamiento', TA(`${dp}.entreno`, { rows: 2, ph: 'Qué entrena ese día (o descanso)', attrs: `aria-label="Entrenamiento · ${esc(nm)}"` }))}${txt('pasos', 'Pasos', 'Pasos al día')}${F('Comentarios', TA(`${dp}.coment`, { rows: 2, ph: 'Indicaciones para el atleta', attrs: `aria-label="Comentarios · ${esc(nm)}"` }))}</div>
-      </article>`;
-    };
-    const opts = [['', 'Sin asignar'], ...days.map((d, j) => [d.id, d.name || `Tipo de día ${j + 1}`])];
-    const seq = !days.length ? '' : !n ? '<div class="muted small mt8">Define las fechas de la etapa para elegir qué tipo toca cada día.</div>'
-      : n > 21 ? `<div class="muted small mt8">La etapa dura ${n} días: «Día a día» se usa en etapas de hasta 3 semanas.</div>`
-      : `<div class="pw-seq mt8">${Array.from({ length: n }, (_, k) => { const day = addDays(s.inicio, k), id = pwSeqOf(s, k + 1), d = days.find((x) => x.id === id), t = d ? stageTargets(a, s, { id: d.id }) : null;
-          const rg = d ? pwRange(a, s, d.id) : null, rk = rg && rg.ok && rg.klo != null ? `<span class="pw-sd-r">rango ${fmt(rg.klo)}–${fmt(rg.khi)}</span>` : '';
-          return `<div class="pw-sd${d ? ' on' : ''}" style="--dc:${d ? esc(dcol(d.color)) : 'var(--border-2)'}"><div class="pw-sd-h"><b>Día ${k + 1}</b><span>${DOW_N[dow(day)].slice(0, 3).toLowerCase()} ${fmtDate(day, true)}</span></div>
-            <label class="pw-pick"><span class="pw-pick-t${d ? '' : ' muted'}">${esc(d ? d.name || 'Tipo de día' : 'Sin asignar')}</span>${ic('arrowDown', 13)}${SEL(`${p}.pwSeq.${k + 1}`, opts, { cls: 'pw-pick-s', attrs: `aria-label="Tipo de día del día ${k + 1} (${fmtDate(day)})"` })}</label><div class="pw-sd-k">${t && t.kcal != null ? `${fmt(t.kcal)} kcal${rk}` : '&nbsp;'}</div>
-            ${TA(`${p}.pwNote.${k + 1}`, { cls: 'textarea pw-note', rows: 1, ph: 'Nota del día', attrs: `aria-label="Nota del día ${k + 1} (${fmtDate(day)})"` })}</div>`; }).join('')}</div>`;
+    // Tipos de día de antes sin día asignado (migración pwPorDia) y requerimientos de antes por Entrenamiento/Descanso.
+    const old = pwOldOf(s);
+    const oldBox = old.length ? `<div class="callout warn small mt8"><b>Tipos de día de antes, sin día asignado:</b> ${old.map((d, j) => { const t = stageTargets(a, s, { id: d.id });
+        return `<span class="pw-old"><b>${esc(d.name || `Tipo de día ${j + 1}`)}</b>${t.kcal != null ? ` · ${fmt(t.kcal)} kcal` : ''}${n && n <= PW_MAX ? ` <button class="btn xs" data-action="pwCopy" data-i="${i}" data-old="${esc(d.id)}">${ic('copy', 12)} Copiar a días…</button>` : ''}</span>`; }).join('')}
+      <div class="mt8">Ahora cada día se configura por separado. Copia cada uno a los días que correspondan, o quítalos de la lista.</div>
+      <div class="row mt8"><button class="btn sm ghost" data-action="pwOldOff" data-i="${i}">Quitar de la lista</button></div></div>` : '';
     const legacy = stageReqsAny(a, s) ? `<div class="callout warn small mt8"><b>Esta etapa tiene requerimientos de antes por ${a.dayTypes.filter((dt) => isPlain((s.reqs || {})[dt.id])).map((dt) => esc(dt.name)).join(' y ')}.</b> Se conservan y los sigue usando el Menú diario si eliges esta etapa en «Metas de la etapa».
-      <div class="row mt8"><button class="btn sm" data-action="pwFromReqs" data-i="${i}">${ic('copy', 14)} Pasarlos a tipos de día del peak week</button></div></div>` : '';
-    return `<div class="stage-objs stage-reqs stage-pw mt16">
-      <div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="label" style="margin:0">Tipos de día del peak week <span class="muted">· ${days.length} ${days.length === 1 ? 'creado' : 'creados'}</span></div>
-        <div class="row req-btns"><button class="btn sm" data-action="addPwDay" data-i="${i}">${ic('plus', 14)} Agregar tipo de día</button></div></div>
-      ${legacy}
-      ${days.length ? `<div class="req-mode mt8"><span class="small muted">Macros en</span>${mode}<span class="small">${pesoTxt}</span></div><div class="pw-days mt8">${days.map(card).join('')}</div>`
-        : `<div class="callout small mt8"><b>Aún no hay tipos de día.</b> Crea los días del protocolo (por ejemplo, depleción, carga y día de competencia), cada uno con sus requerimientos, líquido, sodio, potasio, pasos, entrenamiento y comentarios.
-          <div class="row mt8" style="gap:8px;flex-wrap:wrap"><button class="btn sm primary" data-action="addPwDay" data-i="${i}">${ic('plus', 14)} Agregar tipo de día</button><button class="btn sm" data-action="pwTemplate" data-i="${i}">Empezar con ${PW_TEMPLATE.join(', ').replace(/, ([^,]*)$/, ' y $1')}</button></div></div>`}
-      ${days.length ? `<div class="label mt16" style="margin-bottom:0">Día a día <span class="muted">· qué tipo de día toca cada día de la etapa, con una nota opcional (por ejemplo, el entrenamiento de ese día)</span></div>${seq}` : ''}
-      <div class="hint mt8">Estos tipos de día son solo de esta etapa: salen en el documento (Descargar planificación) con sus requerimientos e indicaciones y el día a día. El Menú diario sigue con sus tipos de día. Los pasos de cada tipo de día son una indicación para el atleta: la meta de pasos de la etapa (la del Panel), los días de entrenamiento y de pesaje y el gráfico no cambian.</div>
-      ${pwQABlock(a, s, i)}
-    </div>`;
+      ${n && n <= PW_MAX ? `<div class="row mt8"><button class="btn sm" data-action="pwFromReqs" data-i="${i}">${ic('copy', 14)} Pasarlos a los días vacíos</button><span class="small muted">Según los días de entrenamiento de la etapa (o la semana de Requerimientos).</span></div>` : ''}</div>` : '';
+    const head = `<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="label" style="margin:0">Días del peak week <span class="muted">· ${n && n <= PW_MAX ? `${Array.from({ length: n }, (_, k) => k + 1).filter((k) => pwHas(s, k)).length} de ${n} configurados` : 'por día'}</span></div></div>`;
+    const foot = `<div class="hint mt8">Cada día tiene sus propios requerimientos e indicaciones, y salen en el documento (Descargar planificación). El Menú diario sigue con sus tipos de día. Los pasos de cada día son una indicación para el atleta: la meta de pasos de la etapa (la del Panel), los días de entrenamiento y de pesaje y el gráfico no cambian.</div>`;
+    if (!n || n > PW_MAX) return `<div class="stage-objs stage-reqs stage-pw mt16">${head}${legacy}${oldBox}
+      <div class="callout small mt8">${!n ? 'Define las fechas de la etapa para configurar cada día.' : `La etapa dura ${n} días: la configuración por día se usa en etapas de hasta 3 semanas.`}</div>${foot}${pwQABlock(a, s, i)}</div>`;
+    const colOf = pwColorOf(s), sel = pwSel(s), cnt = Array.from({ length: n }, (_, k) => k + 1);
+    // Fichas de los días
+    const tiles = `<div class="pw-seq mt8" role="group" aria-label="Días de la etapa ${i + 1}">${cnt.map((k) => { const d = pwDayOf(s, k), nm = String(d.name || '').trim(), c = colOf(nm), t = stageTargets(a, s, { id: pwKey(k) }), rg = pwRange(a, s, pwKey(k)), has = pwHas(s, k);
+        return `<button type="button" class="pw-sd${has ? ' on' : ''}${k === sel ? ' sel' : ''}" style="--dc:${c ? esc(dcol(c)) : 'var(--border-2)'}" data-action="pwPick" data-i="${i}" data-n="${k}" aria-pressed="${k === sel}">
+          <span class="pw-sd-h"><b>Día ${k}</b><span>${pwDate(s, k)}</span></span>
+          <span class="pw-sd-n${nm ? '' : ' muted'}">${esc(nm || (has ? 'Sin nombre' : 'Sin configurar'))}</span>
+          <span class="pw-sd-k">${t.kcal != null ? `${fmt(t.kcal)} kcal` : '&nbsp;'}${rg.ok && rg.klo != null ? `<span class="pw-sd-r">rango ${fmt(rg.klo)}–${fmt(rg.khi)}</span>` : ''}</span></button>`; }).join('')}</div>`;
+    // Editor del día elegido
+    const k = sel, d = pwDayOf(s, k), id = pwKey(k), t = stageTargets(a, s, { id }), rp = `${p}.reqs.${id}`, dp = `${p}.pwDia.${k}`, nm = String(d.name || '').trim(), lab = `Día ${k}${nm ? ` (${nm})` : ''}`, c = colOf(nm);
+    const box = (f, l, side) => `<div class="field pw-f"><label>${l}</label><div class="mcell">${I(`${rp}.${f}`, { cls: 'input', num: true, live: true, ph: '—', attrs: `aria-label="${esc(l)} · ${esc(lab)}"` })}${side != null ? `<span class="mc-side">${side}</span>` : ''}</div></div>`;
+    let req;
+    if (gkg) req = box('pk', 'Proteínas (g/kg)', grams(t.p)) + box('ck', 'Carbohidratos (g/kg)', grams(t.c)) + box('gk', 'Grasas (g/kg)', grams(t.g))
+      + `<div class="field pw-f pw-sum"><label>Kcal (calculadas)</label><div class="pw-sum-v">${t.kcal != null ? `<b>${fmt(t.kcal)} kcal</b>` : '<span class="muted">—</span>'}</div></div>`;
+    else {
+      const parts = [['p', 4, 'proteínas'], ['c', 4, 'carbohidratos'], ['g', 9, 'grasas']], got = parts.filter(([f]) => t[f] != null);
+      const sum = got.length ? got.reduce((x, [f, q]) => x + t[f] * q, 0) : null, all = got.length === 3, diff = all && t.kcal ? Math.round(sum - t.kcal) : null, off = diff != null && Math.abs(diff) / t.kcal > 0.03;
+      const sub = !all ? `Faltan ${parts.filter(([f]) => t[f] == null).map(([, , l]) => l).join(' y ')}` : diff == null ? 'Anota las kcal para comparar' : diff === 0 ? 'Igual a las kcal anotadas' : `${fmt(Math.abs(diff))} kcal ${diff > 0 ? 'más' : 'menos'} que las anotadas`;
+      req = box('kcal', 'Kcal', null) + box('p', 'Proteínas (g)', perKg(t.p)) + box('c', 'Carbohidratos (g)', perKg(t.c)) + box('g', 'Grasas (g)', perKg(t.g))
+        + `<div class="field pw-f pw-sum"><label>Suma de macros</label><div class="pw-sum-v">${sum != null ? `<b${off ? ' class="warn-text"' : ''}>${fmt(sum)} kcal</b><span class="ms-sub${off ? ' warn-text' : ''}">${sub}</span>` : '<span class="muted">—</span>'}</div></div>`;
+    }
+    const rg = pwRange(a, s, id), rk = gkg ? ['ckmin', 'ckmax'] : ['cmin', 'cmax'];
+    const rIn = (f, ph, l) => I(`${rp}.${f}`, { cls: 'input', num: true, live: true, ph, attrs: `aria-label="${l} · ${esc(lab)}"` });
+    const rTxt = rg.ok ? [gkg ? `${fmt(rg.lo)}–${fmt(rg.hi)} g` : peso ? `${fmt(rg.lo / peso, 2)}–${fmt(rg.hi / peso, 2)} g/kg` : '', rg.klo != null ? `≈ ${fmt(rg.klo)}–${fmt(rg.khi)} kcal` : ''].filter(Boolean).join(' · ') : '';
+    const rMsg = !rg.any ? '' : !rg.ok ? (gkg && peso == null ? 'Falta el peso de referencia para calcular los gramos.' : 'Anota el mínimo y el máximo.') : rg.out ? `La cantidad de referencia (${fmt(t.c)} g) queda fuera del rango.` : '';
+    const rng = `<div class="pw-rng"><div class="field pw-f"><label>Rango de carbohidratos (${gkg ? 'g/kg' : 'g'}) <span class="muted">· opcional</span></label><div class="pw-rng-in">${rIn(rk[0], 'Mín.', 'Carbohidratos mínimos')}<span class="muted">a</span>${rIn(rk[1], 'Máx.', 'Carbohidratos máximos')}</div></div>
+      <div class="pw-rng-v">${rTxt ? `<b>${rTxt}</b>` : ''}${rMsg ? `<span class="warn-text">${rMsg}</span>` : ''}<span class="muted">${rg.any ? 'Las kcal del día usan la cantidad de referencia (Carbohidratos); el rango sale en el documento junto a ella.' : 'Para cuando la cantidad depende de cómo se vea el físico (por ejemplo, de pasado a plano).'}</span></div></div>`;
+    const txt = (f, l, ph) => F(l, I(`${dp}.${f}`, { ph, attrs: `aria-label="${l} · ${esc(lab)}"` }));
+    const names = [...new Set([...PW_NAMES, ...cnt.map((q) => String(pwDayOf(s, q).name || '').trim()).filter(Boolean)])];
+    const has = pwHas(s, k), st = !has ? '<span class="pill">Sin configurar</span>' : t.ok ? '<span class="pill ok">Completo</span>' : '<span class="pill warn">Faltan requerimientos</span>';
+    const nav = (dir) => { const q = k + dir, on = q >= 1 && q <= n; return `<button type="button" class="btn sm ghost icon" data-action="pwPick" data-i="${i}" data-n="${q}" ${on ? '' : 'disabled'} title="${dir < 0 ? 'Día anterior' : 'Día siguiente'}" aria-label="${dir < 0 ? 'Día anterior' : 'Día siguiente'}">${ic(dir < 0 ? 'chevL' : 'chevR', 15)}</button>`; };
+    const editor = `<article class="pw-day mt12" style="--dc:${c ? esc(dcol(c)) : 'var(--border-2)'}" aria-label="${esc(lab)}">
+      <div class="pw-head"><span class="pw-dn"><b>Día ${k}</b><span class="muted">${pwDate(s, k)}</span></span>
+        <span class="pw-nm"><span class="color-dot" style="background:${c ? esc(dcol(c)) : 'var(--muted)'}"></span>${I(`${dp}.name`, { cls: 'input pw-name', ph: 'Nombre del día (p. ej. Low)', attrs: `list="pw-names-${i}" data-rr aria-label="Nombre del día ${k}"` })}</span>${st}
+        <span class="pw-acts">${nav(-1)}${nav(1)}
+          <button type="button" class="btn sm" data-action="pwCopy" data-i="${i}" data-n="${k}" ${has ? '' : 'disabled'} title="Copiar todo lo de este día a otros días">${ic('copy', 14)}<span class="pw-al"> Copiar a otros días</span></button>
+          <button type="button" class="btn sm ghost icon danger" data-action="pwClear" data-i="${i}" data-n="${k}" ${has ? '' : 'disabled'} title="Vaciar día" aria-label="Vaciar el día ${k}">${ic('trash', 14)}</button></span></div>
+      <datalist id="pw-names-${i}">${names.map((x) => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+      <div class="pw-sec"><div class="pw-sec-t">Requerimientos</div><div class="pw-grid pw-req${gkg ? ' is-gkg' : ''}">${req}</div>${rng}</div>
+      <div class="pw-sec"><div class="pw-sec-t">Hidratación y electrolitos</div><div class="pw-grid pw-hid">${txt('liq', 'Líquido (L)', 'Litros al día')}${txt('na', 'Sodio (mg)', 'mg al día')}${txt('k', 'Potasio (mg)', 'mg al día')}</div></div>
+      <div class="pw-grid pw-txt">${F('Entrenamiento', TA(`${dp}.entreno`, { rows: 2, ph: 'Qué entrena ese día (o descanso)', attrs: `aria-label="Entrenamiento · ${esc(lab)}"` }))}${txt('pasos', 'Pasos', 'Pasos al día')}${F('Comentarios', TA(`${dp}.coment`, { rows: 2, ph: 'Indicaciones para el atleta', attrs: `aria-label="Comentarios · ${esc(lab)}"` }))}</div>
+    </article>`;
+    return `<div class="stage-objs stage-reqs stage-pw mt16">${head}${legacy}${oldBox}
+      <div class="req-mode mt8"><span class="small muted">Macros en</span>${mode}<span class="small">${pesoTxt}</span></div>
+      ${tiles}${editor}${foot}${pwQABlock(a, s, i)}</div>`;
   }
   // Rango de pérdida semanal de una etapa de pérdida, y sus cambios de rango desde una semana de la etapa.
   function stageRangeBlock(a, s, i) {
@@ -5380,7 +5431,7 @@
     const pill = !s.tipo ? '<span class="pill">No se usa</span>'
       : stt === 'now' ? '<span class="pill ok">En curso</span>' : stt === 'next' ? `<span class="pill${isCur ? ' gold' : ''}">Próxima</span>` : stt === 'done' ? '<span class="pill">Terminada</span>' : '<span class="pill warn">Sin fechas</span>';
     const nObj = (s.objetivos || []).filter((x) => String(x || '').trim()).length;
-    const brief = !s.tipo ? '' : [stageObjTxt(s), `${nObj} ${nObj === 1 ? 'objetivo' : 'objetivos'}`, isPeak(s) ? `${pwDaysOf(s).length} ${pwDaysOf(s).length === 1 ? 'tipo de día' : 'tipos de día'}` : stageHasReqs(a, s) ? 'con requerimientos' : 'sin requerimientos'].filter(Boolean).join(' · ');
+    const brief = !s.tipo ? '' : [stageObjTxt(s), `${nObj} ${nObj === 1 ? 'objetivo' : 'objetivos'}`, isPeak(s) ? (() => { const c = Array.from({ length: Math.min(pwLen(s), PW_MAX) }, (_, k) => k + 1).filter((k) => pwHas(s, k)).length; return `${c} ${c === 1 ? 'día configurado' : 'días configurados'}`; })() : stageHasReqs(a, s) ? 'con requerimientos' : 'sin requerimientos'].filter(Boolean).join(' · ');
     const date = (k, label) => `<div class="field"><label for="st-${s.id}-${k}">${label}</label>${D(`${p}.${k}`, `st-${s.id}-${k}`)}</div>`;
     const sub = !s.tipo ? 'Elige un objetivo para usar esta etapa' : stageDated(s) ? `${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}` : 'Sin fechas: aún no se refleja en el registro';
     let fields = '';
@@ -5907,11 +5958,10 @@
     return stagesOf(a).map((s, i) => ({ s, n: i + 1, objs: (s.objetivos || []).map((x) => String(x || '').trim()).filter(Boolean) }))
       .filter((x) => x.s.tipo && (stageDated(x.s) || x.objs.length)).map((x) => {
         const s = x.s, reqs = [], info = [];
-        if (isPeak(s)) { // tipos de día del peak week (con algo anotado) y el día a día
-          const has = (d) => { const t = stageTargets(a, s, { id: d.id }); return [t.kcal, t.p, t.c, t.g, d.liq, d.na, d.k, d.pasos, d.entreno, d.coment].some((v) => v != null && String(v).trim() !== ''); };
-          const days = pwDaysOf(s).map((d, j) => ({ id: d.id, name: d.name || `Tipo de día ${j + 1}`, t: stageTargets(a, s, { id: d.id }), rg: pwRange(a, s, d.id), liq: pwUnit(d.liq, 'L'), na: pwUnit(d.na, 'mg'), k: pwUnit(d.k, 'mg'), pasos: pwUnit(d.pasos, '').trim(), entreno: String(d.entreno || '').trim(), coment: String(d.coment || '').trim(), on: has(d) }));
-          const n = pwLen(s), seq = n && n <= 21 ? Array.from({ length: n }, (_, k) => { const day = addDays(s.inicio, k), d = days.find((q) => q.id === pwSeqOf(s, k + 1)); return { n: k + 1, day, name: d ? d.name : '', note: pwNoteOf(s, k + 1) }; }) : [];
-          x.pw = { days: days.filter((d) => d.on), seq: seq.some((q) => q.name || q.note) ? seq : [] };
+        if (isPeak(s)) { // días del peak week con algo anotado, cada uno con lo suyo
+          const n = pwLen(s), days = n && n <= PW_MAX ? Array.from({ length: n }, (_, j) => j + 1).filter((k) => pwHas(s, k)).map((k) => { const d = pwDayOf(s, k), id = pwKey(k);
+            return { n: k, date: pwDate(s, k), name: String(d.name || '').trim(), t: stageTargets(a, s, { id }), rg: pwRange(a, s, id), liq: pwUnit(d.liq, 'L'), na: pwUnit(d.na, 'mg'), k: pwUnit(d.k, 'mg'), pasos: pwUnit(d.pasos, '').trim(), entreno: String(d.entreno || '').trim(), coment: String(d.coment || '').trim() }; }) : [];
+          x.pw = { days };
           x.qa = pwQAOf(s).map((q) => ({ q: String(q.q || '').trim(), a: qaParas(q.a), t: qaTable(q) })).filter((q) => q.q || q.a.length);
         } else (a.dayTypes || []).forEach((dt) => { const t = stageTargets(a, s, dt); if (t.ok) reqs.push([dt.name, t]); });
         if (stageFull(s)) {
@@ -5934,21 +5984,19 @@
   // Datos sueltos (peso inicial, días…): una columna por dato, con su nombre arriba.
   const kvTable = (kv) => (kv.length ? { head: kv.map(([l]) => l), rows: [kv.map(([, v]) => v)] } : null);
   // Tablas de una etapa: requerimientos, el objetivo (a todo el ancho, porque es un texto largo) y los demás datos.
-  // Peak week · backloading: requerimientos e hidratación por tipo de día, entrenamiento y comentarios, y el día a día (de a 7 días).
+  // Peak week · backloading: requerimientos e hidratación de cada día, y su entrenamiento, pasos y comentarios.
   const pwTables = (x) => { const P = x.pw, out = [], v = (q, u) => (q != null ? `${fmt(q)} ${u}` : '—');
     // Con rango de carbohidratos, la cantidad de referencia y debajo, entre paréntesis, el rango (y sus kcal en la columna de calorías).
     const sub = (main, r, lo, hi, u) => (r && r.ok && lo != null ? { v: main, sub: `(${fmt(lo)}–${fmt(hi)}${u})` } : main), anyR = P.days.some((d) => d.rg.ok);
-    // w: ancho de cada columna en % (el nombre del tipo de día, más ancho, para que no se corte).
-    if (P.days.length) out.push({ head: ['Tipo de día', 'Calorías', 'Proteínas', 'Carbohidratos', 'Grasas', 'Líquido', 'Sodio', 'Potasio'], right: [0, 1, 1, 1, 1, 1, 1, 1], w: [20, 12, 11, 13, 10, 11, 11.5, 11.5],
-      rows: P.days.map((d) => [d.name, sub(v(d.t.kcal, 'kcal'), d.rg, d.rg.klo, d.rg.khi, ''), v(d.t.p, 'g'), sub(v(d.t.c, 'g'), d.rg, d.rg.lo, d.rg.hi, ' g'), v(d.t.g, 'g'), d.liq || '—', d.na || '—', d.k || '—']),
+    // Primera columna: el nombre del día y debajo su número y fecha. w: ancho de cada columna en % (la del día, más ancha).
+    const dc = (d) => (d.name ? { v: d.name, sub: `Día ${d.n} · ${d.date}` } : { v: `Día ${d.n}`, sub: d.date });
+    if (P.days.length) out.push({ head: ['Día', 'Calorías', 'Proteínas', 'Carbohidratos', 'Grasas', 'Líquido', 'Sodio', 'Potasio'], right: [0, 1, 1, 1, 1, 1, 1, 1], w: [20, 12, 11, 13, 10, 11, 11.5, 11.5],
+      rows: P.days.map((d) => [dc(d), sub(v(d.t.kcal, 'kcal'), d.rg, d.rg.klo, d.rg.khi, ''), v(d.t.p, 'g'), sub(v(d.t.c, 'g'), d.rg, d.rg.lo, d.rg.hi, ' g'), v(d.t.g, 'g'), d.liq || '—', d.na || '—', d.k || '—']),
       note: anyR ? 'Entre paréntesis: el rango de carbohidratos del día y sus calorías.' : '' });
-    // Pasos de cada tipo de día: columna propia solo si alguno los tiene (sin la palabra «pasos»: la dice el título de la columna).
+    // Pasos de cada día: columna propia solo si alguno los tiene (sin la palabra «pasos»: la dice el título de la columna).
     const tx = P.days.filter((d) => d.entreno || d.coment || d.pasos), wp = tx.some((d) => d.pasos);
-    if (tx.length) out.push(wp ? { head: ['Tipo de día', 'Entrenamiento', 'Pasos', 'Comentarios'], w: [18, 34, 14, 34], rows: tx.map((d) => [d.name, d.entreno || '—', d.pasos || '—', d.coment || '—']) }
-      : { head: ['Tipo de día', 'Entrenamiento', 'Comentarios'], w: [20, 40, 40], rows: tx.map((d) => [d.name, d.entreno || '—', d.coment || '—']) });
-    // Día a día, de a 7 días; si algún día de la fila tiene nota, va debajo de su tipo de día, en letra normal.
-    for (let k = 0; k < P.seq.length; k += 7) { const ch = P.seq.slice(k, k + 7), nt = ch.some((q) => q.note);
-      out.push({ head: ch.map((q) => `Día ${q.n} · ${DOW_N[dow(q.day)].slice(0, 3).toLowerCase()} ${fmtDate(q.day, true)}`), rows: [ch.map((q) => q.name || '—'), ...(nt ? [ch.map((q) => q.note)] : [])], soft: nt ? [1] : [] }); }
+    if (tx.length) out.push(wp ? { head: ['Día', 'Entrenamiento', 'Pasos', 'Comentarios'], w: [20, 33, 14, 33], rows: tx.map((d) => [dc(d), d.entreno || '—', d.pasos || '—', d.coment || '—']) }
+      : { head: ['Día', 'Entrenamiento', 'Comentarios'], w: [20, 40, 40], rows: tx.map((d) => [dc(d), d.entreno || '—', d.coment || '—']) });
     return out; };
   const stageTables = (x) => [...(x.pw ? pwTables(x) : [reqTable(x)]), kvTable(x.info.filter(([l]) => l === 'Objetivo')), kvTable(x.info.filter(([l]) => l !== 'Objetivo'))].filter(Boolean);
   // Resumen del seguimiento semanal: inicio, semana actual, peso inicial, último promedio y cambio total.
@@ -7297,45 +7345,50 @@
       if (stageHasReqs(a, s)) confirmModal('Traer requerimientos', `Se reemplazarán los requerimientos anotados en <b>E${i + 1} «${esc(s.tipo)}»</b> por los de la calculadora:<br>${got.map(([dt, t]) => `<b>${esc(dt.name)}</b>: ${calcLine(t)}`).join('<br>')}`, apply, 'Reemplazar');
       else apply();
     },
-    // Copia en la etapa las kcal y los macros de la etapa anterior (con su forma de anotarlos: gramos o g/kg).
-    // Peak week · backloading: tipos de día de la etapa
-    addPwDay(el) {
-      const s = stagesOf(A())[+el.dataset.i]; if (!s) return;
-      if (!Array.isArray(s.pwDays)) s.pwDays = [];
-      const used = s.pwDays.map((d) => d.color), color = DAY_COLORS.find((c) => !used.includes(c)) || DAY_COLORS[s.pwDays.length % DAY_COLORS.length];
-      s.pwDays.push({ id: uid(), name: '', color }); commit();
-      setTimeout(() => { const t = $(`[data-bind="tracking.config.stages.${el.dataset.i}.pwDays.${s.pwDays.length - 1}.name"]`); t?.scrollIntoView({ block: 'center' }); t?.focus({ preventScroll: true }); }, 0);
+    // Peak week por día: elegir el día que se edita (T.pwSel, transitorio), copiarlo a otros, vaciarlo.
+    pwPick(el) {
+      const i = +el.dataset.i, s = stagesOf(A())[i], n = +el.dataset.n; if (!s || n < 1 || n > Math.min(pwLen(s), PW_MAX)) return;
+      const dir = n - pwSel(s); T.pwSel = Object.assign(T.pwSel || {}, { [s.id]: n }); render();
+      // El foco sigue en la ficha tocada o, con las flechas del día, en la flecha del mismo sentido (en un extremo, la otra).
+      if (el.classList.contains('pw-sd')) refocus(`.pw-sd[data-i="${i}"][data-n="${n}"]`);
+      else refocus(`.pw-day [data-action="pwPick"][data-i="${i}"][data-n="${n + dir}"]`, `.pw-day [data-action="pwPick"][data-i="${i}"]`);
     },
-    pwTemplate(el) {
-      const s = stagesOf(A())[+el.dataset.i]; if (!s) return;
-      s.pwDays = PW_TEMPLATE.map((name, k) => ({ id: uid(), name, color: DAY_COLORS[k] })); commit();
+    // Copiar un día (data-n) o un tipo de día de antes (data-old) a los días que se marquen: se copia todo y reemplaza lo que tenían.
+    pwCopy(el) {
+      const a = A(), i = +el.dataset.i, s = stagesOf(a)[i]; if (!s) return;
+      const n = Math.min(pwLen(s), PW_MAX), from = el.dataset.old ? null : +el.dataset.n, od = el.dataset.old ? pwDaysOf(s).find((d) => d.id === el.dataset.old) : null; if (!n || (!from && !od)) return;
+      const src = od || pwDayOf(s, from), reqs = isPlain(s.reqs) ? s.reqs[od ? od.id : pwKey(from)] : null, nm = String(src.name || '').trim();
+      const what = od ? `«${esc(nm || 'Tipo de día')}»` : `el día ${from}${nm ? ` («${esc(nm)}»)` : ''}`;
+      const row = (k) => { const d = pwDayOf(s, k), t = stageTargets(a, s, { id: pwKey(k) }), x = String(d.name || '').trim(), has = pwHas(s, k);
+        return `<label class="pw-cp"><input type="checkbox" class="pw-cp-in" value="${k}"><span><b>Día ${k}</b> · ${pwDate(s, k)}</span><span class="pw-cp-now${has ? '' : ' muted'}">${has ? `${esc(x || 'Sin nombre')}${t.kcal != null ? ` · ${fmt(t.kcal)} kcal` : ''}` : 'vacío'}</span></label>`; };
+      promptModal(`Copiar ${what}`, `<div class="callout small">Se copia todo: nombre, requerimientos (con el rango de carbohidratos), hidratación, pasos, entrenamiento y comentarios. Lo que tenían los días elegidos se reemplaza. Después, cada día se puede cambiar por separado.</div>
+        <div class="row mt12" style="justify-content:space-between;gap:8px"><span class="label" style="margin:0">Copiar a</span><button type="button" class="btn xs" data-action="pwCopyAll">Marcar todos</button></div>
+        <div class="pw-cp-list mt8">${Array.from({ length: n }, (_, q) => q + 1).filter((k) => k !== from).map(row).join('')}</div>`, () => {
+        const ks = [...document.querySelectorAll('#modal-root .pw-cp-in:checked')].map((x) => +x.value); if (!ks.length) { toast('Marca al menos un día.'); return; }
+        const sr = clone(src), rq = isPlain(reqs) ? clone(reqs) : null; ks.forEach((k) => pwPut(s, k, sr, rq));
+        closeModal(); commit(); toast(`${od ? `«${nm || 'Tipo de día'}»` : `Día ${from}`} copiado ${ks.length === 1 ? `al día ${ks[0]}` : `a los días ${ks.join(', ').replace(/, (\d+)$/, ' y $1')}`}.`);
+      }, 'Copiar');
     },
-    dupPwDay(el) {
-      const s = stagesOf(A())[+el.dataset.i], j = +el.dataset.j, d = pwDaysOf(s)[j]; if (!d) return;
-      const c = Object.assign(JSON.parse(JSON.stringify(d)), { id: uid(), name: `${d.name || `Tipo de día ${j + 1}`} (copia)` });
-      if (!isPlain(s.reqs)) s.reqs = {}; if (isPlain(s.reqs[d.id])) s.reqs[c.id] = JSON.parse(JSON.stringify(s.reqs[d.id]));
-      s.pwDays.splice(j + 1, 0, c); commit(); toast(`«${c.name}» creado.`);
+    pwCopyAll() { const xs = [...document.querySelectorAll('#modal-root .pw-cp-in')], on = !xs.every((x) => x.checked); xs.forEach((x) => { x.checked = on; }); },
+    pwClear(el) {
+      const i = +el.dataset.i, s = stagesOf(A())[i], k = +el.dataset.n; if (!s || !pwHas(s, k)) return;
+      confirmModal('Vaciar día', `Se borrará todo lo anotado en el <b>día ${k}</b>${pwDayOf(s, k).name ? ` («${esc(pwDayOf(s, k).name)}»)` : ''}: nombre, requerimientos e indicaciones.`, () => {
+        if (isPlain(s.pwDia)) delete s.pwDia[k]; if (isPlain(s.reqs)) delete s.reqs[pwKey(k)]; closeModal(); commit();
+      }, 'Vaciar');
     },
-    movePwDay(el) {
-      const i = +el.dataset.i, s = stagesOf(A())[i], j = +el.dataset.j, d = +el.dataset.d, k = j + d, ds = pwDaysOf(s);
-      if (k < 0 || k >= ds.length) return; [ds[j], ds[k]] = [ds[k], ds[j]]; commit();
-      refocus(`[data-action="movePwDay"][data-i="${i}"][data-j="${k}"][data-d="${d}"]`, `[data-action="movePwDay"][data-i="${i}"][data-j="${k}"]`);
-    },
-    delPwDay(el) {
-      const s = stagesOf(A())[+el.dataset.i], j = +el.dataset.j, d = pwDaysOf(s)[j]; if (!d) return;
-      const nDays = isPlain(s.pwSeq) ? Object.values(s.pwSeq).filter((x) => x === d.id).length : 0;
-      confirmModal('Eliminar tipo de día', `Se eliminará <b>${esc(d.name || `Tipo de día ${j + 1}`)}</b> con sus requerimientos e indicaciones${nDays ? `, y ${nDays === 1 ? 'el día que lo usa queda' : `los ${nDays} días que lo usan quedan`} sin asignar` : ''}.`, () => {
-        s.pwDays.splice(j, 1); if (isPlain(s.reqs)) delete s.reqs[d.id];
-        if (isPlain(s.pwSeq)) Object.keys(s.pwSeq).forEach((k) => { if (s.pwSeq[k] === d.id) delete s.pwSeq[k]; });
-        closeModal(); commit();
-      }, 'Eliminar');
-    },
-    // Requerimientos de antes (por tipo de día del Menú diario) → tipos de día del peak week, con el mismo nombre. Los de antes se conservan.
+    // Tipos de día de antes sin día asignado: se quitan de la lista (sus datos de antes quedan guardados en la etapa).
+    pwOldOff(el) { const s = stagesOf(A())[+el.dataset.i]; if (!s) return; confirmModal('Quitar de la lista', 'Los tipos de día de antes dejarán de aparecer en esta etapa. Lo que ya copiaste a los días no cambia.', () => { delete s.pwOld; closeModal(); commit(); }, 'Quitar'); },
+    // Requerimientos de antes (por tipo de día del Menú diario) → los días vacíos de la etapa, según el tipo de cada día de la semana
+    // (días de entrenamiento de la etapa o, si no tiene, la semana de Requerimientos). Los de antes se conservan.
     pwFromReqs(el) {
       const a = A(), s = stagesOf(a)[+el.dataset.i]; if (!s) return;
-      if (!Array.isArray(s.pwDays)) s.pwDays = [];
-      a.dayTypes.filter((dt) => isPlain((s.reqs || {})[dt.id])).forEach((dt) => { const id = uid(); s.pwDays.push({ id, name: dt.name, color: dt.color }); s.reqs[id] = JSON.parse(JSON.stringify(s.reqs[dt.id])); });
-      commit(); toast('Requerimientos pasados a tipos de día del peak week.');
+      const n = Math.min(pwLen(s), PW_MAX), own = (s.diasEntreno || []).length, { train, rest } = trainRest(a), wp = own ? null : weekPlan(a); let c = 0;
+      for (let k = 1; k <= n; k++) {
+        const wd = dow(addDays(s.inicio, k - 1)), dt = own ? (s.diasEntreno.includes(wd) ? train : rest) : wp && wp.days[wd];
+        if (!dt || pwHas(s, k) || !isPlain((s.reqs || {})[dt.id])) continue;
+        pwPut(s, k, { name: dt.name }, s.reqs[dt.id]); c++;
+      }
+      commit(); toast(c ? `Requerimientos pasados a ${c} ${c === 1 ? 'día' : 'días'}.` : 'No hay días vacíos para completar.');
     },
     // Preguntas y respuestas del peak week (T.qaEdit = id de la que se edita, transitorio)
     qaAdd(el) {
@@ -7368,6 +7421,7 @@
     qaTabCol(el) { const x = qaOf(el), t = qaTable(x); if (!t) return; t.head.push(''); t.rows.forEach((r) => r.push('')); commit(); },
     qaTabDelRow(el) { const x = qaOf(el), t = qaTable(x); if (!t || t.rows.length < 2) return; t.rows.splice(+el.dataset.r, 1); commit(); },
     qaTabDelCol(el) { const x = qaOf(el), t = qaTable(x), c = +el.dataset.c; if (!t || t.head.length < 2) return; t.head.splice(c, 1); t.rows.forEach((r) => r.splice(c, 1)); commit(); },
+    // Copia en la etapa las kcal y los macros de la etapa anterior (con su forma de anotarlos: gramos o g/kg).
     copyPrevReqs(el) {
       const a = A(), i = +el.dataset.i, st = stagesOf(a), s = st[i], p = st[i - 1]; if (!s || !p) return;
       if (!stageReqsAny(a, p)) { toast(`E${i} aún no tiene requerimientos anotados.`); return; }
@@ -7386,7 +7440,7 @@
       const a = A(), s = stagesOf(a)[+el.dataset.i], v = el.dataset.v === 'gkg' ? 'gkg' : 'g'; if (!s || (s.macroMode === 'gkg' ? 'gkg' : 'g') === v) return;
       const peso = stageRefPeso(a, s).v, r2 = (x) => Math.round(x * 100) / 100;
       if (!isPlain(s.reqs)) s.reqs = {};
-      [...a.dayTypes, ...pwDaysOf(s)].forEach((dt) => {
+      [...a.dayTypes, ...pwDaysOf(s), ...Object.keys(s.reqs).filter((k) => /^pwd\d+$/.test(k)).map((id) => ({ id }))].forEach((dt) => {
         const r = isPlain(s.reqs[dt.id]) ? s.reqs[dt.id] : (s.reqs[dt.id] = {});
         if (v === 'gkg') { if (peso) [['p', 'pk'], ['c', 'ck'], ['g', 'gk'], ['cmin', 'ckmin'], ['cmax', 'ckmax']].forEach(([f, k]) => { const x = num(r[f]); if (x != null) r[k] = r2(x / peso); }); return; }
         const t = stageTargets(a, s, dt);
@@ -7860,6 +7914,10 @@
     }
     if (el.dataset.bind && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date')) {
       readBound(el); save(); render();
+    } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
+      // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
+      // interferir con un clic en curso.
+      setTimeout(scheduleRender, 150);
     } else if (el.dataset.food) {
       // al salir del campo: si no coincide exacto, intenta una coincidencia única por texto
       const line = getP(el.dataset.food);
@@ -8014,6 +8072,7 @@
     const gainOk = !!(a.tracking && isPlain(a.tracking.config) && a.tracking.config.gainNivel);
     const kcalOk = !!(a.tracking && isPlain(a.tracking.config) && a.tracking.config.kcal7700);
     const peakOk = !!(a.tracking && isPlain(a.tracking.config) && a.tracking.config.peakName);
+    const pwDiaOk = !!(a.tracking && isPlain(a.tracking.config) && a.tracking.config.pwPorDia);
     a.tracking = a.tracking || base.tracking; a.tracking.config = Object.assign(base.tracking.config, a.tracking.config || {});
     a.tracking.weeks = a.tracking.weeks || {}; a.tracking.daily = a.tracking.daily || {};
     // Antes de las etapas: se arman desde la configuración anterior (y el mini cut del plan), sin perder metas.
@@ -8035,6 +8094,8 @@
     if (!kcalOk) { if (hadReq && num(oldKcalKg) == null) a.req.kcalKg = 7000; a.tracking.config.kcal7700 = true; }
     // «Peak week» pasa a llamarse «Peak week · backloading» (una sola vez; sus datos no cambian).
     if (!peakOk) { (a.tracking.config.stages || []).forEach((x) => { if (x.tipo === PEAK_OLD) x.tipo = PEAK_TYPE; }); a.tracking.config.peakName = true; }
+    // El peak week pasa de «tipos de día + día a día» a configurarse por día: cada día con tipo recibe todo lo de su tipo (una sola vez).
+    if (!pwDiaOk) { (a.tracking.config.stages || []).forEach(pwToDays); a.tracking.config.pwPorDia = true; }
     syncTimeline(a);
     return a;
   }
