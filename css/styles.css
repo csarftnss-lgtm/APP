@@ -1746,6 +1746,33 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .pw-pick svg { flex: none; color: var(--muted); }
 .pw-pick-s { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pw-sd-k { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Peak week · preguntas y respuestas: cada una es una tarjeta (número, pregunta, respuesta en párrafos y tabla opcional). */
+.qa-list { display: grid; gap: 10px; }
+.qa-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg-2); min-width: 0; }
+.qa-item.is-edit { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.qa-h { display: flex; align-items: flex-start; gap: 10px; }
+.qa-n { flex: none; display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 8px; background: var(--surface-2, var(--surface)); border: 1px solid var(--border-2); font-weight: 700; font-size: 13px; color: var(--accent-text); }
+.qa-q { flex: 1 1 auto; min-width: 0; margin: 2px 0 0; font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.qa-ht { flex: 1 1 auto; min-width: 0; margin-top: 4px; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.qa-acts { flex: none; display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.qa-acts .mv-pair { display: inline-flex; gap: 2px; }
+.qa-a { margin: 8px 0 0 36px; max-width: 900px; }
+.qa-a p { margin: 0 0 8px; font-size: 14px; line-height: 1.55; color: var(--text); }
+.qa-a p:last-child { margin-bottom: 0; }
+.qa-none { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 8px 0 0 36px; }
+.qa-tw { margin: 10px 0 0 36px; max-width: 640px; }
+.qa-t td:first-child { font-weight: 600; }
+.qa-item.is-edit .field { margin: 10px 0 0; }
+.qa-item.is-edit .textarea { min-height: 80px; max-height: 70vh; line-height: 1.5; field-sizing: content; }
+.qa-tbe { margin-top: 12px; padding: 10px; border: 1px dashed var(--border-2); border-radius: 10px; }
+.qa-tbe-h { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.qa-tbe-t th, .qa-tbe-t td { padding: 4px; }
+.qa-tbe-t .input { min-width: 110px; }
+.qa-tbe-c { display: flex; align-items: center; gap: 2px; }
+.qa-tbe-x { width: 34px; text-align: center; }
+.qa-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
+/* Celular: el número y los botones en el primer renglón; la pregunta debajo, a todo el ancho. */
+@container pw (max-width: 620px) { .qa-h { flex-wrap: wrap; row-gap: 6px; } .qa-q, .qa-ht { order: 3; flex-basis: 100%; margin-top: 0; } .qa-a, .qa-none, .qa-tw { margin-left: 0; } .qa-item { padding: 10px 12px; } .qa-q { font-size: 14.5px; } .qa-tbe-t .input { min-width: 92px; } }
 @container pw (max-width: 900px) { .pw-req, .pw-req.is-gkg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pw-req .pw-sum { grid-column: 1 / -1; } }
 @container pw (max-width: 620px) { .pw-hid, .pw-txt { grid-template-columns: minmax(0, 1fr); } .pw-nm { flex: 1 1 100%; } .pw-meta-l { display: none; } .pw-seq { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
