@@ -4514,11 +4514,52 @@
       return { x, p, dPt, rows, mk, rh, w, h: rows.reduce((t, r) => t + rh(r), 0) + (rows.length - 1) * 6, f: (Math.max(p.x, dPt ? dPt.x : -Infinity) - x0) / ((x1 - x0) || 1) };
     });
     const GAP = 10; endLabs.forEach((e) => { if (e.f > 0) R = Math.max(R, Math.ceil(W - L - (W - 3 - GAP - e.w - L) / e.f)); });
-    const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1, Tp = hasNow ? 30 : 14;
+    const tNow = parseISO(todayISO()).getTime(), hasNow = !prn && tNow > x0 && tNow < x1;
+    // Inicio de cada etapa. Su nombre y «Hoy» van en una franja sobre el área de datos, así no tapan nada.
+    const mk = marks.filter((m) => m.x >= x0 && m.x <= x1).sort((p, q) => p.x - q.x), Tp = hasNow || mk.length ? 30 : 14;
     let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
     const padY = (y1 - y0) * 0.12 || 1; y0 -= padY; y1 += padY;
     const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R);
     const sy = (y) => Tp + (1 - (y - y0) / (y1 - y0)) * (H - Tp - B);
+    // Lugar de cada cifra del final: a la derecha del último punto y a la altura más cercana a él donde no tape nada
+    // (franja de la meta, líneas, pesajes, inicio de etapa, «Hoy» ni otra cifra). Se prueba justo después del punto y
+    // después de cada línea vertical que lo impida; si a la derecha no hay un hueco libre, el gráfico deja ese espacio
+    // en el margen derecho, donde no hay datos.
+    const vLines = [...mk.map((m) => m.x), ...(hasNow ? [tNow] : [])], sorted = series.filter((s) => s.pts.length).map((s) => ({ s, pts: [...s.pts].sort((p, q) => p.x - q.x) }));
+    const yRange = (pts, f, a, b) => { let lo = Infinity, hi = -Infinity; const put = (Y) => { lo = Math.min(lo, Y); hi = Math.max(hi, Y); };
+      pts.forEach((q, i) => { const X = sx(q.x), Y = sy(q[f]); if (X >= a && X <= b) put(Y);
+        if (i) { const X0 = sx(pts[i - 1].x), Y0 = sy(pts[i - 1][f]); [a, b].forEach((c) => { if ((X0 - c) * (X - c) < 0) put(Y0 + ((Y - Y0) * (c - X0)) / (X - X0)); }); } });
+      return lo <= hi ? [lo, hi] : null; };
+    const busy = (a, b, done) => { // tramos de y ocupados entre las x a y b (null: lo cruza una línea vertical)
+      if (vLines.some((v) => sx(v) >= a - 2 && sx(v) <= b + 2)) return null;
+      const iv = [];
+      sorted.forEach(({ s, pts }) => {
+        if (s.type === 'dots') { pts.forEach((q) => { const X = sx(q.x); if (X >= a - 4 && X <= b + 4) iv.push([sy(q.y) - 6, sy(q.y) + 6]); }); return; }
+        const r1 = yRange(pts, 'y', a, b), r2 = s.type === 'band' ? yRange(pts, 'y2', a, b) : null; if (!r1 && !r2) return;
+        const lo = Math.min(r1 ? r1[0] : Infinity, r2 ? r2[0] : Infinity), hi = Math.max(r1 ? r1[1] : -Infinity, r2 ? r2[1] : -Infinity);
+        iv.push([lo - 5, s.area ? H - B : hi + 5]); });
+      done.forEach((o) => { if (o[0] < b && o[1] > a) iv.push([o[2] - 4, o[3] + 4]); });
+      return iv.sort((p, q) => p[0] - q[0]); };
+    const placeEnd = () => { const done = [];
+      for (const e of endLabs) {
+        const px = sx(e.p.x), py = sy(e.p.y), dx = e.dPt ? sx(e.dPt.x) : px, dy = e.dPt ? sy(e.dPt.y) : py, base = Math.max(px, dx) + GAP;
+        const ideal = (py + dy) / 2 - e.h / 2, yT = Tp - 2, yB = H - B - 2; let best = null;
+        // justo después del punto, después o antes de cada línea vertical (inicio de etapa, «Hoy») y después del final de cada serie
+        const cands = [base, ...vLines.flatMap((v) => [sx(v) + 6, sx(v) - 6 - e.w]), ...sorted.map(({ pts }) => sx(pts[pts.length - 1].x) + 6)]
+          .filter((x) => x >= Math.max(px, dx) - e.w * 0.5 && x >= L + 4 && x + e.w <= W - 3);
+        [...new Set(cands)].forEach((lx) => { const iv = busy(lx - 3, lx + e.w + 3, done); if (!iv) return;
+          let y = yT; const gaps = []; iv.forEach(([a, b]) => { if (a > y) gaps.push([y, a]); y = Math.max(y, b); }); if (y < yB) gaps.push([y, yB]);
+          gaps.forEach(([g0, g1]) => { if (g1 - g0 < e.h) return; const ly = clamp(ideal, g0, g1 - e.h), cost = Math.abs(ly - ideal) + 0.5 * Math.abs(lx - base);
+            if (!best || cost < best.cost) best = { lx, ly, cost }; }); });
+        // Margen derecho (después de todos los datos): se usa si no hay hueco o si ahí la cifra queda más cerca de su punto
+        // que en el mejor hueco (p. ej., la franja de la meta solo sigue unos días después de hoy).
+        const need = e.w + 9 - R; if (need > 0 && (!best || 0.5 * (W - R + 6 - base) + need < best.cost)) return Math.max(R + 1, Math.ceil(e.w + 9));
+        if (!best) return Math.max(R + 1, e.w + GAP + 6);
+        Object.assign(e, best); done.push([e.lx - 3, e.lx + e.w + 3, e.ly, e.ly + e.h]); }
+      return 0; };
+    for (let k = 0, nR; k < 3 && (nR = placeEnd()); k++) R = nR;
+    endLabs.forEach((e) => { if (e.lx == null) { const px = sx(e.p.x), py = sy(e.p.y), dx = e.dPt ? sx(e.dPt.x) : px, dy = e.dPt ? sy(e.dPt.y) : py;
+      e.lx = Math.max(px, dx) + GAP; e.ly = clamp((py + dy) / 2 - e.h / 2, Tp - 2, H - B - e.h); } });
     const id = `cx${++cxN}`; let nPat = 0, defs = '';
     const hatch = (color, op) => { const pid = `${id}-h${nPat++}`; defs += `<pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${color}" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="${color}" stroke-opacity="${op}" stroke-width="1.6"/></pattern>`; return `url(#${pid})`; };
     const pill = (cx, y, txt, bg, ink, anchor = 'middle', size = fs) => { const w = txt.length * size * 0.6 + 16, h = size + 9, x = anchor === 'start' ? cx : cx - w / 2;
@@ -4531,12 +4572,22 @@
     let tPrev = -1e9; tks.forEach((t, i) => { const end = i === ticks;
       if (!end && (t.tx - tPrev < tGap || tks[ticks].tx - t.tx < tGap)) return; if (end && t.tx - tPrev < tGap && i) return; tPrev = t.tx;
       g += `<text x="${t.tx}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(t.x)), true)}</text>`; });
-    // Inicio de cada etapa: línea punteada y su nombre en una pastilla («E2 · Mini cut» si cabe antes de la siguiente; si no, «E2»).
-    const mk = marks.filter((m) => m.x >= x0 && m.x <= x1).sort((p, q) => p.x - q.x);
-    mk.forEach((m, i) => { const x = sx(m.x), room = (i + 1 < mk.length ? sx(mk[i + 1].x) : W - R) - x - 10, wOf = (t) => t.length * fs * 0.6 + 16;
-      const txt = m.long && wOf(m.long) <= room ? m.long : m.label;
-      g += `<g class="chart-mark"><line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp}" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>${pill(Math.min(x + 5, W - R - wOf(txt)), Tp + 4, txt, 'var(--surface-3)', 'var(--text-2)', 'start')}${m.title ? `<title>${esc(m.title)}</title>` : ''}</g>`; });
-    if (hasNow) { const x = sx(tNow); g += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>${pill(clamp(x, L + 24, W - R - 24), 4, 'Hoy', 'var(--surface-3)', 'var(--text)')}`; }
+    // Inicio de cada etapa: línea punteada desde la franja de arriba y, a su derecha, su nombre en una pastilla («E2 · Mini cut»
+    // si cabe antes de la siguiente; si no, «E2»). «Hoy» va centrado sobre su línea; si choca con el nombre de una etapa, ese
+    // nombre pasa a la forma corta y, si aún choca, «Hoy» se corre al lado libre más cercano.
+    const wOf = (t) => t.length * fs * 0.6 + 16, ovl = (p, q) => p[0] < q[1] + 4 && p[1] > q[0] - 4;
+    const pls = mk.map((m, i) => { const x = sx(m.x), room = (i + 1 < mk.length ? sx(mk[i + 1].x) : W - R) - x - 10;
+      const o = { m, x, txt: m.long && wOf(m.long) <= room ? m.long : m.label }; o.set = (t) => { o.txt = t; o.bx = Math.max(L, Math.min(x + 5, W - R - wOf(t))); o.box = [o.bx, o.bx + wOf(t)]; }; o.set(o.txt); return o; });
+    let nowBox = null;
+    if (hasNow) { const x = sx(tNow), w = wOf('Hoy'), at = (c) => [c - w / 2, c + w / 2]; let c = clamp(x, L + 24, W - R - 24);
+      const hitP = (bx) => pls.find((o) => ovl(bx, o.box) || (o.x > bx[0] - 3 && o.x < bx[1] + 3));
+      let p = hitP(at(c)); if (p && p.txt !== p.m.label) { p.set(p.m.label); p = hitP(at(c)); }
+      if (p) { const opts = [Math.min(p.bx, p.x) - 5 - w / 2, p.box[1] + 5 + w / 2].filter((cc) => cc - w / 2 >= 2 && cc + w / 2 <= W - 2 && !hitP(at(cc)));
+        if (opts.length) c = opts.sort((a2, b2) => Math.abs(a2 - x) - Math.abs(b2 - x))[0]; }
+      nowBox = { x, c }; }
+    pls.forEach((o) => { const x = o.x.toFixed(1);
+      g += `<g class="chart-mark"><line x1="${x}" x2="${x}" y1="4" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>${pill(o.bx, 4, o.txt, 'var(--surface-3)', 'var(--text-2)', 'start')}${o.m.title ? `<title>${esc(o.m.title)}</title>` : ''}</g>`; });
+    if (nowBox) { const x = nowBox.x; g += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>${pill(nowBox.c, 4, 'Hoy', 'var(--surface-3)', 'var(--text)')}`; }
     // Paneles bajo las fechas, con el mismo eje x. steps: calorías del plan (una línea escalonada por tipo de día, el promedio
     // de la semana discontinuo y el GET de puntos). pasos: el promedio de pasos diarios de cada etapa y su meta de puntos.
     // Las líneas de inicio de etapa y de hoy siguen hasta abajo, para leer el peso, las kcal y los pasos en la misma fecha.
@@ -4594,9 +4645,9 @@
       const c = col(x), pts = [...x.pts].sort((p, q) => p.x - q.x);
       const path = (f) => pts.map((p, i) => `${i ? 'L' : 'M'}${sx(p.x).toFixed(1)},${sy(p[f]).toFixed(1)}`).join(' '), d = path('y');
       if (x.last) { const e = endLabs.find((q) => q.x === x), p = e.p, px = sx(p.x), py = sy(p.y), dx = e.dPt ? sx(e.dPt.x) : px, dy = e.dPt ? sy(e.dPt.y) : py;
-        const lx = Math.max(px, dx) + GAP, ly = clamp((py + dy) / 2 - e.h / 2, Tp - 2, H - B - e.h), tx = lx + e.mk;
-        // En la pantalla, un halo del color del fondo bajo cada letra (no tapa las líneas); al imprimir, un recuadro del color de la
-        // hoja (svg-to-pdfkit no dibuja el halo). Ahí no hay datos, solo el rayado de la meta.
+        const lx = e.lx, ly = e.ly, tx = lx + e.mk;
+        // Ahí no hay datos (ver placeEnd). En la pantalla, un halo del color del fondo bajo cada letra; al imprimir, un recuadro
+        // del color de la hoja (svg-to-pdfkit no dibuja el halo).
         const ha = prn ? '' : ' stroke="var(--surface)" stroke-width="3" stroke-linejoin="round" paint-order="stroke"';
         let yy = ly, rws = '';
         e.rows.forEach((r) => { const h = e.rh(r);
