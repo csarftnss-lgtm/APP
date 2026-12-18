@@ -3640,6 +3640,9 @@
     root.querySelectorAll('.rp-group').forEach((g) => { let n = 0; g.querySelectorAll('.rp-item').forEach((it) => { const on = !s || it.dataset.text.includes(s); it.hidden = !on; if (on) n++; }); g.hidden = !n; if (n) any = true; });
     const none = root.querySelector('.rp-none'); if (none) none.hidden = any;
   }
+  // Pregunta del peak week de un botón (data-i = etapa, data-q = id) y foco en su campo al editarla.
+  const qaOf = (el) => pwQAOf(stagesOf(A())[+el.dataset.i]).find((x) => x.id === el.dataset.q) || null;
+  const qaFocus = (id, f) => setTimeout(() => { const t = document.querySelector(`.qa-item[data-qa="${id}"] [data-qa-f="${f}"]`); if (t) { t.scrollIntoView({ block: 'center' }); t.focus({ preventScroll: true }); } }, 0);
   // Después de redibujar, devuelve el foco al botón equivalente (o, si quedó desactivado en un extremo, a su par).
   // Pregunta del peak week de un botón (data-i = etapa, data-q = id) y foco en su campo al editarla.
   const qaOf = (el) => pwQAOf(stagesOf(A())[+el.dataset.i]).find((x) => x.id === el.dataset.q) || null;
@@ -5188,8 +5191,8 @@
   // etapas), líquido, sodio, potasio, entrenamiento y comentarios; y «Día a día»: qué tipo toca cada día de la etapa.
   const pwLen = (s) => (stageDated(s) ? daysBetween(s.inicio, s.fin) + 1 : 0);
   const pwSeqOf = (s, n) => (isPlain(s.pwSeq) ? s.pwSeq[n] || '' : '');
-  // Valor escrito con su unidad: «6» → «6 L»; un texto («a sorbos») va tal cual.
-  const pwUnit = (v, u) => { const t = String(v == null ? '' : v).trim(); return !t ? '' : /^[\d.,\s–-]+$/.test(t) ? `${t} ${u}` : t; };
+  // Valor escrito con su unidad: «6» → «6 L», «3500» → «3.500 mg», «3000-3500» → «3.000-3.500 mg»; un texto («a sorbos») va tal cual.
+  const pwUnit = (v, u) => { const t = String(v == null ? '' : v).trim(); return !t ? '' : /^[\d.,\s–-]+$/.test(t) ? `${t.replace(/\d{4,}/g, (m) => fmt(+m))} ${u}` : t; };
   const PW_TEMPLATE = ['Depleción', 'Carga de carbohidratos', 'Día de competencia'];
   // Preguntas y respuestas del peak week · backloading (s.pwQA = [{ id, q, a, t? }], t = tabla { head, rows }), propias de la etapa.
   // Las de base son texto general del coach; en la tabla de la pregunta 4 van los g/kg y los gramos se calculan con el peso de la etapa.
@@ -5728,7 +5731,7 @@
     .pd-kv{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.pd-kv div{flex:1 1 150px;border:1px solid #ddd;border-radius:4px;padding:7px 10px}.pd-kv div:first-child{flex-basis:100%}
     .pd-kv span{display:block;font-size:11px;color:#5f5f5f;font-weight:600;margin-bottom:2px}.pd-kv b{font-size:13px}
     .pd-qa{margin-top:14px}.pd-qa-t{font-size:12.5px;font-weight:700;color:#2456b5;border-bottom:1px solid #2f6bd8;padding-bottom:3px;margin:0 0 8px}
-    .pd-qa-i{margin:0 0 10px}.pd-qa-q{font-size:12px;font-weight:700;margin:0 0 3px}.pd-qa-i p{margin:0 0 5px;font-size:11.5px;line-height:1.45}.pd-qa-i .pd-info{margin-top:4px}
+    .pd-qa-i{margin:0 0 10px}.pd-qa-q{font-size:12px;font-weight:700;margin:0 0 3px;break-after:avoid}.pd-qa-i p{margin:0 0 5px;font-size:11.5px;line-height:1.45}.pd-qa-i .pd-info{margin-top:4px}
     .pd-sub{font-size:13px;margin:0 0 6px}.pd-goals{margin:0;padding-left:22px;font-size:12px}.pd-goals li{margin-bottom:6px;padding-left:2px}
     .pd-empty{font-size:11.5px;color:#666;font-style:italic;margin:0 0 6px}.pd-mute{color:#999}
     .pd-dist{table-layout:fixed}.pd-dist th,.pd-dist td{text-align:left;vertical-align:top;padding:5px 6px;overflow-wrap:anywhere}.pd-dist th:first-child{width:30px}.pd-dist th:nth-child(2){width:17%}.pd-dist th:nth-child(3){width:52px}.pd-dist th:nth-child(4){width:36%}.pd-ex{font-size:10.5px;color:#444;margin-top:2px}.pd-dist td:first-child{color:#666}.pd-dist td:nth-child(3){white-space:nowrap}
@@ -6399,7 +6402,8 @@
       ...stageTables(x).map((tb, i) => infoTable(tb, i ? 4 : 6)),
       x.objs.length ? { ol: x.objs.map((o) => ({ text: o, margin: [0, 0, 0, 3] })), margin: [4, 5, 0, 0], fontSize: 9.5 } : empty('Sin objetivos definidos para esta etapa.'),
     ] }, ...(x.qa && x.qa.length ? [{ text: 'Preguntas y respuestas', bold: true, fontSize: 10.5, color: DOC.accInk, margin: [0, 0, 0, 5] },
-      ...x.qa.map((q, k) => ({ unbreakable: true, margin: [0, 0, 0, 7], stack: [{ text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
+      // Cada pregunta va entera en una hoja, salvo que sea más larga que media hoja (entonces puede seguir en la siguiente).
+      ...x.qa.map((q, k) => ({ unbreakable: q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16), margin: [0, 0, 0, 7], stack: [{ text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
         ...q.a.map((t) => ({ text: t, fontSize: 9, lineHeight: 1.2, margin: [0, 0, 0, 3] })),
         ...(q.t ? [infoTable({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }, 2)] : [])] }))] : [])]).flat() : [empty('Aún no se han definido etapas en Plan › Planificación.')];
 
