@@ -1730,7 +1730,13 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .pw-req { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .pw-req.is-gkg { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .pw-hid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.pw-txt { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 12px; }
+.pw-txt { grid-template-columns: minmax(0, 1fr) minmax(110px, 160px) minmax(0, 1fr); margin-top: 12px; } /* entrenamiento · pasos · comentarios */
+/* Rango de carbohidratos (opcional): mínimo y máximo, y a la derecha lo que da en g o g/kg y en kcal */
+.pw-rng { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 6px 14px; align-items: end; margin-top: 10px; }
+.pw-rng-in { display: flex; align-items: center; gap: 6px; }
+.pw-rng-in .input { flex: 1 1 0; min-width: 56px; }
+.pw-rng-v { display: grid; gap: 2px; padding-bottom: 4px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pw-rng-v .muted { font-size: 12px; }
 .pw-f .mcell .input { flex: 1 1 auto; min-width: 56px; }
 .pw-sum-v { display: grid; gap: 2px; padding: 6px 0 0; font-variant-numeric: tabular-nums; }
 .pw-sum-v .ms-sub { font-size: 12px; color: var(--muted); }
@@ -1746,6 +1752,9 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .pw-pick svg { flex: none; color: var(--muted); }
 .pw-pick-s { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pw-sd-k { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pw-sd-r { display: block; font-size: 11px; }
+/* Nota del día (opcional): crece con el texto */
+.pw-note { width: 100%; min-height: 32px; max-height: 180px; padding: 5px 7px; font-size: 12.5px; line-height: 1.3; resize: vertical; field-sizing: content; }
 /* Peak week · preguntas y respuestas: cada una es una tarjeta (número, pregunta, respuesta en párrafos y tabla opcional). */
 .qa-list { display: grid; gap: 10px; }
 .qa-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg-2); min-width: 0; }
@@ -1773,8 +1782,9 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .qa-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 /* Celular: el número y los botones en el primer renglón; la pregunta debajo, a todo el ancho. */
 @container pw (max-width: 620px) { .qa-h { flex-wrap: wrap; row-gap: 6px; } .qa-q, .qa-ht { order: 3; flex-basis: 100%; margin-top: 0; } .qa-a, .qa-none, .qa-tw { margin-left: 0; } .qa-item { padding: 10px 12px; } .qa-q { font-size: 14.5px; } .qa-tbe-t .input { min-width: 92px; } }
-@container pw (max-width: 900px) { .pw-req, .pw-req.is-gkg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pw-req .pw-sum { grid-column: 1 / -1; } }
-@container pw (max-width: 620px) { .pw-hid, .pw-txt { grid-template-columns: minmax(0, 1fr); } .pw-nm { flex: 1 1 100%; } .pw-meta-l { display: none; } .pw-seq { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container pw (max-width: 900px) { .pw-req, .pw-req.is-gkg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pw-req .pw-sum { grid-column: 1 / -1; }
+  .pw-txt { grid-template-columns: minmax(0, 1fr) minmax(110px, 160px); } .pw-txt > :last-child { grid-column: 1 / -1; } }
+@container pw (max-width: 620px) { .pw-hid, .pw-txt, .pw-rng { grid-template-columns: minmax(0, 1fr); } .pw-nm { flex: 1 1 100%; } .pw-meta-l { display: none; } .pw-seq { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Distribución de comidas: comida de ejemplo traída del Menú diario */
 .dm-ex { display: grid; gap: 8px; justify-items: start; margin-top: 8px; width: 100%; }
