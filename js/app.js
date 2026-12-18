@@ -4572,22 +4572,23 @@
     let tPrev = -1e9; tks.forEach((t, i) => { const end = i === ticks;
       if (!end && (t.tx - tPrev < tGap || tks[ticks].tx - t.tx < tGap)) return; if (end && t.tx - tPrev < tGap && i) return; tPrev = t.tx;
       g += `<text x="${t.tx}" y="${H - 9}" text-anchor="middle" font-size="${fs}" fill="var(--chart-label)">${fmtDate(iso(new Date(t.x)), true)}</text>`; });
-    // Inicio de cada etapa: línea punteada desde la franja de arriba y, a su derecha, su nombre en una pastilla («E2 · Mini cut»
-    // si cabe antes de la siguiente; si no, «E2»). «Hoy» va centrado sobre su línea; si choca con el nombre de una etapa, ese
-    // nombre pasa a la forma corta y, si aún choca, «Hoy» se corre al lado libre más cercano.
-    const wOf = (t) => t.length * fs * 0.6 + 16, ovl = (p, q) => p[0] < q[1] + 4 && p[1] > q[0] - 4;
-    const pls = mk.map((m, i) => { const x = sx(m.x), room = (i + 1 < mk.length ? sx(mk[i + 1].x) : W - R) - x - 10;
-      const o = { m, x, txt: m.long && wOf(m.long) <= room ? m.long : m.label }; o.set = (t) => { o.txt = t; o.bx = Math.max(L, Math.min(x + 5, W - R - wOf(t))); o.box = [o.bx, o.bx + wOf(t)]; }; o.set(o.txt); return o; });
-    let nowBox = null;
-    if (hasNow) { const x = sx(tNow), w = wOf('Hoy'), at = (c) => [c - w / 2, c + w / 2]; let c = clamp(x, L + 24, W - R - 24);
-      const hitP = (bx) => pls.find((o) => ovl(bx, o.box) || (o.x > bx[0] - 3 && o.x < bx[1] + 3));
-      let p = hitP(at(c)); if (p && p.txt !== p.m.label) { p.set(p.m.label); p = hitP(at(c)); }
-      if (p) { const opts = [Math.min(p.bx, p.x) - 5 - w / 2, p.box[1] + 5 + w / 2].filter((cc) => cc - w / 2 >= 2 && cc + w / 2 <= W - 2 && !hitP(at(cc)));
-        if (opts.length) c = opts.sort((a2, b2) => Math.abs(a2 - x) - Math.abs(b2 - x))[0]; }
-      nowBox = { x, c }; }
-    pls.forEach((o) => { const x = o.x.toFixed(1);
-      g += `<g class="chart-mark"><line x1="${x}" x2="${x}" y1="4" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>${pill(o.bx, 4, o.txt, 'var(--surface-3)', 'var(--text-2)', 'start')}${o.m.title ? `<title>${esc(o.m.title)}</title>` : ''}</g>`; });
-    if (nowBox) { const x = nowBox.x; g += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>${pill(nowBox.c, 4, 'Hoy', 'var(--surface-3)', 'var(--text)')}`; }
+    // Inicio de cada etapa: línea punteada y su nombre en una pastilla en la franja de arriba, a la derecha de la línea
+    // («E2 · Mini cut» si cabe antes de la siguiente línea o de «Hoy»; si no, «E2»). «Hoy» va centrado sobre su línea. Si dos
+    // pastillas chocan, se corren lo justo (en orden, como un bloque) para no tocarse; «Hoy» pesa el doble, así que se mueve
+    // menos. Las líneas parten bajo la franja: ninguna cruza una pastilla.
+    const wOf = (t) => t.length * fs * 0.6 + 16, xNow = hasNow ? sx(tNow) : null, wNow = wOf('Hoy'), PG = 6;
+    const lane = mk.map((m, i) => { const x = sx(m.x), nxt = Math.min(i + 1 < mk.length ? sx(mk[i + 1].x) : W - 2, xNow != null && xNow > x ? xNow - wNow / 2 : Infinity);
+      const txt = m.long && wOf(m.long) <= nxt - x - 10 ? m.long : m.label; return { m, x, txt, w: wOf(txt), p: x + 5, k: 1 }; });
+    if (hasNow) lane.push({ now: true, x: xNow, txt: 'Hoy', w: wNow, p: xNow - wNow / 2, k: 2 });
+    lane.sort((p, q) => p.x - q.x || (p.now ? -1 : q.now ? 1 : 0));
+    const blocks = [], fitB = (bk) => { let o = 0, sw = 0, sk = 0; bk.its.forEach((q) => { q.o = o; sw += (q.p - o) * q.k; sk += q.k; o += q.w + PG; });
+      bk.len = o - PG; bk.s = Math.max(2, Math.min(sw / sk, W - 2 - bk.len)); };
+    lane.forEach((it) => { blocks.push({ its: [it] }); fitB(blocks[blocks.length - 1]);
+      while (blocks.length > 1) { const p = blocks[blocks.length - 2], q = blocks[blocks.length - 1]; if (p.s + p.len + PG <= q.s) break; p.its.push(...q.its); blocks.pop(); fitB(p); } });
+    blocks.forEach((bk) => bk.its.forEach((q) => { q.bx = bk.s + q.o; }));
+    lane.forEach((o) => { const x = o.x.toFixed(1);
+      if (o.now) g += `<line x1="${x}" x2="${x}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>${pill(o.bx, 4, 'Hoy', 'var(--surface-3)', 'var(--text)', 'start')}`;
+      else g += `<g class="chart-mark"><line x1="${x}" x2="${x}" y1="${Tp - 4}" y2="${H - B}" stroke="var(--chart-label)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="3 4"/>${pill(o.bx, 4, o.txt, 'var(--surface-3)', 'var(--text-2)', 'start')}${o.m.title ? `<title>${esc(o.m.title)}</title>` : ''}</g>`; });
     // Paneles bajo las fechas, con el mismo eje x. steps: calorías del plan (una línea escalonada por tipo de día, el promedio
     // de la semana discontinuo y el GET de puntos). pasos: el promedio de pasos diarios de cada etapa y su meta de puntos.
     // Las líneas de inicio de etapa y de hoy siguen hasta abajo, para leer el peso, las kcal y los pasos en la misma fecha.
