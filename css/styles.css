@@ -1645,14 +1645,11 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 
 /* Peak week · backloading: tipos de día de la etapa (requerimientos, hidratación, entrenamiento y comentarios) y día a día */
 .stage-pw { container: pw / inline-size; }
-.pw-days { display: grid; gap: 12px; }
 .pw-day { border: 1px solid var(--border); border-left: 4px solid var(--dc); border-radius: 12px; padding: 12px 14px 14px; background: var(--bg-2); min-width: 0; }
 .pw-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pw-nm { display: flex; align-items: center; gap: 8px; flex: 0 1 330px; min-width: 180px; }
 .pw-nm .pw-name { flex: 1 1 auto; min-width: 0; font-weight: 700; }
 .pw-acts { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
-.pw-meta { font-size: 12.5px; color: var(--muted); }
-.pw-head .mv-pair { display: inline-flex; gap: 2px; }
 .pw-sec { margin-top: 12px; }
 .pw-sec-t { font-size: 12px; font-weight: 600; color: var(--text-2); margin-bottom: 6px; }
 .pw-grid { display: grid; gap: 10px 12px; min-width: 0; }
@@ -1670,21 +1667,30 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .pw-f .mcell .input { flex: 1 1 auto; min-width: 56px; }
 .pw-sum-v { display: grid; gap: 2px; padding: 6px 0 0; font-variant-numeric: tabular-nums; }
 .pw-sum-v .ms-sub { font-size: 12px; color: var(--muted); }
+/* Fichas de los días: tocar una abre ese día en el editor (la elegida, con borde de acento) */
 .pw-seq { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
-.pw-sd { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-top: 4px solid var(--dc); border-radius: 10px; background: var(--bg-2); min-width: 0; }
+.pw-sd { display: grid; align-content: start; gap: 4px; padding: 8px; border: 1px solid var(--border); border-top: 4px solid var(--dc); border-radius: 10px; background: var(--bg-2); min-width: 0;
+  font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.pw-sd:hover { border-color: var(--border-2); border-top-color: var(--dc); }
 .pw-sd.on { background: color-mix(in srgb, var(--dc) 9%, var(--bg-2)); }
+.pw-sd.sel { box-shadow: 0 0 0 2px var(--accent); }
+.pw-sd:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pw-sd-n { font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
+.pw-sd-n.muted { font-weight: 500; }
 .pw-sd-h { display: flex; justify-content: space-between; gap: 6px; font-size: 12.5px; color: var(--text-2); }
 .pw-sd-h b { color: var(--text); }
-/* El nombre completo (puede ir en dos líneas) y, encima, el selector transparente: tocar el recuadro abre la lista. */
-.pw-pick { position: relative; display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 6px 6px 6px 8px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); cursor: pointer; }
-.pw-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
-.pw-pick-t { flex: 1 1 auto; min-width: 0; font-size: 12.5px; font-weight: 600; line-height: 1.25; overflow-wrap: break-word; hyphens: auto; }
-.pw-pick svg { flex: none; color: var(--muted); }
-.pw-pick-s { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
 .pw-sd-k { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .pw-sd-r { display: block; font-size: 11px; }
-/* Nota del día (opcional): crece con el texto */
-.pw-note { width: 100%; min-height: 32px; max-height: 180px; padding: 5px 7px; font-size: 12.5px; line-height: 1.3; resize: vertical; field-sizing: content; }
+/* Editor del día */
+.pw-dn { display: grid; line-height: 1.2; margin-right: 4px; font-size: 12.5px; }
+.pw-dn b { font-size: 15px; }
+.pw-acts .btn:not(.icon) { gap: 4px; }
+/* Copiar a otros días (diálogo) */
+.pw-cp-list { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
+.pw-cp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13.5px; }
+.pw-cp:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pw-cp-now { font-size: 12.5px; text-align: right; }
+.pw-old { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 12px 0 0; }
 /* Peak week · preguntas y respuestas: cada una es una tarjeta (número, pregunta, respuesta en párrafos y tabla opcional). */
 .qa-list { display: grid; gap: 10px; }
 .qa-item { border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; background: var(--bg-2); min-width: 0; }
@@ -1714,7 +1720,7 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 @container pw (max-width: 620px) { .qa-h { flex-wrap: wrap; row-gap: 6px; } .qa-q, .qa-ht { order: 3; flex-basis: 100%; margin-top: 0; } .qa-a, .qa-none, .qa-tw { margin-left: 0; } .qa-item { padding: 10px 12px; } .qa-q { font-size: 14.5px; } .qa-tbe-t .input { min-width: 92px; } }
 @container pw (max-width: 900px) { .pw-req, .pw-req.is-gkg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pw-req .pw-sum { grid-column: 1 / -1; }
   .pw-txt { grid-template-columns: minmax(0, 1fr) minmax(110px, 160px); } .pw-txt > :last-child { grid-column: 1 / -1; } }
-@container pw (max-width: 620px) { .pw-hid, .pw-txt, .pw-rng { grid-template-columns: minmax(0, 1fr); } .pw-nm { flex: 1 1 100%; } .pw-meta-l { display: none; } .pw-seq { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container pw (max-width: 620px) { .pw-hid, .pw-txt, .pw-rng { grid-template-columns: minmax(0, 1fr); } .pw-nm { flex: 1 1 100%; order: 3; } .pw-al { display: none; } .pw-seq { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Distribución de comidas: comida de ejemplo traída del Menú diario */
 .dm-ex { display: grid; gap: 8px; justify-items: start; margin-top: 8px; width: 100%; }
