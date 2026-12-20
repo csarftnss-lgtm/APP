@@ -1100,9 +1100,11 @@
   // Acceso a rutas
   // =====================================================================
   const A = () => S.athletes.find((a) => a.id === S.activeId) || null;
+  // Rutas de los campos: @ = S, # = T (transitorio), % = el usuario elegido de Población general; sin prefijo, el atleta activo.
   function rootFor(path) {
     if (path[0] === '@') return [S, path.slice(1)];
     if (path[0] === '#') return [T, path.slice(1)];
+    if (path[0] === '%') return [pgActive(), path.slice(1)];
     return [A(), path];
   }
   function getP(path) { const [r, p] = rootFor(path); return p.split('.').reduce((o, k) => (o == null ? undefined : o[k]), r); }
@@ -2375,6 +2377,8 @@
     }
     // Sin atletas, los apartados del atleta no tienen qué mostrar: se vuelve a la selección de usuarios.
     if (AUTH && ready && !isClientView() && !A() && ATH_ROUTES.includes(route()[0])) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
+    // Lo mismo en Población general sin un usuario elegido (por ejemplo, si se eliminó).
+    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && !pgActive()) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
     renderHeader();
     if (S.activeId) lsSet('prepcoach-active', S.activeId);
     const [r0, r1v] = route();
@@ -2390,7 +2394,7 @@
     if (!ready) html = viewLoading();
     else if (isClientView()) html = viewClient();
     else if (r0 === 'inicio') html = viewSelect();
-    else if (r0 === 'pg') html = viewPG();
+    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : viewPG();
     else if (r0 === 'cuestionario') html = viewQ();
     else if (r0 === 'plan') html = viewPlan(r1v || 'req');
     else if (r0 === 'seg') html = viewSegSection();
@@ -2400,9 +2404,9 @@
     if (ready && !isClientView()) html = syncBanner() + html;
     // Conserva el desplazamiento de la página y de las tablas al redibujar en la misma vista
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
-    const view = curRoute + '|' + (A() ? A().id + '|' + A().ui.trackTab : '');
+    const view = curRoute + '|' + (r0 === 'pg' ? 'pg|' + (S.pg.activeId || '') : A() ? A().id + '|' + A().ui.trackTab : '');
     if (T.wdDay && T.wdDay.v !== view) T.wdDay = null;
-    if (T.qUndo && (curRoute !== 'cuestionario' || !A() || A().id !== T.qUndo.aid)) T.qUndo = null;
+    if (T.qUndo && (!Q_ROUTES.includes(curRoute) || !qCtx().o || qCtx().o.id !== T.qUndo.aid)) T.qUndo = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
@@ -2477,12 +2481,14 @@
       return;
     }
     // Tras el inicio de sesión se elige un usuario ('inicio'). Fuera de esa pantalla, el menú superior
-    // empieza con «Usuarios» para volver a elegir. Población general es aparte: solo muestra «Usuarios».
+    // empieza con «Usuarios» para volver a elegir.
     // Dentro de un atleta se agregan su resumen y sus tres apartados (en Acceso del cliente, solo el resumen).
-    const inAth = ATH_ROUTES.includes(r0) && !!A();
-    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(!inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
+    // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
+    const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
+    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
       : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['seg', 'Seguimiento']]);
-    $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${r0 === k ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l}</a>`).join('');
+    const navOn = (k) => (k.startsWith('pg') ? curRoute === k : r0 === k);
+    $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${navOn(k) ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l}</a>`).join('');
     const a = A();
     $('#topbar-right').innerHTML = `
       <span class="save-state" id="save-state" title="Guardado"><span class="dot"></span><span class="ss-t">Guardado</span></span>
@@ -2491,6 +2497,10 @@
         ${S.athletes.map((x) => `<option value="${x.id}" ${a && x.id === a.id ? 'selected' : ''}>${esc(x.q.nombre || 'Sin nombre')}</option>`).join('')}
       </select>` : ''}
       ${inAth ? `<button class="btn sm primary" data-action="newAthlete">${ic('plus', 14)} Atleta</button>` : ''}
+      ${inPg ? `<select class="select" id="pg-select" title="Usuario activo de Población general">
+        ${S.pg.clients.map((c) => `<option value="${c.id}" ${c.id === S.pg.activeId ? 'selected' : ''}>${esc(pgName(c))}</option>`).join('')}
+      </select>
+      <button class="btn sm primary" data-action="newPGClient">${ic('plus', 14)} Usuario</button>` : ''}
       <button class="btn sm icon ghost" data-action="exportJSON" title="Exportar respaldo (JSON)">${ic('down', 15)}</button>
       <button class="btn sm icon ghost" data-action="importJSON" title="Importar respaldo (JSON)">${ic('up', 15)}</button>
       ${themeBtn()}
@@ -2540,6 +2550,12 @@
   // ---- Selección de usuarios (tras el inicio de sesión): Atletas y Población general ----
   const initialsOf = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const pgActive = () => (S.pg.clients || []).find((c) => c.id === S.pg.activeId) || null;
+  // Nombre de un usuario de Población general: el de su cuestionario o, si está vacío, el que se le dio al crearlo.
+  const pgName = (c) => (c && ((c.q && String(c.q.nombre || '').trim()) || c.nombre)) || 'Sin nombre';
+  // Cuestionario inicial de quién: en Población general (rutas pg/…), el del usuario elegido; si no, el del atleta activo.
+  // o = dueño de los datos (o.q), p = prefijo de las rutas de los campos, r = ruta de la vista.
+  const qCtx = () => (route()[0] === 'pg' ? { o: pgActive(), p: '%', r: 'pg/cuestionario', pg: true } : { o: A(), p: '', r: 'cuestionario', pg: false });
+  const Q_ROUTES = ['cuestionario', 'pg/cuestionario'];
   // Fecha de hoy para los saludos: «domingo 6 de diciembre».
   const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const todayLong = () => { const d = parseISO(todayISO()); return `${WEEK[dow(todayISO())].toLowerCase()} ${d.getDate()} de ${MES_L[d.getMonth()]}`; };
@@ -2581,8 +2597,8 @@
           <span class="us-c us-st">${r.st ? `<span class="pill ${pillCls[r.st.key]}" title="${esc(r.st.msg)}">${esc(r.st.label)}</span>` : '<span class="muted">—</span>'}</span>`,
       tools: `<button class="btn xs ghost icon" data-action="dupAthlete" data-id="${x.id}" title="Duplicar plan" aria-label="Duplicar plan de ${esc(n)}">${ic('copy', 13)}</button>
         <button class="btn xs ghost icon danger" data-action="delAthlete" data-id="${x.id}" title="Eliminar" aria-label="Eliminar a ${esc(n)}">${ic('trash', 13)}</button>` }); }).join('');
-    const pgRows = pgc.map((c) => row({ action: 'pickPG', id: c.id, name: c.nombre || 'Sin nombre', meta: c.creado ? `Desde ${fmtDate(c.creado, true)}` : '',
-      tools: `<button class="btn xs ghost icon danger" data-action="delPGClient" data-id="${c.id}" title="Eliminar" aria-label="Eliminar a ${esc(c.nombre || 'Sin nombre')}">${ic('trash', 13)}</button>` })).join('');
+    const pgRows = pgc.map((c) => row({ action: 'pickPG', id: c.id, name: pgName(c), meta: c.creado ? `Desde ${fmtDate(c.creado, true)}` : '',
+      tools: `<button class="btn xs ghost icon danger" data-action="delPGClient" data-id="${c.id}" title="Eliminar" aria-label="Eliminar a ${esc(pgName(c))}">${ic('trash', 13)}</button>` })).join('');
     return `<div class="home-head"><div class="home-hello">
         <div class="eyebrow">Hola, ${esc(PRO_NAME)} · ${todayLong()}</div>
         <h1 class="page-title">¿Con quién vas a trabajar hoy?</h1>
@@ -2634,13 +2650,17 @@
     </article>`;
   }
 
+  // Avance del cuestionario en su tarjeta del resumen (atleta o Población general): secciones con respuestas y dónde seguir.
+  function qProgress(q, r) {
+    const done = Q_SECTIONS.filter((s) => s[2](q)).length, next = Q_SECTIONS.find((s) => !s[2](q));
+    return { qStatus: `<div class="q-progress"><div class="progress"><span style="width:${(done / Q_SECTIONS.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${Q_SECTIONS.length} secciones</span></div>`,
+      qChips: next ? `<a class="lc-chip" href="#/${r}" data-action="goQ" data-id="${next[0]}">Continuar en: ${next[1]}</a>` : '<span class="pill ok">Cuestionario completo</span>' };
+  }
   function launchGrid(a) {
     const dis = !a;
     let qStatus = '', pStatus = '', sStatus = '', qChips = '', pChips = '', sChips = '';
     if (a) {
-      const q = a.q, done = Q_SECTIONS.filter((s) => s[2](q)).length, next = Q_SECTIONS.find((s) => !s[2](q));
-      qStatus = `<div class="q-progress"><div class="progress"><span style="width:${(done / Q_SECTIONS.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${Q_SECTIONS.length} secciones</span></div>`;
-      qChips = next ? `<a class="lc-chip" href="#/cuestionario" data-action="goQ" data-id="${next[0]}">Continuar en: ${next[1]}</a>` : '<span class="pill ok">Cuestionario completo</span>';
+      ({ qStatus, qChips } = qProgress(a.q, 'cuestionario'));
       pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
       pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/plan/${k}">${l}</a>`).join('');
       const cw = currentWeek(a), lw = lastWeight(a);
@@ -2660,25 +2680,28 @@
     </div>`;
   }
 
-  // ---- Población general: apartado independiente, por ahora en blanco (con el usuario elegido arriba) ----
+  // ---- Población general: resumen del usuario elegido (apartado independiente de los atletas) ----
+  // Por ahora tiene el cuestionario inicial, el mismo de los atletas con sus propios datos (c.q); los demás apartados se irán sumando.
   function viewPG() {
-    const c = pgActive(), name = c ? c.nombre || 'Sin nombre' : 'Población general';
-    return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
-      <aside class="sidebar" id="plan-sidebar" aria-label="Secciones de población general">
-        <div class="sb-head"><div class="sb-athlete"><span class="avatar sm">${c ? esc(initialsOf(name)) : ic('people', 16)}</span><div class="sb-ath-text"><b>${esc(name)}</b><span>Población general</span></div></div>
-          <button class="btn xs ghost icon sb-close" data-action="closeDrawer" aria-label="Cerrar panel">${ic('x', 15)}</button></div>
-        <nav class="sb-nav"><div class="sb-group"><div class="sb-label">Población general</div>
-          <a class="sb-item active" href="#/pg" aria-current="page"><span class="sb-ic">${ic('people', 17)}</span><span class="sb-text">Inicio del apartado</span></a></div></nav>
-        <button class="sb-collapse" data-action="toggleSidebar" aria-label="${sbCollapsed ? 'Expandir' : 'Contraer'} panel lateral">${ic(sbCollapsed ? 'chevR' : 'chevL', 16)}<span class="sb-text">Contraer panel</span></button>
-      </aside>
-      <div class="sb-backdrop" data-action="closeDrawer" aria-hidden="true"></div>
-      <div class="plan-main" id="plan-main">
-        <div class="page-head"><div class="plan-head">
-          <button class="btn sm sb-toggle" data-action="openDrawer" aria-controls="plan-sidebar" aria-expanded="false">${ic('sidebar', 15)}<span>Secciones</span></button>
-          <div><div class="eyebrow">Población general</div><div class="page-title">${esc(name)}</div></div>
-        </div></div>
-        <div class="pg-blank" aria-label="Apartado en blanco"></div>
+    const c = pgActive(), q = c.q, { qStatus, qChips } = qProgress(q, 'pg/cuestionario');
+    const meta = [q.edad ? `${q.edad} años` : '', c.creado ? `Desde ${fmtDate(c.creado, true)}` : '', `${S.pg.clients.length} ${S.pg.clients.length === 1 ? 'usuario' : 'usuarios'} en total`].filter(Boolean).map(esc).join(' · ');
+    return `<div class="home-head">
+      <div class="home-hello">
+        <div class="eyebrow">Resumen · Población general · ${todayLong()}</div>
+        <h1 class="page-title">Hola, ${esc(PRO_NAME)}. ¿Qué vas a trabajar hoy?</h1>
+        <div class="page-sub">Los datos de este usuario son solo de Población general: no se comparten con los atletas.</div>
       </div>
+      <div class="card athlete-bar">
+        <span class="avatar sm">${esc(initialsOf(pgName(c)))}</span>
+        <div class="ab-text"><span class="ab-label">Usuario activo · Población general</span><b>${esc(pgName(c))}</b><span class="small muted">${meta}</span></div>
+        <div class="ab-actions">
+          <a class="btn sm" href="#/inicio">${ic('user', 14)} Cambiar de usuario</a>
+          <button class="btn sm primary" data-action="newPGClient">${ic('plus', 14)} Nuevo usuario</button>
+        </div>
+      </div>
+    </div>
+    <div class="launch-grid">
+      ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/pg/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario' })}
     </div>`;
   }
 
@@ -3003,7 +3026,7 @@
   async function qImpFile(f) {
     try {
       const xml = await zipText(await f.arrayBuffer(), 'word/document.xml'); if (!xml) throw new Error('doc');
-      const X = qImpBuild(A(), docxTables(xml), f.name);
+      const X = qImpBuild(qCtx().o, docxTables(xml), f.name);
       if (X.items.filter((it) => it.r.st !== 'empty').length < 3) { toast('No encontré las preguntas del cuestionario en este documento.'); return; }
       T.qImp = X; render(); window.scrollTo(0, 0);
     } catch { toast('No pude leer el archivo. Descárgalo desde Google Docs como Microsoft Word (.docx) y vuelve a intentarlo.'); }
@@ -3035,7 +3058,7 @@
       }
     }
   }
-  function qImpView(a) {
+  function qImpView(a, pg = false) {
     const X = T.qImp, q = a.q, its = X.items, f = X.filter;
     const st = new Map(its.map((it) => [it, qiSt(it)]));
     const cnt = (k) => its.filter((it) => st.get(it) === k).length;
@@ -3111,10 +3134,10 @@
         <div class="card-body">${plain.length ? `<div class="table-wrap qi-tw"><table class="t qi-t"><thead><tr><th>Pregunta</th><th>En el documento</th><th>Queda en el cuestionario</th><th></th></tr></thead><tbody>${plain.map(rowHtml).join('')}</tbody></table></div>` : ''}
         ${grids.map((it) => `<div class="qi-grid" data-qi="${it.k}">${gridHead(it, plain.length > 0)}${it.r.st === 'empty' ? '<div class="muted small">El documento no tiene respuestas en esta tabla.</div>' : grid(it)}</div>`).join('')}</div></section>`;
     }).join('');
-    const nameWarn = (() => { const dn = qiN(X.docName), an = qiN(q.nombre); if (!dn || !an) return ''; const ws = an.split(' ').filter((w) => w.length > 2); return ws.some((w) => dn.split(' ').includes(w)) ? '' : `<div class="callout warn mb16"><b>¿Es el atleta correcto?</b> El documento es de «${esc(X.docName)}» y estás completando el cuestionario de «${esc(q.nombre)}».</div>`; })();
+    const nameWarn = (() => { const dn = qiN(X.docName), an = qiN(q.nombre); if (!dn || !an) return ''; const ws = an.split(' ').filter((w) => w.length > 2); return ws.some((w) => dn.split(' ').includes(w)) ? '' : `<div class="callout warn mb16"><b>¿Es ${pg ? 'el usuario' : 'el atleta'} correcto?</b> El documento es de «${esc(X.docName)}» y estás completando el cuestionario de «${esc(q.nombre)}».</div>`; })();
     const nAns = its.filter((it) => it.r.st !== 'empty').length, nBad = cnt('bad') + X.extra.length;
     return `<div class="page-head">
-      <div><div class="eyebrow">Cuestionario inicial · importar</div><div class="page-title">Revisar antes de completar</div><div class="page-sub">${ic('clip', 14)} ${esc(X.file)} · nada se guarda hasta que confirmes.</div></div>
+      <div><div class="eyebrow">${pg ? 'Población general · ' : ''}Cuestionario inicial · importar</div><div class="page-title">Revisar antes de completar</div><div class="page-sub">${ic('clip', 14)} ${esc(X.file)} · nada se guarda hasta que confirmes.</div></div>
       <div class="row no-print"><button class="btn" data-action="qImpCancel">Cancelar</button><button class="btn primary" data-action="qImpApply">${ic('check', 15)} Completar el cuestionario</button></div>
     </div>
     ${nameWarn}
@@ -3140,9 +3163,11 @@
   // =====================================================================
   // Vista — cuestionario inicial
   // =====================================================================
+  // El mismo cuestionario sirve para el atleta activo y para el usuario elegido de Población general (qCtx): cambia de dónde
+  // salen los datos (P = prefijo de las rutas de los campos) y la ruta de la vista; los apartados del atleta (Plan) solo van en el suyo.
   function viewQ() {
-    const a = A(), q = a.q;
-    if (T.qImp && T.qImp.aid === a.id) return qImpView(a);
+    const { o: a, p: P, r: qr, pg } = qCtx(), q = a.q;
+    if (T.qImp && T.qImp.aid === a.id) return qImpView(a, pg);
     const qa = (path, label, rows = 2) => F(label, TA(path, { rows }));
     const radios = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="radio" name="${path}" data-bind="${path}" value="${esc(o)}" ${getP(path) === o ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
     const checks = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="checkbox" data-bind="${path}" data-multi value="${esc(o)}" ${(getP(path) || []).includes(o) ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
@@ -3152,34 +3177,34 @@
     const frecTable = (list) => `<div class="table-wrap"><table class="t">
       <thead><tr><th>Alimento</th><th style="width:120px">¿Lo consumes?</th><th>Frecuencia / horario</th></tr></thead>
       <tbody>${list.map((f) => { const k = slug(f); return `<tr><td><b>${esc(f)}</b></td>
-        <td class="pad0">${SEL(`q.frec.${k}.consume`, [['', '—'], 'Sí', 'No', 'A veces'], { cls: 'cell' })}</td>
-        <td class="pad0">${I(`q.frec.${k}.frec`, { cls: 'cell', ph: 'Ej.: casi siempre, mañana y tarde' })}</td></tr>`; }).join('')}</tbody></table></div>`;
+        <td class="pad0">${SEL(`${P}q.frec.${k}.consume`, [['', '—'], 'Sí', 'No', 'A veces'], { cls: 'cell' })}</td>
+        <td class="pad0">${I(`${P}q.frec.${k}.frec`, { cls: 'cell', ph: 'Ej.: casi siempre, mañana y tarde' })}</td></tr>`; }).join('')}</tbody></table></div>`;
 
     const body = `
       ${sec('q-instr', '00', 'Instrucciones de cómo responder la encuesta', `<div class="callout">Esta encuesta está diseñada para <b>conocer</b> tu alimentación, actividad física y objetivos. Es importante que respondas cada apartado con la mayor cantidad de datos posibles: todo eso me ayuda a desarrollar un plan nutricional adaptado a lo que necesitas. Recuerda, no hay respuestas incorrectas.</div>`)}
 
       ${sec('q-datos', '01', 'Datos básicos', `<div class="grid g3">
-        ${F('Fecha de inicio del cuestionario', D('q.fechaInicio'))}
-        ${F('Nombre', I('q.nombre', { ph: 'Nombre y apellido', live: true }), '', 'span2')}
-        ${F('Edad', suffix(I('q.edad', { ph: '—' }), 'años'))}
-        ${F('Sexo', SEL('q.sexo', [['', 'Seleccionar'], 'Masculino', 'Femenino']))}
-        ${F('Altura (cm)', suffix(I('q.altura', { ph: '—' }), 'cm'))}
-        ${F('Peso (kg)', suffix(I('q.peso', { ph: '—' }), 'kg'))}
-        ${F('% Graso (si lo conoces)', suffix(I('q.grasa', { ph: '—' }), '%'))}
-        ${F('Cantidad de masa muscular (si lo conoces)', suffix(I('q.masaMuscular', { ph: '—' }), 'kg'))}
-        ${F('Ocupación / actividad laboral principal', I('q.ocupacion'), '', 'span2')}
-        ${F('Horas de sueño promedio por noche', I('q.sueno', { ph: 'Ej.: 7-8 h' }))}
-        ${F('Nivel de estrés percibido (1-10)', I('q.estres', { ph: '1-10' }))}
+        ${F('Fecha de inicio del cuestionario', D(`${P}q.fechaInicio`))}
+        ${F('Nombre', I(`${P}q.nombre`, { ph: 'Nombre y apellido', live: true }), '', 'span2')}
+        ${F('Edad', suffix(I(`${P}q.edad`, { ph: '—' }), 'años'))}
+        ${F('Sexo', SEL(`${P}q.sexo`, [['', 'Seleccionar'], 'Masculino', 'Femenino']))}
+        ${F('Altura (cm)', suffix(I(`${P}q.altura`, { ph: '—' }), 'cm'))}
+        ${F('Peso (kg)', suffix(I(`${P}q.peso`, { ph: '—' }), 'kg'))}
+        ${F('% Graso (si lo conoces)', suffix(I(`${P}q.grasa`, { ph: '—' }), '%'))}
+        ${F('Cantidad de masa muscular (si lo conoces)', suffix(I(`${P}q.masaMuscular`, { ph: '—' }), 'kg'))}
+        ${F('Ocupación / actividad laboral principal', I(`${P}q.ocupacion`), '', 'span2')}
+        ${F('Horas de sueño promedio por noche', I(`${P}q.sueno`, { ph: 'Ej.: 7-8 h' }))}
+        ${F('Nivel de estrés percibido (1-10)', I(`${P}q.estres`, { ph: '1-10' }))}
       </div>`)}
 
       ${sec('q-obj', '02', 'Objetivo', `<div class="qa-list">
-        ${F('Motivo de la consulta', checks('q.motivo', ['Pérdida de grasa', 'Aumento de masa muscular']) + TA('q.motivoDetalle', { rows: 2, ph: 'Detalle del objetivo' }))}
-        ${F('¿Tu peso ha cambiado en los últimos 3 meses?', radios('q.pesoCambio', ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable']) + TA('q.pesoCambioDetalle', { rows: 2, ph: 'Comentario' }))}
+        ${F('Motivo de la consulta', checks(`${P}q.motivo`, ['Pérdida de grasa', 'Aumento de masa muscular']) + TA(`${P}q.motivoDetalle`, { rows: 2, ph: 'Detalle del objetivo' }))}
+        ${F('¿Tu peso ha cambiado en los últimos 3 meses?', radios(`${P}q.pesoCambio`, ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable']) + TA(`${P}q.pesoCambioDetalle`, { rows: 2, ph: 'Comentario' }))}
       </div>`)}
 
       ${sec('q-sup', '03', 'Suplementación', `<div class="hint" style="margin-bottom:10px">Suplementos que consumes: cuál, qué día, horario, cantidad y marca.</div>
         <div class="table-wrap"><table class="t"><thead><tr><th>Cuál</th><th>Qué día</th><th>Horario</th><th>Cantidad</th><th>Marca</th><th style="width:40px"></th></tr></thead>
-        <tbody>${q.suplementos.map((s, i) => `<tr>${['cual', 'dia', 'horario', 'cantidad', 'marca'].map((k) => `<td class="pad0">${I(`q.suplementos.${i}.${k}`, { cls: 'cell' })}</td>`).join('')}
+        <tbody>${q.suplementos.map((s, i) => `<tr>${['cual', 'dia', 'horario', 'cantidad', 'marca'].map((k) => `<td class="pad0">${I(`${P}q.suplementos.${i}.${k}`, { cls: 'cell' })}</td>`).join('')}
           <td><button class="btn xs ghost danger icon" data-action="delSup" data-i="${i}" title="Quitar">${ic('x', 13)}</button></td></tr>`).join('')}</tbody></table></div>
         <button class="btn sm mt12" data-action="addSup">${ic('plus', 14)} Agregar suplemento</button>`)}
 
@@ -3187,44 +3212,44 @@
         <div class="callout info"><b>Aclaración:</b> la actividad física la llevas y planificas tú; esto solo lo necesito para estimar tu gasto calórico diario.</div>
         ${qTrainPick(q)}
         <div class="grid g3 mt16">
-          ${F('Cantidad de pasos diarios en promedio', I('q.pasos', { ph: 'Ej.: 10.000' }))}
-          ${F('¿Cómo describirías tu nivel de entrenamiento actual?', radios('q.nivel', ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)']), '', 'span2')}
+          ${F('Cantidad de pasos diarios en promedio', I(`${P}q.pasos`, { ph: 'Ej.: 10.000' }))}
+          ${F('¿Cómo describirías tu nivel de entrenamiento actual?', radios(`${P}q.nivel`, ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)']), '', 'span2')}
         </div>
         <div class="table-wrap mt16"><table class="t week-table"><thead><tr><th></th>${WEEK.map((d, i) => `<th>${d}${qDayTag(q, i)}</th>`).join('')}</tr></thead>
-        <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${TA(`q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
+        <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${TA(`${P}q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
 
-      ${sec('q-peri', '05', 'Nutrición peri-entrenamiento', `<div class="qa-list">${Q_PERI.map(([k, l]) => qa(`q.peri.${k}`, l)).join('')}</div>`)}
+      ${sec('q-peri', '05', 'Nutrición peri-entrenamiento', `<div class="qa-list">${Q_PERI.map(([k, l]) => qa(`${P}q.peri.${k}`, l)).join('')}</div>`)}
 
       ${sec('q-rec', '06', 'Alimentación — Recordatorio de 24 h', `
         <div class="callout"><b>Instrucciones:</b> describe <b>detalladamente</b> tu alimentación diaria, es decir, lo que comes generalmente. Toma como ejemplo lo que comiste ayer. De ser posible agrega dos ejemplos de cada comida: la que haces frecuentemente y otra que haces de forma menos frecuente. Agrega los horarios en que comes cada comida.
         <div class="mt8">Lo que me ayuda: <i>“3 huevos revueltos sin aceite, 150 g de carne de vacuno en freidora de aire solo con sal”</i>. Lo que no me ayuda: <i>“Elijo una proteína y carbohidratos”</i>.</div>
         <div class="mt8"><b>Si tu alimentación varía mucho entre días de entrenamiento y descanso, describe ambos si puedes.</b></div></div>
         <div class="table-wrap mt16"><table class="t"><thead><tr><th style="width:150px" title="Puedes cambiar el nombre de cada comida">${ic('edit', 12)} Comida</th><th style="width:110px">Horario</th><th>Ejemplo de comida 1</th><th>Ejemplo de comida 2</th></tr></thead>
-        <tbody>${q.rec.map((r, i) => `<tr><td class="pad0">${I(`q.rec.${i}.comida`, { cls: 'cell rec-meal', ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${i + 1}" title="Nombre de la comida: se puede cambiar"` })}</td><td class="pad0">${I(`q.rec.${i}.horario`, { cls: 'cell', ph: '00:00' })}</td>
-          <td class="pad0">${TA(`q.rec.${i}.ej1`, { cls: 'cell', rows: 2 })}</td><td class="pad0">${TA(`q.rec.${i}.ej2`, { cls: 'cell', rows: 2 })}</td></tr>`).join('')}</tbody></table></div>`)}
+        <tbody>${q.rec.map((r, i) => `<tr><td class="pad0">${I(`${P}q.rec.${i}.comida`, { cls: 'cell rec-meal', ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${i + 1}" title="Nombre de la comida: se puede cambiar"` })}</td><td class="pad0">${I(`${P}q.rec.${i}.horario`, { cls: 'cell', ph: '00:00' })}</td>
+          <td class="pad0">${TA(`${P}q.rec.${i}.ej1`, { cls: 'cell', rows: 2 })}</td><td class="pad0">${TA(`${P}q.rec.${i}.ej2`, { cls: 'cell', rows: 2 })}</td></tr>`).join('')}</tbody></table></div>`)}
 
-      ${sec('q-tend', '07', 'Tendencia de consumo', `<div class="grid g2">${Q_TEND.map(([k, l]) => qa(`q.tend.${k}`, l)).join('')}</div>`)}
+      ${sec('q-tend', '07', 'Tendencia de consumo', `<div class="grid g2">${Q_TEND.map(([k, l]) => qa(`${P}q.tend.${k}`, l)).join('')}</div>`)}
 
       ${sec('q-frec', '08', 'Frecuencia de consumo', `<div class="hint" style="margin-bottom:12px">Anotar si consumes o no alguno de los alimentos de la lista y en qué horario.</div>
         <div class="grid g2">${frecTable(Q_FREC_L)}${frecTable(Q_FREC_R)}</div>`)}
 
       <div class="card card-pad center"><b style="font-size:16px">¡Gracias por responder el cuestionario!</b></div>
-      <a class="card next-stage no-print" href="#/plan/req" aria-label="Siguiente etapa del proceso: Plan">
+      ${pg ? '' : `<a class="card next-stage no-print" href="#/plan/req" aria-label="Siguiente etapa del proceso: Plan">
         <span class="ns-ic">${ic('target', 22)}</span>
         <span class="ns-text"><span class="ns-eyebrow">Siguiente etapa del proceso</span><b>Plan</b><span class="small muted">Requerimientos, planificación de la etapa, menú diario y distribución de comidas.</span></span>
         <span class="ns-go">${ic('arrowR', 20)}</span>
-      </a>`;
+      </a>`}`;
 
     return `
     <div class="page-head">
-      <div><div class="eyebrow">Sección 01</div><div class="page-title">Cuestionario inicial</div><div class="page-sub">${esc(q.nombre || 'Atleta')} · completa la información base antes de iniciar la planificación.</div></div>
-      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/plan/req">Ir a requerimientos →</a></div>
+      <div><div class="eyebrow">${pg ? 'Población general · ' : ''}Sección 01</div><div class="page-title">Cuestionario inicial</div><div class="page-sub">${esc(pg ? pgName(a) : q.nombre || 'Atleta')} · completa la información base antes de iniciar la planificación.</div></div>
+      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}${pg ? '' : '<a class="btn primary" href="#/plan/req">Ir a requerimientos →</a>'}</div>
     </div>
     ${T.qUndo && T.qUndo.aid === a.id ? `<div class="callout ok row qi-done no-print" role="status"><div>${ic('check', 16)} Se completaron <b>${T.qUndo.n}</b> respuestas desde «${esc(T.qUndo.file)}»${T.qUndo.ed ? ` (${T.qUndo.ed} ${T.qUndo.ed === 1 ? 'editada' : 'editadas'} en la revisión)` : ''}. Revisa las marcadas como ajustadas o para revisar.</div><span class="spacer"></span><button class="btn sm" data-action="qImpUndo">Deshacer</button><button class="btn sm ghost icon" data-action="qImpUndoHide" aria-label="Cerrar aviso">${ic('x', 14)}</button></div>` : ''}
     <div class="q-layout${sbCollapsed ? ' q-collapsed' : ''}">
       <nav class="q-index" aria-label="Secciones del cuestionario">
-        <a href="#/cuestionario" data-action="goQ" data-id="q-instr" title="Instrucciones"><span class="n">00</span><span class="q-l">Instrucciones</span></a>
-        ${Q_SECTIONS.map(([id, l, fn], i) => `<a href="#/cuestionario" data-action="goQ" data-id="${id}" title="${esc(l)}${fn(q) ? ' · con respuestas' : ''}"><span class="n">${pad(i + 1)}</span><span class="q-l">${l}</span><span class="ck ${fn(q) ? 'done' : ''}"></span></a>`).join('')}
+        <a href="#/${qr}" data-action="goQ" data-id="q-instr" title="Instrucciones"><span class="n">00</span><span class="q-l">Instrucciones</span></a>
+        ${Q_SECTIONS.map(([id, l, fn], i) => `<a href="#/${qr}" data-action="goQ" data-id="${id}" title="${esc(l)}${fn(q) ? ' · con respuestas' : ''}"><span class="n">${pad(i + 1)}</span><span class="q-l">${l}</span><span class="ck ${fn(q) ? 'done' : ''}"></span></a>`).join('')}
         <button type="button" class="sb-collapse q-collapse" data-action="toggleSidebar" aria-expanded="${!sbCollapsed}" aria-label="${sbCollapsed ? 'Mostrar' : 'Ocultar'} el índice del cuestionario" title="${sbCollapsed ? 'Mostrar' : 'Ocultar'} el índice">${ic(sbCollapsed ? 'chevR' : 'chevL', 16)}<span class="sb-text">Ocultar índice</span></button>
       </nav>
       <div>${body}</div>
@@ -7733,14 +7758,14 @@
     pickAthlete(el) { S.activeId = el.dataset.id; save(); go('atleta'); },
     newPGClient() {
       promptModal('Nuevo usuario · Población general', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Camila Rojas">'), () => {
-        const c = { id: uid(), nombre: $('#m-name').value.trim() || 'Nuevo usuario', creado: todayISO() };
-        S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg');
+        const n = $('#m-name').value.trim() || 'Nuevo usuario', c = { id: uid(), nombre: n, creado: todayISO(), q: newQ(n) };
+        S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg/cuestionario');
       }, 'Crear');
     },
     pickPG(el) { S.pg.activeId = el.dataset.id; save(); go('pg'); },
     delPGClient(el) {
       const c = S.pg.clients.find((x) => x.id === el.dataset.id); if (!c) return;
-      confirmModal('Eliminar usuario', `Se eliminará <b>${esc(c.nombre || 'Sin nombre')}</b> de Población general. Esta acción no se puede deshacer.`, () => {
+      confirmModal('Eliminar usuario', `Se eliminará <b>${esc(pgName(c))}</b> de Población general, con su cuestionario. Esta acción no se puede deshacer.`, () => {
         S.pg.clients = S.pg.clients.filter((x) => x.id !== c.id);
         if (S.pg.activeId === c.id) S.pg.activeId = null;
         closeModal(); commit();
@@ -7880,23 +7905,24 @@
       l.push({ cual: '', dia: '', horario: '', cantidad: '', marca: '' }); render(); refocus(`[data-bind="#qImp.items.${i}.e.list.${l.length - 1}.cual"]`);
     },
     qImpApply() {
-      const X = T.qImp, a = A(); if (!X || X.aid !== a.id) return;
+      const X = T.qImp, a = qCtx().o; if (!X || !a || X.aid !== a.id) return;
       const old = JSON.parse(JSON.stringify(a.q)), go = X.items.filter((it) => qiWill(X, it));
       const ed = go.filter((it) => qiEdited(it)).length;
       go.forEach((it) => qiApply(a.q, it));
       T.qImp = null; T.qUndo = { aid: a.id, q: old, file: X.file, n: go.length, ed };
       commit(); window.scrollTo(0, 0);
     },
-    qImpUndo() { const U = T.qUndo, a = A(); if (!U || U.aid !== a.id) return; a.q = U.q; T.qUndo = null; commit(); toast('Se deshizo la importación: el cuestionario quedó como antes.'); },
+    qImpUndo() { const U = T.qUndo, a = qCtx().o; if (!U || !a || U.aid !== a.id) return; a.q = U.q; T.qUndo = null; commit(); toast('Se deshizo la importación: el cuestionario quedó como antes.'); },
     qImpUndoHide() { T.qUndo = null; render(); },
-    goQ(el, ev) { ev.preventDefault(); if (route()[0] !== 'cuestionario') go('cuestionario'); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
+    // Ir a una sección del cuestionario (el del atleta o el de Población general, según el enlace).
+    goQ(el, ev) { ev.preventDefault(); const r = (el.getAttribute('href') || '#/cuestionario').slice(2); if (curRoute !== r) go(r); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
     print() { window.print(); },
     toggleQDay(el) {
-      const q = A().q, d = +el.dataset.d, on = qTrainDays(q);
+      const q = qCtx().o.q, d = +el.dataset.d, on = qTrainDays(q);
       q.diasEntreno = on.includes(d) ? on.filter((x) => x !== d) : [...on, d].sort((x, y) => x - y); commit();
     },
-    addSup() { A().q.suplementos.push({ cual: '', dia: '', horario: '', cantidad: '', marca: '' }); commit(); },
-    delSup(el) { A().q.suplementos.splice(+el.dataset.i, 1); commit(); },
+    addSup() { qCtx().o.q.suplementos.push({ cual: '', dia: '', horario: '', cantidad: '', marca: '' }); commit(); },
+    delSup(el) { qCtx().o.q.suplementos.splice(+el.dataset.i, 1); commit(); },
 
     setEq(el, ev) { if (ev.target.closest('input')) return; A().req.ecuacion = el.dataset.id; commit(); },
     setFactor(el) { A().req.factor = parseFloat(el.dataset.v); commit(); },
@@ -8696,6 +8722,7 @@
   document.addEventListener('change', (ev) => {
     const el = ev.target;
     if (el.id === 'athlete-select') { S.activeId = el.value; commit(); return; }
+    if (el.id === 'pg-select') { S.pg.activeId = el.value; commit(); return; }
     if (el.id === 'm-day' && copyCtx) { const d = A().dayTypes.find((x) => x.id === el.value); $('#m-meal').innerHTML = mealOptions(d, copyCtx.src.name); return; }
     if (el.dataset.date) {
       // Al salir del campo: si la fecha quedó incompleta o no existe, se avisa y se vuelve al valor guardado.
@@ -8835,6 +8862,10 @@
     addSeedFoods(s);
     s.pg = s.pg && typeof s.pg === 'object' ? s.pg : { clients: [] }; // Población general: datos propios, sin relación con los atletas
     if (!Array.isArray(s.pg.clients)) s.pg.clients = [];
+    // Cuestionario inicial de cada usuario (campo nuevo): parte en blanco con su nombre y la fecha en que se creó; uno que ya
+    // existe se completa con los campos que falten, como el de los atletas.
+    s.pg.clients.forEach((c) => { if (!isPlain(c)) return; const had = isPlain(c.q);
+      c.q = Object.assign(newQ(c.nombre || ''), had ? c.q : {}); if (!had && c.creado) c.q.fechaInicio = c.creado; });
     if (s.pg.activeId && !s.pg.clients.some((c) => c && c.id === s.pg.activeId)) s.pg.activeId = null; // usuario elegido en Población general
     if (!s.athletes.find((a) => a.id === s.activeId)) s.activeId = s.athletes[0]?.id || null;
     return s;
