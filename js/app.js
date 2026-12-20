@@ -6299,7 +6299,7 @@
     .pd-day{margin-bottom:22px}.pd-h{font-size:19px}
     .pd-kv{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.pd-kv div{flex:1 1 150px;border:1px solid #ddd;border-radius:4px;padding:7px 10px}.pd-kv div:first-child{flex-basis:100%}
     .pd-kv span{display:block;font-size:11px;color:#5f5f5f;font-weight:600;margin-bottom:2px}.pd-kv b{font-size:13px}
-    .pd-qa{margin-top:14px}.pd-qa-t{font-size:12.5px;font-weight:700;color:#2456b5;border-bottom:1px solid #2f6bd8;padding-bottom:3px;margin:0 0 8px}
+    .pd-qa{margin:14px 0 16px}.pd-qa-t{font-size:12.5px;font-weight:700;color:#2456b5;border-bottom:1px solid #2f6bd8;padding-bottom:3px;margin:0 0 8px}
     .pd-qa-i{margin:0 0 10px}.pd-qa-q{font-size:12px;font-weight:700;margin:0 0 3px;break-after:avoid}.pd-qa-i p{margin:0 0 5px;font-size:11.5px;line-height:1.45}.pd-qa-i .pd-info{margin-top:4px}
     .pd-sub{font-size:13px;margin:0 0 6px}.pd-goals{margin:0;padding-left:22px;font-size:12px}.pd-goals li{margin-bottom:6px;padding-left:2px}
     .pd-empty{font-size:11.5px;color:#666;font-style:italic;margin:0 0 6px}.pd-mute{color:#999}
@@ -6315,7 +6315,7 @@
     .pd-toc li.sub a,.pd-toc li.sub button{padding-left:32px;font-size:12.5px;font-weight:500;color:#333}
     .pd-toc a:hover,.pd-toc button:hover{color:#2456b5}.pd-toc-n{flex:none;width:20px;color:#2456b5}
     .pd-back{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:0;text-transform:none;color:#2456b5}
-    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #2f6bd8;padding-bottom:5px;margin-bottom:6px}
+    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-qa-i{break-inside:avoid}.pd-stage.pd-flow,.pd-qa-i.pd-flow{break-inside:auto}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #2f6bd8;padding-bottom:5px;margin-bottom:6px}
     .pd-stage-h b{font-size:15px}.pd-stage-h span:last-child{margin-left:auto;font-size:11.5px;color:#333}
     .pd-stage-n{display:inline-grid;place-items:center;min-width:24px;height:20px;border-radius:4px;background:#111;color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-info{width:100%;table-layout:fixed;border-collapse:collapse;margin:6px 0 4px;font-size:11.5px;break-inside:avoid}
@@ -6518,6 +6518,9 @@
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
   const docMac = (a) => !!(a && a.ui && a.ui.docMacros);
+  // Qué no se parte entre dos hojas (PDF y vista previa): una etapa con hasta 12 objetivos y una pregunta que no es muy larga.
+  const stageWhole = (x) => x.objs.length <= 12;
+  const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
     return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
   }
@@ -6538,12 +6541,13 @@
       return `${items.length ? `<ol class="pd-goals">${items.map(([o, j], k) => `<li>${noteSpot(true, `tracking.config.stages.${si}.objetivos.${j}`, `Objetivo ${k + 1} · E${x.n}`, where, nl(o))}</li>`).join('')}</ol>` : ''}
         <div class="nt-edit nt-add pd-goal-add" role="button" tabindex="0" data-action="addObjNote" data-i="${si}" data-w="${esc(where)}" title="Agregar un objetivo a E${x.n} (se guarda en ${esc(where)})">+ Agregar objetivo</div>`;
     };
-    const planif = ds.length ? ds.map((x) => `<div class="pd-stage">
+    // Las preguntas y respuestas van después de la etapa (no dentro): como en el PDF, la etapa no se parte, pero las preguntas sí
+    // pueden seguir en la hoja siguiente.
+    const planif = ds.length ? ds.map((x) => `<div class="pd-stage${stageWhole(x) ? '' : ' pd-flow'}">
         <div class="pd-stage-h"><span class="pd-stage-n">E${x.n}</span><b>${esc(x.s.tipo)}</b><span>${x.range}</span></div>
         ${stageTables(x).map(infoTableHtml).join('')}
         ${edNotes ? goalsEdit(x) : x.objs.length ? `<ol class="pd-goals">${x.objs.map((o) => `<li>${nl(o)}</li>`).join('')}</ol>` : '<p class="pd-empty">Sin objetivos definidos para esta etapa.</p>'}
-        ${x.qa && x.qa.length ? `<div class="pd-qa"><div class="pd-qa-t">Preguntas y respuestas</div>${x.qa.map((q, k) => `<div class="pd-qa-i"><div class="pd-qa-q">${k + 1}. ${esc(q.q || 'Pregunta')}</div>${q.a.map((t) => `<p>${nl(t)}</p>`).join('')}${q.t ? infoTableHtml({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }) : ''}</div>`).join('')}</div>` : ''}
-      </div>`).join('') : '<p class="pd-empty">Aún no se han definido etapas en Plan › Planificación.</p>';
+      </div>${x.qa && x.qa.length ? `<div class="pd-qa"><div class="pd-qa-t">Preguntas y respuestas</div>${x.qa.map((q, k) => `<div class="pd-qa-i${qaWhole(q) ? '' : ' pd-flow'}"><div class="pd-qa-q">${k + 1}. ${esc(q.q || 'Pregunta')}</div>${q.a.map((t) => `<p>${nl(t)}</p>`).join('')}${q.t ? infoTableHtml({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }) : ''}</div>`).join('')}</div>` : ''}`).join('') : '<p class="pd-empty">Aún no se han definido etapas en Plan › Planificación.</p>';
     // 2 · Calendario de alimentación: los meses con días asignados
     const cd = calDocData(a);
     const calHtml = cd.months.length ? `<div class="pd-cal-legend">${a.dayTypes.filter((dt) => cd.counts[dt.id]).map((dt) => `<span><i style="background:${dayScheme(dt).light}">${esc(dtInitial(dt))}</i>${esc(dt.name)} <b>${cd.counts[dt.id]} ${cd.counts[dt.id] === 1 ? 'día' : 'días'}</b></span>`).join('')}</div>
@@ -6607,7 +6611,7 @@
       // Cada hoja mide lo mismo que en el PDF (A4 a 96 ppp: 794 × 1123 px vertical, 1123 × 794 horizontal) con sus márgenes y
       // su pie; todas a la misma escala (--ps). Lo que no cabe pasa a otra hoja igual (paginatePreview).
       const foot = `<div class="pg-foot"><span class="pg-ft">Planificación nutricional · ${esc(a.q.nombre || 'Atleta')}</span><button type="button" class="pg-back" data-action="docJump" data-k="indice">Volver al índice</button><span class="pg-n"></span></div>`;
-      const frame = (html, land = false) => `<div class="mn-sheet pg-wrap ${land ? 'pg-l mn-land-wrap' : 'pg-p'}"><div class="mn-paper pg${land ? ' mn-land' : ''}"><div class="pg-body">${html}</div>${foot}</div></div>`;
+      const frame = (html, land = false) => `<div class="mn-sheet pg-wrap ${land ? 'pg-l' : 'pg-p'}"><div class="mn-paper pg${land ? ' mn-land' : ''}"><div class="pg-body">${html}</div>${foot}</div></div>`;
       const sheet = (k, html) => frame(html);
       const front = `<div class="mn-part mn-front" data-part="indice">${frame(`${cover}${secs.length ? tocHtml((e, inner) => `<button type="button" data-action="docJump" data-k="${esc(e.k)}">${inner}<span class="pd-toc-pg" data-k="${esc(e.k)}"></span></button>`) : ''}`)}</div>`;
       const minHead = (docMinDays(a)[0] || a.dayTypes[0] || {}).id;
@@ -6689,9 +6693,9 @@
   // Lo que no cabe en una hoja pasa a otra igual, con los criterios del PDF: un título no queda solo al pie (PG_KEEP), una fila
   // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
-  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note';
-  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol';
-  const PG_WHOLE = '.pd-stage,.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-info,.pd-cal-m,.pm-head';
+  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q';
+  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i';
+  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow)';
   let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
   // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
   function pgRect(el) {
@@ -6977,14 +6981,15 @@
 
     // 1 · Planificación: cada etapa con sus fechas, metas y objetivos
     const ds = docStages(a);
-    const planif = ds.length ? ds.map((x) => [{ unbreakable: x.objs.length <= 12, margin: [0, 0, 0, 12], stack: [
+    const planif = ds.length ? ds.map((x) => [{ unbreakable: stageWhole(x), margin: [0, 0, 0, 12], stack: [
       { table: { widths: [22, 'auto', '*'], body: [[{ text: `E${x.n}`, bold: true, color: '#fff', fillColor: '#111', alignment: 'center', fontSize: 9 }, { text: str(x.s.tipo), bold: true, fontSize: 11 }, { text: x.range, alignment: 'right', color: '#333', fontSize: 9, margin: [0, 1, 0, 0] }]] },
         layout: { hLineWidth: (k) => (k === 1 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => DOC.acc, paddingLeft: (k) => (k ? 6 : 3), paddingRight: () => 3, paddingTop: () => 3, paddingBottom: () => 3 } },
       ...stageTables(x).map((tb, i) => infoTable(tb, i ? 4 : 6)),
       x.objs.length ? { ol: x.objs.map((o) => ({ text: o, margin: [0, 0, 0, 3] })), margin: [4, 5, 0, 0], fontSize: 9.5 } : empty('Sin objetivos definidos para esta etapa.'),
-    ] }, ...(x.qa && x.qa.length ? [{ text: 'Preguntas y respuestas', bold: true, fontSize: 10.5, color: DOC.accInk, margin: [0, 0, 0, 5] },
+    ] }, ...(x.qa && x.qa.length ? [
       // Cada pregunta va entera en una hoja, salvo que sea más larga que media hoja (entonces puede seguir en la siguiente).
-      ...x.qa.map((q, k) => ({ unbreakable: q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16), margin: [0, 0, 0, 7], stack: [{ text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
+      // El título «Preguntas y respuestas» va con la primera, para que no quede solo al pie de una hoja.
+      ...x.qa.map((q, k) => ({ unbreakable: qaWhole(q), margin: [0, 0, 0, 7], stack: [...(k ? [] : [{ text: 'Preguntas y respuestas', bold: true, fontSize: 10.5, color: DOC.accInk, margin: [0, 0, 0, 5] }]), { text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
         ...q.a.map((t) => ({ text: t, fontSize: 9, lineHeight: 1.2, margin: [0, 0, 0, 3] })),
         ...(q.t ? [infoTable({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }, 2)] : [])] }))] : [])]).flat() : [empty('Aún no se han definido etapas en Plan › Planificación.')];
 
