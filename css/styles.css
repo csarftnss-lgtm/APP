@@ -148,6 +148,17 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .gd-info > div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); min-width: 0; }
 .gd-list { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-2); line-height: 1.55; }
 .gd-list li { margin-bottom: 4px; }
+/* Nube en tiempo real (Firebase): recuadro recomendado en el menú de sincronización y datos de la conexión */
+.fb-rec { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 14px; border: 1px solid rgb(var(--accent-rgb) / .45); border-radius: 12px; background: rgb(var(--accent-rgb) / .07); }
+.fb-rec > div { flex: 1 1 auto; min-width: 0; }
+.fb-rec b { display: flex; align-items: center; gap: 6px; font-size: 14px; }
+.fb-rec p { margin: 4px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.fb-rec .btn { flex: none; }
+.fb-h { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.gd-info.fb-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.gd-info.fb-info b { overflow-wrap: anywhere; }
+.fb-diff { margin-bottom: 12px; }
+@media (max-width: 560px) { .fb-rec { flex-direction: column; align-items: stretch; } }
 /* Barra superior en pantallas medianas (portátiles, tablets en horizontal): se compacta por etapas antes de salirse.
    Hasta 1560 px: «Salir» y Drive quedan como íconos (con su texto al pasar el mouse); Drive mantiene el texto cuando
    pide algo (conectar, reconectar o elegir versión). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
@@ -781,7 +792,7 @@ ul.steps { padding-left: 18px; }
 .modal-head { padding: 18px 20px 6px; }
 .modal-head h3 { font-size: 17px; }
 .modal-body { padding: 12px 20px; display: grid; gap: 14px; }
-.modal-foot { padding: 14px 20px 18px; display: flex; justify-content: flex-end; gap: 10px; }
+.modal-foot { padding: 14px 20px 18px; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; } /* si los botones no caben (celular), bajan de línea en vez de salirse */
 .lightbox img { max-width: 92vw; max-height: 88vh; border-radius: 12px; display: block; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.98); } }
