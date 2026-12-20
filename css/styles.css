@@ -122,7 +122,7 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .save-state.saving .dot { background: var(--warn); }
 .save-state.error .dot { background: var(--bad); }
 .save-state.error { color: var(--bad); }
-/* Sincronización con Google Drive: indicador de la barra superior, aviso en la vista y diálogo para elegir versión */
+/* Sincronización (nube en tiempo real): indicador de la barra superior (clases gd-*, del tiempo de Google Drive), aviso en la vista y diálogo para elegir datos */
 .gd-state { position: relative; gap: 6px; font-size: 12px; color: var(--muted); }
 .gd-state .gd-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
 .gd-state.gd-ok .gd-dot { background: var(--ok); }
@@ -154,17 +154,16 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .fb-rec b { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .fb-rec p { margin: 4px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
 .fb-rec .btn { flex: none; }
-.fb-h { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .gd-info.fb-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .gd-info.fb-info b { overflow-wrap: anywhere; }
 .fb-diff { margin-bottom: 12px; }
 @media (max-width: 560px) { .fb-rec { flex-direction: column; align-items: stretch; } }
 /* Barra superior en pantallas medianas (portátiles, tablets en horizontal): se compacta por etapas antes de salirse.
-   Hasta 1560 px: «Salir» y Drive quedan como íconos (con su texto al pasar el mouse); Drive mantiene el texto cuando
-   pide algo (conectar, reconectar o elegir versión). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
-   (rojo, con su texto): un punto verde suelto junto a la nube parecía decir que Drive estaba conectado.
-   Hasta 1360 px se ocultan también el nombre de la app y el texto de Drive (reconectar y elegir versión siguen avisados
-   en la vista; conectar, en el título del botón). */
+   Hasta 1560 px: «Salir» y la nube quedan como íconos (con su texto al pasar el mouse); la nube mantiene el texto cuando
+   pide algo (activar, entrar o elegir datos). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
+   (rojo, con su texto): un punto verde suelto junto a la nube parecía decir que la nube estaba al día.
+   Hasta 1360 px se ocultan también el nombre de la app y el texto de la nube (entrar y elegir datos siguen avisados
+   en la vista; activar, en el título del botón). */
 @media (max-width: 1560px) {
   .topbar { gap: 16px; padding: 0 18px; }
   .topbar-right { gap: 8px; }
