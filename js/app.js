@@ -2304,8 +2304,9 @@
   const route = () => curRoute.split('/');
   // Apartados del atleta elegido ('inicio' es la selección de usuarios; 'pg', Población general).
   const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'seg', 'acceso'];
-  // Dentro de Población general, los enlaces del Plan («#/plan/menu»…) y del cuestionario van a los suyos (pg/plan/menu…).
-  const PG_SUB = /^(plan|cuestionario)(\/|$)/;
+  // Dentro de Población general, los enlaces del Plan («#/plan/menu»…), del cuestionario y del Seguimiento van a los suyos
+  // (pg/plan/menu…, pg/seg).
+  const PG_SUB = /^(plan|cuestionario|seg)(\/|$)/;
   // Apartado del Plan de la ruta actual (['dist'], ['menu']…) o null, en un atleta o en Población general.
   const planRoute = () => { const r = route(); return r[0] === 'plan' ? r.slice(1) : r[0] === 'pg' && r[1] === 'plan' ? r.slice(2) : null; };
   function go(r) {
@@ -2403,8 +2404,8 @@
     if (AUTH && ready && !isClientView() && !A() && ATH_ROUTES.includes(route()[0])) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
     // Lo mismo en Población general sin un usuario elegido (por ejemplo, si se eliminó).
     if (AUTH && ready && !isClientView() && route()[0] === 'pg' && !pgActive()) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
-    // Un usuario de Población general que existía antes del Plan recibe el suyo al abrirlo.
-    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && route()[1] === 'plan' && pgPlan(pgActive())) save();
+    // Un usuario de Población general que existía antes del Plan recibe el suyo al abrir el Plan o el Seguimiento.
+    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg') && pgPlan(pgActive())) save();
     // Lo copiado en los atletas no se pega en Población general ni al revés: sus bases de alimentos son distintas.
     if (clip && !!clip.pg !== PGX() && route()[0] !== 'inicio') clip = null;
     renderHeader();
@@ -2422,7 +2423,7 @@
     if (!ready) html = viewLoading();
     else if (isClientView()) html = viewClient();
     else if (r0 === 'inicio') html = viewSelect();
-    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : r1v === 'plan' ? viewPlan(route()[2] || 'req') : viewPG();
+    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : r1v === 'plan' ? viewPlan(route()[2] || 'req') : r1v === 'seg' ? viewSegSection() : viewPG();
     else if (r0 === 'cuestionario') html = viewQ();
     else if (r0 === 'plan') html = viewPlan(r1v || 'req');
     else if (r0 === 'seg') html = viewSegSection();
@@ -2432,7 +2433,7 @@
     if (ready && !isClientView()) html = syncBanner() + html;
     // Conserva el desplazamiento de la página y de las tablas al redibujar en la misma vista
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
-    const view = curRoute + '|' + (r0 === 'pg' ? 'pg|' + (S.pg.activeId || '') : A() ? A().id + '|' + A().ui.trackTab : '');
+    const view = curRoute + '|' + (r0 === 'pg' ? 'pg|' + (S.pg.activeId || '') + '|' + ((A() && A().ui && A().ui.trackTab) || '') : A() ? A().id + '|' + A().ui.trackTab : '');
     if (T.wdDay && T.wdDay.v !== view) T.wdDay = null;
     if (T.qUndo && (!Q_ROUTES.includes(curRoute) || !qCtx().o || qCtx().o.id !== T.qUndo.aid)) T.qUndo = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
@@ -2513,7 +2514,7 @@
     // Dentro de un atleta se agregan su resumen y sus tres apartados (en Acceso del cliente, solo el resumen).
     // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
     const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
-    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
+    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan'], ['pg/seg', 'Seguimiento']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
       : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['seg', 'Seguimiento']]);
     const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
     $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${navOn(k) ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l}</a>`).join('');
@@ -2700,21 +2701,26 @@
     const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
     return { pStatus, pChips };
   }
+  // Avance del Seguimiento en su tarjeta del resumen (atleta o Población general; portal: fila del portal del cliente, solo atletas).
+  function segProgress(a, portal) {
+    const cw = currentWeek(a), lw = lastWeight(a);
+    let st = null; for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
+    const sStatus = `<div class="lc-rows">
+      <div class="lc-row"><span>Semana</span><b>${esc(weekPos(a, cw))}</b></div>
+      <div class="lc-row"><span>Último peso</span><b>${lw ? `${fmt(lw.v, 1)} kg <span class="small muted">${fmtDate(lw.d, true)}</span>` : '—'}</b></div>
+      <div class="lc-row"><span>Estado</span>${st ? `<span class="pill ${pillCls[st.key]}">${st.label}</span>` : '<span class="pill">Sin datos</span>'}</div>
+      ${portal ? `<div class="lc-row"><span>Portal del cliente</span>${linkedUid(a) ? '<span class="pill ok">Conectado</span>' : a.portal.token ? '<span class="pill warn">Enlace enviado</span>' : '<span class="pill">Sin acceso</span>'}</div>` : ''}
+    </div>`;
+    const sChips = [['panel', 'Panel'], ['diario', 'Registro diario'], ['semanal', 'Semanal'], ['guia', 'Instrucciones']].map(([k, l]) => `<button type="button" class="lc-chip" data-action="trackTab" data-v="${k}">${l}</button>`).join('');
+    return { sStatus, sChips };
+  }
   function launchGrid(a) {
     const dis = !a;
     let qStatus = '', pStatus = '', sStatus = '', qChips = '', pChips = '', sChips = '';
     if (a) {
       ({ qStatus, qChips } = qProgress(a.q, 'cuestionario'));
       ({ pStatus, pChips } = planProgress(a, 'plan'));
-      const cw = currentWeek(a), lw = lastWeight(a);
-      let st = null; for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
-      sStatus = `<div class="lc-rows">
-        <div class="lc-row"><span>Semana</span><b>${esc(weekPos(a, cw))}</b></div>
-        <div class="lc-row"><span>Último peso</span><b>${lw ? `${fmt(lw.v, 1)} kg <span class="small muted">${fmtDate(lw.d, true)}</span>` : '—'}</b></div>
-        <div class="lc-row"><span>Estado</span>${st ? `<span class="pill ${pillCls[st.key]}">${st.label}</span>` : '<span class="pill">Sin datos</span>'}</div>
-        <div class="lc-row"><span>Portal del cliente</span>${linkedUid(a) ? '<span class="pill ok">Conectado</span>' : a.portal.token ? '<span class="pill warn">Enlace enviado</span>' : '<span class="pill">Sin acceso</span>'}</div>
-      </div>`;
-      sChips = [['panel', 'Panel'], ['diario', 'Registro diario'], ['semanal', 'Semanal'], ['guia', 'Instrucciones']].map(([k, l]) => `<button type="button" class="lc-chip" data-action="trackTab" data-v="${k}">${l}</button>`).join('');
+      ({ sStatus, sChips } = segProgress(a, true));
     }
     return `<div class="launch-grid">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario', disabled: dis })}
@@ -2724,11 +2730,12 @@
   }
 
   // ---- Población general: resumen del usuario elegido (apartado independiente de los atletas) ----
-  // Tiene el cuestionario inicial y el Plan, los mismos de los atletas con sus propios datos (c.q y el Plan en c); los demás
-  // apartados se irán sumando.
+  // Tiene el cuestionario inicial, el Plan y el Seguimiento, los mismos de los atletas con sus propios datos (c.q; el Plan y el
+  // seguimiento en c); los demás apartados se irán sumando.
   function viewPG() {
     const c = pgActive(), q = c.q, { qStatus, qChips } = qProgress(q, 'pg/cuestionario');
     const plan = Array.isArray(c.dayTypes), { pStatus, pChips } = plan ? planProgress(c, 'pg/plan') : { pStatus: '<span class="pill">Sin empezar</span>', pChips: '' };
+    const { sStatus, sChips } = plan ? segProgress(c, false) : { sStatus: '<span class="pill">Sin empezar</span>', sChips: '' };
     const meta = [q.edad ? `${q.edad} años` : '', c.creado ? `Desde ${fmtDate(c.creado, true)}` : '', `${S.pg.clients.length} ${S.pg.clients.length === 1 ? 'usuario' : 'usuarios'} en total`].filter(Boolean).map(esc).join(' · ');
     return `<div class="home-head">
       <div class="home-hello">
@@ -2748,6 +2755,7 @@
     <div class="launch-grid">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/pg/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario' })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/pg/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos de Población general.', status: pStatus, chips: pChips, cta: 'Abrir planificación' })}
+      ${launchCard({ n: '03', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/pg/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento' })}
     </div>`;
   }
 
@@ -3325,7 +3333,6 @@
   ];
   function nextStepCard(tab) {
     const i = PLAN_FLOW.findIndex(([k]) => k === (tab === 'dist' ? 'menu' : tab)); if (i < 0) return ''; // la Distribución es parte del Menú diario
-    if (!PLAN_FLOW[i + 1] && PGX()) return ''; // Población general aún no tiene Seguimiento
     const nx = PLAN_FLOW[i + 1] || [null, 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.'];
     const href = nx[0] ? `#/plan/${nx[0]}` : '#/seg';
     return `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente apartado: ${esc(nx[1])}">
@@ -3391,7 +3398,7 @@
         <div class="page-head">
           <div class="plan-head">
             <button class="btn sm sb-toggle" data-action="openDrawer" aria-controls="plan-sidebar" aria-expanded="false">${ic('sidebar', 15)}<span>Secciones</span></button>
-            <div><div class="eyebrow">Seguimiento · ${esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${label}</div></div>
+            <div><div class="eyebrow">Seguimiento · ${PGX() ? `Población general · ${esc(pgName(a))}` : esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${label}</div></div>
           </div>
         </div>
         ${viewSeg()}
@@ -6828,16 +6835,14 @@
   // Qué no se parte entre dos hojas (PDF y vista previa): una etapa con hasta 12 objetivos y una pregunta que no es muy larga.
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
-  // Población general aún no tiene Seguimiento: su documento no lleva el resumen del seguimiento.
-  const docSecList = () => (PGX() ? DOC_SECS.filter(([k]) => k !== 'seg') : DOC_SECS);
   function docParts(a) {
-    return docSecList().flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
   }
   const docMinDays = (a) => a.dayTypes.filter((dt) => docOn(a, `min:${dt.id}`));
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return docSecList().filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -6938,7 +6943,7 @@
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
-        + (PGX() ? '' : part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote));
+        + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const html = { planif, cal: calHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
@@ -8581,7 +8586,7 @@
     trackTab(el) {
       A().ui.trackTab = el.dataset.v; closeDrawer(false);
       if (isClientView()) { if (!CLIENT) save(); go('cliente/seg'); return; }
-      save(); if (route()[0] === 'seg') { render(); window.scrollTo(0, 0); } else go('seg');
+      save(); if (route()[0] === 'seg' || (route()[0] === 'pg' && route()[1] === 'seg')) { render(); window.scrollTo(0, 0); } else go('seg');
     },
     clientDay(el) { A().activeDay = el.dataset.id; if (!CLIENT) save(); go('cliente/plan'); },
 
