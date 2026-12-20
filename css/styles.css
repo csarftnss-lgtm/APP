@@ -2670,3 +2670,60 @@ label.mn-opt:hover { border-color: var(--border-2); }
   .wd-arr { right: -4px; top: 30px; }
 }
 @media print { .wd-nav { display: none; } .wd-bar .rg, .wd-bar .end, .wd-leg .sw { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+/* ---- Cuestionario › Importar desde documento: revisión (qImpView) ---- */
+.callout.ok { border-color: transparent; background: rgb(var(--ok-rgb) / .12); color: var(--text-2); }
+.qi-done { align-items: center; gap: 10px; margin-bottom: 16px; }
+.qi-done svg { vertical-align: -3px; color: rgb(var(--ok-rgb)); margin-right: 4px; }
+.qi-kpis .kpi .k-value { display: flex; align-items: center; }
+.qi-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.qi-all { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qi-sec { margin-bottom: 16px; }
+.qi-sec .card-head .sub { margin-left: auto; }
+.qi-tw { border: 1px solid var(--border); border-radius: 10px; }
+.qi-t { table-layout: fixed; }
+.qi-t tr:first-child > :nth-child(1) { width: 24%; } .qi-t tr:first-child > :nth-child(2) { width: 30%; } .qi-t tr:first-child > :nth-child(4) { width: 112px; }
+.qi-t td { vertical-align: top; padding-top: 11px; padding-bottom: 11px; }
+.qi-q { color: var(--text-2); font-weight: 500; }
+.qi-doc { color: var(--muted); }
+.qi-raw { white-space: pre-line; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.qi-v { color: var(--text); font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
+.qi-v.qi-kept { font-weight: 500; }
+.qi-note { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 4px; }
+.qi-note.adj { color: var(--warn); }
+.qi-note.bad { color: var(--bad); }
+.qi-st { text-align: right; }
+.qi-r.is-empty .qi-q { color: var(--muted); font-weight: 400; }
+.pill.qi-none { color: var(--muted); border-style: dashed; }
+.qi-cf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: rgb(var(--accent-rgb) / .08); }
+.qi-cf-l { font-size: 12.5px; color: var(--text-2); }
+.qi-grid + .qi-grid, .qi-tw + .qi-grid { margin-top: 18px; }
+.qi-gh:has(> div:first-child:empty) { justify-content: flex-end; }
+.qi-gh { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 16px; margin-bottom: 10px; }
+.qi-gh-r { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.qi-gh .qi-cf { margin-top: 0; }
+.qi-week td, .qi-rec td, .qi-frec td { vertical-align: top; font-size: 13px; overflow-wrap: anywhere; }
+.qi-week th { vertical-align: top; } .qi-week th .qd-tag { display: block; margin-top: 4px; width: max-content; }
+.qi-week td:first-child { min-width: 130px; }
+.qi-rec tr.qi-dim td { color: var(--muted); }
+.qi-frec .pill { margin-left: 4px; }
+.qi-frec tr.is-adj td:nth-child(3), .qi-frec tr.is-bad td:nth-child(3) { background: rgb(var(--warn-rgb) / .06); }
+.qi-foot { position: sticky; bottom: 10px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; margin-top: 8px; box-shadow: var(--shadow-pop); }
+.qi-foot-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+@media (max-width: 720px) {
+  .qi-t thead { display: none; }
+  .qi-t, .qi-t tbody { display: block; }
+  .qi-t tr { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 12px 12px; border-bottom: 1px solid var(--border); }
+  .qi-t tr:last-child { border-bottom: 0; }
+  .qi-t td { display: block; padding: 0 !important; border: 0 !important; }
+  .qi-t td.qi-q { grid-column: 1; grid-row: 1; }
+  .qi-t td.qi-st { grid-column: 2; grid-row: 1; }
+  .qi-t td.qi-doc { grid-column: 1 / -1; font-size: 12.5px; display: flex !important; gap: 4px; }
+  .qi-t td.qi-doc::before { content: "Documento:"; flex: none; color: var(--muted); }
+  .qi-t tr:hover td, .qi-t td { background: none !important; }
+  .qi-t td.qi-app { grid-column: 1 / -1; }
+  .qi-tw { border-radius: 10px; }
+  .qi-foot { bottom: 6px; padding: 10px 12px; }
+  .qi-foot .row { width: 100%; } .qi-foot .row .btn { flex: 1; justify-content: center; }
+  .qi-frec2 { grid-template-columns: 1fr; }
+}
