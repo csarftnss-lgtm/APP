@@ -2708,6 +2708,42 @@ label.mn-opt:hover { border-color: var(--border-2); }
 .qi-rec tr.qi-dim td { color: var(--muted); }
 .qi-frec .pill { margin-left: 4px; }
 .qi-frec tr.is-adj td:nth-child(3), .qi-frec tr.is-bad td:nth-child(3) { background: rgb(var(--warn-rgb) / .06); }
+/* Edición en la revisión: campos del cuestionario dentro de la tabla, lápiz para las respuestas «Tal cual» */
+.pill.qi-edit { color: var(--text); }
+.pill.qi-edit::before { content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--accent); }
+.kpi .st-dot.qi-edit { background: var(--accent); }
+.qi-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.qi-kpis .kpi:nth-child(n) { border-top: 0; border-left: 1px solid var(--border); }
+.qi-kpis .kpi:first-child { border-left: 0; }
+.qi-ed { display: grid; gap: 6px; }
+.qi-ed .input, .qi-ed .select { height: 36px; }
+.qi-ed .textarea { min-height: 60px; }
+.qi-vrow { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.qi-pen { flex: none; margin: -6px -6px -6px 0; color: var(--muted); }
+.qi-pen:hover { color: var(--text); }
+.qi-note.edit { color: var(--accent-text); }
+.qi-reset { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.qi-reset:hover { color: var(--text); }
+.qi-chips { gap: 6px; }
+.qi-days { display: flex; flex-wrap: wrap; gap: 4px; }
+.qi-days button { min-width: 36px; height: 32px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border-2); background: var(--bg-2); color: var(--text-2); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.qi-days button:hover { border-color: var(--hover-border); }
+.qi-days button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.qi-sups { display: grid; gap: 8px; justify-items: start; }
+.qi-sup { width: 100%; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
+.qi-sup-h { display: flex; align-items: center; gap: 4px; }
+.qi-sup-g { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.qi-frec td.qi-q .qi-note { font-weight: 400; }
+.qi-week.is-open td:first-child, .qi-rec.is-open td.qi-q { vertical-align: middle; }
+.qi-week.is-open td.pad0 { min-width: 96px; }
+.qi-rec.is-open td.pad0:first-child { width: 150px; } .qi-rec.is-open td.pad0:nth-child(2) { width: 100px; }
+@media (max-width: 1100px) {
+  .qi-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .qi-kpis .kpi:first-child { grid-column: 1 / -1; }
+  .qi-kpis .kpi:nth-child(n + 2) { border-top: 1px solid var(--border); }
+  .qi-kpis .kpi:nth-child(2n) { border-left: 0; }
+}
+@media (max-width: 380px) { .qi-kpis .kpi:nth-child(n) { border-left: 0; } }
 .qi-foot { position: sticky; bottom: 10px; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 16px; margin-top: 8px; box-shadow: var(--shadow-pop); }
 .qi-foot-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 @media (max-width: 720px) {
@@ -2726,4 +2762,16 @@ label.mn-opt:hover { border-color: var(--border-2); }
   .qi-foot { bottom: 6px; padding: 10px 12px; }
   .qi-foot .row { width: 100%; } .qi-foot .row .btn { flex: 1; justify-content: center; }
   .qi-frec2 { grid-template-columns: 1fr; }
+  .qi-t tr > td { width: auto !important; }
+  /* Frecuencia en el celular: una ficha por alimento, con «¿Lo consume?» y la frecuencia lado a lado */
+  .qi-frec thead { display: none; }
+  .qi-frec, .qi-frec tbody { display: block; }
+  .qi-frec tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 4px 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .qi-frec tr:last-child { border-bottom: 0; }
+  .qi-frec td { display: block; padding: 0 !important; border: 0 !important; background: none !important; }
+  .qi-frec td.qi-q, .qi-frec td.qi-doc { grid-column: 1 / -1; }
+  .qi-frec td.qi-doc { display: flex; gap: 4px; font-size: 12.5px; }
+  .qi-frec td.qi-doc::before { content: "Documento:"; flex: none; color: var(--muted); }
+  .qi-frec td[data-l]::before { content: attr(data-l); display: block; margin: 2px 0 3px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+  .qi-frec td.pad0 .cell { height: 36px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--bg-2); }
 }
