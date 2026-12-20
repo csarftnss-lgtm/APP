@@ -2719,9 +2719,6 @@
   }
 
   // =====================================================================
-  // Vista — cuestionario inicial
-  // =====================================================================
-  // =====================================================================
   // Cuestionario — importar desde el documento del cliente (.docx)
   // =====================================================================
   // El cliente responde el mismo cuestionario en un documento de Google; el coach lo descarga como Word (.docx) y la app
@@ -3140,6 +3137,9 @@
       <div class="row"><button class="btn" data-action="qImpCancel">Cancelar</button><button class="btn primary" data-action="qImpApply">${ic('check', 15)} Completar el cuestionario</button></div></div>`;
   }
 
+  // =====================================================================
+  // Vista — cuestionario inicial
+  // =====================================================================
   function viewQ() {
     const a = A(), q = a.q;
     if (T.qImp && T.qImp.aid === a.id) return qImpView(a);
@@ -7842,7 +7842,8 @@
     // Cuestionario › Importar desde documento (.docx): elegir el archivo, revisar y completar.
     qImport() {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'; inp.hidden = true;
-      inp.addEventListener('change', () => { const f = inp.files[0]; inp.remove(); if (f) qImpFile(f); }); document.body.appendChild(inp); inp.click();
+      inp.addEventListener('change', () => { const f = inp.files[0]; inp.remove(); if (f) qImpFile(f); }); inp.addEventListener('cancel', () => inp.remove());
+      document.body.appendChild(inp); inp.click();
     },
     qImpCancel() { T.qImp = null; render(); window.scrollTo(0, 0); },
     qImpFilter(el) { if (T.qImp) { T.qImp.filter = el.dataset.v; render(); } },
@@ -8705,7 +8706,8 @@
       return;
     }
     if (el.dataset.bind && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date')) {
-      readBound(el); save(); render();
+      // Un campo transitorio (#…, como la revisión de un documento importado) no cambia los datos: no se guarda.
+      readBound(el); if (el.dataset.bind[0] !== '#') save(); render();
     } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
       // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
       // interferir con un clic en curso.
