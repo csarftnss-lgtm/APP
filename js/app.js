@@ -2597,7 +2597,7 @@
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
     chartFit();
-    if (document.querySelector('.mn-land')) fitPreviewSheets();
+    if (document.getElementById('minuta-preview')) layoutPreviewSheets();
     if (scrollers) {
       [...$('#app').querySelectorAll(SCROLLERS)].forEach((el, i) => { if (scrollers[i]) { el.scrollLeft = scrollers[i][0]; el.scrollTop = scrollers[i][1]; } });
       if (window.scrollY !== winY || window.scrollX !== winX) window.scrollTo(winX, winY);
@@ -3898,12 +3898,13 @@
   // Hoja para imprimir: por tiempo de comida, con casilla, producto, marca, total semanal, formato y lugar (lo que falta
   // queda en blanco para escribirlo a mano) y unas filas libres al final.
   function shopSheet(a, inDoc = false) {
-    const d = shopData(a), blank = (n) => '<tr><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>'.repeat(n);
+    // «Otros» va entero en una hoja, como en el PDF (kw: las filas en blanco van con la siguiente al pasar de hoja).
+    const d = shopData(a), blank = (n, kw = false) => Array.from({ length: n }, (_, i) => `<tr${kw && i < n - 1 ? ' class="shop-kw"' : ''}><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('');
     const gRow = (icn, name, extra = '') => `<tr class="shop-g"><td colspan="6"><span class="shs-gi">${ic(icn, 13)}</span>${name}${extra}</td></tr>`;
     const rows = d && d.groups.length ? d.groups.map((g) => gRow(g.icon, esc(g.name), ` <span class="shs-gn">· ${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span>`)
       + g.items.map((it) => { const v = d.c(it.key), q = shopQty(it);
         return `<tr><td><span class="shop-box"></span></td><td>${esc(it.name)}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${q.main}</b>${q.sub ? `<div class="shs-also">${q.sub}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
-      + gRow('plus', 'Otros') + blank(4) : blank(22);
+      + gRow('plus', 'Otros') + blank(4, true) : blank(22);
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="shop-hi">${ic(icn, 11)}</span>${l}</th>`;
     return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">${inDoc ? 'Lista de compras' : 'Lista de compras · semanal'}</div><h2 class="pd-h">${inDoc ? 'Compra semanal' : esc(a.q.nombre || 'Atleta')}</h2></div>
       <div class="pm-targets">Semana del ________ al ________${d && d.dts.length ? `<br>Para 7 días: ${shopWeekTxt(d)}` : ''}</div></div>
@@ -6251,7 +6252,7 @@
         </div>
       </div>
     </section>
-    <div class="callout small mn-info no-print">Vista previa hoja por hoja, tal como sale el <b>PDF</b> (A4). Las minutas van en hojas horizontales, una por tipo de día, con todas sus comidas y opciones en una sola hoja; solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>: en el PDF cada línea lleva a su apartado y, al pie de cada hoja, «Volver al índice» regresa a él.</div>
+    <div class="callout small mn-info no-print">Vista previa hoja por hoja, <b>del mismo tamaño que el PDF</b>: cada hoja mide A4 (vertical u horizontal), todas a la misma escala, con la letra, los márgenes y el pie de página del PDF. Lo que no cabe en una hoja sigue en la siguiente y cada hoja lleva su número. Las minutas van en hojas horizontales, una por tipo de día; solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>, con la hoja de cada apartado; al pie de cada hoja, «Volver al índice» regresa a él.</div>
     <div class="mn-stage"><div class="mn-sheets" id="minuta-preview" role="document" aria-label="Vista previa de la planificación">${planDocBody(a, (v) => imgSrc(v), true)}</div></div>`;
   }
 
@@ -6298,7 +6299,7 @@
     .pd-day{margin-bottom:22px}.pd-h{font-size:19px}
     .pd-kv{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.pd-kv div{flex:1 1 150px;border:1px solid #ddd;border-radius:4px;padding:7px 10px}.pd-kv div:first-child{flex-basis:100%}
     .pd-kv span{display:block;font-size:11px;color:#5f5f5f;font-weight:600;margin-bottom:2px}.pd-kv b{font-size:13px}
-    .pd-qa{margin-top:14px}.pd-qa-t{font-size:12.5px;font-weight:700;color:#2456b5;border-bottom:1px solid #2f6bd8;padding-bottom:3px;margin:0 0 8px}
+    .pd-qa{margin:14px 0 16px}.pd-qa-t{font-size:12.5px;font-weight:700;color:#2456b5;border-bottom:1px solid #2f6bd8;padding-bottom:3px;margin:0 0 8px}
     .pd-qa-i{margin:0 0 10px}.pd-qa-q{font-size:12px;font-weight:700;margin:0 0 3px;break-after:avoid}.pd-qa-i p{margin:0 0 5px;font-size:11.5px;line-height:1.45}.pd-qa-i .pd-info{margin-top:4px}
     .pd-sub{font-size:13px;margin:0 0 6px}.pd-goals{margin:0;padding-left:22px;font-size:12px}.pd-goals li{margin-bottom:6px;padding-left:2px}
     .pd-empty{font-size:11.5px;color:#666;font-style:italic;margin:0 0 6px}.pd-mute{color:#999}
@@ -6314,7 +6315,7 @@
     .pd-toc li.sub a,.pd-toc li.sub button{padding-left:32px;font-size:12.5px;font-weight:500;color:#333}
     .pd-toc a:hover,.pd-toc button:hover{color:#2456b5}.pd-toc-n{flex:none;width:20px;color:#2456b5}
     .pd-back{margin-left:auto;font-size:10px;font-weight:600;letter-spacing:0;text-transform:none;color:#2456b5}
-    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #2f6bd8;padding-bottom:5px;margin-bottom:6px}
+    .pd-stage{margin-bottom:16px;break-inside:avoid}.pd-qa-i{break-inside:avoid}.pd-stage.pd-flow,.pd-qa-i.pd-flow{break-inside:auto}.pd-stage-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;border-bottom:1.5px solid #2f6bd8;padding-bottom:5px;margin-bottom:6px}
     .pd-stage-h b{font-size:15px}.pd-stage-h span:last-child{margin-left:auto;font-size:11.5px;color:#333}
     .pd-stage-n{display:inline-grid;place-items:center;min-width:24px;height:20px;border-radius:4px;background:#111;color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-info{width:100%;table-layout:fixed;border-collapse:collapse;margin:6px 0 4px;font-size:11.5px;break-inside:avoid}
@@ -6517,6 +6518,9 @@
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
   const docMac = (a) => !!(a && a.ui && a.ui.docMacros);
+  // Qué no se parte entre dos hojas (PDF y vista previa): una etapa con hasta 12 objetivos y una pregunta que no es muy larga.
+  const stageWhole = (x) => x.objs.length <= 12;
+  const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
     return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
   }
@@ -6537,12 +6541,13 @@
       return `${items.length ? `<ol class="pd-goals">${items.map(([o, j], k) => `<li>${noteSpot(true, `tracking.config.stages.${si}.objetivos.${j}`, `Objetivo ${k + 1} · E${x.n}`, where, nl(o))}</li>`).join('')}</ol>` : ''}
         <div class="nt-edit nt-add pd-goal-add" role="button" tabindex="0" data-action="addObjNote" data-i="${si}" data-w="${esc(where)}" title="Agregar un objetivo a E${x.n} (se guarda en ${esc(where)})">+ Agregar objetivo</div>`;
     };
-    const planif = ds.length ? ds.map((x) => `<div class="pd-stage">
+    // Las preguntas y respuestas van después de la etapa (no dentro): como en el PDF, la etapa no se parte, pero las preguntas sí
+    // pueden seguir en la hoja siguiente.
+    const planif = ds.length ? ds.map((x) => `<div class="pd-stage${stageWhole(x) ? '' : ' pd-flow'}">
         <div class="pd-stage-h"><span class="pd-stage-n">E${x.n}</span><b>${esc(x.s.tipo)}</b><span>${x.range}</span></div>
         ${stageTables(x).map(infoTableHtml).join('')}
         ${edNotes ? goalsEdit(x) : x.objs.length ? `<ol class="pd-goals">${x.objs.map((o) => `<li>${nl(o)}</li>`).join('')}</ol>` : '<p class="pd-empty">Sin objetivos definidos para esta etapa.</p>'}
-        ${x.qa && x.qa.length ? `<div class="pd-qa"><div class="pd-qa-t">Preguntas y respuestas</div>${x.qa.map((q, k) => `<div class="pd-qa-i"><div class="pd-qa-q">${k + 1}. ${esc(q.q || 'Pregunta')}</div>${q.a.map((t) => `<p>${nl(t)}</p>`).join('')}${q.t ? infoTableHtml({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }) : ''}</div>`).join('')}</div>` : ''}
-      </div>`).join('') : '<p class="pd-empty">Aún no se han definido etapas en Plan › Planificación.</p>';
+      </div>${x.qa && x.qa.length ? `<div class="pd-qa"><div class="pd-qa-t">Preguntas y respuestas</div>${x.qa.map((q, k) => `<div class="pd-qa-i${qaWhole(q) ? '' : ' pd-flow'}"><div class="pd-qa-q">${k + 1}. ${esc(q.q || 'Pregunta')}</div>${q.a.map((t) => `<p>${nl(t)}</p>`).join('')}${q.t ? infoTableHtml({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }) : ''}</div>`).join('')}</div>` : ''}`).join('') : '<p class="pd-empty">Aún no se han definido etapas en Plan › Planificación.</p>';
     // 2 · Calendario de alimentación: los meses con días asignados
     const cd = calDocData(a);
     const calHtml = cd.months.length ? `<div class="pd-cal-legend">${a.dayTypes.filter((dt) => cd.counts[dt.id]).map((dt) => `<span><i style="background:${dayScheme(dt).light}">${esc(dtInitial(dt))}</i>${esc(dt.name)} <b>${cd.counts[dt.id]} ${cd.counts[dt.id] === 1 ? 'día' : 'días'}</b></span>`).join('')}</div>
@@ -6580,8 +6585,10 @@
         ${ks.map((k) => { const avg = weekAvg(a, k), b = buscado(a, k), l = logrado(a, k), st = status(a, k), steps = weekSteps(a, k);
           return `<tr><td><b>${esc(weekLabel(a, k))}</b></td><td>${fmtDate(weekStart(a, k), true)}</td><td>${esc(weekEtapa(a, k))}</td><td>${avg != null ? fmt(avg, 2) : '—'}</td><td>${isBase(a, k) ? '' : metaTxt(a, k)}</td><td>${l != null ? fmtS(l) + '%' : '—'}</td><td><span class="pd-pill ${st.key}">${esc(st.label)}</span></td><td>${steps != null ? fmt(steps) : '—'}</td>${SCALES.map(([f]) => `<td>${sc(k, f)}</td>`).join('')}</tr>`; }).join('')}
       </tbody></table></div>
-      ${sheets ? `<p class="pd-foot pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : ''}`
+      `
       : '<p class="pd-empty">Aún no hay registros de seguimiento.</p>';
+    // Nota para el coach (no se imprime): en la vista previa va bajo la hoja, fuera de ella, para no ocupar lugar en la página.
+    const segNote = any ? `<p class="pg-aside pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : '';
     // Fibra diaria: hoja en blanco por ahora (solo su título).
     const fibraHtml = '';
     const sec = (n, title, html, brk = true, key = '') => `<section class="pd-sec${brk ? ' pd-break' : ''}"${key ? ` id="pd-sec-${key}"` : ''}><div class="pd-sec-title"><span>${n}</span>${title}${key ? '<a class="pd-back" href="#pd-indice">Volver al índice</a>' : ''}</div>${html}</section>`;
@@ -6600,16 +6607,20 @@
       const N = (k) => num(k) || '–';
       const pick = (k, label) => { const on = docOn(a, k);
         return `<label class="mn-pick no-print${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="${esc(k)}" ${on ? 'checked' : ''} aria-label="Imprimir ${esc(label)}"><span class="box" aria-hidden="true"></span><b>${on ? 'Se imprime' : 'No se imprime'}</b><span class="mn-pick-l">${esc(label)}</span></label>`; };
-      const part = (k, label, inner) => `<div class="mn-part${docOn(a, k) ? '' : ' is-off'}" data-part="${esc(k)}">${pick(k, label)}${inner}</div>`;
-      const sheet = (k, html) => `<div class="mn-paper mn-sheet">${html}</div>`;
-      const front = `<div class="mn-paper mn-sheet mn-front">${cover}${secs.length ? tocHtml((e, inner) => `<button type="button" data-action="docJump" data-k="${esc(e.k)}">${inner}</button>`) : ''}</div>`;
+      const part = (k, label, inner) => `<div class="mn-part${docOn(a, k) ? '' : ' is-off'}${k.startsWith('min:') ? ' is-land' : ''}" data-part="${esc(k)}">${pick(k, label)}${inner}</div>`;
+      // Cada hoja mide lo mismo que en el PDF (A4 a 96 ppp: 794 × 1123 px vertical, 1123 × 794 horizontal) con sus márgenes y
+      // su pie; todas a la misma escala (--ps). Lo que no cabe pasa a otra hoja igual (paginatePreview).
+      const foot = `<div class="pg-foot"><span class="pg-ft">Planificación nutricional · ${esc(a.q.nombre || 'Atleta')}</span><button type="button" class="pg-back" data-action="docJump" data-k="indice">Volver al índice</button><span class="pg-n"></span></div>`;
+      const frame = (html, land = false) => `<div class="mn-sheet pg-wrap ${land ? 'pg-l' : 'pg-p'}"><div class="mn-paper pg${land ? ' mn-land' : ''}"><div class="pg-body">${html}</div>${foot}</div></div>`;
+      const sheet = (k, html) => frame(html);
+      const front = `<div class="mn-part mn-front" data-part="indice">${frame(`${cover}${secs.length ? tocHtml((e, inner) => `<button type="button" data-action="docJump" data-k="${esc(e.k)}">${inner}<span class="pd-toc-pg" data-k="${esc(e.k)}"></span></button>`) : ''}`)}</div>`;
       const minHead = (docMinDays(a)[0] || a.dayTypes[0] || {}).id;
       const land = a.dayTypes.map((dt) => {
         const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
         const head = `${dt.id === minHead ? `<div class="pd-sec-title"><span>${N('min')}</span>Minuta ejemplo</div>` : ''}<div class="pm-head"><div><div class="pm-eyebrow">Minuta ejemplo</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
           ${(pm.length && mac) || anyCurOpt(a, pm) ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}</div>` : ''}</div>`;
         const body = pm.length ? minutaGridHTML(dt, pm, imgOf, mac, edNotes ? { base: `dayTypes.${a.dayTypes.indexOf(dt)}` } : null) : '<p class="pd-empty">Este tipo de día aún no tiene opciones con alimentos en el Menú diario.</p>';
-        return part(k, `Minuta · ${dt.name}`, `<div class="mn-sheet mn-land-wrap"><div class="mn-paper mn-land"><div class="mg-fit pm-scheme" style="${schemeStyle(dayScheme(dt))}">${head}${body}</div></div></div>`);
+        return part(k, `Minuta · ${dt.name}`, frame(`<div class="mg-fit pm-scheme" style="${schemeStyle(dayScheme(dt))}">${head}${body}</div>`, true));
       }).join('');
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
@@ -6618,7 +6629,7 @@
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
-        + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)));
+        + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const html = { planif, cal: calHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
@@ -6654,20 +6665,18 @@
     }).join('');
     return `<div class="mg-grid">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
   }
-  // Hoja horizontal A4 a 96 ppp (1123 × 794 px) con los márgenes del PDF; se escala para caber en la pantalla.
+  // Hojas A4 a 96 ppp con los márgenes del PDF (40 pt arriba, 46 pt abajo, 36 pt a los lados): vertical 794 × 1123 px y
+  // horizontal 1123 × 794 px. Todas se ven a la misma escala (--ps): la que hace caber una hoja horizontal en el ancho
+  // disponible, nunca más grande que el tamaño real.
   const LAND_PX = { w: 1123, h: 794, avail: 794 - 53 - 61 };
   function scalePreviewSheets() {
-    document.querySelectorAll('.mn-land-wrap').forEach((w) => {
-      const s = w.clientWidth / LAND_PX.w, paper = w.querySelector('.mn-land'), h = (paper && parseFloat(paper.style.height)) || LAND_PX.h;
-      w.style.setProperty('--s', s); w.style.aspectRatio = h > LAND_PX.h ? 'auto' : ''; w.style.height = Math.round(h * s) + 'px';
-    });
+    const box = document.getElementById('minuta-preview'); if (!box) return;
+    box.style.setProperty('--ps', Math.min(1, box.clientWidth / LAND_PX.w));
   }
   // Igual que en el PDF: letra e imagen más grandes con las que la minuta completa cabe en la hoja.
   function fitPreviewSheets() {
-    scalePreviewSheets();
-    document.querySelectorAll('.mn-land').forEach((el) => {
+    document.querySelectorAll('#minuta-preview .mn-land').forEach((el) => {
       const fit = el.querySelector('.mg-fit'); if (!fit) return;
-      const wrap = el.closest('.mn-land-wrap'); el.style.height = ''; if (wrap) delete wrap.dataset.pages;
       const hasImg = !!fit.querySelector('.mg-img');
       const ok = (f, ih, md) => { el.style.setProperty('--mg-fs', f); el.style.setProperty('--mg-ih', ih); el.classList.toggle('mg-side', md === 'side'); return fit.offsetHeight <= LAND_PX.avail; };
       for (const [md, ih, fonts] of MINUTA_FITS) {
@@ -6676,14 +6685,81 @@
         while (lo <= hi) { const mid = (lo + hi) >> 1; if (ok(fonts[mid], ih, md)) { best = mid; hi = mid - 1; } else lo = mid + 1; }
         if (best >= 0) { ok(fonts[best], ih, md); return; }
       }
-      // Ni con la letra mínima (7) cabe en una hoja: en el PDF continúa en otra hoja horizontal (las imágenes no se quitan: van
-      // como miniatura junto al título, minutaLast). La vista previa muestra la minuta completa (la hoja se alarga) y avisa cuántas hojas ocupa.
+      // Ni con la letra mínima (7) cabe en una hoja: como en el PDF, continúa en otra hoja horizontal con letra 8 (las imágenes
+      // no se quitan: van como miniatura junto al título, minutaLast). paginatePreview pasa las comidas que no caben a la hoja siguiente.
       ok(...minutaLast(hasImg));
-      const need = fit.offsetHeight;
-      if (need > LAND_PX.avail) { el.style.height = `${need + 53 + 61}px`; if (wrap) wrap.dataset.pages = Math.ceil(need / LAND_PX.avail); }
     });
-    scalePreviewSheets();
   }
+  // Lo que no cabe en una hoja pasa a otra igual, con los criterios del PDF: un título no queda solo al pie (PG_KEEP), una fila
+  // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
+  // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
+  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q';
+  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i';
+  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow)';
+  let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
+  // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
+  function pgRect(el) {
+    if (getComputedStyle(el).display !== 'contents') return el.getBoundingClientRect();
+    let t = Infinity, b = -Infinity;
+    [...el.children].forEach((k) => { const r = pgRect(k); if (r.bottom > r.top) { t = Math.min(t, r.top); b = Math.max(b, r.bottom); } });
+    return t === Infinity ? { top: 0, bottom: 0 } : { top: t, bottom: b };
+  }
+  function pgSplit(el, lim, force) {
+    // .pg-body tiene el alto de la hoja (lo que sobra queda oculto): cuenta hasta dónde llega su contenido.
+    const lc = el.classList.contains('pg-body') ? el.lastElementChild : null;
+    if (pgRect(lc || el).bottom <= lim + pgTol) return null;
+    const tbl = el.tagName === 'TABLE', box = tbl ? el.tBodies[0] : el;
+    if (!box || !(tbl || el.matches(PG_SPLIT)) || (!force && el.matches(PG_WHOLE))) return 'all';
+    const kids = [...box.children], R = pgRect;
+    let i = kids.findIndex((k) => R(k).bottom > lim + pgTol);
+    if (i < 0) return null;
+    let r = pgSplit(kids[i], lim, force && i === 0), from = i + 1;
+    if (r === 'all' || r === null) {
+      r = null; from = i;
+      const top = R(kids[i]).top; while (from > 0 && Math.abs(R(kids[from - 1]).top - top) < 2) from--; // misma fila de una grilla
+      while (from > 0 && kids[from - 1].matches(PG_KEEP)) from--;
+      if (from === 0) { if (!force) return 'all'; from = 1; } // la primera cosa de la hoja no se mueve (quedaría en un ciclo)
+    }
+    const rest = el.cloneNode(false); rest.removeAttribute('id');
+    // Una grilla (comidas de la minuta, meses del calendario) conserva el ancho de sus columnas en las dos hojas.
+    const gc = getComputedStyle(el); if (gc.display === 'grid') { el.style.gridTemplateColumns = gc.gridTemplateColumns; rest.style.gridTemplateColumns = gc.gridTemplateColumns; }
+    let rb = rest;
+    if (tbl) {
+      const cg = el.querySelector(':scope > colgroup'), shop = el.classList.contains('shop-t'); if (cg) rest.append(cg.cloneNode(true));
+      // Lista de compras: como en el PDF, la hoja siguiente no repite los títulos de las columnas (quedan ocultos, solo dan el
+      // ancho) sino el del tiempo de comida que continúa.
+      if (el.tHead) { const th = el.tHead.cloneNode(true); if (shop) th.classList.add('pg-ghost'); rest.append(th); }
+      rb = document.createElement('tbody'); rest.append(rb);
+      if (shop && !r && kids[from] && !kids[from].matches('.shop-g')) { const g = kids.slice(0, from).reverse().find((k) => k.matches('.shop-g')); if (g) rb.append(g.cloneNode(true)); }
+    }
+    if (r) rb.append(r);
+    kids.slice(from).forEach((k) => rb.append(k));
+    return rest;
+  }
+  function paginatePreview() {
+    const box = document.getElementById('minuta-preview'); pgTol = Math.max(0.2, parseFloat(box && box.style.getPropertyValue('--ps')) || 1);
+    document.querySelectorAll('#minuta-preview .pg-wrap').forEach((first) => {
+      let cur = first, n = 0;
+      while (cur && n++ < 40) {
+        const body = cur.querySelector('.pg-body'), br = body.getBoundingClientRect();
+        const rest = pgSplit(body, br.top + br.height, true);
+        if (!rest || rest === 'all') break;
+        const nw = cur.cloneNode(false), pg = cur.querySelector('.pg').cloneNode(false);
+        pg.append(rest, cur.querySelector('.pg-foot').cloneNode(true)); nw.append(pg); cur.after(nw); cur = nw;
+      }
+    });
+    // Número de cada hoja (solo las que se imprimen, como en el PDF) y, en el índice, la hoja de cada apartado.
+    const all = [...document.querySelectorAll('#minuta-preview .pg-wrap')], on = all.filter((w) => !w.closest('.mn-part.is-off'));
+    all.forEach((w) => { const i = on.indexOf(w), n = w.querySelector('.pg-n'), b = w.querySelector('.pg-back');
+      if (n) n.textContent = i < 0 ? 'No se imprime' : `${i + 1} / ${on.length}`; if (b) b.hidden = i < 1; });
+    document.querySelectorAll('#minuta-preview .pd-toc-pg').forEach((s) => {
+      const w = document.querySelector(`#minuta-preview .mn-part[data-part="${CSS.escape(s.dataset.k)}"] .pg-wrap`), i = on.indexOf(w);
+      s.textContent = i < 0 ? '' : String(i + 1);
+    });
+  }
+  function layoutPreviewSheets() { scalePreviewSheets(); fitPreviewSheets(); paginatePreview(); }
+  // Los cortes dependen de la letra: si Inter termina de cargar después de dibujar, se vuelve a dibujar la vista previa.
+  if (document.fonts) document.fonts.addEventListener('loadingdone', () => { if (document.getElementById('minuta-preview')) render(); });
   // ---- La planificación se descarga en PDF (hojas A4, texto real y seleccionable) ----
   // El generador de PDF (pdfmake) pesa ~2 MB: se carga solo al pulsar el botón, la primera vez.
   const PDF_LIBS = ['https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/pdfmake.min.js', 'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.7/vfs_fonts.js'];
@@ -6905,14 +6981,15 @@
 
     // 1 · Planificación: cada etapa con sus fechas, metas y objetivos
     const ds = docStages(a);
-    const planif = ds.length ? ds.map((x) => [{ unbreakable: x.objs.length <= 12, margin: [0, 0, 0, 12], stack: [
+    const planif = ds.length ? ds.map((x) => [{ unbreakable: stageWhole(x), margin: [0, 0, 0, 12], stack: [
       { table: { widths: [22, 'auto', '*'], body: [[{ text: `E${x.n}`, bold: true, color: '#fff', fillColor: '#111', alignment: 'center', fontSize: 9 }, { text: str(x.s.tipo), bold: true, fontSize: 11 }, { text: x.range, alignment: 'right', color: '#333', fontSize: 9, margin: [0, 1, 0, 0] }]] },
         layout: { hLineWidth: (k) => (k === 1 ? 1 : 0), vLineWidth: () => 0, hLineColor: () => DOC.acc, paddingLeft: (k) => (k ? 6 : 3), paddingRight: () => 3, paddingTop: () => 3, paddingBottom: () => 3 } },
       ...stageTables(x).map((tb, i) => infoTable(tb, i ? 4 : 6)),
       x.objs.length ? { ol: x.objs.map((o) => ({ text: o, margin: [0, 0, 0, 3] })), margin: [4, 5, 0, 0], fontSize: 9.5 } : empty('Sin objetivos definidos para esta etapa.'),
-    ] }, ...(x.qa && x.qa.length ? [{ text: 'Preguntas y respuestas', bold: true, fontSize: 10.5, color: DOC.accInk, margin: [0, 0, 0, 5] },
+    ] }, ...(x.qa && x.qa.length ? [
       // Cada pregunta va entera en una hoja, salvo que sea más larga que media hoja (entonces puede seguir en la siguiente).
-      ...x.qa.map((q, k) => ({ unbreakable: q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16), margin: [0, 0, 0, 7], stack: [{ text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
+      // El título «Preguntas y respuestas» va con la primera, para que no quede solo al pie de una hoja.
+      ...x.qa.map((q, k) => ({ unbreakable: qaWhole(q), margin: [0, 0, 0, 7], stack: [...(k ? [] : [{ text: 'Preguntas y respuestas', bold: true, fontSize: 10.5, color: DOC.accInk, margin: [0, 0, 0, 5] }]), { text: `${k + 1}. ${q.q || 'Pregunta'}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 2] },
         ...q.a.map((t) => ({ text: t, fontSize: 9, lineHeight: 1.2, margin: [0, 0, 0, 3] })),
         ...(q.t ? [infoTable({ head: q.t.head.map(String), rows: q.t.rows.map((r) => q.t.head.map((_, c) => String(r[c] == null ? '' : r[c]))) }, 2)] : [])] }))] : [])]).flat() : [empty('Aún no se han definido etapas en Plan › Planificación.')];
 
