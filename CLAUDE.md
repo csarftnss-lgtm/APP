@@ -43,7 +43,7 @@ Forma de trabajar con el usuario:
   Luego abre `http://localhost:8765/APP/`. Repite la copia después de cada edición (`rsync` no está instalado en el contenedor).
 - **Comparar con la versión publicada:** sirve `git archive HEAD` (antes del commit) en otro puerto (`mkdir -p $SCRATCH/site-old/APP && git archive HEAD | tar -x -C $SCRATCH/site-old/APP`, puerto 8766) y compara el texto de cada ruta (`#app` `innerText`); toda diferencia debe ser intencional.
 - **Ingreso:** la app pide usuario y clave. Para probar sin la clave, pon en localStorage `prepcoach-auth` con el valor de la constante `AUTH_HASH` de `js/app.js` y recarga. No copies ese valor en archivos nuevos.
-- **Rutas:** se guardan en localStorage `prepcoach-route` (`inicio` = selección de usuarios, `atleta` = resumen del atleta, `cuestionario`, `plan/req`, `plan/planif`, `plan/menu`, `plan/dist` (Distribución, dentro del Menú diario), `plan/minuta`, `plan/alimentos`, `seg`, `acceso`, `pg`). Fija la clave y recarga, o navega con `#/ruta`.
+- **Rutas:** se guardan en localStorage `prepcoach-route` (`inicio` = selección de usuarios, `atleta` = resumen del atleta, `cuestionario`, `plan/req`, `plan/planif`, `plan/menu`, `plan/dist` (Distribución, dentro del Menú diario), `plan/minuta`, `plan/alimentos`, `seg`, `acceso`, `pg` (resumen del usuario de Población general elegido), `pg/cuestionario`). Fija la clave y recarga, o navega con `#/ruta`.
 - **Importar un respaldo:** usa `setInputFiles('#json-input', archivo)` y luego confirma en `#modal-root .btn.primary`.
 - **Leer el estado:** está en IndexedDB `prepcoach`, store `kv`, clave `state`.
 - **PDF (pdfmake 0.2.7 desde cdnjs):**
@@ -94,11 +94,11 @@ Forma de trabajar con el usuario:
     - Avisos (`.callout`): fondo suave y un ícono al comienzo (`::before` con máscara SVG): neutro (i gris), `info` (i azul), `alert-callout` y `warn` (triángulo, fondo durazno) y `bad` (círculo, fondo magenta). No llevan ícono `.gd-banner` (ya tiene uno), `.callout-edit`, `.callout.row` ni `.callout.plain` (recuadro con campos, como «Gasto energético de los pasos diarios» en Requerimientos: con relleno propio en línea, el ícono tapaba el título). Para un aviso de color, usa estas clases en vez de `style="border-color:…"`.
   - Plan aprobado: fases 0 (prototipo del Panel), 1 (base en toda la app), 2 (cifras clave y encabezados), 3 (gráficos), 4 (pantallas) y 5 (PDF: planificación, minuta e informe) hechas.
 - **Barra superior:** nunca debe sacar la página de la pantalla.
-  - `#athlete-select` mide como máximo 240 px (190 hasta 1560 px y 160 hasta 1360 px); los nombres largos se cortan con «…». Su tamaño está en el CSS, no en línea.
+  - `#athlete-select` (y `#pg-select`, el de Población general) mide como máximo 240 px (190 hasta 1560 px y 160 hasta 1360 px); los nombres largos se cortan con «…». Su tamaño está en el CSS, no en línea.
   - Se compacta por etapas. Hasta 1560 px, «Salir» y la nube (`#gd-state`) quedan como íconos; la nube conserva el texto si pide activar, entrar o elegir datos. «Guardado» (texto en `.ss-t`; `setSaveState` también pone el `title`) solo aparece mientras guarda o si falla, con su texto: un punto verde suelto junto a la nube parecía decir que estaba al día. Hasta 1360 px se ocultan también el nombre de la app y todo texto de la nube. Desde 1100 px rigen las reglas de siempre.
   - Respaldo: `.mainnav` tiene `min-width: 0` y scroll propio, así que si algo no cabe se desplaza el menú y no la página.
   - Probado sin desbordes ni menú escondido de 1101 a 1940 px, con mouse y con pantalla táctil, y con la nube sin activar, al día y en conflicto.
-- `js/app.js` es una sola IIFE con toda la lógica, de unas 8.940 líneas.
+- `js/app.js` es una sola IIFE con toda la lógica, de unas 8.970 líneas.
 - `js/foods.js` define `window.SEED_FOODS` como `[name, porcion, gpp, kcal, p, c, g]` y, al final, `window.EXCHANGE_TABLES` (tablas de intercambio de porciones).
 - **Persistencia:**
   - El estado `S` vive en IndexedDB `prepcoach` → `kv` → `state`. Si falla, usa localStorage `prepcoach-state`.
@@ -125,7 +125,7 @@ Forma de trabajar con el usuario:
   - Las imágenes van dentro del JSON como data URL, así que un respaldo puede pesar varios MB.
 - **Estado:**
   - `S = { v, foods[], athletes[], activeId, recipes[], foodsSeedN, pg }`.
-  - `S.pg = { clients: [{ id, nombre, creado }], activeId }`: usuarios de Población general, aparte de los atletas.
+  - `S.pg = { clients: [{ id, nombre, creado, q }], activeId }`: usuarios de Población general, aparte de los atletas. `q` es su cuestionario inicial (la misma forma de `newQ`); `migrate` se lo agrega en blanco, sin bandera, a los usuarios que no lo tienen (con su nombre y `fechaInicio` = `creado`) y completa los campos que falten.
   - Cada atleta tiene `{ id, q, req, dayTypes[], activeDay, tracking:{config, weeks, daily}, ui, calendar, portal, planif, compras… }`.
 - **Migraciones:**
   - `migrate(s)` y `migrateAthlete(a)` se ejecutan al cargar y al importar.
@@ -134,7 +134,7 @@ Forma de trabajar con el usuario:
   - Todo cambio de estructura nuevo lleva su propia bandera y conserva los datos que ya existen.
 - **Helpers de UI:**
   - Campos enlazados: `I(path,{num,live,ph,cls,attrs,value})`, `SEL`, `D`, `TA`, `F`.
-  - En la ruta del campo, `@` apunta a `S`, `#` al estado transitorio `T`, y sin prefijo al atleta activo `A()`.
+  - En la ruta del campo, `@` apunta a `S`, `#` al estado transitorio `T`, `%` al usuario elegido de Población general (`pgActive()`) y sin prefijo al atleta activo `A()`.
   - Los botones usan `data-action="x"`, que llama a `actions.x`.
   - `commit()` guarda y vuelve a dibujar.
   - `live:true` vuelve a dibujar mientras se escribe.
@@ -320,8 +320,14 @@ Forma de trabajar con el usuario:
 - **Ingreso y selección de usuarios:**
   - El inicio de sesión usa usuario y clave provisorios (los conoce el usuario; la seguridad se verá después).
   - Tras ingresar se ve `viewSelect` (ruta `inicio`) con dos recuadros: Atletas (lista tipo tabla) y Población general.
-  - Elegir un atleta lleva a su resumen (`atleta`, `viewHome`). Elegir un usuario de Población general lleva a `pg` (en blanco por ahora).
+  - Elegir un atleta lleva a su resumen (`atleta`, `viewHome`). Elegir un usuario de Población general lleva a su resumen (`pg`, `viewPG`); crear uno, a su cuestionario.
   - El menú superior empieza con «Usuarios» para volver a la selección (`ATH_ROUTES` define los apartados del atleta).
+- **Población general** (pedido del usuario, diciembre de 2026: se arma de a poco, empezando por el cuestionario inicial):
+  - Menú superior: «Usuarios · Resumen · Cuestionario inicial» (`inPg` en `renderHeader`; activo por ruta exacta) y, a la derecha, el selector del usuario (`#pg-select`) y «+ Usuario» (`newPGClient`), como los de los atletas. Sin usuario elegido, una ruta `pg…` vuelve a `inicio`.
+  - Resumen (`viewPG`): saludo, barra del usuario activo («Cambiar de usuario», «Nuevo usuario») y la tarjeta «01 Cuestionario inicial» con su avance (`qProgress`, la misma del resumen del atleta). Los apartados que se sumen van como tarjetas nuevas.
+  - **Cuestionario inicial** (`pg/cuestionario`): el mismo de los atletas, con los mismos campos, índice, importación desde documento (con revisión, edición y Deshacer), imprimir y avance, y sus propios datos (`c.q`). Es el mismo código: `viewQ` toma de `qCtx()` de quién es (`o`, el atleta activo o el usuario elegido), el prefijo de sus campos (`p`: `''` o `%`) y su ruta (`r`); `toggleQDay`, `addSup`, `delSup`, `goQ` (va a la ruta de su enlace) y la importación (`qImpFile`, `qImpApply`, `qImpUndo`) usan lo mismo. Así, un cambio en el cuestionario vale para los dos; si se quiere que el de Población general difiera, se separa por `qCtx().pg`. Lo propio de los atletas no va en el de Población general: «Ir a requerimientos» y la tarjeta «Siguiente etapa: Plan». Los días de entrenamiento del cuestionario de Población general no se usan en otra parte (en el atleta, `weekPlan`).
+  - El nombre de un usuario es el de su cuestionario (`pgName`: `q.nombre` o, si está vacío, el `nombre` con que se creó, que no cambia).
+  - Se sincroniza en la nube con `root` (como todo `S.pg`, sin `activeId`). Probado con 2 equipos (emuladores): llega en ~1,6 s, cambios simultáneos en el mismo usuario se juntan y elegir otro usuario no escribe.
 - **Portal del cliente:** solo funciona dentro del artifact de Claude; en GitHub Pages está en modo local.
 
 ## 6. Cargar un atleta desde planillas (Drive)
