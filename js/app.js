@@ -2402,6 +2402,7 @@
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
     const view = curRoute + '|' + (A() ? A().id + '|' + A().ui.trackTab : '');
     if (T.wdDay && T.wdDay.v !== view) T.wdDay = null;
+    if (T.qUndo && (curRoute !== 'cuestionario' || !A() || A().id !== T.qUndo.aid)) T.qUndo = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     $('#app').innerHTML = html;
@@ -2718,10 +2719,430 @@
   }
 
   // =====================================================================
+  // Cuestionario — importar desde el documento del cliente (.docx)
+  // =====================================================================
+  // El cliente responde el mismo cuestionario en un documento de Google; el coach lo descarga como Word (.docx) y la app
+  // lo lee aquí, en el navegador (no se envía a ningún lado). Cada pregunta se reconoce por su texto, no por su posición,
+  // y cada respuesta se lleva al formato de la app (1,64 m → 164 cm, «mujer» → Femenino…). Antes de guardar, una
+  // revisión (T.qImp, transitorio) muestra qué queda en cada campo. Sin datos nuevos: llena los mismos campos de a.q.
+  const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  // Un .docx es un ZIP: busca el archivo en el directorio central y lo descomprime con DecompressionStream.
+  async function zipText(buf, name) {
+    const u8 = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
+    let e = -1;
+    for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+    if (e < 0) throw new Error('zip');
+    let off = dv.getUint32(e + 16, true);
+    for (let k = dv.getUint16(e + 10, true); k > 0; k--) {
+      if (dv.getUint32(off, true) !== 0x02014b50) throw new Error('zip');
+      const method = dv.getUint16(off + 10, true), size = dv.getUint32(off + 20, true), nl = dv.getUint16(off + 28, true);
+      const lo = dv.getUint32(off + 42, true), fname = dec.decode(u8.subarray(off + 46, off + 46 + nl));
+      if (fname === name) {
+        const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = u8.subarray(start, start + size);
+        if (method === 0) return dec.decode(data);
+        if (method !== 8) throw new Error('zip');
+        return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      }
+      off += 46 + nl + dv.getUint16(off + 30, true) + dv.getUint16(off + 32, true);
+    }
+    return null;
+  }
+  // Tablas del documento: [[celda]] con t = el texto sin las opciones (viñetas), all = todo el texto, opts = las opciones
+  // y mark = la opción marcada con un formato distinto al de las demás (resaltado, negrita…), si el cliente marcó así.
+  function docxTables(xml) {
+    const d = new DOMParser().parseFromString(xml, 'application/xml');
+    if (d.getElementsByTagName('parsererror').length) throw new Error('xml');
+    const isW = (el, t) => el.namespaceURI === W_NS && el.localName === t;
+    const kids = (el, t) => [...el.children].filter((c) => isW(c, t));
+    const desc = (el, t) => [...el.getElementsByTagNameNS(W_NS, t)];
+    const inCell = (el) => { for (let p = el.parentElement; p; p = p.parentElement) if (isW(p, 'tc')) return true; return false; };
+    const pText = (p) => { let s = ''; const walk = (n) => { for (const c of n.children) { if (isW(c, 't')) s += c.textContent; else if (isW(c, 'tab')) s += ' '; else if (isW(c, 'br') || isW(c, 'cr')) s += '\n'; else if (!isW(c, 'p') && !isW(c, 'rPr') && !isW(c, 'pPr')) walk(c); } }; walk(p); return s; };
+    const sig = (p) => desc(p, 'rPr').map((r) => ['highlight', 'shd', 'b', 'u', 'color'].map((k) => { const x = kids(r, k)[0]; if (!x) return ''; const v = (k === 'shd' ? x.getAttributeNS(W_NS, 'fill') : x.getAttributeNS(W_NS, 'val')) || (k === 'shd' ? '' : '1'); return !v || /^(none|auto|0|false|ffffff|000000)$/i.test(v) ? '' : k + v; }).join('')).find(Boolean) || '';
+    const clean = (ls) => ls.join('\n').replace(/[ \t\u00a0]+\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+    const cell = (tc) => {
+      const ls = desc(tc, 'p').map((p) => ({ t: pText(p), li: desc(p, 'numPr').length > 0, sig: sig(p) }));
+      const opts = ls.filter((l) => l.li && l.t.trim());
+      let mark = '';
+      if (opts.length > 1) { const c = {}; opts.forEach((o) => { c[o.sig] = (c[o.sig] || 0) + 1; }); const top = Math.max(...Object.values(c)); const maj = (c[''] || 0) === top ? '' : Object.keys(c).find((s) => c[s] === top); const odd = opts.filter((o) => o.sig !== maj); if (odd.length === 1 && odd[0].sig) mark = odd[0].t.trim(); }
+      return { t: clean(ls.filter((l) => !l.li).map((l) => l.t)), all: clean(ls.map((l) => l.t)), opts: opts.map((o) => o.t.trim()), mark };
+    };
+    return desc(d, 'tbl').filter((t) => !inCell(t)).map((t) => kids(t, 'tr').map((tr) => kids(tr, 'tc').map(cell)));
+  }
+  const qiN = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
+  const QI_MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const QI_NO = /^(no|nop|ninguno|ninguna|nada|-+|x|—|descanso|libre|off|no entreno|no entrena|sin entreno)$/;
+  const QI_NIVEL = ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)'];
+  const QI_PESO = ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable'];
+  const qiR = (v, st = 'ok', note = '', show) => ({ v, st, note, show: show ?? (Array.isArray(v) ? v.join(' · ') : String(v ?? '')) });
+  // Respuestas → formato de la app. Cada una devuelve { v, st: ok | adj (ajustada) | bad (revisar), note, show }.
+  const QI_CONV = {
+    text: (s) => qiR(s),
+    date(s) {
+      const t = qiN(s); let m = String(s).match(/(\d{4})-(\d{2})-(\d{2})/), y, mo, da;
+      if (m) return qiR(m[0], 'ok', '', fmtDate(m[0]));
+      if ((m = String(s).match(/(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{2,4})/))) { da = +m[1]; mo = +m[2]; y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; }
+      else if ((m = t.match(/(\d{1,2}) (?:de )?([a-z]+)(?: (?:de |del )?(\d{4}))?/))) { const k = m[2].startsWith('set') ? 8 : QI_MESES.indexOf(m[2].slice(0, 3)); if (k < 0) return qiR('', 'bad', 'No se entendió la fecha: queda la de la app.'); da = +m[1]; mo = k + 1; y = m[3] ? +m[3] : new Date().getFullYear(); }
+      else return qiR('', 'bad', 'No se entendió la fecha: queda la de la app.');
+      const iso = `${y}-${pad(mo)}-${pad(da)}`; if (!parseISO(iso) || mo > 12 || da > 31) return qiR('', 'bad', 'No se entendió la fecha: queda la de la app.');
+      return qiR(iso, /\d{1,2}\s*[/.-]\s*\d{1,2}\s*[/.-]\s*\d{4}/.test(s) ? 'ok' : 'adj', `Fecha escrita → ${fmtDate(iso)}`, fmtDate(iso));
+    },
+    num(s, unit = /kg|kgs|kilos?|anos|años|%|cm|\/ ?10|de 10|aprox\w*/gi) {
+      const m = String(s).match(/\d+(?:[.,]\d+)?/); if (!m) return qiR('', 'bad', 'No tiene un número.');
+      const rest = String(s).replace(m[0], '').replace(unit, '').replace(/[()\s.,;:-]+/g, ' ').trim();
+      return qiR(m[0], rest ? 'adj' : 'ok', rest ? `Se quitó «${rest}»` : '');
+    },
+    altura(s) {
+      const m = String(s).match(/\d+(?:[.,]\d+)?/); if (!m) return qiR('', 'bad', 'No tiene un número.');
+      const n = parseFloat(m[0].replace(',', '.'));
+      if (n > 0 && n < 3) { const cm = String(Math.round(n * 100)); return qiR(cm, 'adj', `${m[0]} m → ${cm} cm`); }
+      return QI_CONV.num(s, /cm|cms|mts?|metros?/gi);
+    },
+    sexo(s) {
+      const t = qiN(s); const v = /^(m|masc\w*|hombre|varon|h)\b/.test(t) ? 'Masculino' : /^(f|fem\w*|mujer|m u j e r)\b/.test(t) ? 'Femenino' : '';
+      if (!v) return qiR('', 'bad', 'No se reconoce: elige el sexo en el cuestionario.');
+      return qiR(v, String(s).trim() === v ? 'ok' : 'adj', String(s).trim() === v ? '' : `«${s.trim()}» → ${v}`);
+    },
+    pasos(s) {
+      const t = qiN(s), nums = t.match(/\d+(?:[.,]\d+)*/g) || [];
+      if (!nums.length) return qiR('', 'bad', 'No tiene un número.');
+      if (nums.length > 1) return qiR(String(s).trim());
+      let n = parseFloat(nums[0].replace(/[.,](?=\d{3}\b)/g, '').replace(',', '.'));
+      if (/\bmil\b|\d\s*k\b/.test(t) || n < 100) n *= 1000;
+      const v = Math.round(n).toLocaleString('es-CL');
+      return qiR(v, v === String(s).trim() ? 'ok' : 'adj', v === String(s).trim() ? '' : `«${s.trim()}» → ${v}`);
+    },
+    nivel(s) {
+      const t = qiN(s), o = QI_NIVEL;
+      const v = /principiante|novato|inicio|empezando/.test(t) ? o[0] : /intermedio/.test(t) ? o[1] : /avanzado/.test(t) ? o[2] : '';
+      if (!v) return qiR('', 'bad', 'No se reconoce: elige el nivel en el cuestionario.');
+      return qiR(v, qiN(v) === t ? 'ok' : 'adj', qiN(v) === t ? '' : `«${s.trim()}» → ${v.replace(/ \(.*/, '')}`, v.replace(/ \(.*/, ''));
+    },
+    motivo(s) {
+      const t = qiN(s), v = [];
+      if (/grasa|bajar|perder|definir|adelgaz|deficit/.test(t)) v.push('Pérdida de grasa');
+      if (/musculo|muscular|masa|volumen|ganar|hipertrof/.test(t)) v.push('Aumento de masa muscular');
+      const exact = v.length === 1 && qiN(v[0]) === t;
+      if (!v.length) return qiR({ m: [], d: s.trim() }, 'bad', 'No se reconoce la casilla: el texto queda como detalle.', s.trim());
+      return qiR({ m: v, d: exact ? '' : s.trim() }, exact ? 'ok' : 'adj', exact ? '' : `Casilla «${v.join('» y «')}»; el texto queda como detalle.`, v.join(' · '));
+    },
+    pesoCambio(s) {
+      const t = qiN(s), hits = [[/ganando|subiendo|aument|subi\b|gane\b/, 'Estoy ganando peso'], [/perdiendo|bajando|baje\b|disminu/, 'Estoy perdiendo peso'], [/estable|igual|mantengo|mismo|manten/, 'He estado estable']]
+        .map(([re, o]) => { const m = t.match(re); return m ? [m.index, o] : null; }).filter(Boolean).sort((x, y) => x[0] - y[0]);
+      if (!hits.length) return qiR({ o: '', d: s.trim() }, 'bad', 'No se reconoce la opción: el texto queda como comentario.', s.trim());
+      const v = hits[0][1], exact = qiN(v) === t;
+      return qiR({ o: v, d: exact ? '' : s.trim() }, exact ? 'ok' : 'adj', exact ? '' : `Opción «${v}»; el texto queda como comentario.`, v);
+    },
+    sup(s) {
+      const t = qiN(s);
+      if (/^(no|ninguno|ninguna|nada)( tomo| consumo| uso)?( ningun)?( suplementos?)?$/.test(t)) return qiR([], 'ok', 'Sin suplementos.', 'Ninguno');
+      const ls = String(s).split(/\n|;/).map((x) => x.trim()).filter(Boolean);
+      return qiR(ls, 'adj', `${ls.length === 1 ? 'Quedó en «Cuál»' : `Cada línea es un suplemento (${ls.length}), en «Cuál»`}: revisa día, horario, cantidad y marca.`, ls.join('\n'));
+    },
+    consume(s) {
+      const raw = String(s || '').trim(), t = qiN(raw);
+      if (!t) return qiR('', 'empty');
+      const lead = t.match(/^(si|s|no|n|a veces|aveces|a vece|ocasional\w*|mo|bo|nop)\b\s*(.*)$/);
+      if (!lead) return qiR('', 'bad', `«${raw}» no es Sí, No ni A veces: queda en Frecuencia.`, '—');
+      const k = lead[1], rest = lead[2], v = /^(si|s)$/.test(k) ? 'Sí' : /^(no|n|nop)$/.test(k) ? 'No' : /^(mo|bo)$/.test(k) ? 'No' : 'A veces';
+      const typo = /^(mo|bo)$/.test(k) || k === 'aveces' || k === 'a vece';
+      return qiR(v, rest ? 'adj' : typo ? 'adj' : 'ok', rest ? `«${raw}»: el resto pasó a Frecuencia.` : typo ? `«${raw}» se leyó como «${v}»` : '');
+    },
+  };
+  // Preguntas del documento: [sección, inicio del texto de la pregunta, etiqueta, campo, tipo].
+  const QI_FIELDS = [
+    ['q-datos', 'fecha de inicio', 'Fecha de inicio', 'fechaInicio', 'date'], ['q-datos', 'nombre', 'Nombre', 'nombre', 'text'],
+    ['q-datos', 'edad', 'Edad', 'edad', 'num'], ['q-datos', 'sexo', 'Sexo', 'sexo', 'sexo'], ['q-datos', 'altura', 'Altura (cm)', 'altura', 'altura'],
+    ['q-datos', 'peso', 'Peso (kg)', 'peso', 'num'], ['q-datos', '% graso', '% Graso', 'grasa', 'num'], ['q-datos', 'cantidad de masa muscular', 'Masa muscular (kg)', 'masaMuscular', 'num'],
+    ['q-datos', 'ocupacion', 'Ocupación', 'ocupacion', 'text'], ['q-datos', 'horas de sueno', 'Horas de sueño', 'sueno', 'text'], ['q-datos', 'nivel de estres', 'Estrés (1-10)', 'estres', 'num'],
+    ['q-obj', 'motivo de la consulta', 'Motivo de la consulta', 'motivo', 'motivo'], ['q-obj', 'tu peso ha cambiado', '¿Cambió su peso en 3 meses?', 'pesoCambio', 'pesoCambio'],
+    ['q-sup', 'suplementos que consumes', 'Suplementos', 'suplementos', 'sup'],
+    ['q-act', 'cantidad de pasos', 'Pasos diarios', 'pasos', 'pasos'], ['q-act', 'como describirias tu nivel', 'Nivel de entrenamiento', 'nivel', 'nivel'],
+    ...Q_PERI.map(([k, l]) => ['q-peri', qiN(l).slice(0, 26), l, 'peri.' + k, 'text']),
+    ...Q_TEND.map(([k, l]) => ['q-tend', qiN(l).slice(0, 26), l, 'tend.' + k, 'text']),
+  ];
+  const qiGet = (q, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), q);
+  const qiSet = (q, path, v) => { const ks = path.split('.'), last = ks.pop(); const o = ks.reduce((x, k) => (x[k] = isPlain(x[k]) ? x[k] : {}), q); o[last] = v; };
+  // Arma la revisión: un ítem por campo, con lo que dice el documento (raw), lo que queda en la app (r), lo que ya tiene
+  // la app (cur) y cómo se aplica (apply). Las tablas (semana, recordatorio, frecuencia) son un ítem cada una.
+  function qImpBuild(a, tables, file) {
+    const q = a.q, items = [], extra = [], used = new Set();
+    const add = (it) => { it.has = it.cur !== '' && it.cur != null && it.k !== 'fechaInicio'; it.same = it.has && qiN(it.cur) === qiN(it.r.show); items.push(it); };
+    const rows = tables.flatMap((t, ti) => t.map((cs, ri) => ({ cs, id: ti + ':' + ri, ti })));
+    // Preguntas de una respuesta
+    const free = QI_FIELDS.slice();
+    rows.forEach((row) => {
+      const cs = row.cs; if (cs.length < 2) return;
+      const lab = qiN(cs[0].t || cs[0].all); if (!lab) return;
+      const fi = free.findIndex((f) => lab.startsWith(f[1]) || (lab.length >= 14 && f[1].startsWith(lab)));
+      if (fi < 0) return;
+      const [sec, , label, path, type] = free.splice(fi, 1)[0]; used.add(row.id);
+      let raw = cs.slice(1).map((c) => c.all).filter(Boolean).join('\n'), marked = false;
+      if (!raw && cs[0].mark) { raw = cs[0].mark; marked = true; }
+      const r = raw ? QI_CONV[type](raw) : qiR('', 'empty');
+      if (marked && r.st !== 'bad') { r.st = 'adj'; r.note = 'Opción marcada en el documento (no escrita).'; }
+      const curOf = { motivo: () => [...(q.motivo || []), q.motivoDetalle].filter(Boolean).join(' · '), pesoCambio: () => [q.pesoCambio, q.pesoCambioDetalle].filter(Boolean).join(' · '),
+        suplementos: () => (q.suplementos || []).map((x) => x.cual).filter(Boolean).join('\n'), fechaInicio: () => fmtDate(q.fechaInicio), nivel: () => String(q.nivel || '').replace(/ \(.*/, '') };
+      add({ k: path, type, sec, lab: label, raw, r, cur: curOf[path] ? curOf[path]() : String(qiGet(q, path) ?? '') });
+    });
+    // Semana de entrenamiento
+    const wi = rows.findIndex((x) => x.cs.length >= 8 && qiN(x.cs[1].t) === 'lunes');
+    if (wi >= 0) {
+      const sem = {}, rawRows = [];
+      rows.slice(wi + 1).filter((x) => x.ti === rows[wi].ti).forEach((x) => {
+        const lab = qiN(x.cs[0].t), wr = Q_WEEK_ROWS.find(([, l]) => lab.startsWith(qiN(l).slice(0, 18)));
+        if (!wr) return; used.add(x.id); sem[wr[0]] = {}; rawRows.push(wr);
+        x.cs.slice(1, 8).forEach((c, d) => { if (c.all) sem[wr[0]][d] = c.all; });
+      });
+      used.add(rows[wi].id);
+      const any = Object.values(sem).some((o) => Object.keys(o).length);
+      const tipos = sem.tipo || {}, on = [], restW = [];
+      for (let d = 0; d < 7; d++) { const t = qiN(tipos[d]); if (t && !QI_NO.test(t) && !/^descanso/.test(t)) on.push(d); else if (tipos[d]) restW.push(`«${String(tipos[d]).trim()}»`); }
+      const curSem = Object.values(q.semana || {}).some((o) => isPlain(o) && Object.values(o).some(Boolean));
+      add({ k: 'semana', type: 'week', sec: 'q-act', lab: 'Semana de entrenamiento', grid: 'week', raw: any ? 'tabla' : '', sem, r: any ? qiR(sem, 'ok', '', JSON.stringify(sem)) : qiR('', 'empty'),
+        cur: curSem ? JSON.stringify(q.semana) : '' });
+      if (Object.keys(tipos).length) {
+        const show = on.length ? on.map((d) => DOW_S[d]).join(' · ') : 'Ninguno';
+        add({ k: 'diasEntreno', type: 'days', sec: 'q-act', lab: 'Días de entrenamiento', raw: WEEK.map((w, d) => `${DOW_S[d]}: ${tipos[d] || '—'}`).join(' · '), on,
+          r: qiR(on, restW.length ? 'adj' : 'ok', restW.length ? `${[...new Set(restW)].join(', ').replace(/, ([^,]*)$/, ' y $1')} se leyeron como descanso.` : '', show),
+          cur: (q.diasEntreno || []).length ? q.diasEntreno.slice().sort().map((d) => DOW_S[d]).join(' · ') : '' });
+      }
+    }
+    // Recordatorio de 24 h
+    const ri = rows.findIndex((x) => x.cs.length >= 4 && qiN(x.cs[0].t) === 'comida' && qiN(x.cs[1].t).startsWith('horario'));
+    if (ri >= 0) {
+      used.add(rows[ri].id);
+      const rec = rows.slice(ri + 1).filter((x) => x.ti === rows[ri].ti && x.cs.length >= 4).map((x) => { used.add(x.id); return { comida: x.cs[0].all, horario: x.cs[1].all, ej1: x.cs[2].all, ej2: x.cs[3].all }; });
+      const any = rec.some((x) => x.horario || x.ej1 || x.ej2);
+      add({ k: 'rec', type: 'rec', sec: 'q-rec', lab: 'Recordatorio de 24 h', grid: 'rec', rec, raw: any ? 'tabla' : '', r: any ? qiR(rec, 'ok', '', JSON.stringify(rec)) : qiR('', 'empty'),
+        cur: (q.rec || []).some((x) => x.horario || x.ej1 || x.ej2) ? JSON.stringify(q.rec) : '' });
+    }
+    // Frecuencia de consumo
+    const fi0 = rows.findIndex((x) => qiN((x.cs[0] || {}).t) === 'alimento' && x.cs.length >= 3);
+    if (fi0 >= 0) {
+      used.add(rows[fi0].id);
+      const foods = [...Q_FREC_L, ...Q_FREC_R], frec = [];
+      rows.slice(fi0 + 1).filter((x) => x.ti === rows[fi0].ti).forEach((x) => {
+        used.add(x.id);
+        for (let i = 0; i + 2 < x.cs.length + 0 && i < x.cs.length; i += 3) {
+          const nm = qiN(x.cs[i].t); if (!nm) continue;
+          const f = foods.find((g) => nm.startsWith(qiN(g).slice(0, 12)) || qiN(g).startsWith(nm));
+          const c = (x.cs[i + 1] || {}).all || '', fr = (x.cs[i + 2] || {}).all || '';
+          if (!f) { if (c || fr) extra.push({ lab: x.cs[i].t, raw: [c, fr].filter(Boolean).join(' · ') }); continue; }
+          const r = QI_CONV.consume(c), rest = /el resto/.test(r.note) ? c.replace(/^\s*(s[ií]|no|a ?veces)\s*[,.;:-]?\s*/i, '') : r.st === 'bad' ? c : '';
+          const fq = [rest, fr].filter(Boolean).join(' · ');
+          frec.push({ f, c, fr, r, frec: fq, e: { v: r.v || '', frec: fq } });
+        }
+      });
+      const any = frec.some((x) => x.c || x.fr), att = frec.filter((x) => x.r.st === 'adj' || x.r.st === 'bad');
+      frec.forEach((x) => { x.o0 = qiCanon(x.e); });
+      add({ k: 'frec', type: 'frec', sec: 'q-frec', lab: 'Frecuencia de consumo', grid: 'frec', frec, raw: any ? 'tabla' : '',
+        r: any ? qiR(frec, att.some((x) => x.r.st === 'bad') ? 'bad' : att.length ? 'adj' : 'ok', att.length ? `${att.length} ${att.length === 1 ? 'respuesta ajustada' : 'respuestas ajustadas o para revisar'}` : '', JSON.stringify(frec.map((x) => [x.r.v, x.frec]))) : qiR('', 'empty'),
+        cur: Object.values(q.frec || {}).some((o) => o && (o.consume || o.frec)) ? JSON.stringify(q.frec) : '' });
+    }
+    // Texto que no corresponde a ninguna pregunta (filas que agregó el cliente…)
+    rows.forEach((row) => {
+      if (used.has(row.id) || row.cs.length < 2) return;
+      const lab = row.cs[0].t || row.cs[0].all, ans = row.cs.slice(1).map((c) => c.all).filter(Boolean).join(' · '), n = qiN(lab);
+      if (!ans || /^(aclaracion|instrucciones)/.test(n)) return;
+      extra.push({ lab, raw: ans });
+    });
+    // Copia editable de cada respuesta (e), con la forma del cuestionario; o0 = cómo se leyó, para saber si se editó.
+    items.forEach((it) => { it.e = it.r.st === 'empty' || it.type === 'frec' ? null : qiE(it); it.o0 = qiCanon(it.e); });
+    const nm = (items.find((x) => x.k === 'nombre') || {}).r;
+    return { aid: a.id, file, items, extra, docName: nm && nm.v ? nm.v : '', pick: {}, filter: 'all' };
+  }
+  // Respuesta editable en la revisión: la misma forma que usa el cuestionario.
+  function qiE(it) {
+    const v = it.r.v;
+    switch (it.type) {
+      case 'motivo': return { m: [...((v && v.m) || [])], d: (v && v.d) || '' };
+      case 'pesoCambio': return { o: (v && v.o) || '', d: (v && v.d) || '' };
+      case 'sup': return { list: (v || []).map((c) => ({ cual: c, dia: '', horario: '', cantidad: '', marca: '' })) };
+      case 'days': return { on: (it.on || []).slice() };
+      case 'week': return { sem: JSON.parse(JSON.stringify(it.sem)) };
+      case 'rec': return { rec: it.rec.map((x) => ({ ...x })) };
+      default: return { v: v == null ? '' : String(v) };
+    }
+  }
+  // Para comparar: sin textos vacíos ni espacios sobrantes (un campo que se tocó y quedó igual no cuenta como editado).
+  function qiCanon(v) {
+    const c = (x) => {
+      if (typeof x === 'string') return x.trim() || undefined;
+      if (Array.isArray(x)) return x.map(c);
+      if (isPlain(x)) { const o = {}; Object.keys(x).sort().forEach((k) => { const y = c(x[k]); if (y !== undefined) o[k] = y; }); return Object.keys(o).length ? o : undefined; }
+      return x;
+    };
+    return JSON.stringify(c(v)) || '';
+  }
+  const qiRowSt = (x) => (qiCanon(x.e) !== x.o0 ? 'edit' : x.r.st);
+  const qiEdited = (it) => (it.type === 'frec' ? it.frec.some((x) => qiRowSt(x) === 'edit') : !!it.e && qiCanon(it.e) !== it.o0);
+  // Estado que se ve: el de la lectura o «Editada» si se corrigió en la revisión (en la frecuencia, según sus filas).
+  function qiSt(it) {
+    if (it.r.st === 'empty') return 'empty';
+    if (it.type === 'frec') { const s = it.frec.map(qiRowSt); return s.includes('bad') ? 'bad' : s.includes('adj') ? 'adj' : s.includes('edit') ? 'edit' : 'ok'; }
+    return qiEdited(it) ? 'edit' : it.r.st;
+  }
+  // Escribe en el cuestionario lo que quedó en la revisión (lo leído o lo editado).
+  function qiApply(qq, it) {
+    const e = it.e, blank = () => ({ cual: '', dia: '', horario: '', cantidad: '', marca: '' });
+    switch (it.type) {
+      case 'motivo': qq.motivo = e.m.slice(); qq.motivoDetalle = e.d; break;
+      case 'pesoCambio': qq.pesoCambio = e.o; qq.pesoCambioDetalle = e.d; break;
+      case 'sup': { const l = e.list.filter((x) => x && Object.values(x).some((y) => String(y || '').trim())).map((x) => ({ ...blank(), ...x })); qq.suplementos = l.length ? l : [blank()]; break; }
+      case 'days': qq.diasEntreno = e.on.slice().sort((x, y) => x - y); break;
+      case 'week': qq.semana = JSON.parse(JSON.stringify(e.sem)); break;
+      case 'rec': e.rec.forEach((x, i) => { qq.rec[i] = { comida: x.comida || (qq.rec[i] || {}).comida || Q_REC[i] || 'Otra comida', horario: x.horario || '', ej1: x.ej1 || '', ej2: x.ej2 || '' }; }); break;
+      case 'frec': it.frec.forEach((x) => { if (x.e.v || x.e.frec) qq.frec[slug(x.f)] = { consume: x.e.v, frec: x.e.frec }; }); break;
+      default: qiSet(qq, it.k, e.v);
+    }
+  }
+  // Qué se usa en un campo que ya tiene datos: el del documento o el de la app (por defecto, el de la app).
+  const qiPick = (X, it) => X.pick[it.k] || 'app';
+  // Se escribe si hay respuesta, no es igual a la de la app, no se eligió mantener la de la app y no quedó en blanco.
+  const qiWill = (X, it) => it.r.st !== 'empty' && !it.same && (!it.has || qiPick(X, it) === 'doc') && (it.type === 'frec' || qiCanon(it.e) !== '');
+  async function qImpFile(f) {
+    try {
+      const xml = await zipText(await f.arrayBuffer(), 'word/document.xml'); if (!xml) throw new Error('doc');
+      const X = qImpBuild(A(), docxTables(xml), f.name);
+      if (X.items.filter((it) => it.r.st !== 'empty').length < 3) { toast('No encontré las preguntas del cuestionario en este documento.'); return; }
+      T.qImp = X; render(); window.scrollTo(0, 0);
+    } catch { toast('No pude leer el archivo. Descárgalo desde Google Docs como Microsoft Word (.docx) y vuelve a intentarlo.'); }
+  }
+  const QI_PILL = { ok: '<span class="pill ok">Tal cual</span>', adj: '<span class="pill warn">Ajustada</span>', bad: '<span class="pill bad">Revisar</span>', edit: '<span class="pill qi-edit">Editada</span>', empty: '<span class="pill qi-none">Sin respuesta</span>' };
+  const QI_UNIT = { edad: 'años', altura: 'cm', peso: 'kg', grasa: '%', masaMuscular: 'kg' };
+  // Campo para corregir una respuesta en la revisión, con el mismo tipo de campo del cuestionario. Se enlaza a la copia
+  // editable (#qImp.items.<i>.e): nada llega al atleta hasta «Completar el cuestionario».
+  function qiEditor(it, i) {
+    const b = `#qImp.items.${i}.e`, e = it.e, al = (s) => `aria-label="${esc(s)}"`;
+    const chk = (path, opts) => `<div class="chips qi-chips">${opts.map((o) => `<label class="chip"><input type="checkbox" data-bind="${path}" data-multi value="${esc(o)}" ${(getP(path) || []).includes(o) ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
+    switch (it.type) {
+      case 'sexo': return SEL(b + '.v', [['', 'Seleccionar'], 'Masculino', 'Femenino'], { attrs: al(it.lab) });
+      case 'nivel': return SEL(b + '.v', [['', 'Seleccionar'], ...QI_NIVEL.map((o) => [o, o.replace(/ \(.*/, '')])], { attrs: al(it.lab) });
+      case 'date': return D(b + '.v');
+      case 'motivo': return chk(b + '.m', ['Pérdida de grasa', 'Aumento de masa muscular']) + TA(b + '.d', { rows: 2, ph: 'Detalle del objetivo', attrs: 'data-live aria-label="Detalle del objetivo"' });
+      case 'pesoCambio': return SEL(b + '.o', [['', 'Seleccionar'], ...QI_PESO], { attrs: al(it.lab) }) + TA(b + '.d', { rows: 2, ph: 'Comentario', attrs: 'data-live aria-label="Comentario"' });
+      case 'days': return `<div class="qi-days" role="group" aria-label="Días de entrenamiento">${DOW_S.map((d, k) => { const on = e.on.includes(k); return `<button type="button" class="${on ? 'on' : ''}" data-action="qImpDay" data-k="${it.k}" data-d="${k}" aria-pressed="${on}" title="${WEEK[k]}: ${on ? 'Entrenamiento' : 'Descanso'}. Toca para cambiar">${d}</button>`; }).join('')}</div>
+        <div class="hint">${e.on.length ? `${e.on.length} de entrenamiento y ${7 - e.on.length} de descanso` : 'Todos los días quedan de descanso'}</div>`;
+      case 'sup': return `<div class="qi-sups">${e.list.map((x, j) => `<div class="qi-sup">
+          <div class="qi-sup-h">${I(`${b}.list.${j}.cual`, { live: true, ph: 'Cuál', attrs: `aria-label="Suplemento ${j + 1}: cuál"` })}<button type="button" class="btn sm ghost icon" data-action="qImpSup" data-k="${it.k}" data-j="${j}" title="Quitar este suplemento" aria-label="Quitar el suplemento ${j + 1}">${ic('x', 14)}</button></div>
+          <div class="qi-sup-g">${[['dia', 'Qué día'], ['horario', 'Horario'], ['cantidad', 'Cantidad'], ['marca', 'Marca']].map(([k, l]) => I(`${b}.list.${j}.${k}`, { live: true, ph: l, attrs: `aria-label="Suplemento ${j + 1}: ${l.toLowerCase()}"` })).join('')}</div></div>`).join('')}
+        ${e.list.length ? '' : '<div class="small muted">Sin suplementos.</div>'}
+        <button type="button" class="btn xs" data-action="qImpSup" data-k="${it.k}">${ic('plus', 13)} Agregar suplemento</button></div>`;
+      default: {
+        if (/^(peri|tend)\./.test(it.k) || it.k === 'ocupacion') return TA(b + '.v', { rows: 2, attrs: `data-live ${al(it.lab)}` });
+        const f = I(b + '.v', { live: true, attrs: al(it.lab) });
+        return QI_UNIT[it.k] ? suffix(f, QI_UNIT[it.k]) : f;
+      }
+    }
+  }
+  function qImpView(a) {
+    const X = T.qImp, q = a.q, its = X.items, f = X.filter;
+    const st = new Map(its.map((it) => [it, qiSt(it)]));
+    const cnt = (k) => its.filter((it) => st.get(it) === k).length;
+    const cfs = its.filter((it) => it.has && !it.same && it.r.st !== 'empty');
+    const will = its.filter((it) => qiWill(X, it)), kept = cfs.filter((it) => qiPick(X, it) !== 'doc').length;
+    const nEd = will.filter((it) => st.get(it) === 'edit' || (it.type === 'frec' && qiEdited(it))).length;
+    // El filtro usa cómo se leyó cada respuesta (no si ya se editó): así una fila no desaparece mientras se corrige.
+    const att = (it) => it.r.st === 'adj' || it.r.st === 'bad';
+    const show = (it) => f === 'all' || (f === 'att' ? att(it) : it.has && !it.same && it.r.st !== 'empty');
+    const isKept = (it) => it.has && !it.same && qiPick(X, it) !== 'doc';
+    const canEd = (it) => it.r.st !== 'empty' && !it.same && !isKept(it);
+    const isOpen = (it) => canEd(it) && (it.open || att(it));
+    const docTxt = (s) => (s ? `<div class="qi-raw">${esc(s)}</div>` : '<span class="muted">—</span>');
+    const edNote = (k, lab) => `<div class="qi-note edit">Editada por ti · <button type="button" class="qi-reset" data-action="qImpReset" data-k="${k}" aria-label="Volver a lo que se leyó del documento: ${esc(lab)}">volver a lo leído</button></div>`;
+    const note = (it) => (it.e && qiEdited(it) && !it.grid ? edNote(it.k, it.lab) : it.r.note ? `<div class="qi-note ${it.r.st}">${esc(it.r.note)}</div>` : '');
+    const cfBox = (it) => {
+      if (!it.has || it.same || it.r.st === 'empty') return it.same ? '<div class="qi-note">Igual a lo que ya tiene la app.</div>' : '';
+      const p = qiPick(X, it);
+      return `<div class="qi-cf"><span class="qi-cf-l">La app ya tiene: <b>${it.grid ? 'datos en la tabla' : esc(it.cur)}</b></span><div class="seg sm">${[['app', 'Mantener'], ['doc', 'Usar el documento']].map(([v, l]) => `<button type="button" class="${p === v ? 'active' : ''}" data-action="qImpPick" data-k="${it.k}" data-v="${v}" aria-pressed="${p === v}">${l}</button>`).join('')}</div></div>`;
+    };
+    const pen = (it) => `<button type="button" class="btn sm ghost icon qi-pen" data-action="qImpEdit" data-k="${it.k}" title="Editar esta respuesta" aria-label="Editar: ${esc(it.lab)}">${ic('edit', 14)}</button>`;
+    const val = (it) => {
+      if (it.r.st === 'empty') return '<span class="muted">Queda como está</span>';
+      if (isKept(it)) return `<div class="qi-v qi-kept">${esc(it.cur) || '<span class="muted">—</span>'}</div>`;
+      if (isOpen(it)) return `<div class="qi-ed">${qiEditor(it, its.indexOf(it))}</div>`;
+      return `<div class="qi-vrow"><div class="qi-v">${esc(it.r.show) || '<span class="muted">—</span>'}</div>${canEd(it) ? pen(it) : ''}</div>`;
+    };
+    const rowHtml = (it) => `<tr class="qi-r is-${st.get(it)}" data-qi="${it.k}"><td class="qi-q">${esc(it.lab)}</td><td class="qi-doc">${docTxt(it.raw)}</td><td class="qi-app">${val(it)}${note(it)}${cfBox(it)}</td><td class="qi-st">${QI_PILL[st.get(it)]}</td></tr>`;
+    const dash = '<span class="muted">—</span>';
+    const grid = (it) => {
+      const i = its.indexOf(it), b = `#qImp.items.${i}.e`, open = isOpen(it);
+      if (it.grid === 'week') {
+        const dd = its.find((x) => x.k === 'diasEntreno'), on = dd && dd.e ? dd.e.on : [];
+        const rows = open ? Q_WEEK_ROWS : Q_WEEK_ROWS.filter(([k]) => it.e.sem[k] && Object.values(it.e.sem[k]).some((v) => String(v || '').trim()));
+        return `<div class="table-wrap"><table class="t qi-week${open ? ' is-open' : ''}"><thead><tr><th></th>${WEEK.map((w, d) => `<th>${w}<span class="qd-tag${on.includes(d) ? ' e' : ''}">${on.includes(d) ? 'Entrenamiento' : 'Descanso'}</span></th>`).join('')}</tr></thead>
+          <tbody>${rows.map(([k, l]) => `<tr><td class="qi-q">${esc(l.replace(/ \(.*/, ''))}</td>${WEEK.map((w, d) => open ? `<td class="pad0">${TA(`${b}.sem.${k}.${d}`, { cls: 'cell', rows: 2, attrs: `data-live aria-label="${esc(l.replace(/ \(.*/, ''))}, ${w}"` })}</td>` : `<td>${esc((it.e.sem[k] || {})[d] || '') || dash}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+      }
+      if (it.grid === 'rec') return `<div class="table-wrap"><table class="t qi-rec${open ? ' is-open' : ''}"><thead><tr><th>Comida</th><th>Horario</th><th>Ejemplo de comida 1</th><th>Ejemplo de comida 2</th></tr></thead>
+        <tbody>${it.e.rec.map((x, j) => open ? `<tr><td class="pad0">${I(`${b}.rec.${j}.comida`, { cls: 'cell rec-meal', live: true, ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${j + 1}"` })}</td><td class="pad0">${I(`${b}.rec.${j}.horario`, { cls: 'cell', live: true, ph: '00:00', attrs: `aria-label="Horario de la comida ${j + 1}"` })}</td>
+            <td class="pad0">${TA(`${b}.rec.${j}.ej1`, { cls: 'cell', rows: 2, attrs: `data-live aria-label="Ejemplo 1 de la comida ${j + 1}"` })}</td><td class="pad0">${TA(`${b}.rec.${j}.ej2`, { cls: 'cell', rows: 2, attrs: `data-live aria-label="Ejemplo 2 de la comida ${j + 1}"` })}</td></tr>`
+          : `<tr${x.horario || x.ej1 || x.ej2 ? '' : ' class="qi-dim"'}><td class="qi-q">${esc(x.comida || '—')}</td><td>${esc(x.horario) || dash}</td><td>${esc(x.ej1) || dash}</td><td>${esc(x.ej2) || dash}</td></tr>`).join('')}</tbody></table></div>`;
+      // Frecuencia: las filas ajustadas o para revisar se corrigen ahí mismo; «Editar tabla» abre todas.
+      const half = (fs) => `<div class="table-wrap"><table class="t qi-frec"><thead><tr><th>Alimento</th><th>En el documento</th><th>¿Lo consumes?</th><th>Frecuencia / horario</th></tr></thead>
+        <tbody>${fs.filter((x) => f === 'all' || att(x)).map((x) => {
+          const j = it.frec.indexOf(x), rs = qiRowSt(x), ro = canEd(it) && (it.open || att(x)), p = `${b.replace(/\.e$/, '')}.frec.${j}.e`;
+          const nt = rs === 'edit' ? edNote(`frec:${j}`, x.f) : x.r.note ? `<div class="qi-note ${x.r.st}">${esc(x.r.note)}</div>` : '';
+          return `<tr class="is-${rs}"><td class="qi-q"><b>${esc(x.f)}</b>${rs === 'adj' || rs === 'bad' || rs === 'edit' ? ` ${QI_PILL[rs]}` : ''}${nt}</td><td class="qi-doc">${esc(x.c) || dash}</td>
+            ${ro ? `<td class="pad0" data-l="¿Lo consume?">${SEL(p + '.v', [['', '—'], 'Sí', 'No', 'A veces'], { cls: 'cell', attrs: `aria-label="${esc(x.f)}: ¿lo consume?"` })}</td><td class="pad0" data-l="Frecuencia / horario">${I(p + '.frec', { cls: 'cell', live: true, ph: 'Frecuencia / horario', attrs: `aria-label="${esc(x.f)}: frecuencia u horario"` })}</td>`
+              : `<td data-l="¿Lo consume?">${x.e.v ? `<b>${esc(x.e.v)}</b>` : dash}</td><td data-l="Frecuencia / horario">${esc(x.e.frec) || dash}</td>`}</tr>`; }).join('')}</tbody></table></div>`;
+      const L = it.frec.filter((x) => Q_FREC_L.includes(x.f)), R = it.frec.filter((x) => Q_FREC_R.includes(x.f));
+      return `<div class="grid g2 qi-frec2">${half(L)}${half(R)}</div>`;
+    };
+    // Encabezado de una tabla: nota, «Editar tabla» / «Listo», conflicto con la app y estado.
+    const gridHead = (it, titled) => {
+      const ed = canEd(it);
+      let nt = it.type !== 'frec' && qiEdited(it) ? edNote(it.k, it.lab) : it.r.note ? `<div class="qi-note ${it.r.st}">${esc(it.r.note)}</div>` : '';
+      if (it.type === 'frec') {
+        const rs = it.frec.map(qiRowSt), na = rs.filter((x) => x === 'adj').length, nb = rs.filter((x) => x === 'bad').length, ne = rs.filter((x) => x === 'edit').length;
+        const ps = [nb ? `${nb} para revisar` : '', na ? `${na} ${na === 1 ? 'ajustada' : 'ajustadas'}` : '', ne ? `${ne} ${ne === 1 ? 'editada' : 'editadas'} por ti` : ''].filter(Boolean);
+        nt = ps.length ? `<div class="qi-note ${nb ? 'bad' : na ? 'adj' : 'edit'}">${ps.join(' · ').replace(/^./, (c) => c.toUpperCase())}</div>` : '';
+      }
+      const btn = !ed ? '' : it.open ? `<button type="button" class="btn sm" data-action="qImpGrid" data-k="${it.k}" aria-expanded="true">${ic('check', 14)} Listo</button>`
+        : `<button type="button" class="btn sm ghost" data-action="qImpGrid" data-k="${it.k}" aria-expanded="false">${ic('edit', 14)} Editar tabla</button>`;
+      return `<div class="qi-gh"><div>${titled ? `<b>${esc(it.lab)}</b>` : ''}${nt}</div><div class="qi-gh-r">${cfBox(it)}${btn}${QI_PILL[st.get(it)]}</div></div>`;
+    };
+    const secs = Q_SECTIONS.map(([id, l], i) => {
+      const list = its.filter((it) => it.sec === id && show(it));
+      if (!list.length) return '';
+      const sc = its.filter((it) => it.sec === id), na = sc.filter((it) => st.get(it) === 'adj' || st.get(it) === 'bad').length, nr = sc.filter((it) => it.r.st !== 'empty' && !it.grid).length;
+      const ne = sc.filter((it) => st.get(it) === 'edit').length;
+      const plain = list.filter((it) => !it.grid), grids = list.filter((it) => it.grid);
+      return `<section class="card qi-sec"><div class="card-head"><span class="sec-num">${pad(i + 1)}</span><h3>${l}</h3><span class="sub">${grids.length && !plain.length ? (sc[0].r.st === 'empty' ? 'Sin respuestas' : 'Tabla completa') : `${nr} de ${sc.filter((it) => !it.grid).length} con respuesta`}${na ? ` · ${na} para mirar` : ''}${ne ? ` · ${ne} ${ne === 1 ? 'editada' : 'editadas'}` : ''}</span></div>
+        <div class="card-body">${plain.length ? `<div class="table-wrap qi-tw"><table class="t qi-t"><thead><tr><th>Pregunta</th><th>En el documento</th><th>Queda en el cuestionario</th><th></th></tr></thead><tbody>${plain.map(rowHtml).join('')}</tbody></table></div>` : ''}
+        ${grids.map((it) => `<div class="qi-grid" data-qi="${it.k}">${gridHead(it, plain.length > 0)}${it.r.st === 'empty' ? '<div class="muted small">El documento no tiene respuestas en esta tabla.</div>' : grid(it)}</div>`).join('')}</div></section>`;
+    }).join('');
+    const nameWarn = (() => { const dn = qiN(X.docName), an = qiN(q.nombre); if (!dn || !an) return ''; const ws = an.split(' ').filter((w) => w.length > 2); return ws.some((w) => dn.split(' ').includes(w)) ? '' : `<div class="callout warn mb16"><b>¿Es el atleta correcto?</b> El documento es de «${esc(X.docName)}» y estás completando el cuestionario de «${esc(q.nombre)}».</div>`; })();
+    const nAns = its.filter((it) => it.r.st !== 'empty').length, nBad = cnt('bad') + X.extra.length;
+    return `<div class="page-head">
+      <div><div class="eyebrow">Cuestionario inicial · importar</div><div class="page-title">Revisar antes de completar</div><div class="page-sub">${ic('clip', 14)} ${esc(X.file)} · nada se guarda hasta que confirmes.</div></div>
+      <div class="row no-print"><button class="btn" data-action="qImpCancel">Cancelar</button><button class="btn primary" data-action="qImpApply">${ic('check', 15)} Completar el cuestionario</button></div>
+    </div>
+    ${nameWarn}
+    <div class="callout info mb16">Cada pregunta del documento se buscó por su texto. <b>Tal cual</b>: entra como la escribió. <b>Ajustada</b>: se llevó al formato de la app. <b>Revisar</b>: no se pudo leer. Las ajustadas y las para revisar se corrigen aquí mismo; las demás, con el lápiz ${ic('edit', 13)}. Lo que corrijas queda como <b>Editada</b>. Las preguntas sin respuesta no borran nada.</div>
+    <div class="card kpi-strip qi-kpis mb16">
+      ${kpiCell('Respuestas leídas', String(nAns), `de ${its.length} preguntas y tablas`)}
+      ${kpiCell('Tal cual', `<span class="st-dot ok" aria-hidden="true"></span>${cnt('ok')}`, 'entran como las escribió')}
+      ${kpiCell('Ajustadas', `<span class="st-dot warn" aria-hidden="true"></span>${cnt('adj')}`, 'cambiaron de formato')}
+      ${kpiCell('Para revisar', `<span class="st-dot bad" aria-hidden="true"></span>${nBad}`, X.extra.length ? `incluye ${X.extra.length} ${X.extra.length === 1 ? 'texto' : 'textos'} fuera de las preguntas` : 'no se pudieron leer')}
+      ${kpiCell('Editadas', `<span class="st-dot qi-edit" aria-hidden="true"></span>${cnt('edit')}`, 'corregidas por ti en esta revisión')}
+    </div>
+    <div class="qi-bar mb16">
+      <div class="seg sm" role="group" aria-label="Qué mostrar">${[['all', 'Todo', its.length], ['att', 'Para mirar', its.filter(att).length], ...(cfs.length ? [['cf', 'Ya tenía datos', cfs.length]] : [])].map(([v, l, n]) => `<button type="button" class="${f === v ? 'active' : ''}" data-action="qImpFilter" data-v="${v}" aria-pressed="${f === v}">${l} <span class="seg-n">${n}</span></button>`).join('')}</div>
+      ${cfs.length ? `<div class="qi-all"><span class="small muted">${cfs.length === 1 ? '1 campo ya tenía datos' : `${cfs.length} campos ya tenían datos`}:</span><button class="btn sm ghost" data-action="qImpAll" data-v="app">Mantener todos</button><button class="btn sm ghost" data-action="qImpAll" data-v="doc">Usar el documento en todos</button></div>` : ''}
+    </div>
+    ${secs || '<div class="card card-pad muted">No hay nada que mostrar con este filtro.</div>'}
+    ${X.extra.length ? `<section class="card qi-sec"><div class="card-head"><span class="sec-num">${ic('alert', 14)}</span><h3>Texto que no corresponde a ninguna pregunta</h3><span class="sub">No se guarda: cópialo a mano si te sirve</span></div>
+      <div class="card-body"><div class="table-wrap qi-tw"><table class="t qi-t"><tbody>${X.extra.map((x) => `<tr class="qi-r is-bad"><td class="qi-q">${esc(x.lab)}</td><td class="qi-doc">${docTxt(x.raw)}</td><td class="qi-app"><div class="qi-note">No corresponde a ninguna pregunta del cuestionario.</div></td><td class="qi-st">${QI_PILL.bad}</td></tr>`).join('')}</tbody></table></div></div></section>` : ''}
+    <div class="qi-foot card"><div class="qi-foot-t"><b>Se completan ${will.length} ${will.length === 1 ? 'respuesta' : 'respuestas'}${nEd ? ` · ${nEd} ${nEd === 1 ? 'editada' : 'editadas'}` : ''}</b><span class="small muted">${kept ? `${kept} ${kept === 1 ? 'campo mantiene' : 'campos mantienen'} lo que ya tenía la app · ` : ''}después puedes corregir cualquier dato en el cuestionario.</span></div>
+      <div class="row"><button class="btn" data-action="qImpCancel">Cancelar</button><button class="btn primary" data-action="qImpApply">${ic('check', 15)} Completar el cuestionario</button></div></div>`;
+  }
+
+  // =====================================================================
   // Vista — cuestionario inicial
   // =====================================================================
   function viewQ() {
     const a = A(), q = a.q;
+    if (T.qImp && T.qImp.aid === a.id) return qImpView(a);
     const qa = (path, label, rows = 2) => F(label, TA(path, { rows }));
     const radios = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="radio" name="${path}" data-bind="${path}" value="${esc(o)}" ${getP(path) === o ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
     const checks = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="checkbox" data-bind="${path}" data-multi value="${esc(o)}" ${(getP(path) || []).includes(o) ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
@@ -2797,8 +3218,9 @@
     return `
     <div class="page-head">
       <div><div class="eyebrow">Sección 01</div><div class="page-title">Cuestionario inicial</div><div class="page-sub">${esc(q.nombre || 'Atleta')} · completa la información base antes de iniciar la planificación.</div></div>
-      <div class="row no-print">${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/plan/req">Ir a requerimientos →</a></div>
+      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/plan/req">Ir a requerimientos →</a></div>
     </div>
+    ${T.qUndo && T.qUndo.aid === a.id ? `<div class="callout ok row qi-done no-print" role="status"><div>${ic('check', 16)} Se completaron <b>${T.qUndo.n}</b> respuestas desde «${esc(T.qUndo.file)}»${T.qUndo.ed ? ` (${T.qUndo.ed} ${T.qUndo.ed === 1 ? 'editada' : 'editadas'} en la revisión)` : ''}. Revisa las marcadas como ajustadas o para revisar.</div><span class="spacer"></span><button class="btn sm" data-action="qImpUndo">Deshacer</button><button class="btn sm ghost icon" data-action="qImpUndoHide" aria-label="Cerrar aviso">${ic('x', 14)}</button></div>` : ''}
     <div class="q-layout${sbCollapsed ? ' q-collapsed' : ''}">
       <nav class="q-index" aria-label="Secciones del cuestionario">
         <a href="#/cuestionario" data-action="goQ" data-id="q-instr" title="Instrucciones"><span class="n">00</span><span class="q-l">Instrucciones</span></a>
@@ -7417,6 +7839,56 @@
     },
     // Oculta el aviso «Google Drive ya no sincroniza» en este equipo (el resto de su clave no cambia).
     driveNoteOff() { driveNoteHide(); },
+    // Cuestionario › Importar desde documento (.docx): elegir el archivo, revisar y completar.
+    qImport() {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document'; inp.hidden = true;
+      inp.addEventListener('change', () => { const f = inp.files[0]; inp.remove(); if (f) qImpFile(f); }); inp.addEventListener('cancel', () => inp.remove());
+      document.body.appendChild(inp); inp.click();
+    },
+    qImpCancel() { T.qImp = null; render(); window.scrollTo(0, 0); },
+    qImpFilter(el) { if (T.qImp) { T.qImp.filter = el.dataset.v; render(); } },
+    qImpPick(el) { if (T.qImp) { T.qImp.pick[el.dataset.k] = el.dataset.v; render(); refocus(`[data-action="qImpPick"][data-k="${el.dataset.k}"][data-v="${el.dataset.v}"]`); } },
+    qImpAll(el) { const X = T.qImp; if (!X) return; X.items.forEach((it) => { if (it.has && !it.same) X.pick[it.k] = el.dataset.v; }); render(); },
+    // Edición en la revisión: el lápiz abre una respuesta «Tal cual»; «Editar tabla» abre una tabla completa.
+    qImpEdit(el) {
+      const X = T.qImp, it = X && X.items.find((x) => x.k === el.dataset.k); if (!it) return;
+      it.open = true; render();
+      // El cursor queda al final del texto, para seguir escribiendo sin borrar lo que dice.
+      setTimeout(() => { const t = document.querySelector(`tr[data-qi="${it.k}"] .qi-ed :is(input, select, textarea, button)`); if (!t) return; t.focus({ preventScroll: true });
+        if (/^(INPUT|TEXTAREA)$/.test(t.tagName)) { const n = t.value.length; try { t.setSelectionRange(n, n); } catch { /* sin cursor */ } } }, 0);
+    },
+    qImpGrid(el) {
+      const X = T.qImp, it = X && X.items.find((x) => x.k === el.dataset.k); if (!it) return;
+      it.open = !it.open; render(); refocus(`[data-action="qImpGrid"][data-k="${it.k}"]`);
+    },
+    // «Volver a lo leído»: deja la respuesta como se leyó del documento (en la frecuencia, solo esa fila).
+    qImpReset(el) {
+      const X = T.qImp; if (!X) return; const [k, j] = el.dataset.k.split(':');
+      const it = X.items.find((x) => x.k === k); if (!it) return;
+      if (j != null) { const x = it.frec[+j]; x.e = { v: x.r.v || '', frec: x.frec }; } else it.e = qiE(it);
+      render(); refocus(j != null ? `[data-qi="frec"] [data-bind^="#qImp.items.${X.items.indexOf(it)}.frec.${j}."]` : `[data-qi="${k}"] :is(.qi-ed, table) :is(input, select, textarea, button)`);
+    },
+    qImpDay(el) {
+      const X = T.qImp, it = X && X.items.find((x) => x.k === el.dataset.k); if (!it) return;
+      const d = +el.dataset.d; it.e.on = it.e.on.includes(d) ? it.e.on.filter((x) => x !== d) : [...it.e.on, d].sort((x, y) => x - y);
+      render(); refocus(`[data-action="qImpDay"][data-d="${d}"]`);
+    },
+    qImpSup(el) {
+      const X = T.qImp, it = X && X.items.find((x) => x.k === el.dataset.k); if (!it) return;
+      const i = X.items.indexOf(it), l = it.e.list;
+      if (el.dataset.j != null) { l.splice(+el.dataset.j, 1); render(); refocus(`[data-action="qImpSup"][data-k="${it.k}"]:not([data-j])`); return; }
+      l.push({ cual: '', dia: '', horario: '', cantidad: '', marca: '' }); render(); refocus(`[data-bind="#qImp.items.${i}.e.list.${l.length - 1}.cual"]`);
+    },
+    qImpApply() {
+      const X = T.qImp, a = A(); if (!X || X.aid !== a.id) return;
+      const old = JSON.parse(JSON.stringify(a.q)), go = X.items.filter((it) => qiWill(X, it));
+      const ed = go.filter((it) => qiEdited(it)).length;
+      go.forEach((it) => qiApply(a.q, it));
+      T.qImp = null; T.qUndo = { aid: a.id, q: old, file: X.file, n: go.length, ed };
+      commit(); window.scrollTo(0, 0);
+    },
+    qImpUndo() { const U = T.qUndo, a = A(); if (!U || U.aid !== a.id) return; a.q = U.q; T.qUndo = null; commit(); toast('Se deshizo la importación: el cuestionario quedó como antes.'); },
+    qImpUndoHide() { T.qUndo = null; render(); },
     goQ(el, ev) { ev.preventDefault(); if (route()[0] !== 'cuestionario') go('cuestionario'); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
     print() { window.print(); },
     toggleQDay(el) {
@@ -8234,7 +8706,8 @@
       return;
     }
     if (el.dataset.bind && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date')) {
-      readBound(el); save(); render();
+      // Un campo transitorio (#…, como la revisión de un documento importado) no cambia los datos: no se guarda.
+      readBound(el); if (el.dataset.bind[0] !== '#') save(); render();
     } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
       // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
       // interferir con un clic en curso.
