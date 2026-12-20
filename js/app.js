@@ -245,6 +245,7 @@
       athletes: [], activeId: null,
       recipes: [], // recetario del coach (Plan › Menú diario › Recetario): se comparte entre atletas
       foodsSeedN: (window.SEED_FOODS || []).length, // base inicial completa (ver addSeedFoods)
+      pg: { clients: [], activeId: null, foods: [], recipes: [] }, // Población general: usuarios, base de alimentos (parte vacía) y recetario propios
     };
   }
 
@@ -584,7 +585,10 @@
   function fbRootView() {
     const o = {};
     Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId') o[k] = S[k]; });
-    if (isPlain(S.pg)) { o.pg = Object.assign({}, S.pg); delete o.pg.activeId; }
+    if (isPlain(S.pg)) {
+      o.pg = Object.assign({}, S.pg); delete o.pg.activeId;
+      if (Array.isArray(S.pg.clients)) o.pg.clients = S.pg.clients.map((c) => (isPlain(c) ? fbAthView(c) : c)); // su Plan, sin la navegación
+    }
     o.athOrder = S.athletes.map((a) => a.id);
     return o;
   }
@@ -733,10 +737,17 @@
     if (miss.size) FB.unres.add(id); else FB.unres.delete(id);
     if (id === 'root') {
       const order = Array.isArray(obj.athOrder) ? obj.athOrder : null, pgAct = isPlain(S.pg) ? S.pg.activeId : null;
+      const pgNav = new Map((isPlain(S.pg) && Array.isArray(S.pg.clients) ? S.pg.clients : []).filter(isPlain).map((c) => [c.id, c]));
       delete obj.athOrder;
       Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId' && !(k in obj)) delete S[k]; });
       Object.assign(S, obj);
       if (isPlain(S.pg) && pgAct) S.pg.activeId = pgAct;
+      // Cada equipo conserva lo que mira en el Plan de cada usuario de Población general (tipo de día, vista del menú…).
+      if (isPlain(S.pg) && Array.isArray(S.pg.clients)) S.pg.clients.forEach((c) => {
+        const cur = isPlain(c) && Array.isArray(c.dayTypes) && pgNav.get(c.id); if (!cur) return;
+        if (cur.activeDay !== undefined) c.activeDay = cur.activeDay;
+        if (isPlain(cur.ui)) { if (!isPlain(c.ui)) c.ui = {}; FB_NAV_UI.forEach((k) => { if (cur.ui[k] !== undefined) c.ui[k] = cur.ui[k]; }); }
+      });
       if (order) { const pos = new Map(order.map((x, i) => [x, i])), at = (a) => (pos.has(a.id) ? pos.get(a.id) : 1e9); S.athletes.sort((x, y) => at(x) - at(y)); }
     } else {
       const aid = id.slice(2), i = S.athletes.findIndex((a) => a.id === aid), cur = S.athletes[i];
@@ -921,7 +932,7 @@
   // Un cambio guardado en este equipo: se sube 1,2 s después del último (o a los 4 s, si se sigue escribiendo).
   function fbChanged() {
     if (!fbOn()) return;
-    const st = fbState(), t = Date.now(); st.lastSave = t; if (S.activeId) st.touch['a_' + S.activeId] = t; fbPersist();
+    const st = fbState(), t = Date.now(); st.lastSave = t; if (S.activeId && !PGX()) st.touch['a_' + S.activeId] = t; fbPersist(); // en Población general cambia «root»
     if (!FB.due) FB.due = t + 4000;
     clearTimeout(FB.timer); FB.timer = setTimeout(fbSync, Math.max(0, Math.min(1200, FB.due - t)));
     if (FB.status === 'ok') fbSetStatus('pending');
@@ -1099,7 +1110,14 @@
   // =====================================================================
   // Acceso a rutas
   // =====================================================================
-  const A = () => S.athletes.find((a) => a.id === S.activeId) || null;
+  // Población general (rutas pg/…): el «atleta activo» es el usuario elegido de Población general, así el Plan (que es el mismo
+  // código de los atletas) trabaja con sus datos. Su base de alimentos y su recetario son propios (S.pg.foods, S.pg.recipes).
+  const PGX = () => !CLIENT && !T.preview && route()[0] === 'pg';
+  const A = () => (PGX() ? pgActive() : S.athletes.find((a) => a.id === S.activeId) || null);
+  const FOODS = () => (PGX() ? (Array.isArray(S.pg.foods) ? S.pg.foods : (S.pg.foods = [])) : S.foods); // base de alimentos del contexto (la de Población general parte vacía)
+  const FOODS_P = () => (PGX() ? '@pg.foods' : '@foods'); // su ruta en los campos
+  // Personas del contexto con Plan (sugerencias de la Lista de compras, alimentos en uso).
+  const PEOPLE = () => (PGX() ? S.pg.clients.filter((c) => isPlain(c) && Array.isArray(c.dayTypes)) : S.athletes);
   // Rutas de los campos: @ = S, # = T (transitorio), % = el usuario elegido de Población general; sin prefijo, el atleta activo.
   function rootFor(path) {
     if (path[0] === '@') return [S, path.slice(1)];
@@ -1430,14 +1448,14 @@
   const macroStr = (t) => (t && t.ok ? `Kcal: ${Math.round(t.kcal)} · P: ${Math.round(t.p)} g · CHO: ${Math.round(t.c)} g · G: ${Math.round(t.g)} g` : '');
 
   // Alimentos y menú
-  const foodById = (id) => S.foods.find((f) => f.id === id);
-  const foodByName = (n) => { const k = String(n || '').trim().toLowerCase(); return k ? S.foods.find((f) => f.name.toLowerCase() === k) : null; };
+  const foodById = (id) => FOODS().find((f) => f.id === id);
+  const foodByName = (n) => { const k = String(n || '').trim().toLowerCase(); return k ? FOODS().find((f) => f.name.toLowerCase() === k) : null; };
   // ---- Buscador de alimentos (desplegable propio, con el estilo de la app) ----
   const FD = { el: null, key: null, items: [], idx: 0, typed: false };
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   function foodMatches(q) {
     const n = norm(q).trim(), words = n.split(/\s+/).filter(Boolean);
-    const list = S.foods.filter((f) => words.every((w) => norm(f.name).includes(w)));
+    const list = FOODS().filter((f) => words.every((w) => norm(f.name).includes(w)));
     list.sort((a, b) => (n && norm(a.name).startsWith(n) ? 0 : 1) - (n && norm(b.name).startsWith(n) ? 0 : 1) || a.name.localeCompare(b.name, 'es'));
     return list.slice(0, 80);
   }
@@ -1473,11 +1491,12 @@
   function ddDraw(q = FD.typed ? (ddInput()?.value || '') : '') {
     const cur = getP(FD.key)?.foodId;
     FD.el.innerHTML = FD.items.length
-      ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${S.foods.length} alimentos`} · por porción de intercambio</div>`
+      ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${FOODS().length} alimentos`} · por porción de intercambio</div>`
         + FD.items.map((f, i) => `<div class="fdd-item ${i === FD.idx ? 'active' : ''}" role="option" aria-selected="${i === FD.idx}" data-fid="${f.id}">
           <div class="fdd-name">${f.id === cur ? `<span class="fdd-check">${ic('check', 13)}</span>` : ''}<span class="fdd-text">${hl(f.name, q)}</span></div>
           <div class="fdd-meta">${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} g` : ' · por unidad'}</div>
           <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span><span class="kp">P ${fmt(f.p, 1)}</span> · <span class="kcarb">C ${fmt(f.c, 1)}</span> · <span class="kg">G ${fmt(f.g, 1)}</span></span></div></div>`).join('')
+      : !FOODS().length ? `<div class="fdd-empty">La base de alimentos${PGX() ? ' de Población general' : ''} está vacía.<br>Agrega alimentos en <b>Base de alimentos</b> para elegirlos en el menú.</div>`
       : `<div class="fdd-empty">Sin coincidencias para “${esc(q)}”.<br>Agrégalo en <b>Base de alimentos</b> para usarlo en el menú.</div>`;
     FD.el.querySelector('.fdd-item.active')?.scrollIntoView({ block: 'nearest' });
   }
@@ -2285,8 +2304,13 @@
   const route = () => curRoute.split('/');
   // Apartados del atleta elegido ('inicio' es la selección de usuarios; 'pg', Población general).
   const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'seg', 'acceso'];
+  // Dentro de Población general, los enlaces del Plan («#/plan/menu»…) y del cuestionario van a los suyos (pg/plan/menu…).
+  const PG_SUB = /^(plan|cuestionario)(\/|$)/;
+  // Apartado del Plan de la ruta actual (['dist'], ['menu']…) o null, en un atleta o en Población general.
+  const planRoute = () => { const r = route(); return r[0] === 'plan' ? r.slice(1) : r[0] === 'pg' && r[1] === 'plan' ? r.slice(2) : null; };
   function go(r) {
     r = normRoute(r); closeDrawer(false);
+    if (PGX() && PG_SUB.test(r)) r = 'pg/' + r;
     if (CLIENT && !r.startsWith('cliente')) r = 'cliente/plan';
     if (T.preview && !r.startsWith('cliente')) T.preview = false;
     curRoute = r; if (!T.preview) lsSet('prepcoach-route', r); render(); window.scrollTo(0, 0);
@@ -2379,6 +2403,10 @@
     if (AUTH && ready && !isClientView() && !A() && ATH_ROUTES.includes(route()[0])) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
     // Lo mismo en Población general sin un usuario elegido (por ejemplo, si se eliminó).
     if (AUTH && ready && !isClientView() && route()[0] === 'pg' && !pgActive()) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
+    // Un usuario de Población general que existía antes del Plan recibe el suyo al abrirlo.
+    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && route()[1] === 'plan' && pgPlan(pgActive())) save();
+    // Lo copiado en los atletas no se pega en Población general ni al revés: sus bases de alimentos son distintas.
+    if (clip && !!clip.pg !== PGX() && route()[0] !== 'inicio') clip = null;
     renderHeader();
     if (S.activeId) lsSet('prepcoach-active', S.activeId);
     const [r0, r1v] = route();
@@ -2394,7 +2422,7 @@
     if (!ready) html = viewLoading();
     else if (isClientView()) html = viewClient();
     else if (r0 === 'inicio') html = viewSelect();
-    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : viewPG();
+    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : r1v === 'plan' ? viewPlan(route()[2] || 'req') : viewPG();
     else if (r0 === 'cuestionario') html = viewQ();
     else if (r0 === 'plan') html = viewPlan(r1v || 'req');
     else if (r0 === 'seg') html = viewSegSection();
@@ -2464,9 +2492,9 @@
 
   let dlVersion = -1;
   function syncDatalist() {
-    const v = S.foods.length + S.foods.map((f) => f.name).join('|').length;
+    const L = FOODS(), v = (PGX() ? 'pg' : 'a') + L.length + ':' + L.map((f) => f.name).join('|').length;
     if (v === dlVersion) return; dlVersion = v;
-    $('#dl-foods').innerHTML = S.foods.map((f) => `<option value="${esc(f.name)}">${esc(f.porcion || (f.gpp ? f.gpp + ' g' : ''))}</option>`).join('');
+    $('#dl-foods').innerHTML = L.map((f) => `<option value="${esc(f.name)}">${esc(f.porcion || (f.gpp ? f.gpp + ' g' : ''))}</option>`).join('');
   }
 
   function renderHeader() {
@@ -2485,9 +2513,9 @@
     // Dentro de un atleta se agregan su resumen y sus tres apartados (en Acceso del cliente, solo el resumen).
     // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
     const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
-    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
+    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
       : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['seg', 'Seguimiento']]);
-    const navOn = (k) => (k.startsWith('pg') ? curRoute === k : r0 === k);
+    const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
     $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${navOn(k) ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l}</a>`).join('');
     const a = A();
     $('#topbar-right').innerHTML = `
@@ -2550,6 +2578,16 @@
   // ---- Selección de usuarios (tras el inicio de sesión): Atletas y Población general ----
   const initialsOf = (n) => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('') || '?';
   const pgActive = () => (S.pg.clients || []).find((c) => c.id === S.pg.activeId) || null;
+  // Plan de un usuario de Población general: los mismos datos del Plan de un atleta (requerimientos, tipos de día con sus
+  // comidas, etapas, calendario, lista de compras…), junto a los suyos (id, nombre, creado, q). Se crea con el usuario o, en
+  // uno que ya existía, al abrir su Plan (no al cargar la app: dos equipos armarían planes distintos a la vez).
+  function pgPlan(c) {
+    if (!isPlain(c) || Array.isArray(c.dayTypes)) return false;
+    const b = newAthlete(pgName(c));
+    ['req', 'dayTypes', 'activeDay', 'tracking', 'ui', 'calendar'].forEach((k) => { c[k] = b[k]; });
+    c.compras = {};
+    return true;
+  }
   // Nombre de un usuario de Población general: el de su cuestionario o, si está vacío, el que se le dio al crearlo.
   const pgName = (c) => (c && ((c.q && String(c.q.nombre || '').trim()) || c.nombre)) || 'Sin nombre';
   // Cuestionario inicial de quién: en Población general (rutas pg/…), el del usuario elegido; si no, el del atleta activo.
@@ -2656,13 +2694,18 @@
     return { qStatus: `<div class="q-progress"><div class="progress"><span style="width:${(done / Q_SECTIONS.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${Q_SECTIONS.length} secciones</span></div>`,
       qChips: next ? `<a class="lc-chip" href="#/${r}" data-action="goQ" data-id="${next[0]}">Continuar en: ${next[1]}</a>` : '<span class="pill ok">Cuestionario completo</span>' };
   }
+  // Avance del Plan en su tarjeta del resumen (atleta o Población general): kcal de cada tipo de día frente a su menú.
+  function planProgress(a, r) {
+    const pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
+    const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
+    return { pStatus, pChips };
+  }
   function launchGrid(a) {
     const dis = !a;
     let qStatus = '', pStatus = '', sStatus = '', qChips = '', pChips = '', sChips = '';
     if (a) {
       ({ qStatus, qChips } = qProgress(a.q, 'cuestionario'));
-      pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
-      pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/plan/${k}">${l}</a>`).join('');
+      ({ pStatus, pChips } = planProgress(a, 'plan'));
       const cw = currentWeek(a), lw = lastWeight(a);
       let st = null; for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
       sStatus = `<div class="lc-rows">
@@ -2681,9 +2724,11 @@
   }
 
   // ---- Población general: resumen del usuario elegido (apartado independiente de los atletas) ----
-  // Por ahora tiene el cuestionario inicial, el mismo de los atletas con sus propios datos (c.q); los demás apartados se irán sumando.
+  // Tiene el cuestionario inicial y el Plan, los mismos de los atletas con sus propios datos (c.q y el Plan en c); los demás
+  // apartados se irán sumando.
   function viewPG() {
     const c = pgActive(), q = c.q, { qStatus, qChips } = qProgress(q, 'pg/cuestionario');
+    const plan = Array.isArray(c.dayTypes), { pStatus, pChips } = plan ? planProgress(c, 'pg/plan') : { pStatus: '<span class="pill">Sin empezar</span>', pChips: '' };
     const meta = [q.edad ? `${q.edad} años` : '', c.creado ? `Desde ${fmtDate(c.creado, true)}` : '', `${S.pg.clients.length} ${S.pg.clients.length === 1 ? 'usuario' : 'usuarios'} en total`].filter(Boolean).map(esc).join(' · ');
     return `<div class="home-head">
       <div class="home-hello">
@@ -2702,6 +2747,7 @@
     </div>
     <div class="launch-grid">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/pg/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario' })}
+      ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/pg/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos de Población general.', status: pStatus, chips: pChips, cta: 'Abrir planificación' })}
     </div>`;
   }
 
@@ -3234,7 +3280,7 @@
         <div class="grid g2">${frecTable(Q_FREC_L)}${frecTable(Q_FREC_R)}</div>`)}
 
       <div class="card card-pad center"><b style="font-size:16px">¡Gracias por responder el cuestionario!</b></div>
-      ${pg ? '' : `<a class="card next-stage no-print" href="#/plan/req" aria-label="Siguiente etapa del proceso: Plan">
+      ${`<a class="card next-stage no-print" href="#/${pg ? 'pg/' : ''}plan/req" aria-label="Siguiente etapa del proceso: Plan">
         <span class="ns-ic">${ic('target', 22)}</span>
         <span class="ns-text"><span class="ns-eyebrow">Siguiente etapa del proceso</span><b>Plan</b><span class="small muted">Requerimientos, planificación de la etapa, menú diario y distribución de comidas.</span></span>
         <span class="ns-go">${ic('arrowR', 20)}</span>
@@ -3243,7 +3289,7 @@
     return `
     <div class="page-head">
       <div><div class="eyebrow">${pg ? 'Población general · ' : ''}Sección 01</div><div class="page-title">Cuestionario inicial</div><div class="page-sub">${esc(pg ? pgName(a) : q.nombre || 'Atleta')} · completa la información base antes de iniciar la planificación.</div></div>
-      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}${pg ? '' : '<a class="btn primary" href="#/plan/req">Ir a requerimientos →</a>'}</div>
+      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/${pg ? 'pg/' : ''}plan/req">Ir a requerimientos →</a></div>
     </div>
     ${T.qUndo && T.qUndo.aid === a.id ? `<div class="callout ok row qi-done no-print" role="status"><div>${ic('check', 16)} Se completaron <b>${T.qUndo.n}</b> respuestas desde «${esc(T.qUndo.file)}»${T.qUndo.ed ? ` (${T.qUndo.ed} ${T.qUndo.ed === 1 ? 'editada' : 'editadas'} en la revisión)` : ''}. Revisa las marcadas como ajustadas o para revisar.</div><span class="spacer"></span><button class="btn sm" data-action="qImpUndo">Deshacer</button><button class="btn sm ghost icon" data-action="qImpUndoHide" aria-label="Cerrar aviso">${ic('x', 14)}</button></div>` : ''}
     <div class="q-layout${sbCollapsed ? ' q-collapsed' : ''}">
@@ -3279,6 +3325,7 @@
   ];
   function nextStepCard(tab) {
     const i = PLAN_FLOW.findIndex(([k]) => k === (tab === 'dist' ? 'menu' : tab)); if (i < 0) return ''; // la Distribución es parte del Menú diario
+    if (!PLAN_FLOW[i + 1] && PGX()) return ''; // Población general aún no tiene Seguimiento
     const nx = PLAN_FLOW[i + 1] || [null, 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.'];
     const href = nx[0] ? `#/plan/${nx[0]}` : '#/seg';
     return `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente apartado: ${esc(nx[1])}">
@@ -3308,7 +3355,7 @@
         <div class="page-head">
           <div class="plan-head">
             <button class="btn sm sb-toggle" data-action="openDrawer" aria-controls="plan-sidebar" aria-expanded="false">${ic('sidebar', 15)}<span>Secciones</span></button>
-            <div><div class="eyebrow">Plan · ${esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${tab === 'minuta' ? minutaLabel() : PLAN_LABEL[tab === 'dist' ? 'menu' : tab]}${segLabel ? ` <span class="title-sub">· ${segLabel}</span>` : ''}</div></div>
+            <div><div class="eyebrow">Plan · ${PGX() ? `Población general · ${esc(pgName(a))}` : esc(a.q.nombre || 'Atleta')}</div><div class="page-title">${tab === 'minuta' ? minutaLabel() : PLAN_LABEL[tab === 'dist' ? 'menu' : tab]}${segLabel ? ` <span class="title-sub">· ${segLabel}</span>` : ''}</div></div>
           </div>
         </div>
         ${views[tab]()}
@@ -3392,7 +3439,7 @@
       return '';
     };
     const badge = (k) => {
-      if (k === 'alimentos') return `<span class="sb-badge">${S.foods.length}</span>`;
+      if (k === 'alimentos') return `<span class="sb-badge">${FOODS().length}</span>`;
       if (k === 'seg' && st) return `<span class="sb-dot" style="background:${stDot(st.key)}" title="Último estado: ${st.label}"></span>`;
       return '';
     };
@@ -4184,7 +4231,7 @@
     const notes = [!docActual(a) ? '<div class="callout warn small mt12">La marca «Actual ajustada» está desactivada en Descargar planificación; la lista usa igual la opción marcada como alimentación actual en cada comida.</div>' : '',
       d.missing.length ? `<div class="callout warn small mt12"><b>Sin opción de alimentación actual:</b> ${d.missing.map(esc).join(', ')}. No suman en la lista: márcala en el Menú diario (casilla «Basada en su alimentación actual»).</div>` : '',
       d.empty.length ? `<div class="callout small mt12"><b>La opción de alimentación actual no tiene alimentos:</b> ${d.empty.map(esc).join(', ')}.</div>` : ''].join('');
-    const vals = (f) => [...new Set(S.athletes.flatMap((x) => Object.values((x && x.compras) || {}).map((v) => String((v && v[f]) || '').trim())).filter(Boolean).concat(f === 'lugar' ? SHOP_STORES : []))].sort((x, y) => x.localeCompare(y, 'es'));
+    const vals = (f) => [...new Set(PEOPLE().flatMap((x) => Object.values((x && x.compras) || {}).map((v) => String((v && v[f]) || '').trim())).filter(Boolean).concat(f === 'lugar' ? SHOP_STORES : []))].sort((x, y) => x.localeCompare(y, 'es'));
     const lists = `<datalist id="shop-marcas">${vals('marca').map((v) => `<option value="${esc(v)}">`).join('')}</datalist><datalist id="shop-formatos">${vals('formato').map((v) => `<option value="${esc(v)}">`).join('')}</datalist><datalist id="shop-lugares">${vals('lugar').map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`;
     const fld = (it, f, icn, l, ph, list) => `<label class="shop-f"><span class="shop-li">${ic(icn, 13)}${l}</span>${I(`compras.${it.key}.${f}`, { cls: 'input shop-in', ph, attrs: `list="${list}" autocomplete="off" aria-label="${l} de ${esc(it.name)}"` })}</label>`;
     const row = (it) => { const q = shopQty(it), done = d.full(it);
@@ -4405,7 +4452,9 @@
   // Recetas guardadas desde las opciones del menú («Guardar en recetario»), agrupadas por tiempo de comida.
   // El recetario es del coach (S.recipes): sirve para todos los atletas. Cada receta guarda una copia de la opción
   // (nombre, imagen, alimentos y notas) y se agrega como opción nueva en cualquier comida de cualquier tipo de día.
-  const recipesOf = () => (Array.isArray(S.recipes) ? S.recipes : (S.recipes = []));
+  // En Población general, su propio recetario (S.pg.recipes): sus recetas usan su base de alimentos.
+  const recipesOf = () => (PGX() ? (Array.isArray(S.pg.recipes) ? S.pg.recipes : (S.pg.recipes = [])) : Array.isArray(S.recipes) ? S.recipes : (S.recipes = []));
+  const RECP = () => (PGX() ? '@pg.recipes' : '@recipes'); // ruta del recetario en los campos
   // Imagen de una opción para la minuta y los documentos: la suya o, si no tiene, la de su receta (la que se agregó desde el
   // Recetario, recipeId, o la que se guardó en él desde esta opción, srcOpt). Así una imagen que se suma a la receta después
   // también se ve en la minuta. Solo se lee: no cambia los datos.
@@ -4435,7 +4484,7 @@
   // listas de una opción por pasos) y notas. Los cambios se guardan solos, como en el Menú diario; las comidas donde ya se
   // agregó la receta no cambian (cada una tiene su copia).
   function recipeEditor(a, r) {
-    const rp = `@recipes.${recipesOf().indexOf(r)}`, tot = optTotals(r), cats = recipeCatList(a);
+    const rp = `${RECP()}.${recipesOf().indexOf(r)}`, tot = optTotals(r), cats = recipeCatList(a);
     const paste = clip && clip.kind === 'food' && !isSteps(r) ? `<button class="btn sm" data-action="pasteLine" data-p="${rp}" title="Pegar: ${esc(clip.label)}">${ic('paste', 14)} Pegar alimento</button>` : '';
     return `<section class="card mt16 rec-edit" id="rec-edit" data-rec="${r.id}">
       <div class="card-head">${chIc('book')}<h3>Editar receta</h3><span class="spacer"></span>
@@ -4484,7 +4533,7 @@
         </div></article>`;
     };
     return `<div class="rec-head mt16">
-        <div class="muted small">${all.length} ${all.length === 1 ? 'receta' : 'recetas'} en ${groupsAll.length} ${groupsAll.length === 1 ? 'tiempo de comida' : 'tiempos de comida'}. Es tu recetario: sirve para todos tus atletas. Al agregar una receta a una comida queda como opción nueva e independiente.</div>
+        <div class="muted small">${all.length} ${all.length === 1 ? 'receta' : 'recetas'} en ${groupsAll.length} ${groupsAll.length === 1 ? 'tiempo de comida' : 'tiempos de comida'}. Es tu recetario: sirve para todos tus ${PGX() ? 'usuarios de Población general (es aparte del de los atletas, porque usa su propia base de alimentos)' : 'atletas'}. Al agregar una receta a una comida queda como opción nueva e independiente.</div>
         <div class="rec-filters">
           ${I('#recipeQ', { live: true, ph: 'Buscar por nombre, alimento o nota…', attrs: 'aria-label="Buscar en el recetario"' })}
           ${SEL('#recipeCat', [['', 'Todos los tiempos de comida'], ...groupsAll.map((g) => [normTxt(g.name), `${g.name} (${g.items.length})`])], { attrs: 'aria-label="Tiempo de comida"' })}
@@ -6426,8 +6475,9 @@
   // ---------------- Base de alimentos ----------------
   function viewFoods() {
     const q = T.foodQ.trim().toLowerCase();
-    const list = S.foods.map((f, i) => [f, i]).filter(([f]) => !q || f.name.toLowerCase().includes(q)).sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
-    const c = (i, k, n = true) => `<td class="pad0">${I(`@foods.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
+    const L = FOODS(), FP = FOODS_P(), pg = PGX();
+    const list = L.map((f, i) => [f, i]).filter(([f]) => !q || f.name.toLowerCase().includes(q)).sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
+    const c = (i, k, n = true) => `<td class="pad0">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
     // Ficha del alimento nuevo: no entra en la base hasta pulsar «Guardar alimento».
     const d = T.foodDraft;
     const ff = (k, label, o = {}) => `<div class="field ff-${k}"><label for="ff-${k}">${label}</label>${I(`#foodDraft.${k}`, { ...o, attrs: `id="ff-${k}" autocomplete="off"` })}</div>`;
@@ -6454,17 +6504,18 @@
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
-      <span class="muted small">${list.length} de ${S.foods.length} alimentos · valores por porción de intercambio</span><span class="spacer"></span>
+      <span class="muted small">${list.length} de ${L.length} alimentos · valores por porción de intercambio</span><span class="spacer"></span>
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
     ${draft}
-    <div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
+    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general.</b> ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
+    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
     <tbody>${list.map(([f, i]) => `<tr${f.id === T.foodSaved ? ' class="food-new"' : ''}>
-      <td class="pad0" style="min-width:260px">${I(`@foods.${i}.name`, { cls: 'cell' })}</td>
-      <td class="pad0" style="min-width:150px">${I(`@foods.${i}.porcion`, { cls: 'cell' })}</td>
+      <td class="pad0" style="min-width:260px">${I(`${FP}.${i}.name`, { cls: 'cell' })}</td>
+      <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
       ${c(i, 'gpp')}${c(i, 'kcal')}${c(i, 'p')}${c(i, 'c')}${c(i, 'g')}
       <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
-      <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`).join('')}</tbody></table></div>
+      <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`).join('')}</tbody></table></div>`}
     <div class="hint mt8">Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.</div>`;
   }
 
@@ -6777,14 +6828,16 @@
   // Qué no se parte entre dos hojas (PDF y vista previa): una etapa con hasta 12 objetivos y una pregunta que no es muy larga.
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
+  // Población general aún no tiene Seguimiento: su documento no lleva el resumen del seguimiento.
+  const docSecList = () => (PGX() ? DOC_SECS.filter(([k]) => k !== 'seg') : DOC_SECS);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
+    return docSecList().flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
   }
   const docMinDays = (a) => a.dayTypes.filter((dt) => docOn(a, `min:${dt.id}`));
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return docSecList().filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -6885,7 +6938,7 @@
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
-        + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
+        + (PGX() ? '' : part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote));
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const html = { planif, cal: calHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
@@ -7728,7 +7781,7 @@
   const dtIndex = () => A().dayTypes.indexOf(activeDay(A()));
   let copyCtx = null;
   // Portapapeles interno del menú: una opción completa o un alimento suelto, para pegarlo en cualquier comida.
-  let clip = null; // { kind: 'opt' | 'food', data, label, from }
+  let clip = null; // { kind: 'opt' | 'food', pg, data, label, from } · pg: se copió en Población general (otra base de alimentos)
   function mealOptions(dt, name) {
     const k = String(name || '').trim().toLowerCase(), hit = dt.meals.find((m) => m.name.trim().toLowerCase() === k);
     return dt.meals.map((m, i) => `<option value="${m.id}" ${hit && m.id === hit.id ? 'selected' : ''}>${pad(i + 1)} · ${esc(m.name)}${m.time ? ' · ' + esc(m.time) : ''}</option>`).join('')
@@ -7759,13 +7812,13 @@
     newPGClient() {
       promptModal('Nuevo usuario · Población general', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Camila Rojas">'), () => {
         const n = $('#m-name').value.trim() || 'Nuevo usuario', c = { id: uid(), nombre: n, creado: todayISO(), q: newQ(n) };
-        S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg/cuestionario');
+        pgPlan(c); S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg/cuestionario');
       }, 'Crear');
     },
     pickPG(el) { S.pg.activeId = el.dataset.id; save(); go('pg'); },
     delPGClient(el) {
       const c = S.pg.clients.find((x) => x.id === el.dataset.id); if (!c) return;
-      confirmModal('Eliminar usuario', `Se eliminará <b>${esc(pgName(c))}</b> de Población general, con su cuestionario. Esta acción no se puede deshacer.`, () => {
+      confirmModal('Eliminar usuario', `Se eliminará <b>${esc(pgName(c))}</b> de Población general, con su cuestionario y su plan. Esta acción no se puede deshacer.`, () => {
         S.pg.clients = S.pg.clients.filter((x) => x.id !== c.id);
         if (S.pg.activeId === c.id) S.pg.activeId = null;
         closeModal(); commit();
@@ -8020,7 +8073,7 @@
     addMeal() {
       const a = A(), dt = activeDay(a); dt.meals.push(newMeal(`Comida ${dt.meals.length + 1}`, '', 0)); commit();
       // En «Distribución de comidas» la comida nueva queda al final de la lista: se lleva la vista hasta ella, con el nombre listo para escribir.
-      if (curRoute.startsWith('plan/dist')) setTimeout(() => { const el = $(`[data-bind="dayTypes.${a.dayTypes.indexOf(dt)}.meals.${dt.meals.length - 1}.name"]`); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); el?.select(); }, 0);
+      if ((planRoute() || [])[0] === 'dist') setTimeout(() => { const el = $(`[data-bind="dayTypes.${a.dayTypes.indexOf(dt)}.meals.${dt.meals.length - 1}.name"]`); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); el?.select(); }, 0);
     },
     // «Traer nombre del menú»: el nombre de la comida pasa a ser la descripción de su opción principal en el Menú diario.
     nameFromMenu(el) {
@@ -8094,7 +8147,7 @@
       if (!String(o.title || '').trim() && !optAllLines(o).some(lineHas)) { toast('La opción está vacía: ponle nombre o agrega alimentos antes de guardarla.'); return; }
       const ex = recipesOf().find((r) => r.srcOpt === o.id), cats = recipeCatList(a);
       promptModal('Guardar en el recetario', `
-        <div class="callout small">El recetario es tuyo: la receta queda disponible para todos tus atletas, en cualquier comida de cualquier tipo de día. Se guarda una copia (nombre, imagen, alimentos y notas): si después cambias esta opción, la receta no cambia hasta que la guardes de nuevo.</div>
+        <div class="callout small">El recetario es tuyo: la receta queda disponible para todos tus ${PGX() ? 'usuarios de Población general' : 'atletas'}, en cualquier comida de cualquier tipo de día. Se guarda una copia (nombre, imagen, alimentos y notas): si después cambias esta opción, la receta no cambia hasta que la guardes de nuevo.</div>
         ${ex ? F('Esta opción ya está en el recetario', `<select class="select" id="r-mode"><option value="upd">Actualizar «${esc(ex.name)}»</option><option value="new">Guardarla como receta nueva</option></select>`) : ''}
         ${F('Nombre de la receta', `<input class="input" id="r-name" value="${esc(String(o.title || '').trim())}" placeholder="Ej.: Avena con yogur, plátano y pan con huevo">`)}
         ${F('Tiempo de comida', `<input class="input" id="r-cat" list="r-cats" value="${esc(ex ? ex.cat || '' : String(m.name || '').trim())}" placeholder="Ej.: Desayuno"><datalist id="r-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>`, 'El recetario agrupa las recetas por tiempo de comida.')}`, () => {
@@ -8146,7 +8199,7 @@
     delRecipe(el) {
       const r = recipesOf().find((x) => x.id === el.dataset.id); if (!r) return;
       confirmModal('Eliminar receta', `Se eliminará <b>${esc(r.name || 'la receta')}</b> del recetario. Las comidas donde ya la agregaste no cambian.`, () => {
-        S.recipes = recipesOf().filter((x) => x !== r); closeModal(); commit();
+        const rs = recipesOf(), ri = rs.indexOf(r); if (ri >= 0) rs.splice(ri, 1); closeModal(); commit();
       });
     },
     // Objetivos de la etapa (pestaña Planificación)
@@ -8400,13 +8453,13 @@
     copyOpt(el) {
       const dt = activeDay(A()), m = getP(el.dataset.m), k = +el.dataset.k, o = m.options[k];
       const n = dt.meals.indexOf(m) + 1;
-      clip = { kind: 'opt', data: clone(o), srcId: o.id, label: o.title ? o.title.slice(0, 50) : `Opción ${n}.${k + 1} · ${isSteps(o) ? `por pasos, ${o.steps.length} ${o.steps.length === 1 ? 'lista' : 'listas'}` : `${o.foods.length} ${o.foods.length === 1 ? 'alimento' : 'alimentos'}`}`, from: `${dt.name} · ${m.name}` };
+      clip = { kind: 'opt', pg: PGX(), data: clone(o), srcId: o.id, label: o.title ? o.title.slice(0, 50) : `Opción ${n}.${k + 1} · ${isSteps(o) ? `por pasos, ${o.steps.length} ${o.steps.length === 1 ? 'lista' : 'listas'}` : `${o.foods.length} ${o.foods.length === 1 ? 'alimento' : 'alimentos'}`}`, from: `${dt.name} · ${m.name}` };
       render(); toast('Opción copiada. Pulsa «Pegar opción» en la comida donde la quieras.');
     },
     copyLine(el) {
       const dt = activeDay(A()), o = getP(el.dataset.p), l = o.foods[+el.dataset.i], m = dt.meals.find((x) => x.options.includes(o));
-      const f = l.foodId ? S.foods.find((x) => x.id === l.foodId) : null;
-      clip = { kind: 'food', data: l, copy: clone(l), label: `${f ? f.name : l.foodName || 'Alimento'}${l.cantidad ? ' · ' + l.cantidad : ''}`, from: `${dt.name} · ${m ? m.name : ''}` };
+      const f = l.foodId ? foodById(l.foodId) : null;
+      clip = { kind: 'food', pg: PGX(), data: l, copy: clone(l), label: `${f ? f.name : l.foodName || 'Alimento'}${l.cantidad ? ' · ' + l.cantidad : ''}`, from: `${dt.name} · ${m ? m.name : ''}` };
       render(); toast('Alimento copiado. Pulsa «Pegar alimento» en la comida donde lo quieras.');
     },
     pasteClip(el) {
@@ -8628,21 +8681,21 @@
       const name = String(d.name || '').trim();
       const bad = (msg) => { toast(msg); const el = $('#ff-name'); el?.classList.add('invalid'); el?.focus(); };
       if (!name) return bad('Escribe el nombre del alimento para guardarlo.');
-      if (S.foods.some((x) => x.name.trim().toLowerCase() === name.toLowerCase())) return bad(`Ya existe «${name}» en la base. Usa otro nombre o edita el existente.`);
+      if (FOODS().some((x) => x.name.trim().toLowerCase() === name.toLowerCase())) return bad(`Ya existe «${name}» en la base. Usa otro nombre o edita el existente.`);
       const f = { id: uid(), name, porcion: String(d.porcion || '').trim(), gpp: d.gpp ?? null, kcal: d.kcal ?? 0, p: d.p ?? 0, c: d.c ?? 0, g: d.g ?? 0 };
       // Se agrega a la base y se muestra en su lugar alfabético (con la búsqueda limpia), resaltado unos segundos.
-      S.foods.push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id; commit();
+      FOODS().push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id; commit();
       toast(`«${name}» se guardó en la base de alimentos.`);
       setTimeout(() => {
-        const row = $(`[data-bind="@foods.${S.foods.indexOf(f)}.name"]`)?.closest('tr');
+        const row = $(`[data-bind="${FOODS_P()}.${FOODS().indexOf(f)}.name"]`)?.closest('tr');
         row?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         setTimeout(() => { if (T.foodSaved === f.id) { T.foodSaved = null; row?.classList.remove('food-new'); } }, 4000);
       }, 0);
     },
     delFood(el) {
-      const f = S.foods.find((x) => x.id === el.dataset.id);
-      const used = S.athletes.some((a) => a.dayTypes.some((d) => d.meals.some((m) => m.options.some((o) => optAllLines(o).some((l) => l.foodId === f.id)))));
-      confirmModal('Eliminar alimento', `Se eliminará <b>${esc(f.name)}</b> de la base.${used ? ' <br><br><span style="color:var(--warn)">Está en uso en algún menú: esas líneas quedarán sin datos.</span>' : ''}`, () => { S.foods = S.foods.filter((x) => x.id !== f.id); closeModal(); commit(); });
+      const L = FOODS(), f = L.find((x) => x.id === el.dataset.id); if (!f) return;
+      const used = PEOPLE().some((a) => a.dayTypes.some((d) => d.meals.some((m) => m.options.some((o) => optAllLines(o).some((l) => l.foodId === f.id)))));
+      confirmModal('Eliminar alimento', `Se eliminará <b>${esc(f.name)}</b> de la base.${used ? ' <br><br><span style="color:var(--warn)">Está en uso en algún menú: esas líneas quedarán sin datos.</span>' : ''}`, () => { const i = L.indexOf(f); if (i >= 0) L.splice(i, 1); closeModal(); commit(); });
     },
 
     // Apariencia: el cambio se aplica al momento y el diálogo se actualiza en el sitio.
@@ -8865,7 +8918,11 @@
     // Cuestionario inicial de cada usuario (campo nuevo): parte en blanco con su nombre y la fecha en que se creó; uno que ya
     // existe se completa con los campos que falten, como el de los atletas.
     s.pg.clients.forEach((c) => { if (!isPlain(c)) return; const had = isPlain(c.q);
-      c.q = Object.assign(newQ(c.nombre || ''), had ? c.q : {}); if (!had && c.creado) c.q.fechaInicio = c.creado; });
+      c.q = Object.assign(newQ(c.nombre || ''), had ? c.q : {}); if (!had && c.creado) c.q.fechaInicio = c.creado;
+      if (Array.isArray(c.dayTypes)) migrateAthlete(c); }); // su Plan (si ya lo tiene) se completa como el de un atleta
+    // Base de alimentos y recetario de Población general (campos nuevos): aparte de los de los atletas; la base parte vacía.
+    if (!Array.isArray(s.pg.foods)) s.pg.foods = [];
+    if (!Array.isArray(s.pg.recipes)) s.pg.recipes = [];
     if (s.pg.activeId && !s.pg.clients.some((c) => c && c.id === s.pg.activeId)) s.pg.activeId = null; // usuario elegido en Población general
     if (!s.athletes.find((a) => a.id === s.activeId)) s.activeId = s.athletes[0]?.id || null;
     return s;
