@@ -338,7 +338,7 @@
     setSaveState('saving');
     clearTimeout(saveTimer);
     if (MODE === 'sync') { saveTimer = setTimeout(flush, 700); return; }
-    saveTimer = setTimeout(async () => { await writeState(); setSaveState('ok'); gdChanged(); }, 350);
+    saveTimer = setTimeout(async () => { await writeState(); setSaveState('ok'); gdChanged(); fbChanged(); }, 350);
   }
   async function flush() {
     if (flushing) { flushAgain = true; return; }
@@ -515,7 +515,7 @@
   }
   const gdPersist = () => lsSet('prepcoach-drive', JSON.stringify(GD.st));
   const gdRelink = () => !!gdState().on && gdState().client !== GD_CLIENT;
-  const gdOn = () => MODE === 'local' && !CLIENT && !!gdState().on;
+  const gdOn = () => MODE === 'local' && !CLIENT && !!gdState().on && !fbOn(); // con la nube en tiempo real, Drive no corre
   // Huella del contenido (FNV-1a), para no subir lo que no cambió.
   function gdHash(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + '.' + str.length; }
   function gdDevName() {
@@ -675,10 +675,12 @@
     if (!st.on) return 'Sincroniza tus datos entre equipos con tu Google Drive';
     return `${GD_TXT[GD.status] || ''}${st.at ? ` · última sincronización: ${new Date(st.at).toLocaleString('es-CL')}` : ''}${GD.err ? ` · ${GD.err}` : ''}`;
   }
-  const gdIndicator = () => (MODE === 'local' && !CLIENT ? `<button type="button" class="btn sm ghost gd-state gd-${gdState().on ? GD.status : 'off'}" id="gd-state" data-action="gdMenu" title="${esc(gdTitle())}">${ic('cloud', 15)}<span class="gd-dot"></span><span class="gd-t">${gdState().on ? GD_TXT[GD.status] || '' : GD_TXT.off}</span></button>` : '');
+  const gdIndicator = () => (MODE === 'local' && !CLIENT && fbOn() ? `<button type="button" class="btn sm ghost gd-state gd-${FB_CLS[FB.status] || FB.status}" id="gd-state" data-action="fbMenu" title="${esc(fbTitle())}">${ic('cloud', 15)}<span class="gd-dot"></span><span class="gd-t">${FB_TXT[FB.status] || ''}</span></button>`
+    : MODE === 'local' && !CLIENT ? `<button type="button" class="btn sm ghost gd-state gd-${gdState().on ? GD.status : 'off'}" id="gd-state" data-action="gdMenu" title="${esc(gdTitle())}">${ic('cloud', 15)}<span class="gd-dot"></span><span class="gd-t">${gdState().on ? GD_TXT[GD.status] || '' : GD_TXT.off}</span></button>` : '');
   const GD_RELINK = 'La conexión de la app con Google cambió: toca «Conectar» y elige la cuenta de Google donde quieres guardar tus datos. Mientras tanto, siguen guardados en este equipo.';
   // Aviso arriba de la vista cuando hay que reconectar o elegir versión.
   function gdBanner() {
+    if (fbOn()) return fbBanner();
     if (!gdOn()) return '';
     if (GD.status === 'conflict') return `<div class="callout gd-banner warn" role="status">${ic('cloud', 16)}<div><b>Hay que elegir qué versión conservar.</b> Este equipo y tu Drive tienen cambios distintos.</div><button class="btn sm primary" data-action="gdResolve">Elegir versión</button></div>`;
     if (GD.status === 'auth' && gdRelink()) return `<div class="callout gd-banner" role="status">${ic('cloud', 16)}<div><b>Vuelve a conectar Google Drive.</b> ${GD_RELINK}</div><button class="btn sm primary" data-action="gdConnect">Conectar</button></div>`;
@@ -703,6 +705,502 @@
       <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Decidir después</button><span class="spacer"></span>
         <button class="btn${newer === 'local' ? ' primary' : ''}" data-action="gdPick" data-v="local">${first ? 'Subir los de este equipo' : 'Usar la de este equipo'}</button>
         <button class="btn${newer === 'drive' ? ' primary' : ''}" data-action="gdPick" data-v="drive">${first ? 'Usar los de Drive' : 'Usar la de Drive'}</button></div>`, null, true);
+  }
+
+  // =====================================================================
+  // Sincronización en tiempo real con Firebase (Firestore), en GitHub Pages
+  // =====================================================================
+  // Proyecto de Firebase del coach (plan gratis Spark). FB_CFG no es secreto: solo identifica el proyecto. Lo que
+  // protege los datos son las reglas de Firestore (solo la cuenta de Google del coach puede leer y escribir).
+  // Cada equipo conserva su copia completa (IndexedDB, como siempre) y Firestore tiene otra, por «unidades»:
+  //   units/root          S sin los atletas (alimentos, recetas, Población general y el orden de los atletas, athOrder)
+  //   units/a_<idAtleta>  un atleta
+  // Cada unidad es su JSON estable (claves ordenadas) comprimido con gzip, en uno o más documentos de hasta ~900 KB:
+  //   { h: huella del JSON, n: partes, enc: 'gz' | 'raw', z (Bytes) o s (texto): parte 0, t: hora del cambio,
+  //     dev: id del equipo, by: nombre del equipo, imgs: [huellas de imágenes] }  ·  units/<id>~<h>~<i>: partes siguientes.
+  //   Un atleta eliminado queda como { del: true, h: 'del' }, para que los equipos sin conexión sepan que se borró.
+  // Las imágenes (data URL) van aparte, una sola vez, por su huella: img/<huella> { p: prefijo, b: Bytes, n } (o s: texto)
+  // e img/<huella>~<i>. En el JSON de la unidad quedan como «pcimg:<huella>»: cambiar un peso no vuelve a subir las fotos.
+  // Los datos de navegación (atleta elegido, pestaña, etapa a consultar…; FB_NAV_UI) no se sincronizan: cada equipo
+  // conserva los suyos y moverse por la app no es un cambio.
+  // Fusión de 3 vías (merge3) con la última versión en que este equipo y la nube coincidieron (la «base», en IndexedDB
+  // kv 'fb-base'): se juntan los cambios de los dos lados dato a dato (las listas con id, elemento a elemento). Si los
+  // dos cambiaron el mismo dato, gana el cambio más reciente y la versión completa que perdió se guarda en lost/.
+  // Cada escritura es una transacción que comprueba que la nube sigue en la versión que se fusionó (si otro equipo
+  // escribió entre medio, se vuelve a fusionar).
+  // localStorage prepcoach-fb = { on, email, dev, by, linked, lastSave, touch: { unidad: hora }, lost, proj }.
+  // Mientras un equipo usa Firebase, Google Drive no se sincroniza en ese equipo (gdOn).
+  const FB_CFG = { apiKey: 'AIzaSyDRh4aF9wwwuswhQ0-DdTMkc-MSAW1VgbI', authDomain: 'prepcoach-71ed5.firebaseapp.com', projectId: 'prepcoach-71ed5', storageBucket: 'prepcoach-71ed5.firebasestorage.app', messagingSenderId: '386762054420', appId: '1:386762054420:web:6f153d5b760668227dc001' };
+  const FB_SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
+  const FB_CHUNK = 900000, FB_SCHUNK = 400000, FB_REF = 'pcimg:';
+  const FB_NAV_UI = ['menuView', 'trackTab', 'panelStage', 'panelAll', 'chartMetric'];
+  const FB = { st: null, ap: null, au: null, fs: null, app: null, auth: null, db: null, loading: null, watching: false, user: null,
+    status: 'off', err: '', unsub: null, base: {}, bh: {}, baseOk: false, remote: {}, parts: {}, dec: {}, live: false, off: false,
+    busy: false, again: false, timer: null, due: 0, retry: null, imgs: new Map(), imgOf: new Map(), upImgs: new Set(),
+    unres: new Set(), unresAt: 0, pending: null, force: {}, chS: false, at: 0, prog: '' };
+  function fbState() {
+    if (!FB.st) {
+      try { FB.st = JSON.parse(lsGet('prepcoach-fb') || 'null'); } catch { FB.st = null; }
+      if (!isPlain(FB.st)) FB.st = { on: false };
+      if (!FB.st.dev) FB.st.dev = uid();
+      if (!isPlain(FB.st.touch)) FB.st.touch = {};
+      // Otro proyecto de Firebase: lo sincronizado con el anterior no sirve (se vuelve a enlazar).
+      if (FB.st.proj && FB.st.proj !== FB_CFG.projectId) { FB.st.linked = false; FB.st.resetBase = true; }
+      FB.st.proj = FB_CFG.projectId;
+      lsSet('prepcoach-fb', JSON.stringify(FB.st));
+    }
+    return FB.st;
+  }
+  const fbPersist = () => lsSet('prepcoach-fb', JSON.stringify(fbState()));
+  function fbOn() { return MODE === 'local' && !CLIENT && !!fbState().on; }
+  async function kvGet(k) {
+    try { const db = await idb(); return await new Promise((res, rej) => { const g = db.transaction(STORE, 'readonly').objectStore(STORE).get(k); g.onsuccess = () => res(g.result); g.onerror = () => rej(g.error); }); }
+    catch { return undefined; }
+  }
+  async function kvPut(k, v) {
+    try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
+    catch { /* sin IndexedDB: la base se vuelve a armar al sincronizar */ }
+  }
+  // Huella de un texto (dos FNV-1a de 32 bits y el largo).
+  function fbHash(s) {
+    let a = 0x811c9dc5, b = 0x2f8e4a9b;
+    for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 0x01000193); b = Math.imul(b ^ c, 0x5bd1e995); b ^= b >>> 15; }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36) + s.length.toString(36);
+  }
+  function fbImgKey(url) { let h = FB.imgOf.get(url); if (!h) { h = 'i' + fbHash(url); FB.imgOf.set(url, h); FB.imgs.set(h, url); } return h; }
+  // JSON estable (claves ordenadas) con las imágenes reemplazadas por «pcimg:<huella>» (sus huellas quedan en imgs).
+  function fbSer(v, imgs) {
+    if (typeof v === 'string') {
+      if (v.length > 512 && v.startsWith('data:image/')) { const h = fbImgKey(v); imgs.add(h); return JSON.stringify(FB_REF + h); }
+      if (v.startsWith(FB_REF)) imgs.add(v.slice(FB_REF.length));
+      return JSON.stringify(v);
+    }
+    if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+    if (Array.isArray(v)) return '[' + v.map((x) => (x === undefined || typeof x === 'function' ? 'null' : fbSer(x, imgs))).join(',') + ']';
+    return '{' + Object.keys(v).filter((k) => v[k] !== undefined && typeof v[k] !== 'function').sort().map((k) => JSON.stringify(k) + ':' + fbSer(v[k], imgs)).join(',') + '}';
+  }
+  // Lo que se sincroniza de cada unidad (sin los datos de navegación de este equipo).
+  function fbAthView(a) {
+    const o = Object.assign({}, a); delete o.activeDay;
+    if (isPlain(a.ui)) { o.ui = Object.assign({}, a.ui); FB_NAV_UI.forEach((k) => delete o.ui[k]); }
+    return o;
+  }
+  function fbRootView() {
+    const o = {};
+    Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId') o[k] = S[k]; });
+    if (isPlain(S.pg)) { o.pg = Object.assign({}, S.pg); delete o.pg.activeId; }
+    o.athOrder = S.athletes.map((a) => a.id);
+    return o;
+  }
+  function fbUnitOf(id) {
+    let v = null;
+    if (id === 'root') v = fbRootView();
+    else { const a = S.athletes.find((x) => 'a_' + x.id === id); if (a) v = fbAthView(a); }
+    if (!v) return null;
+    const imgs = new Set(), json = fbSer(v, imgs);
+    return { json, h: fbHash(json), imgs };
+  }
+  function fbSetBase(id, json) {
+    if (json == null) { delete FB.base[id]; delete FB.bh[id]; } else if (FB.base[id] !== json) { FB.base[id] = json; FB.bh[id] = fbHash(json); }
+    clearTimeout(FB.baseT); FB.baseT = setTimeout(() => kvPut('fb-base', FB.base), 400);
+  }
+  async function fbBaseLoad() {
+    const st = fbState();
+    let b = st.resetBase ? null : await kvGet('fb-base');
+    if (st.resetBase) { delete st.resetBase; fbPersist(); kvPut('fb-base', {}); }
+    FB.base = isPlain(b) ? b : {}; FB.bh = {};
+    Object.keys(FB.base).forEach((k) => { FB.bh[k] = fbHash(FB.base[k]); });
+    FB.baseOk = true;
+  }
+  // ---- Fusión de 3 vías ----
+  function fbEq(x, y) {
+    if (x === y) return true;
+    if (!x || !y || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return false;
+    if (Array.isArray(x)) { if (x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (!fbEq(x[i], y[i])) return false; return true; }
+    const kx = Object.keys(x), ky = Object.keys(y);
+    if (kx.length !== ky.length) return false;
+    for (const k of kx) if (!(k in y) || !fbEq(x[k], y[k])) return false;
+    return true;
+  }
+  const fbIdl = (a) => Array.isArray(a) && a.every((x) => isPlain(x) && x.id != null && x.id !== '') && new Set(a.map((x) => String(x.id))).size === a.length;
+  // b: lo último en común; l: este equipo; r: la nube. Si los dos cambiaron el mismo dato de forma distinta, gana
+  // ctx.pick ('loc' | 'rem') y se cuenta en ctx.n. Entre borrar y cambiar, se conserva el cambio (nada se pierde).
+  function merge3(b, l, r, ctx) {
+    if (fbEq(l, r)) return l;
+    if (fbEq(b, l)) return r;
+    if (fbEq(b, r)) return l;
+    if (l === undefined) return r;
+    if (r === undefined) return l;
+    if (isPlain(l) && isPlain(r)) {
+      const bb = isPlain(b) ? b : {}, out = {};
+      new Set([...Object.keys(l), ...Object.keys(r)]).forEach((k) => { const v = merge3(bb[k], l[k], r[k], ctx); if (v !== undefined) out[k] = v; });
+      return out;
+    }
+    if (fbIdl(l) && fbIdl(r)) {
+      const key = (x) => String(x.id), bl = fbIdl(b) ? b : [];
+      const bm = new Map(bl.map((x) => [key(x), x])), lm = new Map(l.map((x) => [key(x), x])), rm = new Map(r.map((x) => [key(x), x]));
+      const res = new Map();
+      new Set([...lm.keys(), ...rm.keys()]).forEach((k) => { const v = merge3(bm.get(k), lm.get(k), rm.get(k), ctx); if (v !== undefined) res.set(k, v); });
+      // Orden: si solo la nube reordenó, el de la nube; si no, el de este equipo. Lo nuevo del otro lado va después
+      // del elemento que lo precede allá.
+      const ord = (xs) => xs.map(key).join('|'), lOrd = ord(l), keepL = lOrd !== ord(bl.filter((x) => lm.has(key(x)))) || lOrd === ord(r);
+      const main = keepL ? l : r, other = keepL ? r : l, out = main.map(key).filter((k) => res.has(k));
+      let prev = null;
+      other.forEach((x) => { const k = key(x); if (!res.has(k)) return; if (out.includes(k)) { prev = k; return; } out.splice(prev == null ? 0 : out.indexOf(prev) + 1, 0, k); prev = k; });
+      return out.map((k) => res.get(k));
+    }
+    ctx.n++;
+    return ctx.pick === 'rem' ? r : l;
+  }
+  // ---- Codificación ----
+  const fbCat = (arrs) => { const u = new Uint8Array(arrs.reduce((s, a) => s + a.length, 0)); let o = 0; arrs.forEach((a) => { u.set(a, o); o += a.length; }); return u; };
+  function fbB64ToU8(b64) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  function fbU8ToB64(u) { let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+  const fbSlices = (len, size) => { const n = Math.max(1, Math.ceil(len / size)); return Array.from({ length: n }, (_, i) => [i * size, Math.min(len, (i + 1) * size)]); };
+  async function fbEnc(json) {
+    if (window.CompressionStream) {
+      const u8 = new Uint8Array(await new Response(new Blob([json]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+      return { enc: 'gz', key: 'z', parts: fbSlices(u8.length, FB_CHUNK).map(([a, b]) => FB.fs.Bytes.fromUint8Array(u8.slice(a, b))) };
+    }
+    return { enc: 'raw', key: 's', parts: fbSlices(json.length, FB_SCHUNK).map(([a, b]) => json.slice(a, b)) };
+  }
+  async function fbDecode(id, R) {
+    if (FB.dec[id] && FB.dec[id].h === R.h) return FB.dec[id].json;
+    const parts = [R];
+    for (let i = 1; i < (R.n || 1); i++) { const p = FB.parts[`${id}~${R.h}~${i}`]; if (!p) return null; parts.push(p); }
+    const json = R.enc === 'gz'
+      ? await new Response(new Blob([fbCat(parts.map((p) => p.z.toUint8Array()))]).stream().pipeThrough(new DecompressionStream('gzip'))).text()
+      : parts.map((p) => p.s).join('');
+    FB.dec[id] = { h: R.h, json };
+    return json;
+  }
+  // ---- Imágenes ----
+  function fbImgDocs(h, url) {
+    const m = /^(data:[^,]*;base64),([\s\S]*)$/.exec(url);
+    if (m) {
+      const u8 = fbB64ToU8(m[2]);
+      if (fbU8ToB64(u8) === m[2]) {
+        const sl = fbSlices(u8.length, FB_CHUNK);
+        return sl.map(([a, b], i) => [i ? `${h}~${i}` : h, Object.assign(i ? {} : { p: m[1], n: sl.length }, { b: FB.fs.Bytes.fromUint8Array(u8.slice(a, b)) }), b - a]);
+      }
+    }
+    const sl = fbSlices(url.length, FB_SCHUNK);
+    return sl.map(([a, b], i) => [i ? `${h}~${i}` : h, Object.assign(i ? {} : { n: sl.length }, { s: url.slice(a, b) }), (b - a) * 2]);
+  }
+  function fbRemoteImgs() { const s = new Set(FB.upImgs); Object.values(FB.remote).forEach((r) => (r.imgs || []).forEach((h) => s.add(h))); return s; }
+  async function fbPushImgs(set) {
+    const known = fbRemoteImgs(), todo = [...set].filter((h) => !known.has(h) && FB.imgs.has(h)), F = FB.fs;
+    let b = null, size = 0, done = [], k = 0;
+    const flush = async () => { if (!b) return; FB.prog = todo.length > 1 ? `Subiendo imágenes (${k} de ${todo.length})` : 'Subiendo una imagen'; fbSetStatus('busy'); await b.commit(); done.forEach((h) => FB.upImgs.add(h)); b = null; size = 0; done = []; };
+    for (const h of todo) {
+      const docs = fbImgDocs(h, FB.imgs.get(h)), n = docs.reduce((s, d) => s + d[2], 0);
+      if (b && size + n > 8e6) await flush();
+      if (!b) b = F.writeBatch(FB.db);
+      docs.forEach(([id, data]) => b.set(F.doc(FB.db, 'img', id), data)); size += n; done.push(h); k++;
+    }
+    await flush(); FB.prog = '';
+  }
+  async function fbGetImg(h) {
+    const F = FB.fs, s = await F.getDoc(F.doc(FB.db, 'img', h));
+    if (!s.exists()) return;
+    const d = s.data(), parts = [d];
+    for (let i = 1; i < (d.n || 1); i++) { const x = await F.getDoc(F.doc(FB.db, 'img', `${h}~${i}`)); if (!x.exists()) return; parts.push(x.data()); }
+    const url = d.p ? d.p + ',' + fbU8ToB64(fbCat(parts.map((p) => p.b.toUint8Array()))) : parts.map((p) => p.s).join('');
+    FB.imgs.set(h, url); FB.imgOf.set(url, h);
+  }
+  const fbNeedImgs = (list) => Promise.all(list.filter((h) => !FB.imgs.has(h)).map((h) => fbGetImg(h).catch(() => null)));
+  // Reemplaza «pcimg:<huella>» por la imagen (en el mismo objeto); las que faltan quedan en miss.
+  function fbResolve(o, miss) {
+    if (typeof o === 'string') { if (o.startsWith(FB_REF)) { const u = FB.imgs.get(o.slice(FB_REF.length)); if (u) return u; miss.add(o.slice(FB_REF.length)); } return o; }
+    if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) o[i] = fbResolve(o[i], miss); }
+    else if (o && typeof o === 'object') { for (const k of Object.keys(o)) o[k] = fbResolve(o[k], miss); }
+    return o;
+  }
+  // Imágenes que no se pudieron bajar: se reintentan cada 30 s.
+  async function fbRetryUnres() {
+    if (!FB.unres.size || Date.now() - FB.unresAt < 30000) return;
+    FB.unresAt = Date.now();
+    const need = new Set();
+    FB.unres.forEach((id) => { const u = fbUnitOf(id); if (u) u.imgs.forEach((h) => { if (!FB.imgs.has(h)) need.add(h); }); });
+    await fbNeedImgs([...need]);
+    [...FB.unres].forEach((id) => {
+      const miss = new Set(), a = id === 'root' ? null : S.athletes.find((x) => 'a_' + x.id === id);
+      if (id === 'root') Object.keys(S).forEach((k) => { if (k !== 'athletes') S[k] = fbResolve(S[k], miss); });
+      else if (a) fbResolve(a, miss);
+      FB.chS = true;
+      if ((id !== 'root' && !a) || !miss.size) FB.unres.delete(id);
+    });
+  }
+  // ---- Aplicar en este equipo lo que viene de la nube ----
+  function fbApply(id, obj) {
+    const miss = new Set(); fbResolve(obj, miss);
+    if (miss.size) FB.unres.add(id); else FB.unres.delete(id);
+    if (id === 'root') {
+      const order = Array.isArray(obj.athOrder) ? obj.athOrder : null, pgAct = isPlain(S.pg) ? S.pg.activeId : null;
+      delete obj.athOrder;
+      Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId' && !(k in obj)) delete S[k]; });
+      Object.assign(S, obj);
+      if (isPlain(S.pg) && pgAct) S.pg.activeId = pgAct;
+      if (order) { const pos = new Map(order.map((x, i) => [x, i])), at = (a) => (pos.has(a.id) ? pos.get(a.id) : 1e9); S.athletes.sort((x, y) => at(x) - at(y)); }
+    } else {
+      const aid = id.slice(2), i = S.athletes.findIndex((a) => a.id === aid), cur = S.athletes[i];
+      obj.id = aid;
+      if (cur) {
+        if (cur.activeDay !== undefined) obj.activeDay = cur.activeDay;
+        if (isPlain(cur.ui)) { if (!isPlain(obj.ui)) obj.ui = {}; FB_NAV_UI.forEach((k) => { if (cur.ui[k] !== undefined) obj.ui[k] = cur.ui[k]; }); }
+      }
+      const fresh = migrateAthlete(obj);
+      if (i >= 0) S.athletes[i] = fresh; else S.athletes.push(fresh);
+    }
+    FB.chS = true;
+  }
+  function fbDrop(id) {
+    const aid = id.slice(2), i = S.athletes.findIndex((a) => a.id === aid);
+    if (i >= 0) { S.athletes.splice(i, 1); FB.chS = true; }
+    if (S.activeId === aid) S.activeId = S.athletes[0] ? S.athletes[0].id : null;
+  }
+  // Qué lado gana si los dos cambiaron el mismo dato: el cambio más reciente.
+  function fbPick(id, R) {
+    const st = fbState(), lt = st.touch[id] || st.lastSave || 0, rt = R.t || 0;
+    return rt > lt ? 'rem' : rt < lt ? 'loc' : String(R.dev) > String(st.dev) ? 'rem' : 'loc';
+  }
+  function fbUnitName(id, R) {
+    if (id === 'root') return 'Alimentos, recetas y Población general';
+    const a = S.athletes.find((x) => 'a_' + x.id === id);
+    return (a && a.q && a.q.nombre) || (R && R.name) || 'Atleta sin nombre';
+  }
+  async function fbLost(id, json, side, name, quiet) {
+    const st = fbState(); st.lost = (st.lost || 0) + 1; fbPersist();
+    if (!quiet) toast(`Se juntaron cambios de dos equipos en «${name}». Donde chocaban quedó el más reciente; la otra versión quedó guardada en la nube.`);
+    try {
+      const e = await fbEnc(json); if (e.parts.length > 1) return;
+      await FB.fs.setDoc(FB.fs.doc(FB.db, 'lost', `${id}~${Date.now()}`), { enc: e.enc, [e.key]: e.parts[0], t: Date.now(), dev: st.dev, by: gdDevName(), side, name });
+    } catch (e) { console.warn('PrepCoach: no se pudo guardar la versión que perdió', e); }
+  }
+  // ---- Subir una unidad (transacción: la nube debe seguir en la versión `exp` que se fusionó) ----
+  async function fbPush(id, L, exp) {
+    const st = fbState(), F = FB.fs, db = FB.db, ref = (x) => F.doc(db, 'units', x), t = st.touch[id] || st.lastSave || Date.now();
+    let data, extra = [];
+    if (L) {
+      await fbPushImgs(L.imgs);
+      const e = await fbEnc(L.json), a = id === 'root' ? null : S.athletes.find((x) => 'a_' + x.id === id);
+      data = { h: L.h, n: e.parts.length, enc: e.enc, [e.key]: e.parts[0], t, dev: st.dev, by: gdDevName(), imgs: [...L.imgs] };
+      if (a && a.q && a.q.nombre) data.name = String(a.q.nombre).slice(0, 80);
+      extra = e.parts.slice(1).map((p, i) => [`${id}~${L.h}~${i + 1}`, { [e.key]: p }]);
+    } else data = { del: true, h: 'del', t, dev: st.dev, by: gdDevName() };
+    const old = Object.keys(FB.parts).filter((k) => k.startsWith(id + '~') && !(L && k.startsWith(`${id}~${L.h}~`)));
+    await F.runTransaction(db, async (tx) => {
+      const s = await tx.get(ref(id)), cur = s.exists() ? (s.data().del ? 'del' : s.data().h) : undefined;
+      if (cur !== exp && !(L && cur === L.h)) throw Object.assign(new Error('race'), { code: 'race' });
+      old.forEach((k) => tx.delete(ref(k)));
+      extra.forEach(([k, v]) => tx.set(ref(k), v));
+      tx.set(ref(id), data);
+    });
+    fbSetBase(id, L ? L.json : null);
+    if (L && FB.unres.has(id)) FB.unres.delete(id);
+    delete st.touch[id]; fbPersist();
+  }
+  // ---- Una unidad: comparar este equipo, la nube y la base, y decidir ----
+  async function fbUnit(id) {
+    const R = FB.remote[id], hR = R ? (R.del ? 'del' : R.h) : undefined, hB = FB.bh[id];
+    let rj = null;
+    if (R && !R.del && (hR !== hB || FB.force[id])) { // contenido nuevo en la nube: se baja antes de decidir
+      rj = await fbDecode(id, R); if (rj == null) return; // faltan partes: llegarán en la próxima lectura
+      await fbNeedImgs(R.imgs || []);
+    }
+    // Desde aquí y hasta aplicar no hay esperas: lo que se escribió mientras tanto en este equipo queda incluido.
+    const st = fbState(), L = fbUnitOf(id), hL = L ? L.h : undefined, force = FB.force[id];
+    let push = null;
+    delete FB.force[id];
+    if (force === 'rem' && R) {
+      if (R.del) { fbDrop(id); fbSetBase(id, null); } else { if (hL !== hR) fbApply(id, JSON.parse(rj)); fbSetBase(id, rj); }
+      return;
+    }
+    if (force === 'loc' && (L || R)) { if (rj && hR !== hL) fbLost(id, rj, 'rem', fbUnitName(id, R), true); push = L || 'del'; }
+    else if (hR === hL || (hR === 'del' && !L)) { if (hB !== hL) fbSetBase(id, L ? L.json : null); if (st.touch[id]) { delete st.touch[id]; fbPersist(); } return; }
+    else {
+      const remCh = hR !== undefined && hR !== hB, locCh = hL !== hB;
+      if (!remCh) { if (!locCh) return; push = L || 'del'; }
+      else if (!locCh || (!L && !R.del)) { if (R.del) fbDrop(id); else fbApply(id, JSON.parse(rj)); fbSetBase(id, R.del ? null : rj); return; }
+      else if (R.del) { if (!L) { fbSetBase(id, null); return; } push = L; } // se borró allá y aquí cambió: se conserva
+      else {
+        const ctx = { n: 0, pick: fbPick(id, R) };
+        const m = merge3(FB.base[id] != null ? JSON.parse(FB.base[id]) : undefined, JSON.parse(L.json), JSON.parse(rj), ctx);
+        if (ctx.n) fbLost(id, ctx.pick === 'rem' ? L.json : rj, ctx.pick === 'rem' ? 'loc' : 'rem', fbUnitName(id, R));
+        fbApply(id, m); fbSetBase(id, rj);
+        const L2 = fbUnitOf(id); if (L2 && L2.h !== hR) push = L2;
+      }
+    }
+    if (push) await fbPush(id, push === 'del' ? null : push, hR);
+  }
+  // Primera conexión de este equipo: si sus datos y los de la nube no coinciden, el coach elige una vez cuáles usar.
+  function fbFirst() {
+    const st = fbState(), rem = Object.keys(FB.remote).filter((id) => !FB.remote[id].del);
+    const empty = !S.athletes.length && !((S.pg && S.pg.clients) || []).length;
+    if (rem.length && empty) Object.keys(FB.remote).forEach((id) => { FB.force[id] = 'rem'; }); // equipo nuevo: usa la nube
+    if (!rem.length || empty) { st.linked = true; fbPersist(); return true; }
+    const diff = Object.keys(FB.remote).filter((id) => { const R = FB.remote[id], L = fbUnitOf(id); return L && (R.del || R.h !== L.h); });
+    if (!diff.length) { st.linked = true; fbPersist(); return true; }
+    FB.pending = { ids: diff }; fbSetStatus('conflict'); fbAsk();
+    return false;
+  }
+  function fbAsk() {
+    const p = FB.pending; if (!p || $('#modal-root .modal')) return;
+    const st = fbState(), dt = (t) => (t ? new Date(t).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—');
+    const rT = Math.max(...p.ids.map((id) => FB.remote[id].t || 0)), rBy = (p.ids.map((id) => FB.remote[id]).sort((a, b) => (b.t || 0) - (a.t || 0))[0] || {}).by || 'otro equipo';
+    const lT = st.lastSave || gdState().changedAt || 0, newer = rT >= lT ? 'cloud' : 'local';
+    const names = p.ids.map((id) => `<li>${esc(fbUnitName(id, FB.remote[id]))}${FB.remote[id].del ? ' <span class="muted">(eliminado en la nube)</span>' : ''}</li>`).join('');
+    openModal(`<div class="modal-head"><h3>${ic('cloud', 18)} Este equipo y la nube tienen datos distintos</h3></div>
+      <div class="modal-body"><p class="muted small" style="margin:0 0 10px">Es la primera vez que este equipo se conecta. Estos datos no coinciden con los de la nube:</p>
+        <ul class="gd-list fb-diff">${names}</ul>
+        <div class="gd-pick">
+          <div class="gd-opt${newer === 'cloud' ? ' newer' : ''}"><b>${ic('cloud', 15)} La nube</b><span>Guardada el ${esc(dt(rT))}</span><span>en ${esc(rBy)}</span>${newer === 'cloud' ? '<em>Más reciente</em>' : ''}</div>
+          <div class="gd-opt${newer === 'local' ? ' newer' : ''}"><b>${ic('db', 15)} Este equipo</b><span>${lT ? `Último cambio el ${esc(dt(lT))}` : 'Datos guardados en este navegador'}</span><span>${esc(gdDevName())}</span>${newer === 'local' ? '<em>Más reciente</em>' : ''}</div>
+        </div>
+        <p class="muted small" style="margin:10px 0 0">Solo se pregunta esta vez. Lo demás se junta solo. Si eliges la nube, los datos de este equipo se descargan como respaldo; si eliges este equipo, la versión de la nube queda guardada allá.</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Decidir después</button><span class="spacer"></span>
+        <button class="btn${newer === 'local' ? ' primary' : ''}" data-action="fbPick" data-v="local">Usar los de este equipo</button>
+        <button class="btn${newer === 'cloud' ? ' primary' : ''}" data-action="fbPick" data-v="cloud">Usar los de la nube</button></div>`, null, true);
+  }
+  // ---- Ciclo de sincronización ----
+  async function fbSync() {
+    clearTimeout(FB.timer); FB.timer = null; FB.due = 0;
+    if (!fbOn() || !FB.user || !FB.live || !FB.baseOk || FB.status === 'denied') return;
+    if (FB.busy) { FB.again = true; return; }
+    if (FB.pending) { fbSetStatus('conflict'); return; }
+    if (!navigator.onLine) { fbSetStatus('offline'); return; } // sin internet: se sube al volver la conexión (evento online)
+    FB.busy = true;
+    let retry = 0, raced = false;
+    try {
+      if (!fbState().linked && !fbFirst()) return;
+      fbSetStatus('busy');
+      await fbRetryUnres();
+      const ids = [...new Set([...S.athletes.map((a) => 'a_' + a.id), ...Object.keys(FB.remote), ...Object.keys(FB.base), ...Object.keys(FB.force)])].filter((id) => id !== 'root');
+      for (const id of ids) await fbUnit(id);
+      await fbUnit('root');
+      FB.err = ''; FB.at = Date.now();
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'race') raced = true;
+      else if (code === 'permission-denied') { fbStop(); fbSetStatus('denied'); }
+      else { FB.err = !navigator.onLine || code === 'unavailable' ? 'Sin conexión: los cambios se suben al volver internet.' : 'No se pudo sincronizar. Se reintentará.'; retry = 15000; console.warn('Firebase', e); }
+    } finally {
+      if (FB.chS) { FB.chS = false; migrate(S); await writeState(); scheduleRender(); }
+      FB.busy = false; FB.prog = '';
+    }
+    if (retry || raced) { clearTimeout(FB.retry); FB.retry = setTimeout(fbSync, raced ? 2500 : retry); }
+    if (FB.again) { FB.again = false; fbSync(); return; }
+    fbSetStatus(fbStatusNow());
+  }
+  function fbStatusNow() {
+    if (!FB.user) return 'auth';
+    if (FB.status === 'denied') return 'denied';
+    if (FB.pending) return 'conflict';
+    if (FB.off || !navigator.onLine) return 'offline';
+    if (FB.err) return 'error';
+    if (FB.timer || FB.busy) return 'pending';
+    return 'ok';
+  }
+  function fbOnSnap(qs) {
+    const rem = {}, parts = {};
+    qs.forEach((d) => { if (d.id.includes('~')) parts[d.id] = d.data(); else rem[d.id] = d.data(); });
+    FB.remote = rem; FB.parts = parts; FB.off = qs.metadata.fromCache;
+    if (!FB.off) FB.live = true; // la primera lectura debe venir del servidor (no de un caché vacío)
+    if (!FB.live) return;
+    if (FB.busy) { FB.again = true; return; }
+    fbSync();
+  }
+  function fbSnapErr(e) {
+    fbStop();
+    if (e && e.code === 'permission-denied') { fbSetStatus('denied'); return; }
+    FB.err = 'Se cortó la conexión con la nube. Se reintentará.'; fbSetStatus('error');
+    clearTimeout(FB.retry); FB.retry = setTimeout(() => { if (fbOn() && FB.user) fbListen(); }, 15000);
+  }
+  function fbListen() {
+    if (FB.unsub || !FB.db) return;
+    FB.live = false; fbSetStatus('busy'); // pasa por fbSetStatus para que se quite el aviso de «entrar» o «sin permiso»
+    FB.unsub = FB.fs.onSnapshot(FB.fs.collection(FB.db, 'units'), { includeMetadataChanges: true }, fbOnSnap, fbSnapErr);
+  }
+  function fbStop() { if (FB.unsub) { FB.unsub(); FB.unsub = null; } FB.live = false; FB.remote = {}; FB.parts = {}; }
+  // Un cambio guardado en este equipo: se sube 1,2 s después del último (o a los 4 s, si se sigue escribiendo).
+  function fbChanged() {
+    if (!fbOn()) return;
+    const st = fbState(), t = Date.now(); st.lastSave = t; if (S.activeId) st.touch['a_' + S.activeId] = t; fbPersist();
+    if (!FB.due) FB.due = t + 4000;
+    clearTimeout(FB.timer); FB.timer = setTimeout(fbSync, Math.max(0, Math.min(1200, FB.due - t)));
+    if (FB.status === 'ok') fbSetStatus('pending');
+  }
+  // ---- Firebase: carga, ingreso con Google ----
+  function fbLoad() {
+    if (FB.app) return Promise.resolve();
+    if (!FB.loading) {
+      FB.loading = Promise.all(['app', 'auth', 'firestore'].map((x) => import(`${FB_SDK}firebase-${x}.js`))).then(([ap, au, fs]) => {
+        FB.ap = ap; FB.au = au; FB.fs = fs;
+        FB.app = ap.initializeApp(FB_CFG); FB.auth = au.getAuth(FB.app); FB.db = fs.getFirestore(FB.app);
+        const emu = window.PC_FB_EMU; // solo en las pruebas locales (emulador de Firebase); en la app no existe
+        if (emu) { au.connectAuthEmulator(FB.auth, emu.auth, { disableWarnings: true }); fs.connectFirestoreEmulator(FB.db, emu.host, emu.port); }
+      }).catch((e) => { FB.loading = null; throw e; });
+    }
+    return FB.loading;
+  }
+  function fbWatchAuth() {
+    if (FB.watching || !FB.auth) return;
+    FB.watching = true;
+    FB.au.onAuthStateChanged(FB.auth, (u) => {
+      FB.user = u || null;
+      if (!fbOn()) return;
+      if (u) {
+        const st = fbState(); if (st.email !== u.email) { st.email = u.email || ''; fbPersist(); }
+        const g = gdState(); if (g.on) { g.on = false; gdPersist(); clearTimeout(GD.timer); } // Drive deja de sincronizar en este equipo
+        if (FB.status === 'denied') fbSetStatus('busy');
+        fbListen();
+      } else { fbStop(); fbSetStatus('auth'); }
+    });
+  }
+  async function fbBoot() {
+    FB.status = 'busy';
+    if (!FB.baseOk) await fbBaseLoad();
+    try { await fbLoad(); } catch { FB.err = 'No se pudo cargar la nube (¿sin internet?). Se reintentará al volver la conexión.'; fbSetStatus('offline'); return; }
+    fbWatchAuth();
+  }
+  function fbSignIn() {
+    const au = FB.au, p = new au.GoogleAuthProvider(), emu = window.PC_FB_EMU;
+    // Pruebas con el emulador: entra directo con una cuenta de prueba (la ventana de Google es la misma de siempre).
+    if (emu && emu.email) return au.signInWithCredential(FB.auth, au.GoogleAuthProvider.credential(JSON.stringify({ sub: 'u-' + emu.email, email: emu.email, email_verified: true })));
+    p.setCustomParameters({ prompt: 'select_account' });
+    return au.signInWithPopup(FB.auth, p).catch((e) => {
+      if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) return au.signInWithRedirect(FB.auth, p);
+      throw e;
+    });
+  }
+  const fbAuthMsg = (e) => {
+    const c = (e && e.code) || '';
+    return /popup-closed|cancelled-popup/.test(c) ? 'Se cerró la ventana de Google antes de terminar. Vuelve a intentar.'
+      : /unauthorized-domain/.test(c) ? 'Falta autorizar el dominio de la app en Firebase (Authentication › Configuración › Dominios autorizados).'
+      : /network/.test(c) ? 'Sin conexión: vuelve a intentar cuando haya internet.'
+      : /operation-not-allowed/.test(c) ? 'El ingreso con Google no está activado en Firebase (Authentication › Método de acceso).' : 'No se completó el ingreso con Google. Vuelve a intentar.';
+  };
+  const FB_TXT = { off: 'Conectar', auth: 'Nube: entrar', busy: 'Nube: sincronizando…', pending: 'Nube: por subir', ok: 'Nube: al día', offline: 'Nube: sin conexión', error: 'Nube: error', denied: 'Nube: sin permiso', conflict: 'Nube: elegir versión' };
+  const FB_CLS = { denied: 'auth', pending: 'pending' };
+  function fbSetStatus(s) {
+    const prev = FB.status; FB.status = s;
+    // «Listo» solo cuando el equipo quedó al día de verdad (no al entrar con Google: la cuenta puede no tener permiso).
+    if (FB.welcome && (s === 'ok' || s === 'denied' || s === 'off')) { if (s === 'ok') toast('Listo: este equipo quedó sincronizado en tiempo real.'); FB.welcome = false; }
+    const el = $('#gd-state');
+    if (el && fbOn()) { el.className = `btn sm ghost gd-state gd-${FB_CLS[s] || s}`; const t = el.querySelector('.gd-t'); if (t) t.textContent = FB_TXT[s] || ''; el.title = fbTitle(); }
+    const banner = (x) => x === 'auth' || x === 'conflict' || x === 'denied';
+    if (banner(prev) !== banner(s) && AUTH && ready) render();
+  }
+  function fbTitle() {
+    const st = fbState();
+    return `${FB.prog || FB_TXT[FB.status] || ''}${st.email ? ` · ${st.email}` : ''}${FB.at ? ` · última sincronización: ${new Date(FB.at).toLocaleTimeString('es-CL')}` : ''}${FB.err ? ` · ${FB.err}` : ''}`;
+  }
+  function fbBanner() {
+    const st = fbState();
+    if (FB.status === 'conflict') return `<div class="callout gd-banner warn" role="status">${ic('cloud', 16)}<div><b>Elige qué datos usar.</b> Es la primera vez que este equipo se conecta a la nube y sus datos no coinciden.</div><button class="btn sm primary" data-action="fbResolve">Elegir</button></div>`;
+    if (FB.status === 'denied') return `<div class="callout gd-banner warn" role="status">${ic('cloud', 16)}<div><b>Esta cuenta de Google no tiene permiso.</b> ${st.email ? `Entraste como ${esc(st.email)}. ` : ''}Entra con tu cuenta de coach.</div><button class="btn sm primary" data-action="fbSignInBtn">Cambiar de cuenta</button></div>`;
+    if (FB.status === 'auth') return `<div class="callout gd-banner" role="status">${ic('cloud', 16)}<div><b>Entra con tu cuenta de Google</b> para sincronizar en tiempo real con tus otros equipos. Tus datos siguen guardados en este equipo.</div><button class="btn sm primary" data-action="fbSignInBtn">Entrar con Google</button></div>`;
+    return '';
   }
 
   // Lecturas en vivo desde la base de datos del Artifact.
@@ -6961,7 +7459,7 @@
     if (!cassets) throw { code: 'no_assets' };
     return (await cassets.upload(blob, { type: 'image/jpeg' })).id;
   }
-  const imgSrc = (v) => (!v ? '' : String(v).startsWith('data:') ? v : '/_blob/' + v);
+  const imgSrc = (v) => (!v || String(v).startsWith(FB_REF) ? '' : String(v).startsWith('data:') ? v : '/_blob/' + v); // «pcimg:…»: imagen de la nube aún sin bajar
 
   // =====================================================================
   // Acciones
@@ -7048,8 +7546,55 @@
     },
     importJSON() { $('#json-input').click(); },
     // ---- Google Drive ----
+    // ---- Nube en tiempo real (Firebase) ----
+    fbStart() {
+      closeModal();
+      const st = fbState(), wasIn = !!st.email;
+      const fail = (e) => {
+        if (!wasIn && !FB.user) { st.on = false; fbPersist(); FB.status = 'off'; } else fbSetStatus(FB.user ? FB.status : 'auth');
+        render(); toast(e === 'load' ? 'No se pudo cargar la nube (¿sin internet?). Vuelve a intentar.' : fbAuthMsg(e));
+      };
+      st.on = true; fbPersist(); FB.status = FB.user ? FB.status : 'busy'; render();
+      if (!FB.baseOk) fbBaseLoad().then(() => fbSync());
+      const go = () => { FB.welcome = true; fbWatchAuth(); if (FB.user) { fbListen(); return; } fbSignIn().catch((e) => { FB.welcome = false; fail(e); }); };
+      if (FB.app) go(); else fbLoad().then(go, () => fail('load'));
+    },
+    fbMenu() {
+      const st = fbState(), when = FB.at ? new Date(FB.at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—';
+      const msg = FB.status === 'denied' ? `La cuenta ${st.email || ''} no tiene permiso para los datos de PrepCoach: entra con tu cuenta de coach.` : FB.err;
+      openModal(`<div class="modal-head"><h3>${ic('cloud', 18)} Sincronización en tiempo real</h3></div><div class="modal-body">
+        <div class="gd-info fb-info"><div><span class="muted small">Estado</span><b>${esc(FB.prog || FB_TXT[FB.status] || '')}</b></div><div><span class="muted small">Cuenta</span><b>${esc(st.email || '—')}</b></div><div><span class="muted small">Última sincronización</span><b>${esc(when)}</b></div><div><span class="muted small">Este equipo</span><b>${esc(gdDevName())}</b></div></div>
+        ${msg ? `<div class="callout small" style="margin-top:10px">${esc(msg)}</div>` : ''}
+        <p class="muted small" style="margin:10px 0 0">Cada cambio se sube un par de segundos después y aparece solo en tus otros equipos. Sin internet sigues trabajando: los cambios se suben al volver la conexión. Si dos equipos cambian el mismo dato, queda el cambio más reciente y la otra versión se guarda en la nube${st.lost ? ` (versiones guardadas: ${st.lost})` : ''}.</p></div>
+        <div class="modal-foot"><button class="btn ghost danger" data-action="fbOff">Salir en este equipo</button><span class="spacer"></span><button class="btn" data-action="closeModal">Cerrar</button>
+        ${FB.user && FB.status !== 'denied' ? '<button class="btn primary" data-action="fbNow">Sincronizar ahora</button>' : '<button class="btn primary" data-action="fbSignInBtn">Entrar con Google</button>'}</div>`, null, true);
+    },
+    fbSignInBtn() {
+      closeModal();
+      if (!FB.app) { fbBoot(); toast('Cargando la nube… vuelve a tocar «Entrar con Google» en un momento.'); return; }
+      fbWatchAuth(); fbSignIn().catch((e) => toast(fbAuthMsg(e)));
+    },
+    fbNow() { closeModal(); FB.err = ''; if (FB.user && !FB.unsub) fbListen(); else fbSync(); },
+    fbResolve() { if (FB.pending) fbAsk(); else fbSync(); },
+    fbPick(el) {
+      const p = FB.pending; closeModal(); if (!p) return;
+      const cloud = el.dataset.v === 'cloud';
+      if (cloud) gdSaveFile(`prepcoach-respaldo-${todayISO()}-este-equipo.json`, JSON.stringify(S));
+      p.ids.forEach((id) => { FB.force[id] = cloud ? 'rem' : 'loc'; });
+      FB.pending = null; fbState().linked = true; fbPersist(); fbSetStatus('busy'); fbSync();
+      toast(cloud ? 'Listo: se usan los datos de la nube. Los de este equipo se descargaron como respaldo.' : 'Listo: se subieron los datos de este equipo. La versión de la nube quedó guardada allá.');
+    },
+    fbOff() {
+      closeModal();
+      confirmModal('Salir de la nube en este equipo', 'Este equipo deja de sincronizarse. Tus datos quedan guardados aquí y en la nube; puedes volver a activarlo cuando quieras.', async () => {
+        closeModal();
+        const st = fbState(); fbStop(); clearTimeout(FB.timer); FB.timer = null; FB.pending = null; st.on = false; fbPersist();
+        try { if (FB.auth) await FB.au.signOut(FB.auth); } catch { /* nada */ }
+        FB.user = null; FB.status = 'off'; FB.err = ''; render(); toast('Listo: este equipo ya no se sincroniza.');
+      }, 'Salir');
+    },
     gdMenu() {
-      const st = gdState(); loadGis().catch(() => {});
+      const st = gdState(); loadGis().catch(() => {}); fbLoad().catch(() => {}); // se precarga: al tocar «Activar», Google abre su ventana al tiro
       const when = st.at ? new Date(st.at).toLocaleString('es-CL', { dateStyle: 'short', timeStyle: 'short' }) : '—';
       const body = !st.on
         ? `<p style="margin:0 0 10px">Guarda tus datos en <b>tu Google Drive</b> para tenerlos en todos tus equipos (computador, celular…). Cada cambio se sube solo unos segundos después; en cada equipo queda además una copia para trabajar sin internet.</p>
@@ -7057,9 +7602,10 @@
         : `<div class="gd-info"><div><span class="muted small">Estado</span><b>${esc(GD_TXT[GD.status] || '')}</b></div><div><span class="muted small">Última sincronización</span><b>${esc(when)}</b></div><div><span class="muted small">Este equipo</span><b>${esc(st.dev || gdDevName())}</b></div></div>
            ${gdRelink() ? `<div class="callout small" style="margin-top:10px">${esc(GD_RELINK)}</div>` : GD.err ? `<div class="callout small" style="margin-top:10px">${esc(GD.err)}</div>` : ''}
            <p class="muted small" style="margin:10px 0 0">Archivo: <b>${GD_FOLDER} › ${GD_FILE}</b>${st.folderId ? ` · <a href="https://drive.google.com/drive/folders/${esc(st.folderId)}" target="_blank" rel="noopener">abrir la carpeta en Drive</a>` : ''}. Drive guarda versiones anteriores del archivo por 30 días.</p>`;
-      openModal(`<div class="modal-head"><h3>${ic('cloud', 18)} Sincronización con Google Drive</h3></div><div class="modal-body">${body}</div>
+      const rec = `<div class="fb-rec"><div><b>${ic('cloud', 15)} Tiempo real (recomendado)</b><p>Tus cambios aparecen en tus otros equipos en un par de segundos, sin elegir versiones. En cada equipo entras una sola vez con tu cuenta de Google y la sesión queda abierta.${st.on ? ' En este equipo, Google Drive deja de sincronizarse (tu archivo de Drive queda como copia).' : ''}</p></div><button class="btn primary" data-action="fbStart">Activar en este equipo</button></div><h4 class="fb-h">Google Drive</h4>`;
+      openModal(`<div class="modal-head"><h3>${ic('cloud', 18)} Sincronizar tus equipos</h3></div><div class="modal-body">${rec}${body}</div>
         <div class="modal-foot">${st.on ? '<button class="btn ghost danger" data-action="gdOff">Desconectar</button>' : ''}<span class="spacer"></span><button class="btn" data-action="closeModal">Cerrar</button>
-        <button class="btn primary" data-action="gdConnect">${st.on && !gdRelink() ? (gdTokenOk() ? 'Sincronizar ahora' : 'Reconectar y sincronizar') : 'Conectar con Google'}</button></div>`, null, true);
+        <button class="btn" data-action="gdConnect">${st.on && !gdRelink() ? (gdTokenOk() ? 'Sincronizar ahora' : 'Reconectar y sincronizar') : 'Conectar con Google'}</button></div>`, null, true);
     },
     // Conecta (o reconecta) y sincroniza. Va en un toque: Google abre su ventana para el permiso.
     gdConnect() {
@@ -8132,10 +8678,19 @@
     }
     S = migrate((await loadState()) || newState());
     if (gdOn()) { GD.status = gdTokenOk() ? 'busy' : 'auth'; loadGis().catch(() => {}); }
+    if (fbOn()) fbBoot(); // nube en tiempo real: entra con la sesión guardada y empieza a escuchar
     render();
     if (gdOn()) gdSync();
     // Google Drive: al volver a la pestaña trae lo nuevo; al salir sube lo pendiente; al volver internet, reintenta.
-    document.addEventListener('visibilitychange', () => { if (gdOn() && gdTokenOk()) gdSync(); });
-    window.addEventListener('online', () => { if (gdOn()) gdSync(); });
+    // Nube: al salir de la pestaña sube lo pendiente; al volver internet, se reconecta.
+    document.addEventListener('visibilitychange', () => {
+      if (gdOn() && gdTokenOk()) gdSync();
+      if (fbOn() && document.visibilityState === 'hidden' && FB.timer) fbSync();
+    });
+    window.addEventListener('online', () => {
+      if (gdOn()) gdSync();
+      if (fbOn()) { if (!FB.app) fbBoot(); else if (FB.user && !FB.unsub) fbListen(); else fbSync(); }
+    });
+    window.addEventListener('offline', () => { if (fbOn() && FB.user) fbSetStatus('offline'); });
   })();
 })();
