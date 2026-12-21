@@ -1647,12 +1647,13 @@
     if (!f) return { f: null, k, gr: null, med: '', u: 'g' };
     return { f, k, u: gU(f), gr: f.gpp && k ? f.gpp * k : null, med: f.porcion && k ? medScale(f.porcion, k) : '' };
   }
-  // Cantidad que se imprime: «¾ taza (52,5 g)»; sin alimento de la base, lo escrito. Una indicación escrita antes se suma al final.
-  function pgQty(l) {
-    const x = pgLine(l), c = String(l.cantidad || '').trim();
-    const t = x.med && x.gr != null ? `${x.med} (${fG(x.gr)} ${x.u})` : x.med || (x.gr != null ? `${fG(x.gr)} ${x.u}` : '');
-    return t && c ? `${t} · ${c}` : t || c;
+  // Cantidad que se imprime: la «Cantidad indicada» que escribió el coach (l.cantidad, como en los atletas) o, si está vacía,
+  // la que sale de las porciones (pgAuto: «¾ taza (52,5 g)»). Lo escrito no cambia los gramos, las porciones ni los aportes.
+  function pgAuto(l) {
+    const x = pgLine(l);
+    return x.med && x.gr != null ? `${x.med} (${fG(x.gr)} ${x.u})` : x.med || (x.gr != null ? `${fG(x.gr)} ${x.u}` : '');
   }
+  const pgQty = (l) => String(l.cantidad || '').trim() || pgAuto(l);
   const lineQty = (l) => (PGX() ? pgQty(l) : String((l && l.cantidad) || '')); // cantidad de una línea en la minuta y el recetario
   // Porciones de cada grupo en unas líneas (con sus siglas del PDF). Los alimentos sin grupo no cuentan.
   function pgPorOf(lines) {
@@ -4145,9 +4146,10 @@
           const food = `<input class="cell sp-food ${!y.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Alimento">`;
           const del = `<button class="btn xs ghost icon danger no-print" data-action="delLine" data-p="${ip}" data-i="${li}" title="Quitar alimento" aria-label="Quitar alimento">${ic('x', 12)}</button>`;
           if (pg) { const c = pgCells(l, lp, fName);
-            return `<div class="sp-line pgf-sp">${food}${c.old}
+            return `<div class="sp-line pgf-sp">${food}
             <div class="sp-line2"><span class="sp-n pgf-n">${c.gram}</span><span class="pgf-med">${c.med}</span><span class="sp-n pgf-por">${c.por}</span>
-              ${(it.foods || []).length > 1 ? `<span class="sp-mv no-print">${lineMove(ip, li, it.foods.length, fName)}</span>` : ''}${del}</div></div>`; }
+              ${(it.foods || []).length > 1 ? `<span class="sp-mv no-print">${lineMove(ip, li, it.foods.length, fName)}</span>` : ''}${del}</div>
+            <div class="pgf-ind">${c.ind}</div></div>`; }
           return `<div class="sp-line">
             ${food}
             <div class="sp-line2">
@@ -4202,18 +4204,19 @@
   // porciones, gramos, aporte, flechas para ordenar, copiar y quitar; al pie, el aporte total. extraFoot: fila extra del pie
   // (diferencia con la ★ en el Menú diario); extraBtns: botones junto a «Agregar alimento».
   // Celdas de una línea de Población general: gramos (o ml), medida casera y porciones con la ficha de su grupo. Cambiar
-  // cualquiera de los tres cambia los otros dos en la misma proporción. Sin alimento de la base, la cantidad escrita.
+  // cualquiera de los tres cambia los otros dos en la misma proporción. Aparte, la cantidad indicada (texto libre).
   function pgCells(l, lp, fName) {
-    const x = pgLine(l), f = x.f, nm = esc(fName || 'el alimento'), c = String(l.cantidad || '').trim();
+    const x = pgLine(l), f = x.f, nm = esc(fName || 'el alimento'), auto = pgAuto(l);
     const one = x.k != null && Math.abs(x.k - 1) < 1e-9, base = f ? [f.porcion, f.gpp ? `${fG(f.gpp)} ${x.u}` : ''].filter(Boolean).join(' · ') : '';
     const gram = !f ? '' : f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${f.gpp}" value="${x.gr != null ? r1(x.gr) : ''}" placeholder="0" aria-label="${x.u === 'ml' ? 'Mililitros' : 'Gramos'} de ${nm}" title="Al cambiar la cantidad, la medida casera y las porciones cambian en la misma proporción"><span class="u">${x.u}</span>`
       : '<span class="pgf-na muted" title="Este alimento no tiene porción en gramos: va por su medida casera">—</span>';
-    const med = !f ? `<label class="qty-field">${ic('edit', 13)}${I(`${lp}.cantidad`, { cls: 'qty-input', ph: 'Cantidad…', attrs: `aria-label="Cantidad de ${nm}"` })}</label>`
+    const med = !f ? '<span class="pgf-na muted">—</span>'
       : f.porcion ? `<input class="cell pgf-med-in" data-med="${lp}" data-base="${esc(f.porcion)}" value="${esc(x.med)}" placeholder="${esc(f.porcion)}" autocomplete="off" aria-label="Medida casera de ${nm}" title="Escribe la medida (ej.: ¾ taza o 1,5): los gramos y las porciones cambian en la misma proporción">${x.k && !one ? `<small>1 porción = ${esc(base)}</small>` : ''}`
       : '<span class="pgf-na muted small">Sin medida casera</span>';
     const por = `${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0', attrs: `aria-label="Porciones de ${nm}" title="Porciones de intercambio${f && base ? ` (1 porción = ${esc(base)})` : ''}"` })}${f ? gChip(f.grp) : ''}`;
-    const old = f && c ? `<div class="pgf-old small muted">Indicación escrita: ${esc(c)} <button type="button" class="btn xs ghost no-print" data-action="clearQty" data-p="${lp}" title="Quitar esta indicación (la medida casera ya sale del alimento)">${ic('x', 12)} Quitar</button></div>` : '';
-    return { gram, med, por, old };
+    // Cantidad indicada: texto libre para la persona. Vacía, se ve en gris la automática, que es la que se imprime.
+    const ind = `<label class="qty-field">${ic('edit', 13)}<small class="ind-l">Indicada:</small>${I(`${lp}.cantidad`, { cls: 'qty-input', ph: auto || 'Escribe la indicación…', attrs: `autocomplete="off" aria-label="Cantidad indicada de ${nm} para la persona" title="${auto ? `Lo que verá la persona. Si lo dejas vacío, se imprime ${esc(auto)}.` : 'Lo que verá la persona. Ej.: 1 unidad picada, 2 cdas, 1 taza cocida.'} No cambia los gramos, las porciones ni los aportes."` })}</label>`;
+    return { gram, med, por, ind };
   }
   // Población general: alimento, cantidad en gramos, medida casera y porciones con su grupo; al pie, kcal · P · L · C.
   function pgFoodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
@@ -4221,16 +4224,16 @@
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || ''), c = pgCells(l, lp, fName);
       return `<tr>
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
-        <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd">${c.old}</td>
-        <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td>
+        <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd"></td>
+        <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td><td class="c-qty pgf-ind">${c.ind}</td>
         <td class="nowrap no-print" style="width:64px"><button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>`;
     }).join('');
     return `<div class="table-wrap pgf-wrap">
           <table class="t foods-table pgf-t">
-            <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th class="num">Cantidad</th><th>Medida casera</th><th>Porciones</th><th class="no-print"><span class="sr-only">Acciones</span></th></tr></thead>
-            <tbody>${lines || `<tr><td colspan="6" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
+            <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th class="num">Gramos / ml</th><th>Medida casera</th><th>Porciones</th><th class="qty-th">${ic('edit', 12)} Cantidad indicada <span>(para la persona)</span></th><th class="no-print"><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>${lines || `<tr><td colspan="7" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
             <tfoot>
-              <tr class="pgf-tot"><td class="c-mv no-print"></td><td colspan="4"><div class="pgf-sum"><span class="muted">Aporte de la opción</span><b class="kc">${fmt(tot.kcal)} kcal</b>${macTxt(tot, 1, ' g')}</div></td><td class="no-print"></td></tr>
+              <tr class="pgf-tot"><td class="c-mv no-print"></td><td colspan="5"><div class="pgf-sum"><span class="muted">Aporte de la opción</span><b class="kc">${fmt(tot.kcal)} kcal</b>${macTxt(tot, 1, ' g')}</div></td><td class="no-print"></td></tr>
               ${extraFoot}
             </tfoot>
           </table>${after}
@@ -4349,7 +4352,7 @@
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
         ${F('Nombre de la comida', I(`${op}.title`, { ph: 'Ej.: Avena con yogur, plátano y pan con huevo', attrs: 'aria-label="Nombre de la comida"' }), oi === m.sel ? 'Es el nombre que aparece en Distribución de comidas, en la minuta y en el portal del cliente.' : '')}
-        ${isSteps(o) ? stepsEditor(o, op, t, tot) + (pg ? pgPlanRow(m, o) : '') : foodsTable(op, o, tot, !cmp ? '' : pg ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="4"><div class="pgf-sum"><span class="muted">★ Opción ${selN} (total del día) · diferencia</span><span class="kc">${fmt(main.kcal)} kcal ${dv(tot.kcal, main.kcal)}</span>${MK.map(([k, c, l]) => `<span class="${c}">${l} ${fmt(main[k], 1)} ${dv(tot[k], main[k], 1)}</span>`).join('')}</div></td><td class="no-print"></td></tr>`
+        ${isSteps(o) ? stepsEditor(o, op, t, tot) + (pg ? pgPlanRow(m, o) : '') : foodsTable(op, o, tot, !cmp ? '' : pg ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5"><div class="pgf-sum"><span class="muted">★ Opción ${selN} (total del día) · diferencia</span><span class="kc">${fmt(main.kcal)} kcal ${dv(tot.kcal, main.kcal)}</span>${MK.map(([k, c, l]) => `<span class="${c}">${l} ${fmt(main[k], 1)} ${dv(tot[k], main[k], 1)}</span>`).join('')}</div></td><td class="no-print"></td></tr>`
           : `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
                 <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>`, '', pg ? pgPlanRow(m, o) : '')}
         ${F('Notas', TA(`${op}.notes`, { rows: 3, ph: 'Reemplazos, preparación, indicaciones…' }))}
@@ -4896,8 +4899,8 @@
         </div>`;
       }
       return `<button type="button" class="ppa-row" data-action="ppDay" data-id="${dt.id}" style="--dc:${dcol(dt.color)}" title="Planificar ${esc(dt.name)}">
-        <span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-days">${dtxt}</span>
-        <span class="ppa-k">${x.any ? `${fmt(x.kcal)} kcal ${pct(x.kcal, t.kcal, true)}` : '<span class="muted">sin porciones</span>'}</span></button>`;
+        <span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-k">${x.any ? `${fmt(x.kcal)} kcal` : '<span class="muted">sin porciones</span>'}</span>
+        <span class="ppa-days">${dtxt}</span><span class="ppa-k">${x.any ? pct(x.kcal, t.kcal) : ''}</span></button>`;
     };
     const stTxt = ms ? `Requerimientos de E${ms.i + 1} «${esc(ms.s.tipo)}», la etapa elegida en «Metas de la etapa» de un tipo de día${cs && cs.s !== ms.s ? ` <span class="pill warn">No es la vigente (E${cs.i + 1})</span>` : ''}.` : 'Aún no hay una etapa con fechas: sin requerimientos para comparar.';
     return `<section class="card pp-adq" aria-label="Adecuación por tipo de día">
@@ -9189,7 +9192,6 @@
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
     addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },
     delLine(el) { getP(el.dataset.p).foods.splice(+el.dataset.i, 1); commit(); },
-    clearQty(el) { setP(`${el.dataset.p}.cantidad`, ''); commit(); },
     // Subir o bajar un alimento dentro de su opción (o fuente): el foco queda en el mismo botón, en la nueva posición.
     moveLine(el) {
       const p = el.dataset.p, arr = (getP(p) || {}).foods, i = +el.dataset.i, d = +el.dataset.d, j = i + d;
@@ -9651,6 +9653,7 @@
     if (pg.exLib !== 2) { if (Object.keys(v1).length) pgLibV2(pg); pg.exLib = 2; }
     pgRemap(pg);
     if (pg.exUdd !== 1) { pgLibUdd(pg); pg.exUdd = 1; }
+    pgLibPalta(pg);
     const done = isPlain(pg.exSeed2) ? pg.exSeed2 : (pg.exSeed2 = {});
     const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
     const gk = (g, n) => `${pgCode(g || '')}|${key(n)}`;
@@ -9736,6 +9739,14 @@
     ['pgx2-LMG-0', 'porcion', '2 cucharadas'], ['pgx-LE-7', 'porcion', ''], ['pgx-LE-8', 'porcion', ''], ['pgx-LE-9', 'porcion', ''], ['pgx-LE-10', 'porcion', ''],
     ['pgx2-ARL-0', 'porcion', '11 unidades'], ['pgx-ACG-10', 'porcion', '6 unidades'], ['pgx-AZ-5', 'porcion', ''],
   ];
+  // Ids de los alimentos que se usan en algún menú o receta de Población general.
+  function pgUsedFoods(pg) {
+    const used = new Set(), opt = (o) => optAllLines(o).forEach((l) => { if (l && l.foodId) used.add(l.foodId); });
+    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => (isPlain(c) && Array.isArray(c.dayTypes) ? c.dayTypes : []).forEach((dt) =>
+      (isPlain(dt) && Array.isArray(dt.meals) ? dt.meals : []).forEach((m) => (isPlain(m) && Array.isArray(m.options) ? m.options : []).forEach((o) => { if (isPlain(o)) opt(o); }))));
+    (Array.isArray(pg.recipes) ? pg.recipes : []).forEach((r) => { if (isPlain(r)) opt(r); });
+    return used;
+  }
   function pgLibUdd(pg) {
     const it = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((x) => it.set(x[0], { g, x })));
     const byId = new Map(pg.foods.filter(isPlain).map((f) => [f.id, f]));
@@ -9745,10 +9756,7 @@
       const nv = k === 'name' ? n.x[1] : k === 'gpp' ? (n.x[2] ?? null) : (n.x[3] || '');
       if (val(f, k) === old) f[k] = nv;
     });
-    const used = new Set(), opt = (o) => optAllLines(o).forEach((l) => { if (l && l.foodId) used.add(l.foodId); });
-    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => (isPlain(c) && Array.isArray(c.dayTypes) ? c.dayTypes : []).forEach((dt) =>
-      (isPlain(dt) && Array.isArray(dt.meals) ? dt.meals : []).forEach((m) => (isPlain(m) && Array.isArray(m.options) ? m.options : []).forEach((o) => { if (isPlain(o)) opt(o); }))));
-    (Array.isArray(pg.recipes) ? pg.recipes : []).forEach((r) => { if (isPlain(r)) opt(r); });
+    const used = pgUsedFoods(pg);
     for (let i = pg.foods.length - 1; i >= 0; i--) {
       const f = pg.foods[i], n = isPlain(f) && it.get(f.id); if (!n || n.x[5] !== 'X') continue;
       const [, name, gpp, med] = n.x, same = f.name === name && (f.gpp ?? null) === (gpp ?? null) && (f.porcion || '') === (med || '') && pgCode(f.grp) === n.g.id
@@ -9757,6 +9765,22 @@
       else if (f.ex === 'L' || f.ex === 'S') f.ex = '';
     }
     pg.foods.forEach((f) => { const n = isPlain(f) && it.get(f.id); if (n && n.x[5] !== 'X') pgMarks(f, n.x); });
+  }
+  // Palta (pedido del usuario): queda solo la de AC, 1/4 de unidad = 30 g, que pasa a la lista de Intercambio de porciones. La de
+  // ARL (1/2 palta = 100 g) sale de la base; si se usa en un menú o receta, sigue ahí (así no cambian sus gramos ni su aporte),
+  // fuera de la lista, hasta que nadie la use. La de AC se ajusta una sola vez (bandera s.pg.exPalta = 1) o si la de ARL aún
+  // está en la lista: un equipo nuevo, con la bandera ya puesta, puede recibir de la nube la base anterior.
+  function pgLibPalta(pg) {
+    const OLD = 'pgx2-ARL-4', NEW = 'pgx-ACG-9', gr = pgGrp('AC'), it = gr && gr.items.find((x) => x[0] === NEW); if (!it) return;
+    const i = pg.foods.findIndex((f) => isPlain(f) && f.id === OLD), old = i >= 0 ? pg.foods[i] : null;
+    if (pg.exPalta !== 1 || (old && old.ex === 'L')) {
+      let f = pg.foods.find((x) => isPlain(x) && x.id === NEW);
+      if (!f && old) { f = { id: NEW }; pg.foods.splice(i + 1, 0, f); }
+      if (f) { Object.assign(f, { name: it[1], porcion: it[3], gpp: it[2], kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: 'AC', ex: 'L' }); delete f.uni; delete f.grpKeep; }
+      if (old) old.ex = '';
+      pg.exPalta = 1;
+    }
+    if (old && old.name === 'Palta' && !pgUsedFoods(pg).has(OLD)) pg.foods.splice(i, 1);
   }
   // Base de Población general: al cambiar el grupo de un alimento que tenía los valores de 1 porción de su grupo (o ninguno),
   // pasa a los del grupo nuevo; si el coach los había cambiado, se conservan.
