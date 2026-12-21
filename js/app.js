@@ -4896,8 +4896,8 @@
         </div>`;
       }
       return `<button type="button" class="ppa-row" data-action="ppDay" data-id="${dt.id}" style="--dc:${dcol(dt.color)}" title="Planificar ${esc(dt.name)}">
-        <span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-days">${dtxt}</span>
-        <span class="ppa-k">${x.any ? `${fmt(x.kcal)} kcal ${pct(x.kcal, t.kcal, true)}` : '<span class="muted">sin porciones</span>'}</span></button>`;
+        <span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-k">${x.any ? `${fmt(x.kcal)} kcal` : '<span class="muted">sin porciones</span>'}</span>
+        <span class="ppa-days">${dtxt}</span><span class="ppa-k">${x.any ? pct(x.kcal, t.kcal) : ''}</span></button>`;
     };
     const stTxt = ms ? `Requerimientos de E${ms.i + 1} «${esc(ms.s.tipo)}», la etapa elegida en «Metas de la etapa» de un tipo de día${cs && cs.s !== ms.s ? ` <span class="pill warn">No es la vigente (E${cs.i + 1})</span>` : ''}.` : 'Aún no hay una etapa con fechas: sin requerimientos para comparar.';
     return `<section class="card pp-adq" aria-label="Adecuación por tipo de día">
