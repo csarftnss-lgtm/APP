@@ -741,6 +741,7 @@
       delete obj.athOrder;
       Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId' && !(k in obj)) delete S[k]; });
       Object.assign(S, obj);
+      if (isPlain(S.pg)) pgSeedFoods(S); // biblioteca de porciones (si la nube trae datos de la versión anterior)
       if (isPlain(S.pg) && pgAct) S.pg.activeId = pgAct;
       // Cada equipo conserva lo que mira en el Plan de cada usuario de Población general (tipo de día, vista del menú…).
       if (isPlain(S.pg) && Array.isArray(S.pg.clients)) S.pg.clients.forEach((c) => {
@@ -1116,18 +1117,26 @@
   const A = () => (PGX() ? pgActive() : S.athletes.find((a) => a.id === S.activeId) || null);
   const FOODS = () => (PGX() ? (Array.isArray(S.pg.foods) ? S.pg.foods : (S.pg.foods = [])) : S.foods); // base de alimentos del contexto (la de Población general parte vacía)
   const FOODS_P = () => (PGX() ? '@pg.foods' : '@foods'); // su ruta en los campos
-  // Grupos de la biblioteca de porciones de intercambio de Población general (window.PG_EXCHANGE, js/foods.js), en su orden.
-  const PG_GROUPS = () => window.PG_EXCHANGE || [];
-  const pgGrp = (id) => (id ? PG_GROUPS().find((g) => g.id === id) || null : null);
+  // Grupos de la biblioteca de porciones de intercambio de Población general (window.PG_EXCHANGE2, js/foods.js), en el orden
+  // del PDF del coach, con sus colores (col: encabezado, ficha, tinta, texto de la ficha). La biblioteca anterior
+  // (window.PG_EXCHANGE) solo sirve para pasar a esta los datos que ya existen (pgSeedFoods). Sus siglas que cambiaron se leen
+  // como las del PDF (PG_GMAP: CR → CER, LD → LBG, LSD → LMG, LE → LAG, ACG → AC).
+  const PG_GROUPS = () => (Array.isArray(window.PG_EXCHANGE2) ? window.PG_EXCHANGE2 : []);
+  const PG_GMAP = { CR: 'CER', LD: 'LBG', LSD: 'LMG', LE: 'LAG', ACG: 'AC' };
+  const PG_GOLD = Object.fromEntries(Object.entries(PG_GMAP).map(([o, n]) => [n, o]));
+  const pgCode = (id) => PG_GMAP[id] || id;
+  const pgGrp = (id) => (id ? PG_GROUPS().find((g) => g.id === pgCode(id)) || null : null);
   const gU = (f) => (f && f.uni === 'ml' ? 'ml' : 'g'); // unidad de la porción (Población general: g o ml)
+  // Ficha de un grupo con sus colores del PDF («CER», «1,5 CER»); cls: 'xs' (más chica).
+  const gChip = (id, n, cls = '') => { const g = pgGrp(id); if (!g) return ''; const c = g.col || [];
+    return `<span class="gx-chip${cls ? ' ' + cls : ''}" style="--gb:${c[1] || '#999'};--gi:${c[3] || c[2] || '#111'}" title="${esc(g.name)}">${n != null && n !== '' ? `${n} ` : ''}${g.id}</span>`; };
   // Plan de alimentación de Población general (Menú diario): porciones de cada grupo de la biblioteca por tiempo de comida,
-  // guardadas en la comida del tipo de día (m.por = { CR: 2, LD: 1, … }; campo opcional, sin migración). Columnas en el orden
-  // de la tabla del coach (proteínas, cereales y legumbres, verduras, frutas, lácteos de más a menos grasa, grasas y azúcares);
-  // un grupo nuevo de la biblioteca va al final. Cada familia tiene el color de su punto (P azul, C durazno, G celeste…).
-  const PP_ORDER = ['CBG', 'CAG', 'CR', 'LEG', 'VG', 'VLC', 'FRT', 'LE', 'LSD', 'LD', 'ACG', 'ARL', 'AZ'];
-  const PP_FAM = { CBG: 'pro', CAG: 'pro', CR: 'cer', LEG: 'cer', VG: 'ver', VLC: 'ver', FRT: 'fru', LE: 'lac', LSD: 'lac', LD: 'lac', ACG: 'gra', ARL: 'gra', AZ: 'azu' };
+  // guardadas en la comida del tipo de día (m.por = { CER: 2, LBG: 1, … }; campo opcional, sin migración). Columnas en el orden
+  // de la tabla del coach (proteínas, cereales y legumbres, verduras, frutas, lácteos de más a menos grasa, grasas, azúcares,
+  // intraentrenamiento y extras); un grupo nuevo de la biblioteca va al final. Cada grupo tiene el color del PDF.
+  const PP_ORDER = ['CBG', 'CAG', 'CER', 'LEG', 'VG', 'VLC', 'FRT', 'LAG', 'LMG', 'LBG', 'AC', 'ARL', 'AZ', 'INT', 'EX'];
   const ppGroups = () => { const gs = PG_GROUPS(); return [...PP_ORDER.map((id) => gs.find((g) => g.id === id)).filter(Boolean), ...gs.filter((g) => !PP_ORDER.includes(g.id))]; };
-  const ppN = (m, id) => { const v = num(m && isPlain(m.por) ? m.por[id] : null); return v != null && v > 0 ? v : 0; };
+  const ppN = (m, id) => { if (!m || !isPlain(m.por)) return 0; const v = num(m.por[id]) ?? num(PG_GOLD[id] ? m.por[PG_GOLD[id]] : null); return v != null && v > 0 ? v : 0; };
   // Total de porciones, kcal y macros de unas comidas (con el aporte de 1 porción de cada grupo).
   function ppTot(meals) {
     const t = { kcal: 0, p: 0, c: 0, g: 0, n: {}, any: false };
@@ -1537,8 +1546,8 @@
       ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${FOODS().length} alimentos`} · por porción de intercambio</div>`
         + FD.items.map((f, i) => `<div class="fdd-item ${i === FD.idx ? 'active' : ''}" role="option" aria-selected="${i === FD.idx}" data-fid="${f.id}">
           <div class="fdd-name">${f.id === cur ? `<span class="fdd-check">${ic('check', 13)}</span>` : ''}<span class="fdd-text">${hl(f.name, q)}</span></div>
-          <div class="fdd-meta">${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}${f.grp ? ` · ${esc(f.grp)}` : ''}</div>
-          <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span><span class="kp">P ${fmt(f.p, 1)}</span> · <span class="kcarb">C ${fmt(f.c, 1)}</span> · <span class="kg">G ${fmt(f.g, 1)}</span></span></div></div>`).join('')
+          <div class="fdd-meta">${f.grp && pgGrp(f.grp) ? `${gChip(f.grp, null, 'xs')} ` : f.grp ? `${esc(f.grp)} · ` : ''}${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}</div>
+          <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span>${macTxt(f)}</span></div></div>`).join('')
       : !FOODS().length ? `<div class="fdd-empty">La base de alimentos${PGX() ? ' de Población general' : ''} está vacía.<br>Agrega alimentos en <b>Base de alimentos</b> para elegirlos en el menú.</div>`
       : `<div class="fdd-empty">Sin coincidencias para “${esc(q)}”.<br>Agrégalo en <b>Base de alimentos</b> para usarlo en el menú.</div>`;
     FD.el.querySelector('.fdd-item.active')?.scrollIntoView({ block: 'nearest' });
@@ -1567,6 +1576,90 @@
     if (!f) return { f: null, kcal: 0, p: 0, c: 0, g: 0, gramos: null };
     return { f, kcal: f.kcal * por, p: f.p * por, c: f.c * por, g: f.g * por, gramos: f.gpp ? f.gpp * por : null };
   }
+  // ---- Medida casera, gramos y porciones (Población general) ----
+  // En Población general cada alimento de la base es 1 porción de intercambio: porción en g o ml (gpp) y medida casera
+  // (porcion, «½ taza»). Una línea del menú guarda solo las porciones; los gramos y la medida salen en la misma proporción
+  // (Avena ½ taza 35 g × 1,5 = ¾ taza 52,5 g). Editar cualquiera de los tres cambia los otros dos.
+  const QF = { '½': 1 / 2, '¼': 1 / 4, '¾': 3 / 4, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 1 / 8, '⅜': 3 / 8, '⅝': 5 / 8, '⅞': 7 / 8 };
+  const QRX = /(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+)\s*([½¼¾⅓⅔⅛⅜⅝⅞])|([½¼¾⅓⅔⅛⅜⅝⅞])|(\d+(?:[.,]\d+)?)/y;
+  // Cantidad escrita en la posición i («1 1/2», «3/4», «1½», «½», «1,5»): { v, end } o null.
+  function qtyAt(s, i = 0) {
+    QRX.lastIndex = i; const r = QRX.exec(s); if (!r) return null;
+    const v = r[1] ? +r[1] + r[2] / r[3] : r[4] ? r[4] / r[5] : r[6] ? +r[6] + QF[r[7]] : r[8] ? QF[r[8]] : +r[9].replace(',', '.');
+    return v > 0 && isFinite(v) ? { v, end: QRX.lastIndex } : null;
+  }
+  // Número para una medida casera: con fracciones de cocina (1 ½, ¾, ⅓) si calza; si no, con un decimal.
+  const QFS = [[0, ''], [1 / 8, '⅛'], [1 / 4, '¼'], [1 / 3, '⅓'], [3 / 8, '⅜'], [1 / 2, '½'], [5 / 8, '⅝'], [2 / 3, '⅔'], [3 / 4, '¾'], [7 / 8, '⅞'], [1, '']];
+  function fmtQ(v) {
+    let w = Math.floor(v + 1e-9); const f = v - w, hit = QFS.find(([x]) => Math.abs(f - x) <= 0.03);
+    if (!hit) return fmt(v, 1);
+    if (hit[0] === 1) w += 1;
+    const fr = hit[0] === 1 ? '' : hit[1];
+    return w ? (fr ? `${w} ${fr}` : `${w}`) : fr || '0';
+  }
+  // Palabras de la medida que cambian con la cantidad (singular → plural, desde 2: «1 ½ taza», «2 tazas»).
+  const MQ_PL = Object.fromEntries([['taza', 'tazas'], ['unidad', 'unidades'], ['rebanada', 'rebanadas'], ['galleta', 'galletas'], ['galletón', 'galletones'],
+    ['cucharada', 'cucharadas'], ['cucharadita', 'cucharaditas'], ['cda', 'cdas'], ['cdta', 'cdtas'], ['lámina', 'láminas'], ['barra', 'barras'],
+    ['cuadradito', 'cuadraditos'], ['rodela', 'rodelas'], ['lata', 'latas'], ['palma', 'palmas'], ['presa', 'presas'], ['clara', 'claras'], ['huevo', 'huevos'],
+    ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['cajita', 'cajitas'],
+    ['caja', 'cajas'], ['tortilla', 'tortillas'], ['palta', 'paltas'], ['chica', 'chicas'], ['chico', 'chicos'], ['grande', 'grandes'], ['regular', 'regulares'],
+    ['pequeña', 'pequeñas'], ['pequeño', 'pequeños'], ['mediana', 'medianas'], ['mediano', 'medianos'], ['delgada', 'delgadas'], ['colmada', 'colmadas'],
+    ['normal', 'normales'], ['u', 'u'], ['u.', 'u.'], ['unid.', 'unid.'], ['reb', 'reb']].flatMap(([a, b]) => [[a, [a, b]], [b, [a, b]]]));
+  function medWords(rest, v) {
+    const pl = v >= 2 - 1e-9; let out = '', s = rest;
+    if (v >= 1 - 1e-9) s = s.replace(/^(\s+)de\s+/i, '$1'); // «¾ de taza» × 2 → «1 ½ taza»
+    for (;;) {
+      const r = /^(\s+)(\S+)/.exec(s); if (!r) break;
+      const w = MQ_PL[r[2].toLowerCase()]; if (!w) break;
+      const nw = w[pl ? 1 : 0], cap = r[2][0] !== r[2][0].toLowerCase();
+      out += r[1] + (cap ? nw[0].toUpperCase() + nw.slice(1) : nw); s = s.slice(r[0].length);
+    }
+    return out + s;
+  }
+  function medPart(s, k) {
+    const a = qtyAt(s, 0); if (!a) return null;
+    let out = fmtQ(a.v * k), i = a.end, v = a.v * k;
+    const rg = /^\s*[-–]\s*/.exec(s.slice(i)), b = rg ? qtyAt(s, i + rg[0].length) : null; // rango «3-4 cuadraditos»
+    if (b) { out += `-${fmtQ(b.v * k)}`; i = b.end; v = b.v * k; }
+    let rest = s.slice(i);
+    const o = /\s+o\s+/.exec(rest); let tail = ''; // «1 grande o 2 chicas»
+    if (o) { const sub = medPart(rest.slice(o.index + o[0].length), k); tail = o[0] + (sub != null ? sub : rest.slice(o.index + o[0].length)); rest = rest.slice(0, o.index); }
+    return out + medWords(rest, v) + tail;
+  }
+  // Medida casera de 1 porción llevada a k porciones («1/2 taza», 1,5 → «¾ taza»). Sin número al comienzo: «1 ½ × Rebanada de 3 cm».
+  function medScale(med, k) {
+    const s = String(med || '').trim(); if (!s || !(k > 0)) return '';
+    const r = medPart(s, k); if (r != null) return r;
+    return Math.abs(k - 1) < 1e-9 ? s : `${fmtQ(k)} × ${s}`;
+  }
+  const fG = (v) => fmt(v, Math.abs(v - Math.round(v)) < 0.05 ? 0 : 1); // gramos con un decimal si hace falta
+  // Línea de Población general: alimento, porciones (k), gramos y medida casera en la misma proporción.
+  function pgLine(l) {
+    const f = foodById(l.foodId), k = num(l.porciones);
+    if (!f) return { f: null, k, gr: null, med: '', u: 'g' };
+    return { f, k, u: gU(f), gr: f.gpp && k ? f.gpp * k : null, med: f.porcion && k ? medScale(f.porcion, k) : '' };
+  }
+  // Cantidad que se imprime: «¾ taza (52,5 g)»; sin alimento de la base, lo escrito. Una indicación escrita antes se suma al final.
+  function pgQty(l) {
+    const x = pgLine(l), c = String(l.cantidad || '').trim();
+    const t = x.med && x.gr != null ? `${x.med} (${fG(x.gr)} ${x.u})` : x.med || (x.gr != null ? `${fG(x.gr)} ${x.u}` : '');
+    return t && c ? `${t} · ${c}` : t || c;
+  }
+  const lineQty = (l) => (PGX() ? pgQty(l) : String((l && l.cantidad) || '')); // cantidad de una línea en la minuta y el recetario
+  // Porciones de cada grupo en unas líneas (con sus siglas del PDF). Los alimentos sin grupo no cuentan.
+  function pgPorOf(lines) {
+    const n = {};
+    (lines || []).forEach((l) => { const f = foodById(l.foodId), k = num(l.porciones); if (!f || !f.grp || !(k > 0)) return; const id = pgCode(f.grp); n[id] = (n[id] || 0) + k; });
+    return n;
+  }
+  // Orden y nombre de los macros en el Menú diario: atletas P · C · G; Población general P · L · C (lípidos), como su material.
+  const MKS = () => (PGX() ? [['p', 'kp', 'P', 'Proteínas', '--c-p'], ['g', 'kg', 'L', 'Lípidos', '--c-g'], ['c', 'kcarb', 'C', 'Carbohidratos', '--c-c']]
+    : [['p', 'kp', 'P', 'Proteínas', '--c-p'], ['c', 'kcarb', 'C', 'Carbohidratos', '--c-c'], ['g', 'kg', 'G', 'Grasas', '--c-g']]);
+  const macTxt = (x, d = 1, u = '') => MKS().map(([k, c, l]) => `<span class="${c}">${l} ${fmt(x[k], d)}${u}</span>`).join(' · ');
+  // Dónde sale un alimento de Población general en la pestaña Intercambio de porciones (campo ex del alimento).
+  const EX_TAB = [['', '—'], ['L', 'Lista'], ['S', 'S.O.S.']];
+  // Fichas de porciones por grupo, en el orden de la tabla del Plan de alimentación («1,5 CER» «1 FRT»).
+  const porChips = (n, cls = '') => ppGroups().filter((g) => n[g.id]).map((g) => gChip(g.id, fPor(Math.round(n[g.id] * 100) / 100), cls)).join('');
   // ---- Opciones por pasos ----
   // Una opción por pasos tiene listas (Carbohidratos, Proteínas, Ensaladas, Frutas…, editables) y en cada lista varias fuentes
   // (uno o más alimentos). El atleta elige una fuente de cada lista; en el plan cuenta la fuente marcada con ★ en cada lista.
@@ -1596,7 +1689,7 @@
   // Lo que se imprime de una opción: { foods: [[alimento, cantidad]] } o, por pasos, { steps: [{ name, srcs: [[alimentos, cantidades]] }] }.
   // Una fuente con varios alimentos va en una fila: «Lechuga + Tomate» · «1 taza + 1 unidad».
   function optPrint(o, str = (x) => String(x == null ? '' : x)) {
-    const fl = (l) => { const x = lineCalc(l); return [str(x.f ? x.f.name : l.foodName).trim(), str(l.cantidad).trim()]; };
+    const fl = (l) => { const x = lineCalc(l); return [str(x.f ? x.f.name : l.foodName).trim(), str(lineQty(l)).trim()]; };
     if (!isSteps(o)) return { foods: ((o && o.foods) || []).filter(lineHas).map(fl), steps: null };
     const steps = o.steps.map((st) => ({ name: str(st.name).trim() || 'Lista', srcs: stepItems(st).map((it) => (it.foods || []).filter(lineHas).map(fl)).filter((x) => x.length)
       .map((fs) => [fs.map(([n]) => n).join(' + '), fs.some(([, q]) => q) ? fs.map(([, q]) => q || '—').join(' + ') : '']) })).filter((x) => x.srcs.length);
@@ -2438,8 +2531,8 @@
   function render() {
     const act = document.activeElement;
     let fk = null, sel = null, raw = null;
-    if (act && act.dataset && (act.dataset.bind || act.dataset.food || act.dataset.grams || act.dataset.date || act.dataset.mg)) {
-      fk = act.dataset.bind ? `[data-bind="${act.dataset.bind}"]` : act.dataset.food ? `[data-food="${act.dataset.food}"]` : act.dataset.date ? `[data-date="${act.dataset.date}"]` : act.dataset.mg ? `[data-mg="${act.dataset.mg}"]` : `[data-grams="${act.dataset.grams}"]`;
+    if (act && act.dataset && (act.dataset.bind || act.dataset.food || act.dataset.grams || act.dataset.date || act.dataset.mg || act.dataset.med)) {
+      fk = act.dataset.bind ? `[data-bind="${act.dataset.bind}"]` : act.dataset.food ? `[data-food="${act.dataset.food}"]` : act.dataset.date ? `[data-date="${act.dataset.date}"]` : act.dataset.mg ? `[data-mg="${act.dataset.mg}"]` : act.dataset.med ? `[data-med="${act.dataset.med}"]` : `[data-grams="${act.dataset.grams}"]`;
       raw = act.value;
       try { sel = [act.selectionStart, act.selectionEnd]; } catch { sel = null; }
     }
@@ -3823,7 +3916,7 @@
   }
   const exOpt = (m) => m.options[exIndex(m)] || null;
   const optFoods = (o) => optLines(o).filter((l) => l.foodId || String(l.foodName || '').trim())
-    .map((l) => { const x = lineCalc(l); return [x.f ? x.f.name : String(l.foodName || ''), String(l.cantidad || '').trim()]; });
+    .map((l) => { const x = lineCalc(l); return [x.f ? x.f.name : String(l.foodName || ''), lineQty(l).trim()]; });
   const optMacros = (o) => { const t = optTotals(o); return `${fmt(t.kcal)} kcal · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.g)} g`; };
   // Total del día de ejemplo: suma de la comida de ejemplo de cada tiempo de comida.
   function exTotals(dt) {
@@ -3998,7 +4091,7 @@
         <select class="select ds-stage-sel no-print" id="ms-sel" data-bind="ui.menuStage">${opts.map((x) => `<option value="${esc(x.s.id)}" ${ms && ms.s === x.s ? 'selected' : ''}>${esc(stLab(x))}</option>`).join('')}</select>
         <span class="print-only small">${ms ? esc(stLab(ms)) : ''}</span>
         ${ms && cur && ms.s !== cur.s ? `<span class="pill warn ds-stage-note" title="Las metas del menú son las de E${ms.i + 1}. La etapa vigente según las fechas es E${cur.i + 1} «${esc(cur.s.tipo)}».">No es la vigente (E${cur.i + 1})</span>` : ''}</div>` : '';
-    const SHORT = { Kcal: 'Kcal', 'Proteínas': 'P', Carbohidratos: 'C', Grasas: 'G' };
+    const SHORT = { Kcal: 'Kcal', 'Proteínas': 'P', Carbohidratos: 'C', Grasas: 'G', 'Lípidos': 'L' };
     const sumItem = (l, v, tv, u, cls) => { const p = adq(v, tv); return `<div class="sum-item"><div class="si-top"><span class="si-l"><span class="si-full">${l}</span><span class="si-short">${SHORT[l] || l}</span></span><span class="adq ${adqCls(p)}">${p != null ? fmt(p) + '%' : ''}</span></div>
       <div class="si-v"><span class="${cls}">${fmt(v)}</span> <small>/ ${fmt(tv)} ${u}</small></div>${adqBar(p, `var(${cls === 'kc' ? '--c-kcal' : cls === 'kp' ? '--c-p' : cls === 'kcarb' ? '--c-c' : '--c-g'})`)}</div>`; };
     return `${feedCalendar(a)}
@@ -4010,7 +4103,7 @@
     <section class="card day-summary" aria-label="Total diario">
       <div class="row ds-head"><div class="ds-title"><b>${esc(dt.name)} · total del día</b><span class="muted small ds-sub">Suma de las opciones principales (★) frente a los requerimientos de la etapa elegida · adecuación</span></div>${stagePick}</div>
       <div class="sum-grid">
-        ${sumItem('Kcal', tot.kcal, t.kcal, 'kcal', 'kc')}${sumItem('Proteínas', tot.p, t.p, 'g', 'kp')}${sumItem('Carbohidratos', tot.c, t.c, 'g', 'kcarb')}${sumItem('Grasas', tot.g, t.g, 'g', 'kg')}
+        ${sumItem('Kcal', tot.kcal, t.kcal, 'kcal', 'kc')}${MKS().map(([k, c, , l]) => sumItem(l, tot[k], t[k], 'g', c)).join('')}
       </div>
     </section>
     ${clip ? `<div class="clip-bar no-print" role="status">${ic('paste', 16)}<div><b>Copiado:</b> ${clip.kind === 'opt' ? 'opción' : 'alimento'} «${esc(clip.label)}» <span class="muted">· de ${esc(clip.from)}</span><div class="small muted">Usa <b>Pegar</b> en la comida donde lo quieras (también en otros tipos de día). Se pega una sola vez.</div></div><span class="spacer"></span><button class="btn xs ghost" data-action="clearClip">${ic('x', 13)} Cancelar</button></div>` : ''}
@@ -4033,7 +4126,7 @@
   // Editor de una opción por pasos: una columna por lista con sus fuentes. Cada fuente muestra su aporte y su adecuación: lo que
   // cubre de la meta del día (etapa elegida) en el macro de su lista y, frente a la fuente ★ de la lista, la diferencia.
   function stepsEditor(o, op, t, tot) {
-    const MAC = { c: ['C', 'g', 'de carbohidratos', 1], p: ['P', 'g', 'de proteínas', 1], g: ['G', 'g', 'de grasas', 1], kcal: ['Kcal', 'kcal', '', 0] };
+    const pg = PGX(), MAC = { c: ['C', 'g', 'de carbohidratos', 1], p: ['P', 'g', 'de proteínas', 1], g: [pg ? 'L' : 'G', 'g', pg ? 'de lípidos' : 'de grasas', 1], kcal: ['Kcal', 'kcal', '', 0] };
     const cols = o.steps.map((st, si) => {
       const sp = `${op}.steps.${si}`, items = stepItems(st), mk = MAC[st.macro] ? st.macro : 'kcal', [, mu, mn, md] = MAC[mk];
       const selI = stepSelIdx(st), ref = items[selI] ? linesTotals(items[selI].foods) : null, goal = t && t.ok ? t[mk] : null;
@@ -4041,8 +4134,14 @@
         const ip = `${sp}.items.${k}`, x = linesTotals(it.foods), on = k === selI, v = x[mk];
         const lines = (it.foods || []).map((l, li) => {
           const y = lineCalc(l), lp = `${ip}.foods.${li}`, fName = y.f ? y.f.name : (l.foodName || '');
+          const food = `<input class="cell sp-food ${!y.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Alimento">`;
+          const del = `<button class="btn xs ghost icon danger no-print" data-action="delLine" data-p="${ip}" data-i="${li}" title="Quitar alimento" aria-label="Quitar alimento">${ic('x', 12)}</button>`;
+          if (pg) { const c = pgCells(l, lp, fName);
+            return `<div class="sp-line pgf-sp">${food}${c.old}
+            <div class="sp-line2"><span class="sp-n pgf-n">${c.gram}</span><span class="pgf-med">${c.med}</span><span class="sp-n pgf-por">${c.por}</span>
+              ${(it.foods || []).length > 1 ? `<span class="sp-mv no-print">${lineMove(ip, li, it.foods.length, fName)}</span>` : ''}${del}</div></div>`; }
           return `<div class="sp-line">
-            <input class="cell sp-food ${!y.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Alimento">
+            ${food}
             <div class="sp-line2">
               <label class="qty-field sp-qty">${ic('edit', 12)}${I(`${lp}.cantidad`, { cls: 'qty-input', ph: 'Cantidad (ej.: 150 g)', attrs: 'aria-label="Cantidad indicada para el atleta"' })}</label>
               <span class="sp-n" title="Porciones de intercambio${y.f && y.f.porcion ? ` (1 porción = ${esc(y.f.porcion)})` : ''}">${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0', attrs: 'aria-label="Porciones"' })}<small>porc.</small></span>
@@ -4061,23 +4160,23 @@
           </div>
           ${lines || '<div class="muted small">Sin alimentos.</div>'}
           <button type="button" class="btn xs ghost sp-addline no-print" data-action="addLine" data-p="${ip}">${ic('plus', 12)} Alimento</button>
-          <div class="sp-tot"><span class="kc">${fmt(x.kcal)} kcal</span> · <span class="kp">P ${fmt(x.p, 1)}</span> · <span class="kcarb">C ${fmt(x.c, 1)}</span> · <span class="kg">G ${fmt(x.g, 1)}</span></div>
+          <div class="sp-tot"><span class="kc">${fmt(x.kcal)} kcal</span> · ${macTxt(x)}</div>
           <div class="sp-adq"><b>${fmt(v, md)} ${mu}${mn ? ' ' + mn : ''}</b>${goal ? ` · <b class="${on ? 'kc' : ''}">${fmt((v / goal) * 100)} %</b> del día` : ''}${d != null ? ` ${diffTag(d, md, ' vs. ★')}` : ''}</div>
         </div>`;
       }).join('');
       return `<div class="sp-col">
         <div class="sp-head"><input class="sp-name" data-bind="${sp}.name" data-live value="${esc(st.name || '')}" placeholder="Nombre de la lista" aria-label="Nombre de la lista ${si + 1}">
           <button type="button" class="btn xs ghost icon danger no-print" data-action="delStep" data-p="${op}" data-i="${si}" title="Quitar esta lista" aria-label="Quitar la lista ${esc(st.name || '')}">${ic('trash', 13)}</button></div>
-        <div class="sp-cmp"><span class="small muted">Comparar por</span>${SEL(`${sp}.macro`, STEP_MACROS, { cls: 'select sp-macro', attrs: 'aria-label="Macro con que se comparan las fuentes de la lista"' })}</div>
+        <div class="sp-cmp"><span class="small muted">Comparar por</span>${SEL(`${sp}.macro`, pg ? STEP_MACROS.map(([k, l]) => [k, k === 'g' ? 'Lípidos' : l]) : STEP_MACROS, { cls: 'select sp-macro', attrs: 'aria-label="Macro con que se comparan las fuentes de la lista"' })}</div>
         ${srcs || '<div class="muted small">Sin fuentes.</div>'}
         <button type="button" class="btn sm sp-add no-print" data-action="addStepItem" data-p="${sp}">${ic('plus', 13)} Fuente</button>
       </div>`;
     }).join('');
     return `<div class="sp-wrap">
-      <div class="small muted sp-intro">Por pasos: en cada lista el atleta elige <b>una</b> fuente. La fuente marcada con <b>★</b> en cada lista es la de referencia: la suma de las ★ es el aporte de esta opción en el total del día. El % de cada fuente es lo que cubre de la meta del día (etapa elegida arriba) en el macro de su lista.</div>
+      <div class="small muted sp-intro">Por pasos: en cada lista ${pg ? 'la persona' : 'el atleta'} elige <b>una</b> fuente. La fuente marcada con <b>★</b> en cada lista es la de referencia: la suma de las ★ es el aporte de esta opción en el total del día. El % de cada fuente es lo que cubre de la meta del día (etapa elegida arriba) en el macro de su lista.</div>
       <div class="sp-grid">${cols || '<div class="muted">Sin listas. Agrega la primera.</div>'}</div>
       <div class="row sp-foot"><button type="button" class="btn sm no-print" data-action="addStep" data-p="${op}">${ic('plus', 13)} Lista</button><span class="spacer"></span>
-        <span class="sp-sum">Aporte de las fuentes ★: <b class="kc">${fmt(tot.kcal)} kcal</b> · <span class="kp">P ${fmt(tot.p, 1)} g</span> · <span class="kcarb">C ${fmt(tot.c, 1)} g</span> · <span class="kg">G ${fmt(tot.g, 1)} g</span></span></div>
+        <span class="sp-sum">Aporte de las fuentes ★: <b class="kc">${fmt(tot.kcal)} kcal</b> · ${macTxt(tot, 1, ' g')}</span></div>
     </div>`;
   }
   // Subir y bajar un alimento dentro de su opción (o de su fuente, en una opción por pasos): cambia el orden en el menú,
@@ -4094,7 +4193,65 @@
   // Tabla de alimentos de una opción (Menú diario y editor del recetario): una fila por alimento con buscador, cantidad,
   // porciones, gramos, aporte, flechas para ordenar, copiar y quitar; al pie, el aporte total. extraFoot: fila extra del pie
   // (diferencia con la ★ en el Menú diario); extraBtns: botones junto a «Agregar alimento».
-  function foodsTable(op, o, tot, extraFoot = '', extraBtns = '') {
+  // Celdas de una línea de Población general: gramos (o ml), medida casera y porciones con la ficha de su grupo. Cambiar
+  // cualquiera de los tres cambia los otros dos en la misma proporción. Sin alimento de la base, la cantidad escrita.
+  function pgCells(l, lp, fName) {
+    const x = pgLine(l), f = x.f, nm = esc(fName || 'el alimento'), c = String(l.cantidad || '').trim();
+    const one = x.k != null && Math.abs(x.k - 1) < 1e-9, base = f ? [f.porcion, f.gpp ? `${fG(f.gpp)} ${x.u}` : ''].filter(Boolean).join(' · ') : '';
+    const gram = !f ? '' : f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${f.gpp}" value="${x.gr != null ? r1(x.gr) : ''}" placeholder="0" aria-label="${x.u === 'ml' ? 'Mililitros' : 'Gramos'} de ${nm}" title="Al cambiar la cantidad, la medida casera y las porciones cambian en la misma proporción"><span class="u">${x.u}</span>`
+      : '<span class="pgf-na muted" title="Este alimento no tiene porción en gramos: va por su medida casera">—</span>';
+    const med = !f ? `<label class="qty-field">${ic('edit', 13)}${I(`${lp}.cantidad`, { cls: 'qty-input', ph: 'Cantidad…', attrs: `aria-label="Cantidad de ${nm}"` })}</label>`
+      : f.porcion ? `<input class="cell pgf-med-in" data-med="${lp}" data-base="${esc(f.porcion)}" value="${esc(x.med)}" placeholder="${esc(f.porcion)}" autocomplete="off" aria-label="Medida casera de ${nm}" title="Escribe la medida (ej.: ¾ taza o 1,5): los gramos y las porciones cambian en la misma proporción">${x.k && !one ? `<small>1 porción = ${esc(base)}</small>` : ''}`
+      : '<span class="pgf-na muted small">Sin medida casera</span>';
+    const por = `${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0', attrs: `aria-label="Porciones de ${nm}" title="Porciones de intercambio${f && base ? ` (1 porción = ${esc(base)})` : ''}"` })}${f ? gChip(f.grp) : ''}`;
+    const old = f && c ? `<div class="pgf-old small muted">Indicación escrita: ${esc(c)} <button type="button" class="btn xs ghost no-print" data-action="clearQty" data-p="${lp}" title="Quitar esta indicación (la medida casera ya sale del alimento)">${ic('x', 12)} Quitar</button></div>` : '';
+    return { gram, med, por, old };
+  }
+  // Población general: alimento, cantidad en gramos, medida casera y porciones con su grupo; al pie, kcal · P · L · C.
+  function pgFoodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
+    const lines = o.foods.map((l, li) => {
+      const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || ''), c = pgCells(l, lp, fName);
+      return `<tr>
+        <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
+        <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd">${c.old}</td>
+        <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td>
+        <td class="nowrap no-print" style="width:64px"><button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>`;
+    }).join('');
+    return `<div class="table-wrap pgf-wrap">
+          <table class="t foods-table pgf-t">
+            <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th class="num">Cantidad</th><th>Medida casera</th><th>Porciones</th><th class="no-print"><span class="sr-only">Acciones</span></th></tr></thead>
+            <tbody>${lines || `<tr><td colspan="6" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
+            <tfoot>
+              <tr class="pgf-tot"><td class="c-mv no-print"></td><td colspan="4"><div class="pgf-sum"><span class="muted">Aporte de la opción</span><b class="kc">${fmt(tot.kcal)} kcal</b>${macTxt(tot, 1, ' g')}</div></td><td class="no-print"></td></tr>
+              ${extraFoot}
+            </tfoot>
+          </table>${after}
+        </div>
+        <div class="no-print row-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}</div>`;
+  }
+  // ¿La opción cumple las porciones que el Plan de alimentación le da a su comida (m.por)? Por grupo: lo que suma la opción
+  // (sus alimentos, o por pasos la fuente ★ de cada lista) frente al plan, con un margen de ±0,25 porción.
+  const PP_TOL = 0.25;
+  function pgPlanRow(m, o) {
+    const nm = esc(String(m.name || '').trim() || 'esta comida'), gs = ppGroups(), plan = {};
+    gs.forEach((g) => { const v = ppN(m, g.id); if (v) plan[g.id] = v; });
+    const head = `<span class="pgf-plan-l">Porciones frente al Plan de alimentación (${nm}):</span>`;
+    if (!Object.keys(plan).length) return `<div class="pgf-plan no-print">${head}<span class="muted">esta comida aún no tiene porciones en el Plan de alimentación.</span><button type="button" class="btn xs ghost" data-action="menuView" data-v="porciones">${ic('layers', 13)} Ir al Plan de alimentación</button></div>`;
+    const ls = optLines(o), has = pgPorOf(ls), noGrp = ls.filter((l) => { const f = foodById(l.foodId); return f && !f.grp; }).length;
+    const r2 = (v) => Math.round(v * 100) / 100; let ok = true;
+    const chips = gs.filter((g) => plan[g.id] || has[g.id]).map((g) => {
+      const p = plan[g.id] || 0, h = r2(has[g.id] || 0), d = r2(h - p); let st = 'warn', txt;
+      if (!p) txt = `${fPor(h)} · no está en el plan`;
+      else if (Math.abs(d) <= PP_TOL) { st = 'ok'; txt = `${fPor(h) || '0'} de ${fPor(p)} ✓`; }
+      else if (d > 0) txt = `${fPor(h)} de ${fPor(p)} · sobra ${fPor(d)}`;
+      else txt = `${fPor(h) || '0'} de ${fPor(p)} · falta ${fPor(-d)}`;
+      if (st !== 'ok') ok = false;
+      return `<span class="pp-st ${st}">${gChip(g.id, null, 'xs')} ${txt}</span>`;
+    }).join('');
+    return `<div class="pgf-plan no-print">${head}<span class="pill ${ok ? 'ok' : 'warn'}" title="${ok ? 'Cada grupo calza con el plan (±0,25 porción)' : 'Algún grupo no calza con el plan (±0,25 porción)'}">${ok ? 'Cumple' : 'No cumple'}</span>${chips}${noGrp ? `<span class="muted small">${noGrp} ${noGrp === 1 ? 'alimento' : 'alimentos'} sin grupo (no ${noGrp === 1 ? 'cuenta' : 'cuentan'})</span>` : ''}</div>`;
+  }
+  function foodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
+    if (PGX()) return pgFoodsTable(op, o, tot, extraFoot, extraBtns, after);
     const lines = o.foods.map((l, li) => {
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || '');
       return `<tr>
@@ -4126,14 +4283,14 @@
     const col = collapsed.has(m.id), main = optTotals(m.options[m.sel] || m.options[0]);
     // Equivalencia con la opción principal (★): visible al crear o editar otra opción de la misma comida.
     const selN = `${i + 1}.${(m.sel || 0) + 1}`, cmp = oi !== m.sel;
-    const dv = (v, ref, d = 0) => diffTag(v - ref, d);
+    const dv = (v, ref, d = 0) => diffTag(v - ref, d), MK = MKS(), pg = PGX();
     const eqBox = cmp ? `<div class="eq-box">
         <div class="eq-head">${ic('star', 15)}<b>Equivalencia con ★ Opción ${selN}</b><span class="muted small">la opción que cuenta en el total del día</span></div>
         <div class="eq-grid">
-          <div class="eq-l"></div><div class="eq-c kc">Kcal</div><div class="eq-c kp">P (g)</div><div class="eq-c kcarb">C (g)</div><div class="eq-c kg">G (g)</div>
-          <div class="eq-l">★ Opción ${selN}</div><div class="eq-c">${fmt(main.kcal)}</div><div class="eq-c">${fmt(main.p, 1)}</div><div class="eq-c">${fmt(main.c, 1)}</div><div class="eq-c">${fmt(main.g, 1)}</div>
-          <div class="eq-l">Esta opción (${i + 1}.${oi + 1})</div><div class="eq-c"><b>${fmt(tot.kcal)}</b></div><div class="eq-c"><b>${fmt(tot.p, 1)}</b></div><div class="eq-c"><b>${fmt(tot.c, 1)}</b></div><div class="eq-c"><b>${fmt(tot.g, 1)}</b></div>
-          <div class="eq-l">Diferencia</div><div class="eq-c">${dv(tot.kcal, main.kcal)}</div><div class="eq-c">${dv(tot.p, main.p, 1)}</div><div class="eq-c">${dv(tot.c, main.c, 1)}</div><div class="eq-c">${dv(tot.g, main.g, 1)}</div>
+          <div class="eq-l"></div><div class="eq-c kc">Kcal</div>${MK.map(([, c, l]) => `<div class="eq-c ${c}">${l} (g)</div>`).join('')}
+          <div class="eq-l">★ Opción ${selN}</div><div class="eq-c">${fmt(main.kcal)}</div>${MK.map(([k]) => `<div class="eq-c">${fmt(main[k], 1)}</div>`).join('')}
+          <div class="eq-l">Esta opción (${i + 1}.${oi + 1})</div><div class="eq-c"><b>${fmt(tot.kcal)}</b></div>${MK.map(([k]) => `<div class="eq-c"><b>${fmt(tot[k], 1)}</b></div>`).join('')}
+          <div class="eq-l">Diferencia</div><div class="eq-c">${dv(tot.kcal, main.kcal)}</div>${MK.map(([k]) => `<div class="eq-c">${dv(tot[k], main[k], 1)}</div>`).join('')}
         </div>
         <div class="small muted mt8 eq-legend"><span class="eq-d less">Verde</span> menos que la ★ · <span class="eq-d same">Azul</span> igual (±10 kcal · ±1 g) · <span class="eq-d more">Rojo</span> más que la ★</div>
       </div>` : '';
@@ -4149,7 +4306,7 @@
           <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}</div></div>
         <span class="spacer"></span>
         <div class="meal-target">
-          ${col || m.options.length > 1 ? `<div class="meal-main"><span class="mm-l">★ Opción ${i + 1}.${(m.sel || 0) + 1}</span><span class="mm-v kc"><b>${fmt(main.kcal)}</b> kcal</span><span class="mm-v kp">P <b>${fmt(main.p)}</b></span><span class="mm-v kcarb">C <b>${fmt(main.c)}</b></span><span class="mm-v kg">G <b>${fmt(main.g)}</b></span></div>` : ''}
+          ${col || m.options.length > 1 ? `<div class="meal-main"><span class="mm-l">★ Opción ${i + 1}.${(m.sel || 0) + 1}</span><span class="mm-v kc"><b>${fmt(main.kcal)}</b> kcal</span>${MK.map(([k, c, l]) => `<span class="mm-v ${c}">${l} <b>${fmt(main[k])}</b></span>`).join('')}</div>` : ''}
         </div>
         ${clip ? `<button type="button" class="btn sm paste-btn no-print" data-action="pasteClip" data-m="${mi}" title="Pegar ${clip.kind === 'opt' ? 'en la opción visible si está vacía o, si no, como opción nueva de esta comida' : 'en la opción visible de esta comida'}: ${esc(clip.label)}">${ic('paste', 14)} Pegar ${clip.kind === 'opt' ? 'opción' : 'alimento'}</button>` : ''}
         ${dt.meals.length > 1 ? `<span class="mv-pair meal-mv no-print" role="group" aria-label="Mover ${mName}">
@@ -4184,8 +4341,9 @@
           : filePick(`${op}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${eqBox}
         ${F('Nombre de la comida', I(`${op}.title`, { ph: 'Ej.: Avena con yogur, plátano y pan con huevo', attrs: 'aria-label="Nombre de la comida"' }), oi === m.sel ? 'Es el nombre que aparece en Distribución de comidas, en la minuta y en el portal del cliente.' : '')}
-        ${isSteps(o) ? stepsEditor(o, op, t, tot) : foodsTable(op, o, tot, cmp ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
-                <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>` : '')}
+        ${isSteps(o) ? stepsEditor(o, op, t, tot) + (pg ? pgPlanRow(m, o) : '') : foodsTable(op, o, tot, !cmp ? '' : pg ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="4"><div class="pgf-sum"><span class="muted">★ Opción ${selN} (total del día) · diferencia</span><span class="kc">${fmt(main.kcal)} kcal ${dv(tot.kcal, main.kcal)}</span>${MK.map(([k, c, l]) => `<span class="${c}">${l} ${fmt(main[k], 1)} ${dv(tot[k], main[k], 1)}</span>`).join('')}</div></td><td class="no-print"></td></tr>`
+          : `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
+                <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>`, '', pg ? pgPlanRow(m, o) : '')}
         ${F('Notas', TA(`${op}.notes`, { rows: 3, ph: 'Reemplazos, preparación, indicaciones…' }))}
       </div>
       </div>
@@ -4338,7 +4496,125 @@
   const exHalves = (g) => { const h = Math.ceil(g.items.length / 2); return [g.items.slice(0, h), g.items.slice(h)]; };
   // Intercambio de porciones en el documento (vista previa y HTML para imprimir): las mismas tablas, en dos columnas.
   // Las kcal y los macros de 1 porción solo van si el documento muestra calorías y macros (docMac).
+  // ---------------- Intercambio de porciones de Población general ----------------
+  // El material del coach (su PDF del listado de alimentos): título e introducción, los pasos 01–04 con las medidas caseras,
+  // una tabla por grupo con los alimentos marcados «Lista» en la Base de alimentos (campo ex = 'L', en el orden de la
+  // biblioteca), «Ideas de recetas» elegidas del recetario de Población general para cada usuario (a.exIdeas = [ids de
+  // recetas], campo nuevo y opcional, sin migración) y los alimentos S.O.S. (ex = 'S'). Nombres, medidas y porciones salen
+  // tal como estén en la base, así lo que el coach corrija allí también cambia aquí.
+  const IX_INTRO = 'A continuación verás varias tablas que agrupan los alimentos según su aporte nutricional (**porciones de intercambio**). Así, por ejemplo, 1 porción de fruta puede traducirse en una manzana pequeña, una pera regular, ½ plátano, etc.';
+  const IX_STEPS = [
+    ['01', 'En tu plan, verás que por tiempo de comida requieres cierta cantidad de porciones de cada grupo. Ej: **1 FRT = 1 porción del grupo Frutas**.'],
+    ['02', 'Escoge los alimentos según tus preferencias, pero manteniendo variedad en la semana.', true],
+    ['03', '**Por ejemplo**, si al desayuno tienes 1 porción de cereales (CER), 1 de frutas (FRT) y otra de lácteos (LMG), se podría traducir en:', false, 'ex'],
+    ['04', 'Todo se encuentra con medidas **métricas (gramos)** y **caseras**. Para estas últimas debes considerar:', true, 'meas'],
+  ];
+  const IX_EX = ['Avena, plátano, yogur natural', 'Pan integral c/ quesillo, manzana'];
+  const IX_MEAS = [['taza', '1 taza (de té)', '200 ml'], ['vaso', '1 vaso (promedio)', '300 ml'], ['cuch', '1 cuchara sopera', '10 ml'], ['cdta', '1 cucharadita de té', '5 ml']];
+  const IX_SVG = { taza: '<path d="M6 10h20v12a6 6 0 0 1-6 6h-8a6 6 0 0 1-6-6z"/><path d="M26 13h3a3 3 0 0 1 0 6h-3"/>', vaso: '<path d="M9 6h18l-2.5 24h-13z"/><path d="M10 12h16"/>',
+    cuch: '<ellipse cx="10" cy="18" rx="6" ry="4"/><path d="M16 18h16"/>', cdta: '<ellipse cx="12" cy="18" rx="4" ry="3"/><path d="M16 18h14"/>' };
+  const ixSvg = (k, sz = 34, col = 'currentColor') => `<svg width="${sz}" height="${sz}" viewBox="0 0 36 36" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IX_SVG[k]}</svg>`;
+  const ixB = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **negrita**
+  const ixQty = (f) => { const m = f.porcion ? medScale(f.porcion, 1) : '', g = f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''; return m && g ? `${m} (${g})` : m || g; };
+  const fD = (v) => fmt(v, Number.isInteger(+v) ? 0 : 1); // «3», «2,5»
+  const ixPer = (g) => `${fmt(g.kcal)} kcal · ${fD(g.p)}g P · ${fD(g.g)}g L · ${fD(g.c)}g CHO`;
+  const IX_SOS_SUB = (g) => `equivalentes a **1 porción de ${g ? g.name : 'su grupo'}** (para un gusto ocasional)`;
+  function ixData(a) {
+    const pos = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((it, k) => pos.set(it[0], k)));
+    const L = FOODS().map((f, i) => ({ f, k: pos.has(f.id) ? pos.get(f.id) : 1e6 + i })).filter((x) => isPlain(x.f) && String(x.f.name || '').trim());
+    const by = (ex) => L.filter((x) => x.f.ex === ex).sort((x, y) => x.k - y.k).map((x) => x.f);
+    const lst = by('L'), groups = PG_GROUPS().map((g) => ({ g, rows: lst.filter((f) => pgCode(f.grp) === g.id) })).filter((x) => x.rows.length);
+    const sos = by('S'), sg = [...new Set(sos.map((f) => pgCode(f.grp)))], sosG = sg.length === 1 ? pgGrp(sg[0]) : null;
+    const all = recipesOf(), ideas = (Array.isArray(a.exIdeas) ? a.exIdeas : []).map((id) => all.find((r) => r.id === id)).filter(Boolean);
+    return { groups, sos, sosG, ideas };
+  }
+  const ixHas = (a) => { const d = ixData(a); return !!(d.groups.length || d.sos.length); };
+  const ixIdea = (r) => { const t = optTotals(r); return { cat: recCat(r), name: String(r.name || '').trim() || 'Sin nombre', kcal: t.kcal, p: t.p, por: pgPorOf(optLines(r)) }; };
+  const ixPairs = (gs) => { const out = []; for (let i = 0; i < gs.length; i += 2) out.push(gs.slice(i, i + 2)); return out; };
+  // Pantalla (Plan › Menú diario › Intercambio de porciones): la hoja tal como la ve la persona, con el botón para elegir recetas.
+  function viewExchangePG(a) {
+    const d = ixData(a), on = docOn(a, 'inter');
+    const steps = IX_STEPS.map(([n, t, fill, x]) => `<div class="ix-step${fill ? ' fill' : ''}"><span class="n">${n}.</span><div>${ixB(t)}${x === 'ex' ? `<div class="ix-ex"><span>${IX_EX[0]}</span><span class="or">O TAMBIÉN EN →</span><span>${IX_EX[1]}</span></div>`
+      : x === 'meas' ? `<div class="ix-meas">${IX_MEAS.map(([k, l, v]) => `<div>${ixSvg(k)}<b>${l}</b><span>${v}</span></div>`).join('')}</div>` : ''}</div></div>`).join('');
+    const row = (f) => `<div class="ix-r"><span>${esc(f.name)}</span><span>${esc(ixQty(f))}</span></div>`;
+    const grp = ({ g, rows }) => `<div class="ix-g" style="--gh:${g.col[0]};--gb:${g.col[1]};--gk:${g.col[2]}"><div class="ix-gh"><div class="t"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></div>${gChip(g.id)}</div>${rows.map(row).join('')}</div>`;
+    const card = (r) => { const x = ixIdea(r); return `<div class="ix-card"><div class="top"><b>${esc(x.cat)}</b><span>${fmt(x.kcal)} kcal · ${fmt(x.p)}g P</span></div><div class="nm">${esc(x.name)}</div><div class="ch">${porChips(x.por)}</div></div>`; };
+    const nRec = recipesOf().length;
+    const ideas = `<div class="ix-rec"><div class="ix-rec-h"><h3>Ideas de recetas</h3><span class="sub">Sugerencias del recetario para ti</span><span class="spacer"></span>
+        <button class="btn sm no-print" data-action="exIdeas" ${nRec ? '' : 'disabled title="El recetario de Población general está vacío"'}>${ic('book', 14)} ${d.ideas.length ? 'Cambiar recetas' : 'Elegir recetas del recetario'}</button></div>
+      ${d.ideas.length ? `<div class="ix-cards">${d.ideas.map(card).join('')}</div>` : `<div class="ix-empty small muted">Aún no hay recetas elegidas para ${esc(pgName(a))}. ${nRec ? 'Elige del recetario de Población general las que quieras sugerirle: salen aquí y en su documento.' : 'El recetario de Población general está vacío: guarda en el recetario una opción del Menú diario y después elígela aquí.'} Sin recetas, esta parte no va en el documento.</div>`}</div>`;
+    const sos = d.sos.length ? `<div class="ix-sos"><h3>Alimentos S.O.S.<small>${ixB(IX_SOS_SUB(d.sosG))}</small></h3><div class="cols">${d.sos.map(row).join('')}</div></div>` : '';
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="inter" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? 'Va después de la Lista de compras, en su propia hoja.' : 'Este usuario no la recibe en el documento.'}</span></div>
+    <div class="callout info small mt12 no-print">Es la hoja que recibe la persona. Las tablas salen de la <a href="#/plan/alimentos">Base de alimentos</a>: los alimentos con «Lista» en la columna «Pestaña» (y los «S.O.S.»), con su nombre, medida y porción tal como estén ahí. Las ideas de recetas se eligen para cada usuario.</div>
+    <div class="ix-wrap"><div class="ix-sheet">
+      <h2>Porciones de intercambio</h2><div class="ix-bar"></div>
+      <p class="ix-intro">${ixB(IX_INTRO)}</p>
+      ${steps}
+      ${d.groups.length ? `<div class="ix-grid">${d.groups.map(grp).join('')}</div>` : '<div class="ix-empty small muted mt16">Ningún alimento de la base está marcado «Lista» en la columna «Pestaña».</div>'}
+      ${ideas}${sos}
+    </div></div>`;
+  }
+  // Documento (vista previa y HTML para imprimir): la misma hoja; los grupos de a dos, cada par entero en una hoja.
+  function ixDocHtml(a) {
+    const d = ixData(a);
+    const row = (f) => `<tr><td>${esc(f.name)}</td><td>${esc(ixQty(f))}</td></tr>`;
+    const chip = (id, n) => { const g = pgGrp(id); return g ? `<span class="ix-d-chip" style="background:${g.col[1]};color:${g.col[3] || g.col[2]}">${n != null ? `${n} ` : ''}${g.id}</span>` : ''; };
+    const grp = ({ g, rows }) => `<table class="ix-d-g"><thead><tr><th colspan="2" style="background:${g.col[0]};color:${g.col[2]};border-bottom-color:${g.col[2]}"><span class="ix-d-gt"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></span>${chip(g.id)}</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>`;
+    const steps = IX_STEPS.map(([n, t, fill, x]) => `<div class="ix-d-step${fill ? ' fill' : ''}"><span class="n">${n}.</span><div>${ixB(t)}${x === 'ex' ? `<div class="ix-d-ex"><b>${IX_EX[0]}</b><span>O TAMBIÉN EN →</span><b>${IX_EX[1]}</b></div>`
+      : x === 'meas' ? `<div class="ix-d-meas">${IX_MEAS.map(([k, l, v]) => `<div>${ixSvg(k, 30, '#222')}<b>${l}</b><span>${v}</span></div>`).join('')}</div>` : ''}</div></div>`).join('');
+    const card = (r) => { const x = ixIdea(r); return `<div class="ix-d-card"><div class="top"><b>${esc(x.cat)}</b><span>${fmt(x.kcal)} kcal · ${fmt(x.p)}g P</span></div><div class="nm">${esc(x.name)}</div><div class="ch">${ppGroups().filter((g) => x.por[g.id]).map((g) => chip(g.id, fPor(Math.round(x.por[g.id] * 100) / 100))).join('')}</div></div>`; };
+    const rows3 = []; for (let i = 0; i < d.ideas.length; i += 3) rows3.push(d.ideas.slice(i, i + 3));
+    return `<div class="ix-d"><p class="ix-d-intro">${ixB(IX_INTRO)}</p>${steps}
+      ${ixPairs(d.groups).map((p) => `<div class="ix-d-pair">${p.map(grp).join('')}</div>`).join('')}
+      ${d.ideas.length ? `<div class="ix-d-rec"><div class="ix-d-rh"><b>Ideas de recetas</b><span>Sugerencias del recetario para ti</span></div>${rows3.map((r) => `<div class="ix-d-irow">${r.map(card).join('')}</div>`).join('')}</div>` : ''}
+      ${d.sos.length ? `<div class="ix-d-sos"><div class="ix-d-sh"><b>Alimentos S.O.S.</b> <span>${ixB(IX_SOS_SUB(d.sosG))}</span></div><div class="ix-d-sc"><table>${d.sos.slice(0, Math.ceil(d.sos.length / 2)).map(row).join('')}</table><table>${d.sos.slice(Math.ceil(d.sos.length / 2)).map(row).join('')}</table></div></div>` : ''}</div>`;
+  }
+  // PDF: los mismos bloques con pdfmake (fichas redondeadas con canvas; íconos de las medidas en SVG).
+  function ixPdfNodes(a, kit) {
+    const d = ixData(a), out = [], W = kit.W;
+    const rich = (t, o = {}) => t.split(/\*\*(.+?)\*\*/).map((x, i) => (i % 2 ? Object.assign({ text: x, bold: true }, o) : x)).filter((x) => x !== '');
+    const chipW = (t, fs) => Math.round(String(t).length * fs * 0.62 + fs * 1.3);
+    const chip = (id, n, fs = 7.5) => { const g = pgGrp(id); if (!g) return null; const t = `${n != null ? `${n} ` : ''}${g.id}`, w = chipW(t, fs), h = fs + 5;
+      return { width: w, stack: [{ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: h / 2, color: g.col[1] }] }, { text: t, bold: true, fontSize: fs, color: g.col[3] || g.col[2], alignment: 'center', margin: [0, -h + 2.2, 0, 0] }] }; };
+    const chipRows = (cs, max) => { const rows = []; let cur = [], w = 0; cs.filter(Boolean).forEach((c) => { if (cur.length && w + c.width + 3 > max) { rows.push(cur); cur = []; w = 0; } cur.push(c); w += c.width + 3; }); if (cur.length) rows.push(cur);
+      return rows.map((r, i) => ({ columns: r.concat([{ width: '*', text: '' }]), columnGap: 3, margin: [0, i ? 3 : 0, 0, 0] })); };
+    out.push({ text: rich(IX_INTRO), fontSize: 10, lineHeight: 1.2, margin: [0, 0, 0, 10] });
+    IX_STEPS.forEach(([n, t, fill, x]) => {
+      const st = [{ text: rich(t), fontSize: 9.5, lineHeight: 1.2 }];
+      if (x === 'ex') st.push({ columns: [{ width: '*', text: IX_EX[0], bold: true, alignment: 'center' }, { width: 'auto', text: 'O TAMBIÉN EN', fontSize: 7.5, color: '#777', characterSpacing: 0.8, margin: [0, 1.5, 0, 0] }, { width: 11, svg: '<svg width="11" height="7" viewBox="0 0 11 7"><path d="M0 3.5h9.5M6.5 0.8l3 2.7-3 2.7" fill="none" stroke="#777" stroke-width="1"/></svg>', margin: [0, 2.5, 0, 0] }, { width: '*', text: IX_EX[1], bold: true, alignment: 'center' }], columnGap: 10, fontSize: 9.5, margin: [0, 8, 0, 2] });
+      if (x === 'meas') st.push({ columns: IX_MEAS.map(([k, l, v]) => ({ width: '*', stack: [{ columns: [{ width: '*', text: '' }, { width: 22, svg: ixSvg(k, 22, '#222') }, { width: '*', text: '' }] }, { text: l, bold: true, fontSize: 8.5, alignment: 'center', margin: [0, 3, 0, 0] }, { text: v, fontSize: 8.5, color: '#555', alignment: 'center' }] })), columnGap: 8, margin: [0, 8, 0, 2] });
+      out.push({ table: { widths: [28, '*'], body: [[{ text: `${n}.`, fontSize: 16, bold: true, color: DOC.acc }, { stack: st }]] }, unbreakable: true, margin: [0, 0, 0, 7],
+        layout: { hLineWidth: () => 0.75, vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.75 : 0), hLineColor: () => (fill ? '#bcd0f2' : DOC.line), vLineColor: () => (fill ? '#bcd0f2' : DOC.line), fillColor: () => (fill ? DOC.cur : null), paddingLeft: (i) => (i ? 4 : 10), paddingRight: () => 10, paddingTop: () => 8, paddingBottom: () => 8 } });
+    });
+    const colW = (W - 14) / 2;
+    const gTab = ({ g, rows }) => { const c = chip(g.id, null, 8);
+      return { table: { widths: ['*', 'auto'], headerRows: 1, dontBreakRows: true, body: [[{ colSpan: 2, fillColor: g.col[0], margin: [3, 2, 3, 2], columns: [{ width: '*', stack: [{ text: g.name, bold: true, fontSize: 9.5, color: g.col[2] }, { text: ixPer(g), fontSize: 7.5, color: g.col[2] }] }, Object.assign(c, { margin: [0, 4, 0, 0] })], columnGap: 6 }, {}]]
+        .concat(rows.map((f) => [{ text: f.name, fontSize: 8.5 }, { text: ixQty(f), fontSize: 8.5, alignment: 'right', color: '#2b3b2f' }])) },
+        layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.75 : i === 1 ? 1.2 : 0.5), vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.75 : 0), hLineColor: (i) => (i === 1 ? g.col[2] : DOC.line), vLineColor: () => DOC.line, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 3.5, paddingBottom: () => 3.5 } }; };
+    ixPairs(d.groups).forEach((p) => out.push({ stack: [{ columns: [Object.assign({ width: colW }, gTab(p[0])), p[1] ? Object.assign({ width: colW }, gTab(p[1])) : { width: colW, text: '' }], columnGap: 14 }], unbreakable: true, margin: [0, 6, 0, 6] }));
+    if (d.ideas.length) {
+      const cw = (W - 16) / 3, card = (r) => { if (!r) return { text: '' }; const x = ixIdea(r);
+        return { table: { widths: ['*'], body: [[{ stack: [{ columns: [{ width: '*', text: x.cat.toUpperCase(), fontSize: 7, bold: true, color: DOC.accInk, characterSpacing: 0.6 }, { width: 'auto', text: `${fmt(x.kcal)} kcal · ${fmt(x.p)}g P`, fontSize: 7.5, color: '#555' }] },
+          { text: x.name, bold: true, fontSize: 9, margin: [0, 3, 0, 4] }, ...chipRows(ppGroups().filter((g) => x.por[g.id]).map((g) => chip(g.id, fPor(Math.round(x.por[g.id] * 100) / 100), 7)), cw - 14)] }]] },
+          layout: { hLineWidth: () => 0.75, vLineWidth: () => 0.75, hLineColor: () => DOC.line, vLineColor: () => DOC.line, fillColor: () => DOC.soft, paddingLeft: () => 7, paddingRight: () => 7, paddingTop: () => 6, paddingBottom: () => 6 } }; };
+      const rows = []; for (let i = 0; i < d.ideas.length; i += 3) rows.push(d.ideas.slice(i, i + 3));
+      out.push({ stack: [{ columns: [{ width: '*', text: 'Ideas de recetas', bold: true, fontSize: 12.5, color: DOC.accInk }, { width: 'auto', text: 'Sugerencias del recetario para ti', fontSize: 8.5, color: '#666', margin: [0, 3, 0, 0] }], margin: [0, 10, 0, 6] },
+        { columns: [0, 1, 2].map((k) => Object.assign({ width: cw }, card(rows[0][k]))), columnGap: 8 }], unbreakable: true });
+      rows.slice(1).forEach((r) => out.push({ columns: [0, 1, 2].map((k) => Object.assign({ width: cw }, card(r[k]))), columnGap: 8, margin: [0, 8, 0, 0], unbreakable: true }));
+    }
+    if (d.sos.length) {
+      const h = Math.ceil(d.sos.length / 2), col = (fs) => ({ width: '*', table: { widths: ['*', 'auto'], body: fs.length ? fs.map((f) => [{ text: f.name, fontSize: 8.5 }, { text: ixQty(f), fontSize: 8.5, alignment: 'right', color: '#7a4a00' }]) : [[{ text: '' }, { text: '' }]] },
+        layout: { hLineWidth: (i, node) => (i === 0 ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#efd99a', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 4, paddingBottom: () => 4 } });
+      out.push({ table: { widths: ['*'], body: [[{ stack: [{ text: [{ text: 'Alimentos S.O.S.   ', bold: true, fontSize: 12.5, color: '#8a4b00' }, ...rich(IX_SOS_SUB(d.sosG), { color: '#8a4b00' })], fontSize: 8.5, color: '#8a4b00', margin: [0, 0, 0, 6] },
+        { columns: [col(d.sos.slice(0, h)), col(d.sos.slice(h))], columnGap: 18 }] }]] }, unbreakable: true, margin: [0, 12, 0, 0],
+        layout: { hLineWidth: () => 1, vLineWidth: () => 1, hLineColor: () => '#f1d77a', vLineColor: () => '#f1d77a', fillColor: () => '#fff9e6', paddingLeft: () => 10, paddingRight: () => 10, paddingTop: () => 8, paddingBottom: () => 8 } });
+    }
+    return out;
+  }
   function exchangeDocHtml(a) {
+    if (PGX()) return ixDocHtml(a);
     const mac = docMac(a), tb = (rows) => `<table class="pd-ex-t"><thead><tr><th>Alimento</th><th>Porción</th><th>Medida casera</th></tr></thead><tbody>${rows.map(([n, gr, m]) => `<tr><td><b>${esc(n)}</b></td><td>${fmt(gr)} g</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table>`;
     return `<p class="pd-note"><b>${EX_NOTE_B}</b> ${EX_NOTE}</p>` + EXCHANGES.map((g) => { const [h1, h2] = exHalves(g);
       return `<div class="pd-day"><div class="pm-head"><div><div class="pm-eyebrow">Intercambio de porciones</div><h2 class="pd-h">${esc(g.name)}</h2></div>
@@ -4359,6 +4635,7 @@
     </section>`;
   }
   function viewExchange(a) {
+    if (PGX()) return viewExchangePG(a);
     const cur = currentStage(a), loss = cur && stageKind(cur.s) === 'loss';
     const table = (rows) => `<table class="t ex-t"><thead><tr><th>Alimento</th><th class="num">Porción</th><th>Medida casera</th></tr></thead>
       <tbody>${rows.map(([n, gr, m]) => `<tr><td><b>${esc(n)}</b></td><td class="num nowrap">${fmt(gr)} g</td><td>${esc(m)}</td></tr>`).join('')}</tbody></table>`;
@@ -4423,20 +4700,20 @@
   function viewPortions(a) {
     const dt = activeDay(a), di = a.dayTypes.indexOf(dt), gs = ppGroups(), tot = ppTot(dt.meals), base = `dayTypes.${di}.meals`;
     if (!gs.length) return '<div class="callout warn">No se encontró la biblioteca de porciones de intercambio.</div>';
-    const pcg = (x) => `<span class="kp">${fmt(x.p)}</span> · <span class="kcarb">${fmt(x.c)}</span> · <span class="kg">${fmt(x.g)}</span>`;
-    const gTitle = (g) => `${g.name} · 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · C ${fmt(g.c, 1)} g · G ${fmt(g.g, 1)} g`;
-    const fam = (g) => `ppf-${PP_FAM[g.id] || 'otr'}`;
+    const pcg = (x) => `<span class="kp">${fmt(x.p)}</span> · <span class="kg">${fmt(x.g)}</span> · <span class="kcarb">${fmt(x.c)}</span>`;
+    const gTitle = (g) => `${g.name} · 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · L ${fmt(g.g, 1)} g · C ${fmt(g.c, 1)} g`;
+    const fam = (g) => `style="--f:${(g.col || [])[1] || 'var(--muted)'}"`;
     const rows = dt.meals.map((m, i) => {
       const x = ppTot([m]), nm = String(m.name || '').trim() || `Comida ${i + 1}`;
       return `<tr class="pp-row">
         <td class="pp-tm"><input class="pp-name" data-bind="${base}.${i}.name" data-oneline value="${esc(m.name || '')}" placeholder="Comida ${i + 1}" autocomplete="off" aria-label="Nombre del tiempo de comida ${i + 1}" title="${esc(nm)}">
           <label class="pp-time" title="Hora (la misma del Menú diario y la Distribución)"><input data-bind="${base}.${i}.time" value="${esc(m.time || '')}" placeholder="Hora" autocomplete="off" aria-label="Hora de ${esc(nm)}">${ic('clock', 12)}</label></td>
-        ${gs.map((g) => `<td class="pad0 pp-c ${fam(g)}${ppN(m, g.id) ? ' on' : ''}">${I(`${base}.${i}.por.${g.id}`, { num: true, cls: 'cell pp-in', live: true, ph: '·', value: fPor(ppN(m, g.id)), attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})" title="${esc(gTitle(g))}"` })}</td>`).join('')}
+        ${gs.map((g) => `<td class="pad0 pp-c${ppN(m, g.id) ? ' on' : ''}" ${fam(g)}>${I(`${base}.${i}.por.${g.id}`, { num: true, cls: 'cell pp-in', live: true, ph: '·', value: fPor(ppN(m, g.id)), attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})" title="${esc(gTitle(g))}"` })}</td>`).join('')}
         <td class="num pp-k"><b>${fmt(x.kcal)}</b></td><td class="num pp-m">${pcg(x)}</td>
         <td class="pp-x"><button class="btn xs ghost icon danger" data-action="delMeal" data-i="${i}" title="Eliminar ${esc(nm)}" aria-label="Eliminar ${esc(nm)}">${ic('x', 13)}</button></td></tr>`;
     }).join('');
     const table = `<div class="table-wrap pp-tw"><table class="t pp-t">
-      <thead><tr><th class="pp-tm">Tiempo</th>${gs.map((g) => `<th class="num pp-g ${fam(g)}" title="${esc(gTitle(g))}"><span class="pp-code">${g.id}</span><span class="pp-dot" aria-hidden="true"></span></th>`).join('')}<th class="num pp-k">Kcal</th><th class="num pp-m">P · C · G</th><th class="pp-x"><span class="sr-only">Eliminar</span></th></tr></thead>
+      <thead><tr><th class="pp-tm">Tiempo</th>${gs.map((g) => `<th class="num pp-g" title="${esc(gTitle(g))}">${gChip(g.id, null, 'xs')}</th>`).join('')}<th class="num pp-k">Kcal</th><th class="num pp-m">P · L · C</th><th class="pp-x"><span class="sr-only">Eliminar</span></th></tr></thead>
       <tbody>${rows}
         <tr class="pp-new"><td class="pp-tm">${I('#ppNew.name', { cls: 'pp-name', ph: 'Nuevo tiempo…', attrs: 'autocomplete="off" aria-label="Nombre del tiempo de comida nuevo"' })}
           <label class="pp-time">${I('#ppNew.time', { ph: 'Hora', attrs: 'autocomplete="off" aria-label="Hora del tiempo de comida nuevo"' })}${ic('clock', 12)}</label></td>
@@ -4466,7 +4743,7 @@
           <div class="ppa-top"><span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-ed">Editando</span></div>
           <div class="ppa-days">Días: ${dtxt}</div>
           ${t.ok ? '' : `<div class="callout warn small ppa-miss">Faltan los requerimientos de «${esc(dt.name)}» en la etapa${ms ? ` E${ms.i + 1}` : ''}: anótalos en <a href="#/plan/planif">Plan › Planificación</a>.</div>`}
-          <div class="ppa-grid">${cell('Kcal', 'kc', x.kcal, t.kcal, '')}${cell('Proteínas', 'kp', x.p, t.p, ' g')}${cell('Carbohidratos', 'kcarb', x.c, t.c, ' g')}${cell('Grasas', 'kg', x.g, t.g, ' g')}</div>
+          <div class="ppa-grid">${cell('Kcal', 'kc', x.kcal, t.kcal, '')}${cell('Proteínas', 'kp', x.p, t.p, ' g')}${cell('Lípidos', 'kg', x.g, t.g, ' g')}${cell('Carbohidratos', 'kcarb', x.c, t.c, ' g')}</div>
           ${a.dayTypes.length > 1 ? `<div class="ppa-acts"><button class="btn xs" data-action="ppCopy">${ic('copy', 13)} Copiar a otro tipo de día</button></div>` : ''}
         </div>`;
       }
@@ -4544,7 +4821,7 @@
         ${r.image ? `<img class="rp-img" src="${imgSrc(r.image)}" alt="" loading="lazy">` : `<span class="rp-img rp-noimg" aria-hidden="true">${ic('book', 18)}</span>`}
         <span class="rp-main"><span class="rp-name">${esc(r.name || 'Sin nombre')}${isSteps(r) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</span>
           <span class="rp-foods">${foods.length ? esc(foods.slice(0, 5).join(' · ')) + (foods.length > 5 ? ` y ${foods.length - 5} más` : '') : 'Sin alimentos'}</span></span>
-        <span class="rp-mac"><b class="kc">${fmt(x.kcal)} kcal</b><span><span class="kp">P ${fmt(x.p)}</span> · <span class="kcarb">C ${fmt(x.c)}</span> · <span class="kg">G ${fmt(x.g)}</span></span></span>
+        <span class="rp-mac"><b class="kc">${fmt(x.kcal)} kcal</b><span>${macTxt(x, 0)}</span>${PGX() ? `<span class="rp-por">${porChips(pgPorOf(optLines(r)), 'xs')}</span>` : ''}</span>
         <span class="rp-add">${ic('plus', 14)} Agregar</span></button>`; };
     const group = (g, mine) => `<section class="rp-group"><h4>${esc(g.name)}${mine ? ' <span class="muted">· este tiempo de comida</span>' : ''} <span class="muted">(${g.items.length})</span></h4>${g.items.map(item).join('')}</section>`;
     return `<div class="modal-head"><h3>Agregar del recetario · ${esc(m.name || 'Comida')}</h3><div class="muted small">Se agrega como opción nueva de esta comida (si la comida está vacía, ocupa su lugar). La copia es independiente de la receta.</div></div>
@@ -4637,13 +4914,17 @@
     const shown = all.filter(hit), groups = recipeGroups(a, shown);
     const card = (r) => {
       const t = optTotals(r), foods = optLines(r).filter((l) => l.foodId || String(l.foodName || '').trim());
-      const fl = foods.slice(0, 6).map((l) => { const f = foodById(l.foodId), nm = f ? f.name : l.foodName, qty = String(l.cantidad || '').trim() || (num(l.porciones) ? `${fmt(num(l.porciones), 1)} ${num(l.porciones) === 1 ? 'porción' : 'porciones'}` : '');
+      const pg = PGX(), fl = foods.slice(0, 6).map((l) => { const f = foodById(l.foodId), nm = f ? f.name : l.foodName, k = num(l.porciones), pn = k ? `${fPor(Math.round(k * 100) / 100)} ${k === 1 ? 'porción' : 'porciones'}` : '';
+        if (pg) { const qty = pgQty(l); return `<li class="rec-pgl">${f ? gChip(f.grp, null, 'xs') : ''}<span>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}${f && pn ? ` <span class="muted">· ${pn}</span>` : ''}</span></li>`; }
+        const qty = String(l.cantidad || '').trim() || pn;
         return `<li>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}</li>`; }).join('');
+      const pc = pg ? porChips(pgPorOf(optLines(r)), 'xs') : '';
       return `<article class="card rec-card" data-rec="${r.id}">
         ${r.image ? `<img class="rec-img" src="${imgSrc(r.image)}" alt="${esc(r.name || 'Receta')}">` : `<div class="rec-img rec-noimg" aria-hidden="true">${ic('book', 24)}</div>`}
         <div class="rec-body">
           <div class="rec-name">${esc(r.name || 'Sin nombre')}${isSteps(r) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</div>
-          <div class="rec-mac"><span class="kc"><b>${fmt(t.kcal)}</b> kcal</span><span><span class="kp">P ${fmt(t.p)}</span> · <span class="kcarb">C ${fmt(t.c)}</span> · <span class="kg">G ${fmt(t.g)}</span></span></div>
+          <div class="rec-mac"><span class="kc"><b>${fmt(t.kcal)}</b> kcal</span><span>${macTxt(t, 0)}</span></div>
+          ${pc ? `<div class="rec-por" title="Porciones de intercambio de la receta, por grupo">${pc}</div>` : ''}
           ${fl ? `<ul class="rec-foods">${fl}${foods.length > 6 ? `<li class="muted">y ${foods.length - 6} más…</li>` : ''}</ul>` : '<div class="muted small">Sin alimentos.</div>'}
           ${String(r.notes || '').trim() ? `<div class="rec-notes">${esc(String(r.notes).trim().slice(0, 180))}${String(r.notes).trim().length > 180 ? '…' : ''}</div>` : ''}
         </div>
@@ -6598,7 +6879,7 @@
     const q = T.foodQ.trim().toLowerCase();
     const L = FOODS(), FP = FOODS_P(), pg = PGX();
     // Población general: base por porciones de intercambio, en grupos (los de PG_GROUPS, en su orden) con filtro por grupo.
-    const fg = pg ? T.foodGrp || '' : '', inG = (f) => !fg || (fg === '-' ? !pgGrp(f.grp) : f.grp === fg);
+    const fg = pg ? T.foodGrp || '' : '', inG = (f) => !fg || (fg === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === fg);
     const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f));
     if (!pg) list.sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
     const c = (i, k, n = true) => `<td class="pad0">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
@@ -6617,8 +6898,9 @@
             ${pg ? fs('uni', 'Unidad', [['', 'g'], ['ml', 'ml']]) : ''}
             ${ff('kcal', 'Kcal', { num: true, ph: dg ? fmt(dg.kcal) : '0' })}
             ${ff('p', 'Proteína (g)', { num: true, ph: dg ? fmt(dg.p, 1) : '0' })}
+            ${pg ? ff('g', 'Lípidos (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' }) : ''}
             ${ff('c', 'Carbohidratos (g)', { num: true, ph: dg ? fmt(dg.c, 1) : '0' })}
-            ${ff('g', 'Grasa total (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' })}
+            ${pg ? '' : ff('g', 'Grasa total (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' })}
           </div>
           <div class="ff-foot">
             <span class="hint">${pg ? 'Si dejas las kcal y los macros vacíos, se usan los de 1 porción del grupo. Sin porción se mide por unidad.' : 'Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.'}</span>
@@ -6632,18 +6914,19 @@
       <td class="pad0" style="min-width:260px">${I(`${FP}.${i}.name`, { cls: 'cell' })}</td>
       ${pg ? `<td class="pad0 f-grp">${SEL(`${FP}.${i}.grp`, [['', '—'], ...PG_GROUPS().map((g) => [g.id, g.id])], { cls: 'cell', attrs: `data-fgrp="${FP}.${i}" aria-label="Grupo de ${esc(f.name)}" title="${esc((pgGrp(f.grp) || { name: 'Sin grupo' }).name)}"` })}</td>` : ''}
       <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
-      ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${c(i, 'c')}${c(i, 'g')}
+      ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>
+      <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}
       <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
       <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`;
-    const nCol = pg ? 11 : 9;
+    const nCol = pg ? 12 : 9;
     // En Población general, una fila de título por grupo con lo que aporta 1 porción; los alimentos, en el orden de la biblioteca.
     const body = !pg ? list.map(row).join('') : [...PG_GROUPS(), null].map((g) => {
-      const rs = list.filter(([f]) => (g ? f.grp === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
-      return `<tr class="grp-row"><td colspan="${nCol}">${g ? `<b>${g.id} · ${esc(g.name)}</b> <span class="muted">· 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · C ${fmt(g.c, 1)} g · G ${fmt(g.g, 1)} g · ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>` : `<b>Sin grupo</b> <span class="muted">· ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>`}</td></tr>${rs.map(row).join('')}`;
+      const rs = list.filter(([f]) => (g ? pgCode(f.grp) === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
+      return `<tr class="grp-row"><td colspan="${nCol}">${g ? `${gChip(g.id, null, 'xs')} <b>${esc(g.name)}</b> <span class="muted">· 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · L ${fmt(g.g, 1)} g · C ${fmt(g.c, 1)} g · ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>` : `<b>Sin grupo</b> <span class="muted">· ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>`}</td></tr>${rs.map(row).join('')}`;
     }).join('');
-    const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : f.grp === id)).length;
+    const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === id)).length;
     const chip = (v, label, n) => `<button type="button" class="chip fg-chip ${fg === v ? 'on' : ''}" data-action="foodGrp" data-v="${v}" aria-pressed="${fg === v}">${label} <span class="fg-n">${n}</span></button>`;
-    const chips = !pg || !L.length ? '' : `<div class="chips fg-chips" role="group" aria-label="Filtrar por grupo">${chip('', 'Todos', L.length)}${PG_GROUPS().filter((g) => nG(g.id)).map((g) => chip(g.id, `<span title="${esc(g.name)}">${g.id}</span>`, nG(g.id))).join('')}${nG('-') ? chip('-', 'Sin grupo', nG('-')) : ''}</div>`;
+    const chips = !pg || !L.length ? '' : `<div class="chips fg-chips" role="group" aria-label="Filtrar por grupo">${chip('', 'Todos', L.length)}${PG_GROUPS().filter((g) => nG(g.id)).map((g) => chip(g.id, gChip(g.id, null, 'xs'), nG(g.id))).join('')}${nG('-') ? chip('-', 'Sin grupo', nG('-')) : ''}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
@@ -6651,9 +6934,9 @@
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
     ${draft}
-    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo, su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
+    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
     ${chips}
-    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
+    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th>${pg ? '<th class="num">Lípidos (g)</th><th class="num">Carbohidratos (g)</th>' : '<th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th>'}<th class="num" title="4·P + 4·C + 9·${pg ? 'L' : 'G'}">Kcal calc.</th><th></th></tr></thead>
     <tbody>${body || `<tr><td colspan="${nCol}" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>`}</tbody></table></div>`}
     <div class="hint mt8">${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
@@ -6727,7 +7010,7 @@
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
+    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
     .pm-opt.is-cur{background:var(--pm-soft2,#eeeeec);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
     .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d4d4d0);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fafafa);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
@@ -6974,7 +7257,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && EXCHANGES.length > 0 : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -7139,9 +7422,9 @@
   // Lo que no cabe en una hoja pasa a otra igual, con los criterios del PDF: un título no queda solo al pie (PG_KEEP), una fila
   // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
-  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q';
-  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i';
-  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow)';
+  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
+  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec';
+  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-irow,.ix-d-sos';
   let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
   // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
   function pgRect(el) {
@@ -7225,9 +7508,22 @@
       return c.toDataURL('image/jpeg', 0.88);
     } catch { return null; }
   }
+  // La letra del PDF (Roboto de pdfmake) no trae las fracciones ⅓ ⅔ ⅛ ⅜ ⅝ ⅞: salían como un cuadrado. Antes de armar el
+  // archivo se escriben 1/3, 2/3… («1⅓» → «1 1/3»). ½, ¼ y ¾ sí están en la letra y no cambian.
+  const PDF_FR = { '⅓': '1/3', '⅔': '2/3', '⅛': '1/8', '⅜': '3/8', '⅝': '5/8', '⅞': '7/8' };
+  function pdfGlyphs(def) {
+    const has = /[⅓⅔⅛⅜⅝⅞]/, seen = new Set();
+    const fix = (s) => s.replace(/(\d)?([⅓⅔⅛⅜⅝⅞])/g, (m, d, f) => (d ? d + ' ' : '') + PDF_FR[f]);
+    const walk = (o) => {
+      if (!o || typeof o !== 'object' || seen.has(o) || ArrayBuffer.isView(o) || o instanceof ArrayBuffer) return; seen.add(o);
+      // Las claves con «_» son de pdfmake (las agrega al armar un documento con los mismos nodos): no se recorren.
+      Object.keys(o).forEach((k) => { if (k[0] === '_') return; const v = o[k]; if (typeof v === 'string') { if (has.test(v)) o[k] = fix(v); } else walk(v); });
+    };
+    walk(def); return def;
+  }
   const pdfBlob = (pdfMake, def) => new Promise((res, rej) => {
     const to = setTimeout(() => rej(new Error('El PDF tardó demasiado en generarse')), 45000);
-    try { pdfMake.createPdf(def).getBlob((b) => { clearTimeout(to); res(b); }); } catch (e) { clearTimeout(to); rej(e); }
+    try { pdfMake.createPdf(pdfGlyphs(def)).getBlob((b) => { clearTimeout(to); res(b); }); } catch (e) { clearTimeout(to); rej(e); }
   });
   // ---- Piezas comunes de los PDF (planificación completa y minuta del cliente) ----
   function pdfKit() {
@@ -7249,7 +7545,7 @@
     const box = (content, mt = 6) => ({ table: { widths: ['*'], body: [[Object.assign({ fillColor: sc.soft2, margin: [3, 2, 3, 2] }, content)]] }, layout: { hLineWidth: () => 0.5, vLineWidth: () => 0.5, hLineColor: () => sc.line, vLineColor: () => sc.line }, margin: [0, mt, 0, 0] });
     const optBlock = (m, o, i, k) => {
       const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || null : null;
-      const foods = o.foods.filter((l) => l.foodId || str(l.foodName).trim()).map((l) => { const x = lineCalc(l); return [str(x.f ? x.f.name : l.foodName), str(l.cantidad) || '—']; });
+      const foods = o.foods.filter((l) => l.foodId || str(l.foodName).trim()).map((l) => { const x = lineCalc(l); return [str(x.f ? x.f.name : l.foodName), str(lineQty(l)) || '—']; });
       const stack = [{ text: `Opción ${k + 1}${o.title ? ' — ' + o.title : ''}`, bold: true, fontSize: 9.5, margin: [0, 0, 0, 5] }];
       if (img) stack.push({ image: img, fit: [210, 135], margin: [0, 0, 0, 6] });
       stack.push({ table: { headerRows: 1, widths: ['*', '*'], body: [[th('Alimento'), th('Cantidad')]].concat(foods) }, layout: lines, fontSize: 8.5 });
@@ -7357,7 +7653,7 @@
   }
   // Cuenta las hojas que ocupa un documento (para elegir el tamaño que deja la minuta en una sola hoja).
   const pdfPages = (pdfMake, def) => new Promise((res) => {
-    try { pdfMake.createPdf(def).getBuffer((buf) => { let n = 0; const sstr = new TextDecoder('latin1').decode(buf); const re = /\/Type\s*\/Page(?!s)/g; while (re.exec(sstr)) n++; res(n || 1); }); } catch { res(99); }
+    try { pdfMake.createPdf(pdfGlyphs(def)).getBuffer((buf) => { let n = 0; const sstr = new TextDecoder('latin1').decode(buf); const re = /\/Type\s*\/Page(?!s)/g; while (re.exec(sstr)) n++; res(n || 1); }); } catch { res(99); }
   });
   // Alto de cada fila de la minuta (para dibujar las tarjetas redondeadas): cada fila se arma sola en una hoja con marcas al
   // comienzo y al final (mk) y se leen sus posiciones con pageBreakBefore. null si algo falla.
@@ -7365,7 +7661,7 @@
     const pos = {};
     const def = Object.assign(pdfDoc(kit, 't', 't', nodes), { pageOrientation: 'landscape', pageBreakBefore: (nd) => { if (nd.id && nd.id.startsWith('mgm-')) pos[nd.id] = nd.startPosition; return false; } });
     try {
-      pdfMake.createPdf(def).getBuffer(() => {
+      pdfMake.createPdf(pdfGlyphs(def)).getBuffer(() => {
         const hs = Array.from({ length: n }, (_, i) => { const a = pos[`mgm-${i}`], b = pos[`mgm-e${i}`]; return a && b && a.pageNumber === b.pageNumber ? b.top - a.top - MG.GAP : null; });
         res(hs.every((h) => h > 4) ? hs : null);
       });
@@ -7482,8 +7778,8 @@
     }
 
     // Intercambio de porciones: las tablas en dos columnas (las kcal y macros de 1 porción, solo con docMac)
-    const inter = [Object.assign(box({ text: [{ text: `${EX_NOTE_B} `, bold: true }, EX_NOTE], fontSize: 8.5 }, 0), { margin: [0, 0, 0, 12] })];
-    EXCHANGES.forEach((g) => {
+    const inter = PGX() ? ixPdfNodes(a, kit) : [Object.assign(box({ text: [{ text: `${EX_NOTE_B} `, bold: true }, EX_NOTE], fontSize: 8.5 }, 0), { margin: [0, 0, 0, 12] })];
+    (PGX() ? [] : EXCHANGES).forEach((g) => {
       const [h1, h2] = exHalves(g), tbl = (rows) => ({ table: { headerRows: 1, widths: ['*', 'auto', 'auto'], body: [[th('Alimento'), th('Porción', 'right'), th('Medida casera')]].concat(rows.map(([n, gr, m]) => [{ text: n, bold: true }, { text: `${fmt(gr)} g`, alignment: 'right', noWrap: true }, { text: m, noWrap: true }])) }, layout: Object.assign({}, lines, { paddingTop: () => 4, paddingBottom: () => 4 }), fontSize: 9 });
       inter.push({ margin: [0, 0, 0, 16], stack: dayHead('Intercambio de porciones', g.name, mac ? `1 porción = ${fmt(g.kcal)} kcal\nProteínas ${fmt(g.p)} g · Carbohidratos ${fmt(g.c)} g · Grasas ${fmt(g.g)} g` : '')
         .concat([{ columns: [tbl(h1), tbl(h2)], columnGap: 18 }, { text: `Cada fila es 1 porción y equivale a cualquier otra de esta tabla: por ejemplo, ${exExample(g)}.`, fontSize: 8, color: '#444', margin: [0, 6, 0, 0] }]) });
@@ -8378,6 +8674,18 @@
         closeModal(); commit(); toast(`${od ? `«${nm || 'Tipo de día'}»` : `Día ${from}`} copiado ${ks.length === 1 ? `al día ${ks[0]}` : `a los días ${ks.join(', ').replace(/, (\d+)$/, ' y $1')}`}.`);
       }, 'Copiar');
     },
+    // Intercambio de porciones (Población general): recetas del recetario que se sugieren a este usuario (a.exIdeas).
+    exIdeas() {
+      const a = A(), all = recipesOf(); if (!all.length) return;
+      const cur = new Set(Array.isArray(a.exIdeas) ? a.exIdeas : []), groups = recipeGroups(a, all);
+      const item = (r) => { const x = ixIdea(r); return `<label class="ix-pick"><input type="checkbox" class="ix-pick-in" value="${r.id}" ${cur.has(r.id) ? 'checked' : ''}><span class="box"></span><span class="ix-pick-n"><b>${esc(x.name)}</b><span class="small muted">${fmt(x.kcal)} kcal · ${fmt(x.p)}g P</span></span><span class="ix-pick-ch">${porChips(x.por, 'xs')}</span></label>`; };
+      promptModal('Ideas de recetas', `<div class="small muted">Marca las recetas que quieres sugerirle a ${esc(pgName(a))}. Salen en la pestaña Intercambio de porciones y en su documento, en el orden del recetario. Si después cambias una receta en el recetario, la idea también cambia.</div>
+        ${groups.map((g) => `<div class="ix-pick-g"><div class="label">${esc(g.name)}</div>${g.items.map(item).join('')}</div>`).join('')}`, () => {
+        const ids = [...document.querySelectorAll('#modal-root .ix-pick-in:checked')].map((x) => x.value), order = groups.flatMap((g) => g.items.map((r) => r.id));
+        a.exIdeas = order.filter((id) => ids.includes(id)); closeModal(); commit();
+        toast(a.exIdeas.length ? `${a.exIdeas.length} ${a.exIdeas.length === 1 ? 'receta elegida' : 'recetas elegidas'} como ideas.` : 'Sin ideas de recetas: esa parte no va en el documento.');
+      }, 'Guardar');
+    },
     // Plan de alimentación (Población general)
     ppDay(el) { const a = A(); if (!a.dayTypes.some((d) => d.id === el.dataset.id)) return; a.activeDay = el.dataset.id; commit(); },
     ppAddMeal() {
@@ -8673,6 +8981,7 @@
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
     addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },
     delLine(el) { getP(el.dataset.p).foods.splice(+el.dataset.i, 1); commit(); },
+    clearQty(el) { setP(`${el.dataset.p}.cantidad`, ''); commit(); },
     // Subir o bajar un alimento dentro de su opción (o fuente): el foco queda en el mismo botón, en la nueva posición.
     moveLine(el) {
       const p = el.dataset.p, arr = (getP(p) || {}).foods, i = +el.dataset.i, d = +el.dataset.d, j = i + d;
@@ -8913,6 +9222,11 @@
     } else if (el.dataset.grams) {
       const g = num(el.value), gpp = parseFloat(el.dataset.gpp);
       setP(`${el.dataset.grams}.porciones`, g != null && gpp ? Math.round((g / gpp) * 1000) / 1000 : null); save(); scheduleRender();
+    } else if (el.dataset.med) {
+      // Medida casera escrita («¾ taza», «1,5»): las porciones son su número dividido por el de 1 porción («½ taza»).
+      const v = qtyAt(el.value.trim()), b = qtyAt(String(el.dataset.base || '').trim());
+      if (!el.value.trim()) { setP(`${el.dataset.med}.porciones`, null); save(); scheduleRender(); }
+      else if (v) { setP(`${el.dataset.med}.porciones`, Math.round((v.v / (b ? b.v : 1)) * 1000) / 1000); save(); scheduleRender(); }
     }
   });
   // Envío del inicio de sesión (con una pausa breve tras varios intentos fallidos).
@@ -8954,6 +9268,9 @@
     } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
       // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
       // interferir con un clic en curso.
+      setTimeout(scheduleRender, 150);
+    } else if (el.dataset.med || el.dataset.grams) {
+      // Medida casera o gramos (Población general): al salir, se escriben como quedaron (¾ taza, 52,5), un instante después.
       setTimeout(scheduleRender, 150);
     } else if (el.dataset.food) {
       // al salir del campo: si no coincide exacto, intenta una coincidencia única por texto
@@ -9072,28 +9389,68 @@
     }
     s.foodsSeedN = seed.length;
   }
-  // Biblioteca de porciones de intercambio de Población general (window.PG_EXCHANGE, js/foods.js): se agrega una sola vez a su
-  // base de alimentos (s.pg.foods), cada alimento con su grupo (grp), su porción en g o ml (gpp; uni: 'ml'), su medida casera
-  // (porcion) y las kcal y macros de 1 porción del grupo. s.pg.exSeed = { código del grupo: alimentos ya cargados }: los que se
-  // sumen al final de un grupo entran en la próxima carga y uno que el coach borró no vuelve. Ids fijos ('pgx-<grupo>-<n>'), así
-  // dos equipos que cargan a la vez agregan los mismos alimentos y la nube los junta sin repetir. Si ya hay un alimento con el
-  // mismo nombre (sin mayúsculas ni tildes), no se agrega.
+  // Biblioteca de porciones de intercambio de Población general (js/foods.js › PG_EXCHANGE2): se agrega a su base de alimentos
+  // (s.pg.foods) cada alimento con su grupo (grp), su porción en g o ml (gpp; uni: 'ml'), su medida casera (porcion), las kcal y
+  // macros de 1 porción del grupo y dónde sale en la pestaña «Intercambio de porciones» (ex: 'L' = en la tabla de su grupo,
+  // 'S' = en «Alimentos S.O.S.»; sin ex, solo en la base). s.pg.exSeed2 = { grupo: alimentos ya cargados }: los que se sumen al
+  // final de un grupo entran en la próxima carga y uno que el coach borró no vuelve. Ids fijos, así dos equipos que cargan a la
+  // vez agregan lo mismo y la nube los junta sin repetir. No se agrega si ya hay uno del mismo grupo con el mismo nombre.
+  // Paso desde la biblioteca anterior (PG_EXCHANGE, bandera s.pg.exSeed; una sola vez, s.pg.exLib = 2): ver pgLibV2.
   function pgSeedFoods(s) {
-    const lib = window.PG_EXCHANGE || []; if (!lib.length) return;
-    const done = isPlain(s.pg.exSeed) ? s.pg.exSeed : (s.pg.exSeed = {});
+    const lib = PG_GROUPS(); if (!lib.length || !isPlain(s.pg) || !Array.isArray(s.pg.foods)) return;
+    const pg = s.pg, v1 = isPlain(pg.exSeed) ? pg.exSeed : {};
+    if (pg.exLib !== 2) { if (Object.keys(v1).length) pgLibV2(pg); pg.exLib = 2; }
+    pgRemap(pg);
+    const done = isPlain(pg.exSeed2) ? pg.exSeed2 : (pg.exSeed2 = {});
     const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
-    const ids = new Set(s.pg.foods.map((f) => f && f.id)), names = new Set(s.pg.foods.map((f) => key(f && f.name)));
+    const gk = (g, n) => `${pgCode(g || '')}|${key(n)}`;
+    const ids = new Set(pg.foods.map((f) => f && f.id)), names = new Set(pg.foods.filter(isPlain).map((f) => gk(f.grp, f.name)));
     lib.forEach((gr) => {
       const from = Math.max(0, Math.round(+done[gr.id] || 0));
-      gr.items.slice(from).forEach(([name, por, med, uni], k) => {
-        const id = `pgx-${gr.id}-${from + k}`;
-        if (ids.has(id) || names.has(key(name))) return;
-        const f = { id, name, porcion: med || '', gpp: por ?? null, kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: gr.id };
-        if (uni === 'ml') f.uni = 'ml';
-        s.pg.foods.push(f); ids.add(id); names.add(key(name));
+      gr.items.slice(from).forEach(([id, name, gpp, med, uni, ex]) => {
+        if (ids.has(id) || names.has(gk(gr.id, name))) return;
+        const o = /^pgx-([A-Z]+)-(\d+)$/.exec(id); if (o && +v1[o[1]] > +o[2]) return; // de la biblioteca anterior: el coach lo borró
+        const f = { id, name, porcion: med || '', gpp: gpp ?? null, kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: gr.id };
+        if (uni === 'ml') f.uni = 'ml'; if (ex) f.ex = ex;
+        pg.foods.push(f); ids.add(id); names.add(gk(gr.id, name));
       });
       if (done[gr.id] !== gr.items.length && from <= gr.items.length) done[gr.id] = gr.items.length;
     });
+  }
+  // Paso de la biblioteca anterior (PG_EXCHANGE, 13 grupos) a la del PDF nuevo (una sola vez). Cada alimento de la biblioteca
+  // anterior conserva su id (así siguen los menús y recetas que lo usan) y toma el nombre, la porción, la unidad y la medida
+  // corregidos solo si el coach no los había cambiado; si sigue en su grupo, pasa al grupo del PDF (p. ej., Queso fresco:
+  // de Lácteos enteros a LMG). Todo alimento (también los del coach) con el aporte de 1 porción de su grupo anterior pasa al
+  // del grupo nuevo (cambiaron Frutas, Verduras de consumo general y Alimentos ricos en lípidos).
+  function pgLibV2(pg) {
+    const V1 = Array.isArray(window.PG_EXCHANGE) ? window.PG_EXCHANGE : [], lib = PG_GROUPS();
+    const g1 = (id) => V1.find((g) => g.id === id), g2 = (id) => lib.find((g) => g.id === id);
+    const it2 = new Map(); lib.forEach((g) => g.items.forEach((it) => it2.set(it[0], { g, it })));
+    const K = ['kcal', 'p', 'c', 'g'], same = (f, g) => !!g && K.every((k) => +f[k] === +g[k]);
+    pg.foods.forEach((f) => {
+      if (!isPlain(f) || !f.grp) return;
+      const m = /^pgx-([A-Z]+)-(\d+)$/.exec(f.id || ''), o = m && g1(m[1]) ? g1(m[1]).items[+m[2]] : null, n = it2.get(f.id);
+      const og = g1(PG_GOLD[f.grp] || f.grp);
+      let ng = pgCode(f.grp);
+      if (o && n && f.grp === m[1]) ng = n.g.id;
+      if (same(f, og) && g2(ng)) K.forEach((k) => { f[k] = g2(ng)[k]; });
+      f.grp = ng;
+      if (!o || !n) return;
+      const [, name, gpp, med, uni, ex] = n.it;
+      if (f.name === o[0]) f.name = name;
+      if ((f.porcion || '') === (o[2] || '')) f.porcion = med || '';
+      if ((f.gpp ?? null) === (o[1] ?? null)) f.gpp = gpp ?? null;
+      if ((f.uni || '') === (o[3] || '')) { if (uni === 'ml') f.uni = 'ml'; else delete f.uni; }
+      if (ex && f.ex === undefined) f.ex = ex;
+    });
+  }
+  // Siglas anteriores → las del PDF, en la base y en las porciones del Plan de alimentación de cada usuario. Se hace siempre
+  // (es idempotente): un equipo con la versión anterior de la app pudo escribir una sigla antigua.
+  function pgRemap(pg) {
+    (pg.foods || []).forEach((f) => { if (isPlain(f) && PG_GMAP[f.grp]) f.grp = PG_GMAP[f.grp]; });
+    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => { if (!isPlain(c) || !Array.isArray(c.dayTypes)) return;
+      c.dayTypes.forEach((dt) => { if (!isPlain(dt) || !Array.isArray(dt.meals)) return; dt.meals.forEach((m) => { if (!isPlain(m) || !isPlain(m.por)) return;
+        Object.keys(PG_GMAP).forEach((o) => { if (!(o in m.por)) return; const n = PG_GMAP[o]; if (num(m.por[n]) == null) m.por[n] = m.por[o]; delete m.por[o]; }); }); }); });
   }
   // Base de Población general: al cambiar el grupo de un alimento que tenía los valores de 1 porción de su grupo (o ninguno),
   // pasa a los del grupo nuevo; si el coach los había cambiado, se conservan.
