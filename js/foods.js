@@ -284,7 +284,7 @@ window.PG_EXCHANGE = [
 
 // Biblioteca de porciones de intercambio de Población general, versión 2 (PDF «listado de alimentos» del coach, con sus
 // correcciones). Reemplaza a PG_EXCHANGE (arriba), que queda solo para pasar a esta versión los datos que ya existen: la app
-// anterior la sigue leyendo, así que no se cambia. 15 grupos en el orden del PDF: { id, name, kcal, p, c, g (aporte de 1 porción),
+// anterior la sigue leyendo, así que no se cambia. 15 grupos en el orden del PDF y, al final, AP: { id, name, kcal, p, c, g (aporte de 1 porción),
 // col: [encabezado, ficha, tinta, texto de la ficha], items }. Cada alimento: [id, nombre, porción en g o ml (null = solo medida
 // casera), medida casera, 'ml' o '', marca], marca 'L' = va en la lista de la pestaña «Intercambio de porciones» (las filas del
 // PDF, en su orden), 'S' = alimento S.O.S. (cuenta como 1 porción de CER), '' = solo en la base y 'X' = retirado (no se carga;
@@ -680,5 +680,51 @@ window.PG_EXCHANGE2 = [
     ['pgx2-EX-3', 'Galletas (tritón, frac, kukys, toddy)', 35, '3 galletas', '', 'L'],
     ['pgx2-EX-4', 'Alfajor', 50, '1 unidad chica', '', 'L'],
     ['pgx2-EX-5', 'Queque o muffin', 100, '1 trozo pequeño', '', 'L']
+  ] },
+  // AP: productos altos en proteína (planilla «Calculadora de porciones» del coach). Su aporte es muy distinto de uno a otro,
+  // así que no hay un valor por porción del grupo (own: true): cada alimento lleva el suyo en la posición 10, [kcal, proteínas,
+  // lípidos, carbohidratos], y 1 porción = lo que dice su medida.
+  { id: 'AP', name: 'Alimentos altos en proteína', own: true, kcal: 0, p: 0, c: 0, g: 0, col: ['#f3c6da', '#b8336a', '#5c1033', '#ffffff'], items: [
+    ['pgx4-AP-0', 'Leche descremada Surlat Whey Protein Chocolate', 200, '1 vaso', 'ml', 'L', '', '', '', '', [114, 15, 1, 11]],
+    ['pgx4-AP-1', 'Leche Soprole Proteína +', 200, '1 vaso', 'ml', 'L', '', '', '', '', [112, 12, 2.8, 9.8]],
+    ['pgx4-AP-2', 'Leche Loncoleche Extra Proteína', 200, '1 vaso', 'ml', 'L', '', '', '', '', [82, 9.2, 0.4, 10.2]],
+    ['pgx4-AP-3', 'Leche Loncoleche Proteína Full Pro', 250, '1 unidad', 'ml', 'L', '', '', '', '', [135, 20, 0.8, 12]],
+    ['pgx4-AP-4', 'Leche Surlat Sin Lactosa Proteína', 200, '1 vaso', 'ml', 'L', '', '', '', '', [112, 7.5, 7.6, 3.4]],
+    ['pgx4-AP-5', 'Leche Cultivada Protein+ Soprole', 200, '1 vaso', 'ml', 'L', '', '', '', '', [118, 12, 2.8, 10.8]],
+    ['pgx4-AP-6', 'Milo Protein Up', 330, '1 unidad', 'ml', 'L', '', '', '', '', [201, 20, 3, 23]],
+    ['pgx4-AP-7', 'Bebida Vegetal Notshake Protein', 250, '1 unidad', 'ml', 'L', '', '', '', '', [120, 16, 3, 3.3]],
+    ['pgx4-AP-8', 'Bebida Vegetal Protein NotMilk', 200, '1 vaso', 'ml', 'L', '', '', '', '', [76, 7, 5, 0.8]],
+    ['pgx4-AP-9', 'Barra de proteína Twenty\'s (Your Goal)', null, '1 unidad', '', 'L', '', '', '', '', [129, 21, 3.6, 3.3]],
+    ['pgx4-AP-10', 'Barra de proteína Wild Protein Vegana', null, '1 unidad', '', 'L', '', '', '', '', [173, 14, 5.4, 17.4]],
+    ['pgx4-AP-11', 'Barra de proteína Protein Snack (Your Goal)', null, '1 unidad', '', 'L', '', '', '', '', [115.5, 15, 1.8, 9.6]],
+    ['pgx4-AP-12', 'Barra de proteína Munchy (Wild Protein)', null, '1 unidad', '', 'L', '', '', '', '', [89, 10, 3.8, 3.6]],
+    ['pgx4-AP-13', 'Barra de proteína Wild Protein Pro', null, '1 unidad', '', 'L', '', '', '', '', [232, 21, 7.3, 20.6]],
+    ['pgx4-AP-14', 'Barra de proteína Wild Protein Mini', null, '1 unidad', '', 'L', '', '', '', '', [99, 10, 3.5, 6.8]],
+    ['pgx4-AP-15', 'Barra de proteína Lider', null, '1 unidad', '', 'L', '', '', '', '', [182, 15, 8.1, 10.8]],
+    ['pgx4-AP-16', 'Barra de proteína Vivo', null, '1 unidad', '', 'L', '', '', '', '', [145, 15, 2.4, 15.8]],
+    ['pgx4-AP-17', 'Barra de proteína Under Five', null, '1 unidad', '', 'L', '', '', '', '', [189, 19, 6.4, 13.6]],
+    ['pgx4-AP-18', 'Barra de proteína Bite (Your Goal)', null, '1 unidad', '', 'L', '', '', '', '', [158, 20, 7.4, 3]],
+    ['pgx4-AP-19', 'Barra de proteína NotCo', null, '1 unidad', '', 'L', '', '', '', '', [137, 16, 3.9, 10.4]],
+    ['pgx4-AP-20', 'Barra de proteína Notsquare (NotCo)', null, '1 unidad', '', 'L', '', '', '', '', [138, 6, 7.8, 6.6]],
+    ['pgx4-AP-21', 'Barra de proteína Marley Coffee', null, '1 unidad', '', 'L', '', '', '', '', [145, 12.7, 3, 11.4]],
+    ['pgx4-AP-22', 'Barra de proteína Best Whey', null, '1 unidad', '', 'L', '', '', '', '', [120, 10, 5.9, 9.6]],
+    ['pgx4-AP-23', 'Barra de proteína Your Protein Vegan', null, '1 unidad', '', 'L', '', '', '', '', [168, 17, 3.5, 18.7]],
+    ['pgx4-AP-24', 'Barra de proteína Just Protein', null, '1 unidad', '', 'L', '', '', '', '', [159, 18, 3.9, 19.7]],
+    ['pgx4-AP-25', 'Barra de proteína Revitta', null, '1 unidad', '', 'L', '', '', '', '', [124, 16, 3.4, 8.1]],
+    ['pgx4-AP-26', 'Soprole Protein+ Snack', null, '1 unidad', '', 'L', '', '', '', '', [99, 11, 2.3, 8.5]],
+    ['pgx4-AP-27', 'Yogur Full Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [112.5, 18, 1.2, 7.5]],
+    ['pgx4-AP-28', 'Yogur Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [91, 12, 1, 8.3]],
+    ['pgx4-AP-29', 'Yogur Griego Protein Quillayes', 120, '1 unidad', '', 'L', '', '', '', '', [89, 11, 3, 4.2]],
+    ['pgx4-AP-30', 'Leche Cultivada Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [90, 12, 0.8, 8.8]],
+    ['pgx4-AP-31', 'Yogur Protein+ con granola Soprole', null, '1 unidad', '', 'L', '', '', '', '', [187.5, 10, 5.1, 25.4]],
+    ['pgx4-AP-32', 'Yogur Protein+ con frutos secos Soprole', null, '1 unidad', '', 'L', '', '', '', '', [201, 12, 10.5, 14.4]],
+    ['pgx4-AP-33', 'Yogur Protein plus sin azúcar Colun', null, '1 unidad', '', 'L', '', '', '', '', [96, 11, 0.5, 12]],
+    ['pgx4-AP-34', 'Yogur Protein con Granola Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [123.5, 13, 1.3, 15]],
+    ['pgx4-AP-35', 'Queso Protein sin lactosa Surlat', 34, '2 láminas', '', 'L', '', '', '', '', [88, 10, 4.7, 1]],
+    ['pgx4-AP-36', 'Granola Proteína Vivo', 50, '3/4 de taza', '', 'L', '', '', '', '', [221, 10, 9, 25.6]],
+    ['pgx4-AP-37', 'Granola Proteína Wild Protein', 35, '1/2 taza', '', 'L', '', '', '', '', [126, 11, 3.9, 12]],
+    ['pgx4-AP-38', 'Yogurt Protein+ Soprole', null, '1 unidad', '', 'L', '', '', '', '', [105, 10, 2.8, 9.8]],
+    ['pgx4-AP-39', 'Yogurt Protein Goodness Nestlé', null, '1 unidad', '', 'L', '', '', '', '', [113, 10, 2.7, 12.3]],
+    ['pgx4-AP-40', 'Yogurt Protein+ con trozos Soprole', null, '1 unidad', '', 'L', '', '', '', '', [120, 10, 2.5, 13]]
   ] }
 ];
