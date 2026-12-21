@@ -676,6 +676,84 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .fg-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .food-pg .f-grp { min-width: 78px; }
 .food-pg .f-uni { min-width: 64px; }
+/* Plan de alimentación de Población general (Menú diario): tabla de porciones por tiempo de comida y grupo, y a la derecha
+   «Adecuación por tipo de día». Con poco ancho, la adecuación va arriba y la tabla se desplaza de lado dentro de su recuadro. */
+.pp-cq { container: ppw / inline-size; }
+.pp-wrap { display: grid; gap: 16px; grid-template-areas: "adq" "tab"; }
+.pp-card { grid-area: tab; min-width: 0; overflow: hidden; }
+.pp-adq { grid-area: adq; min-width: 0; }
+@container ppw (min-width: 1100px) {
+  .pp-wrap { grid-template-columns: minmax(0, 1fr) 316px; grid-template-areas: "tab adq"; align-items: start; }
+}
+.ppf-pro { --f: var(--c-p); } .ppf-cer { --f: var(--c-c); } .ppf-gra { --f: var(--c-g); } .ppf-ver { --f: var(--vz-3); }
+.ppf-fru { --f: var(--vz-5); } .ppf-lac { --f: #d6b04a; } .ppf-azu, .ppf-otr { --f: var(--muted); }
+:root[data-pc-theme="light"] .ppf-lac { --f: #b8891c; }
+.pp-tw { border: 0; border-radius: 0; }
+.pp-t { min-width: 100%; }
+.pp-t th, .pp-t td { white-space: nowrap; }
+.pp-t th.pp-g { text-align: center; padding: 8px 1px 7px; min-width: 30px; }
+.pp-code { display: block; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+.pp-dot { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--f); margin: 5px auto 0; }
+.pp-t td.pp-c { padding: 2px 1px; border-left: 1px solid var(--border); }
+.pp-t .pp-in { text-align: center; min-width: 28px; padding: 4px 1px; font-variant-numeric: tabular-nums; }
+.pp-in::placeholder { color: var(--placeholder); }
+.pp-t td.pp-c.on { background: color-mix(in srgb, var(--f) 12%, transparent); }
+.pp-t td.pp-c.on .pp-in { font-weight: 600; }
+.pp-t .pp-tm { position: sticky; left: 0; z-index: 2; background: var(--card-bg); min-width: 142px; padding-left: 14px; }
+.pp-t thead .pp-tm { z-index: 4; background: var(--surface); }
+.pp-name { display: block; width: 100%; min-width: 0; font: inherit; font-weight: 600; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin-left: -7px; }
+.pp-time { display: flex; align-items: center; gap: 4px; color: var(--muted); margin-left: -7px; }
+.pp-time input { width: 78px; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; }
+.pp-name:hover, .pp-time input:hover { border-color: var(--border-2); }
+.pp-name:focus, .pp-time input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); }
+.pp-new .pp-name { font-weight: 500; }
+.pp-new td { background: var(--bg-2); }
+.pp-new td.pp-tm { background: var(--bg-2); }
+.pp-add { color: var(--accent-text); }
+.pp-t .pp-k { min-width: 52px; border-left: 1px solid var(--border-2); }
+.pp-t .pp-m { min-width: 84px; font-size: 12px; color: var(--muted); }
+.pp-t .pp-x { width: 34px; padding: 4px 6px; text-align: center; }
+.pp-t .pp-k, .pp-t .pp-m { padding-left: 8px; padding-right: 8px; }
+.pp-x .btn { color: var(--muted); }
+.pp-x .btn:hover, .pp-x .btn:focus-visible { color: var(--bad); }
+.pp-tot td { font-weight: 600; background: var(--surface); border-bottom: 0; }
+.pp-tot td.pp-tm { background: var(--surface); }
+.pp-note { border-top: 1px solid var(--border); }
+.pp-card .card-head h3 .sw, .ppa-name .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dc, currentColor); vertical-align: 1px; }
+.pp-adq .card-head { flex-wrap: wrap; row-gap: 4px; }
+.pp-adq .card-head .sub { flex-basis: 100%; }
+.ppa-list { display: grid; gap: 8px; }
+.ppa-on { border: 1.5px solid var(--dc); border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, var(--dc) 6%, transparent); }
+.ppa-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ppa-on .ppa-name { font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: color-mix(in srgb, var(--dc) 22%, transparent); }
+.ppa-ed { font-size: 11.5px; font-weight: 600; color: var(--accent-text); }
+.ppa-on .ppa-days { font-size: 12px; color: var(--muted); margin: 6px 0 10px; }
+.ppa-miss { margin: 0 0 10px; }
+.ppa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.ppa-c { display: grid; gap: 1px; }
+.ppa-l { font-size: 11.5px; color: var(--muted); }
+.ppa-v { font-size: 19px; font-weight: 700; line-height: 1.2; font-variant-numeric: proportional-nums; }
+.ppa-v.kc { color: var(--text); }
+.ppa-t { font-size: 12px; color: var(--text-2); }
+.ppa-t .adq { font-size: 12.5px; margin-left: 2px; }
+.adq.pp-warn { color: var(--warn); }
+.ppa-acts { margin-top: 12px; }
+.ppa-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; cursor: pointer; transition: border-color .15s, background .15s; }
+.ppa-row:hover { border-color: var(--dc); background: color-mix(in srgb, var(--dc) 6%, transparent); }
+.ppa-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ppa-row .ppa-name { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--dc) 18%, transparent); }
+.ppa-row .ppa-days { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppa-k { font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ppa-foot { margin-top: 8px; }
+.ppa-week { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.ppa-week .wk-pick { gap: 4px; flex-wrap: nowrap; }
+.ppa-week .wk-pick .wkp { width: 34px; height: 40px; }
+.ppa-st { margin-top: 10px; }
+@container ppw (min-width: 640px) and (max-width: 1099px) {
+  .ppa-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .ppa-on { grid-column: 1 / -1; }
+  .ppa-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .launch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
 .launch-card { position: relative; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 340px; transition: border-color .15s, transform .15s, box-shadow .15s; }
 .launch-card:not(.is-disabled):hover { border-color: color-mix(in srgb, var(--lc) 45%, var(--border)); transform: translateY(-2px); box-shadow: var(--shadow), 0 14px 34px rgb(var(--shade) / calc(.35 * var(--shade-k))); }
