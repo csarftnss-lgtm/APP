@@ -254,7 +254,7 @@
   // =====================================================================
   const DB = 'prepcoach', STORE = 'kv', LS_KEY = 'prepcoach-state';
   let S = null;
-  const T = { foodQ: '', foodGrp: '', foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
+  const T = { foodQ: '', foodGrp: '', ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
 
   function idb() {
     return new Promise((res, rej) => {
@@ -1120,6 +1120,45 @@
   const PG_GROUPS = () => window.PG_EXCHANGE || [];
   const pgGrp = (id) => (id ? PG_GROUPS().find((g) => g.id === id) || null : null);
   const gU = (f) => (f && f.uni === 'ml' ? 'ml' : 'g'); // unidad de la porción (Población general: g o ml)
+  // Plan de alimentación de Población general (Menú diario): porciones de cada grupo de la biblioteca por tiempo de comida,
+  // guardadas en la comida del tipo de día (m.por = { CR: 2, LD: 1, … }; campo opcional, sin migración). Columnas en el orden
+  // de la tabla del coach (proteínas, cereales y legumbres, verduras, frutas, lácteos de más a menos grasa, grasas y azúcares);
+  // un grupo nuevo de la biblioteca va al final. Cada familia tiene el color de su punto (P azul, C durazno, G celeste…).
+  const PP_ORDER = ['CBG', 'CAG', 'CR', 'LEG', 'VG', 'VLC', 'FRT', 'LE', 'LSD', 'LD', 'ACG', 'ARL', 'AZ'];
+  const PP_FAM = { CBG: 'pro', CAG: 'pro', CR: 'cer', LEG: 'cer', VG: 'ver', VLC: 'ver', FRT: 'fru', LE: 'lac', LSD: 'lac', LD: 'lac', ACG: 'gra', ARL: 'gra', AZ: 'azu' };
+  const ppGroups = () => { const gs = PG_GROUPS(); return [...PP_ORDER.map((id) => gs.find((g) => g.id === id)).filter(Boolean), ...gs.filter((g) => !PP_ORDER.includes(g.id))]; };
+  const ppN = (m, id) => { const v = num(m && isPlain(m.por) ? m.por[id] : null); return v != null && v > 0 ? v : 0; };
+  // Total de porciones, kcal y macros de unas comidas (con el aporte de 1 porción de cada grupo).
+  function ppTot(meals) {
+    const t = { kcal: 0, p: 0, c: 0, g: 0, n: {}, any: false };
+    ppGroups().forEach((gr) => { const k = meals.reduce((x, m) => x + ppN(m, gr.id), 0); if (!k) return;
+      t.n[gr.id] = k; t.any = true; t.kcal += k * gr.kcal; t.p += k * gr.p; t.c += k * gr.c; t.g += k * gr.g; });
+    return t;
+  }
+  // Porciones con los decimales justos («2», «0,5», «1,25»).
+  const fPor = (v) => (v ? fmt(v, Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1000) / 100) ? 1 : 2) : '');
+  // Minutos desde las 0:00 de una hora escrita a mano («08:00», «8.30», «1:30 p.m.»), o null.
+  const hhmm = (s) => { const r = /(\d{1,2})(?:\s*[:.h]\s*(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?)?/i.exec(String(s || '')); if (!r) return null;
+    let h = +r[1]; const mm = +(r[2] || 0), ap = (r[3] || '').toLowerCase(); if (h > 23 || mm > 59) return null;
+    if (ap.startsWith('p') && h < 12) h += 12; if (ap.startsWith('a') && h === 12) h = 0; return h * 60 + mm; };
+  // Agrega una comida según su hora (antes de la primera con una hora posterior); sin hora, al final.
+  function ppInsert(dt, m) {
+    const t = hhmm(m.time), k = t == null ? -1 : dt.meals.findIndex((x) => { const u = hhmm(x.time); return u != null && u > t; });
+    if (k < 0) dt.meals.push(m); else dt.meals.splice(k, 0, m);
+  }
+  const ppClean = (por) => Object.fromEntries(Object.entries(isPlain(por) ? por : {}).filter(([, v]) => num(v) != null && num(v) > 0).map(([k, v]) => [k, num(v)]));
+  // Copia la planificación (porciones) de un tipo de día a otro: cada tiempo de comida recibe las del de igual nombre (sin
+  // mayúsculas ni tildes); los que tienen porciones y no están se agregan según su hora; en los que solo tiene el otro, las
+  // porciones quedan en blanco. Las opciones del menú no cambian.
+  function ppPut(src, d) {
+    const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim(), used = new Set();
+    src.meals.forEach((m) => {
+      const por = ppClean(m.por), has = Object.keys(por).length, tm = d.meals.find((x) => !used.has(x) && key(x.name) === key(m.name));
+      if (tm) { used.add(tm); if (has) tm.por = por; else delete tm.por; }
+      else if (has) { const nm = newMeal(m.name, m.time || '', 0); nm.por = por; ppInsert(d, nm); used.add(nm); }
+    });
+    d.meals.forEach((x) => { if (!used.has(x)) delete x.por; });
+  }
   // Personas del contexto con Plan (sugerencias de la Lista de compras, alimentos en uso).
   const PEOPLE = () => (PGX() ? S.pg.clients.filter((c) => isPlain(c) && Array.isArray(c.dayTypes)) : S.athletes);
   // Rutas de los campos: @ = S, # = T (transitorio), % = el usuario elegido de Población general; sin prefijo, el atleta activo.
@@ -3359,7 +3398,7 @@
     const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
+    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
@@ -3440,7 +3479,7 @@
       if (k === 'menu' && (tab === 'menu' || tab === 'dist')) {
         const mv = tab === 'menu' ? a.ui.menuView : '', onDay = tab === 'menu' && !MENU_VIEWS.includes(mv);
         const view = (v, icn, l) => `<button class="sb-subitem ${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" ${mv === v ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic(icn, 13)}</span><span class="sb-text">${l}</span></button>`;
-        return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
+        return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${PGX() ? view('porciones', 'layers', 'Plan de alimentación') : ''}${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
           + view('fibra', 'leaf', 'Fibra diaria') + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
@@ -3470,7 +3509,7 @@
 
   // withRec: agrega «Resumen» y «Recetario» junto a los tipos de día (solo en Menú diario).
   // Vistas del Menú diario que no son un tipo de día (a.ui.menuView).
-  const MENU_VIEWS = ['fibra', 'compras', 'intercambio', 'resumen', 'recetas'];
+  const MENU_VIEWS = ['porciones', 'fibra', 'compras', 'intercambio', 'resumen', 'recetas']; // 'porciones' = Plan de alimentación (solo Población general)
   // Comidas marcadas como listas en un tipo de día (casilla «Lista» de cada comida): «3/5», en verde si están todas.
   // Solo en la pantalla del coach (pestañas y panel lateral).
   const doneTag = (dt) => {
@@ -3483,6 +3522,7 @@
     const cur = activeDay(a), onDist = here === 'dist', mv = withRec && !onDist ? a.ui.menuView : 'dia', rec = onDist || MENU_VIEWS.includes(mv);
     const tab = (v, icn, l, title, n = '') => `<div class="seg"><button class="${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" title="${title}">${ic(icn, 14)} ${l}${n}</button></div>`;
     return `<div class="daytype-head no-print">
+      ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día') : ''}
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
       ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Hoja de fibra diaria (por ahora en blanco)') : ''}
       ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
@@ -3944,6 +3984,7 @@
     </section>`;
   }
   function viewMenu() {
+    if (A().ui.menuView === 'porciones' && PGX()) return `${daySeg(A(), '', true)}${viewPortions(A())}`;
     if (A().ui.menuView === 'recetas') return `${daySeg(A(), '', true)}${viewRecetario(A())}`;
     if (A().ui.menuView === 'resumen') return `${daySeg(A(), '', true)}${viewMenuSummary(A())}`;
     if (A().ui.menuView === 'intercambio') return `${daySeg(A(), '', true)}${viewExchange(A())}`;
@@ -4375,6 +4416,75 @@
     return `<section class="card mt16 wkc-card msum-week">${head}<div class="card-body">${days}${chart}${legend}${tiles}
       ${hasGoal ? '' : '<div class="callout small mt12">Faltan las metas de la etapa elegida en algún tipo de día: la semana según las metas no se puede sumar.</div>'}</div></section>`;
   }
+  // ---------------- Plan de alimentación (Población general) ----------------
+  // Tabla de porciones de intercambio por tiempo de comida (filas = comidas del tipo de día elegido, columnas = grupos de la
+  // biblioteca) y, a la derecha, «Adecuación por tipo de día»: lo que aporta el plan de cada tipo de día frente a sus
+  // requerimientos (los de la etapa elegida en «Metas de la etapa» del Menú diario), con la adecuación (95–105 %).
+  function viewPortions(a) {
+    const dt = activeDay(a), di = a.dayTypes.indexOf(dt), gs = ppGroups(), tot = ppTot(dt.meals), base = `dayTypes.${di}.meals`;
+    if (!gs.length) return '<div class="callout warn">No se encontró la biblioteca de porciones de intercambio.</div>';
+    const pcg = (x) => `<span class="kp">${fmt(x.p)}</span> · <span class="kcarb">${fmt(x.c)}</span> · <span class="kg">${fmt(x.g)}</span>`;
+    const gTitle = (g) => `${g.name} · 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · C ${fmt(g.c, 1)} g · G ${fmt(g.g, 1)} g`;
+    const fam = (g) => `ppf-${PP_FAM[g.id] || 'otr'}`;
+    const rows = dt.meals.map((m, i) => {
+      const x = ppTot([m]), nm = String(m.name || '').trim() || `Comida ${i + 1}`;
+      return `<tr class="pp-row">
+        <td class="pp-tm"><input class="pp-name" data-bind="${base}.${i}.name" data-oneline value="${esc(m.name || '')}" placeholder="Comida ${i + 1}" autocomplete="off" aria-label="Nombre del tiempo de comida ${i + 1}" title="${esc(nm)}">
+          <label class="pp-time" title="Hora (la misma del Menú diario y la Distribución)"><input data-bind="${base}.${i}.time" value="${esc(m.time || '')}" placeholder="Hora" autocomplete="off" aria-label="Hora de ${esc(nm)}">${ic('clock', 12)}</label></td>
+        ${gs.map((g) => `<td class="pad0 pp-c ${fam(g)}${ppN(m, g.id) ? ' on' : ''}">${I(`${base}.${i}.por.${g.id}`, { num: true, cls: 'cell pp-in', live: true, ph: '·', value: fPor(ppN(m, g.id)), attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})" title="${esc(gTitle(g))}"` })}</td>`).join('')}
+        <td class="num pp-k"><b>${fmt(x.kcal)}</b></td><td class="num pp-m">${pcg(x)}</td>
+        <td class="pp-x"><button class="btn xs ghost icon danger" data-action="delMeal" data-i="${i}" title="Eliminar ${esc(nm)}" aria-label="Eliminar ${esc(nm)}">${ic('x', 13)}</button></td></tr>`;
+    }).join('');
+    const table = `<div class="table-wrap pp-tw"><table class="t pp-t">
+      <thead><tr><th class="pp-tm">Tiempo</th>${gs.map((g) => `<th class="num pp-g ${fam(g)}" title="${esc(gTitle(g))}"><span class="pp-code">${g.id}</span><span class="pp-dot" aria-hidden="true"></span></th>`).join('')}<th class="num pp-k">Kcal</th><th class="num pp-m">P · C · G</th><th class="pp-x"><span class="sr-only">Eliminar</span></th></tr></thead>
+      <tbody>${rows}
+        <tr class="pp-new"><td class="pp-tm">${I('#ppNew.name', { cls: 'pp-name', ph: 'Nuevo tiempo…', attrs: 'autocomplete="off" aria-label="Nombre del tiempo de comida nuevo"' })}
+          <label class="pp-time">${I('#ppNew.time', { ph: 'Hora', attrs: 'autocomplete="off" aria-label="Hora del tiempo de comida nuevo"' })}${ic('clock', 12)}</label></td>
+          <td colspan="${gs.length + 3}"><button class="btn sm ghost pp-add" data-action="ppAddMeal">${ic('plus', 14)} Agregar tiempo de comida</button></td></tr></tbody>
+      <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num">${fPor(tot.n[g.id] || 0)}</td>`).join('')}<td class="num pp-k"><b>${fmt(tot.kcal)}</b></td><td class="num pp-m">${pcg(tot)}</td><td></td></tr></tfoot>
+    </table></div>`;
+    return `<div class="pp-cq mt16"><div class="pp-wrap">
+      <section class="card pp-card" aria-label="Plan de alimentación de ${esc(dt.name)}">
+        <div class="card-head">${chIc('layers')}<h3>Plan de alimentación · <span class="sw" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</h3><span class="sub">Porciones de intercambio de cada grupo por tiempo de comida</span></div>
+        ${table}
+        <div class="card-body small muted pp-note">Cada celda es el número de porciones del grupo (también medias: 0,5). Las kcal y los macros salen del aporte de 1 porción de cada grupo; pasa el mouse por un grupo para verlo. Los tiempos de comida son los del Menú diario de «${esc(dt.name)}»: cambiar su nombre o su hora, agregar uno o eliminarlo también lo cambia ahí.</div>
+      </section>
+      ${ppAdequacy(a)}
+    </div></div>`;
+  }
+  function ppAdequacy(a) {
+    const cur = activeDay(a), wp = weekPlan(a), ms = menuStageOf(a), cs = currentStage(a);
+    const daysOf = (dt) => (wp ? wp.days.map((d, k) => (d === dt ? DOW_S[k] : '')).filter(Boolean) : []);
+    // Adecuación: verde entre 95 y 105 % (margen de aceptación), naranja hasta ±10 % y rojo fuera de eso.
+    const pcCls = (p) => { const d = Math.abs(p - 100); return d <= 5 ? 'sum-ok' : d <= 10 ? 'pp-warn' : 'sum-bad'; };
+    const pct = (v, tv, paren) => { const p = adq(v, tv); return p != null ? `<span class="adq ${pcCls(p)}" title="${Math.abs(p - 100) <= 5 ? 'Adecuado (95–105 %)' : p < 100 ? 'Bajo el requerimiento' : 'Sobre el requerimiento'}">${paren ? '(' : ''}${fmt(p)}%${paren ? ')' : ''}</span>` : ''; };
+    const item = (dt) => {
+      const t = menuTargets(a, dt), x = ppTot(dt.meals), ds = daysOf(dt), dtxt = ds.length ? ds.join(' · ') : 'sin días en la semana';
+      if (dt === cur) {
+        const cell = (l, cls, v, tv, u) => `<div class="ppa-c"><span class="ppa-l">${l}</span><span class="ppa-v ${cls}">${fmt(v)}</span><span class="ppa-t">${t.ok ? `/ ${fmt(tv)}${u} ${pct(v, tv)}` : '/ —'}</span></div>`;
+        return `<div class="ppa-on" style="--dc:${dcol(dt.color)}" aria-current="true">
+          <div class="ppa-top"><span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-ed">Editando</span></div>
+          <div class="ppa-days">Días: ${dtxt}</div>
+          ${t.ok ? '' : `<div class="callout warn small ppa-miss">Faltan los requerimientos de «${esc(dt.name)}» en la etapa${ms ? ` E${ms.i + 1}` : ''}: anótalos en <a href="#/plan/planif">Plan › Planificación</a>.</div>`}
+          <div class="ppa-grid">${cell('Kcal', 'kc', x.kcal, t.kcal, '')}${cell('Proteínas', 'kp', x.p, t.p, ' g')}${cell('Carbohidratos', 'kcarb', x.c, t.c, ' g')}${cell('Grasas', 'kg', x.g, t.g, ' g')}</div>
+          ${a.dayTypes.length > 1 ? `<div class="ppa-acts"><button class="btn xs" data-action="ppCopy">${ic('copy', 13)} Copiar a otro tipo de día</button></div>` : ''}
+        </div>`;
+      }
+      return `<button type="button" class="ppa-row" data-action="ppDay" data-id="${dt.id}" style="--dc:${dcol(dt.color)}" title="Planificar ${esc(dt.name)}">
+        <span class="ppa-name"><span class="sw"></span>${esc(dt.name)}</span><span class="ppa-days">${dtxt}</span>
+        <span class="ppa-k">${x.any ? `${fmt(x.kcal)} kcal ${pct(x.kcal, t.kcal, true)}` : '<span class="muted">sin porciones</span>'}</span></button>`;
+    };
+    const stTxt = ms ? `Requerimientos de E${ms.i + 1} «${esc(ms.s.tipo)}», la etapa elegida en «Metas de la etapa» de un tipo de día${cs && cs.s !== ms.s ? ` <span class="pill warn">No es la vigente (E${cs.i + 1})</span>` : ''}.` : 'Aún no hay una etapa con fechas: sin requerimientos para comparar.';
+    return `<section class="card pp-adq" aria-label="Adecuación por tipo de día">
+      <div class="card-head">${chIc('target')}<h3>Adecuación por tipo de día</h3><span class="sub">Plan frente a los requerimientos · adecuado entre 95 y 105 %</span></div>
+      <div class="card-body">
+        <div class="ppa-list">${a.dayTypes.map(item).join('')}</div>
+        <div class="ppa-foot"><button class="btn xs ghost" data-action="addDayType">${ic('plus', 13)} Tipo de día</button></div>
+        ${wp ? `<div class="ppa-week">${weekDaysField(a, wp, ' Toca un día para cambiar su tipo (es la misma semana de Requerimientos y del Resumen del menú).')}</div>` : ''}
+        <div class="small muted ppa-st">${stTxt}</div>
+      </div></section>`;
+  }
+
   function viewMenuSummary(a) {
     const ms = menuStageOf(a), cur = currentStage(a), days = a.dayTypes.map((dt) => ({ dt, t: menuTargets(a, dt), tot: dayTotals(dt) }));
     const pct = (v, t) => { const p = adq(v, t); return p != null ? `<span class="adq ${adqCls(p)}">${fmt(p)}%</span>` : '<span class="muted">—</span>'; };
@@ -8268,6 +8378,26 @@
         closeModal(); commit(); toast(`${od ? `«${nm || 'Tipo de día'}»` : `Día ${from}`} copiado ${ks.length === 1 ? `al día ${ks[0]}` : `a los días ${ks.join(', ').replace(/, (\d+)$/, ' y $1')}`}.`);
       }, 'Copiar');
     },
+    // Plan de alimentación (Población general)
+    ppDay(el) { const a = A(); if (!a.dayTypes.some((d) => d.id === el.dataset.id)) return; a.activeDay = el.dataset.id; commit(); },
+    ppAddMeal() {
+      const a = A(), dt = activeDay(a), n = T.ppNew || {}, name = String(n.name || '').trim() || `Comida ${dt.meals.length + 1}`, time = String(n.time || '').trim();
+      const m = newMeal(name, time, 0); ppInsert(dt, m); T.ppNew = { name: '', time: '' }; commit();
+      toast(`Se agregó «${name}»${time ? ` (${time})` : ''} a «${dt.name}».`);
+      setTimeout(() => { const g = ppGroups()[0]; $(`[data-bind="dayTypes.${a.dayTypes.indexOf(dt)}.meals.${dt.meals.indexOf(m)}.por.${g ? g.id : ''}"]`)?.focus(); }, 0);
+    },
+    ppCopy() {
+      const a = A(), src = activeDay(a), others = a.dayTypes.filter((d) => d !== src); if (!others.length) return;
+      if (!ppTot(src.meals).any) { toast(`«${src.name}» aún no tiene porciones para copiar.`); return; }
+      const row = (d) => { const x = ppTot(d.meals); return `<label class="pw-cp"><input type="checkbox" class="pw-cp-in" value="${d.id}"><span><span class="sw" style="background:${dcol(d.color)}"></span> <b>${esc(d.name)}</b></span><span class="pw-cp-now${x.any ? '' : ' muted'}">${x.any ? `${fmt(x.kcal)} kcal` : 'sin porciones'}</span></label>`; };
+      promptModal(`Copiar la planificación de «${esc(src.name)}»`, `<div class="callout small">Cada tiempo de comida recibe las porciones del de igual nombre en «${esc(src.name)}»; los que tienen porciones y no están se agregan según su hora, y en los que no están en «${esc(src.name)}» las porciones quedan en blanco. Las porciones que tenía se reemplazan; sus opciones del menú no cambian. Después, cada tipo de día se puede ajustar por separado.</div>
+        <div class="row mt12" style="justify-content:space-between;gap:8px"><span class="label" style="margin:0">Copiar a</span>${others.length > 1 ? '<button type="button" class="btn xs" data-action="pwCopyAll">Marcar todos</button>' : ''}</div>
+        <div class="pw-cp-list mt8">${others.map(row).join('')}</div>`, () => {
+        const ids = [...document.querySelectorAll('#modal-root .pw-cp-in:checked')].map((x) => x.value); if (!ids.length) { toast('Marca al menos un tipo de día.'); return; }
+        const ts = a.dayTypes.filter((d) => ids.includes(d.id)); ts.forEach((d) => ppPut(src, d));
+        closeModal(); commit(); toast(`Planificación de «${src.name}» copiada a ${ts.map((d) => `«${d.name}»`).join(', ').replace(/, ([^,]+)$/, ' y $1')}.`);
+      }, 'Copiar');
+    },
     pwCopyAll() { const xs = [...document.querySelectorAll('#modal-root .pw-cp-in')], on = !xs.every((x) => x.checked); xs.forEach((x) => { x.checked = on; }); },
     pwClear(el) {
       const i = +el.dataset.i, s = stagesOf(A())[i], k = +el.dataset.n; if (!s || !pwHas(s, k)) return;
@@ -8905,6 +9035,7 @@
     else if (ev.key === 'Enter' && ev.target.hasAttribute && ev.target.hasAttribute('data-oneline')) { ev.preventDefault(); ev.target.blur(); }
     // Enter en cualquier campo de la ficha «Nuevo alimento» la guarda.
     else if (ev.key === 'Enter' && ev.target.dataset?.bind?.startsWith('#foodDraft.')) { ev.preventDefault(); actions.saveFood(); }
+    else if (ev.key === 'Enter' && ev.target.dataset?.bind?.startsWith('#ppNew.')) { ev.preventDefault(); actions.ppAddMeal(); }
     // Enter o espacio sobre una nota editable de la vista previa la abre (igual que tocarla).
     else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList?.contains('nt-edit') && actions[ev.target.dataset.action]) { ev.preventDefault(); actions[ev.target.dataset.action](ev.target); }
   });
