@@ -254,7 +254,7 @@
   // =====================================================================
   const DB = 'prepcoach', STORE = 'kv', LS_KEY = 'prepcoach-state';
   let S = null;
-  const T = { foodQ: '', foodGrp: '', ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
+  const T = { foodQ: '', foodGrp: '', foodK: '', ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
 
   function idb() {
     return new Promise((res, rej) => {
@@ -4510,15 +4510,43 @@
     ['04', 'Todo se encuentra con medidas **métricas (gramos)** y **caseras**. Para estas últimas debes considerar:', true, 'meas'],
   ];
   const IX_EX = ['Avena, plátano, yogur natural', 'Pan integral c/ quesillo, manzana'];
-  const IX_MEAS = [['taza', '1 taza (de té)', '200 ml'], ['vaso', '1 vaso (promedio)', '300 ml'], ['cuch', '1 cuchara sopera', '10 ml'], ['cdta', '1 cucharadita de té', '5 ml']];
+  // Medidas caseras de referencia: las del material del coach y, del manual UDD, el plato hondo, el plato extendido y la cajita
+  // de fósforos (tamaño de una porción de queso). El vaso sigue en 300 ml, como en el material del coach (el manual dice 180 cc).
+  const IX_MEAS = [['taza', '1 taza (de té)', '200 ml'], ['vaso', '1 vaso (promedio)', '300 ml'], ['cuch', '1 cuchara sopera', '10 ml'], ['cdta', '1 cucharadita de té', '5 ml'],
+    ['hondo', '1 plato hondo', '250 ml'], ['plano', '1 plato extendido', '22 cm de diámetro'], ['fosf', '1 cajita de fósforos', 'tamaño de 30 g de queso']];
   const IX_SVG = { taza: '<path d="M6 10h20v12a6 6 0 0 1-6 6h-8a6 6 0 0 1-6-6z"/><path d="M26 13h3a3 3 0 0 1 0 6h-3"/>', vaso: '<path d="M9 6h18l-2.5 24h-13z"/><path d="M10 12h16"/>',
-    cuch: '<ellipse cx="10" cy="18" rx="6" ry="4"/><path d="M16 18h16"/>', cdta: '<ellipse cx="12" cy="18" rx="4" ry="3"/><path d="M16 18h14"/>' };
+    cuch: '<ellipse cx="10" cy="18" rx="6" ry="4"/><path d="M16 18h16"/>', cdta: '<ellipse cx="12" cy="18" rx="4" ry="3"/><path d="M16 18h14"/>',
+    hondo: '<path d="M4 14h28a14 11 0 0 1-28 0z"/><path d="M12 28.5h12"/>', plano: '<ellipse cx="18" cy="19" rx="15" ry="5.5"/><ellipse cx="18" cy="18.4" rx="8.5" ry="2.6"/>',
+    fosf: '<rect x="5" y="15" width="26" height="12" rx="1.5"/><path d="M5 19.5h26"/><path d="M22 15l5.5-7.5"/><circle cx="28.3" cy="6.8" r="1.6"/>' };
   const ixSvg = (k, sz = 34, col = 'currentColor') => `<svg width="${sz}" height="${sz}" viewBox="0 0 36 36" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IX_SVG[k]}</svg>`;
   const ixB = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **negrita**
   const ixQty = (f) => { const m = f.porcion ? medScale(f.porcion, 1) : '', g = f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''; return m && g ? `${m} (${g})` : m || g; };
   const fD = (v) => fmt(v, Number.isInteger(+v) ? 0 : 1); // «3», «2,5»
   const ixPer = (g) => `${fmt(g.kcal)} kcal · ${fD(g.p)}g P · ${fD(g.g)}g L · ${fD(g.c)}g CHO`;
   const IX_SOS_SUB = (g) => `equivalentes a **1 porción de ${g ? g.name : 'su grupo'}** (para un gusto ocasional)`;
+  // Datos del manual UDD en la hoja (pantalla, vista previa y PDF usan lo mismo): frutas y verduras en bloques por su potasio
+  // por porción (f.pot), fibra y sodio como marcas junto al nombre (f.fib, f.sod) con su leyenda bajo la tabla, cuál es cuál en
+  // una fila que junta alimentos de distinto potasio (f.potN) y las notas del manual para quesos, semillas y leguminosas.
+  const IX_KG = ['FRT', 'VG', 'VLC'];
+  const IX_KL = { b: 'Baja en potasio', m: 'Moderada en potasio', a: 'Alta en potasio', '': 'Sin clasificar por potasio' };
+  const ixKCut = (gid, k) => (gid === 'FRT' ? { b: 'menos de 150 mg por porción', m: '150 a 300 mg por porción', a: '300 mg o más por porción' } : { b: 'menos de 200 mg por porción', m: '200 a 350 mg por porción', a: '350 mg o más por porción' })[k] || 'no está en el manual';
+  const ixKOf = (f) => (['b', 'm', 'a'].includes(f.pot) ? f.pot : '');
+  const ixKN = (k) => ({ b: 1, m: 2, a: 3 })[k] || 0;
+  function ixBlocks(g, rows) {
+    if (!IX_KG.includes(g.id) || !rows.some((f) => ixKOf(f))) return [{ k: null, rows }];
+    return ['b', 'm', 'a', ''].map((k) => ({ k, rows: rows.filter((f) => ixKOf(f) === k) })).filter((b) => b.rows.length);
+  }
+  const ixMk = (f) => [f.fib === 'f' || f.fib === 'ff' ? f.fib : '', f.sod ? '$' : ''].filter(Boolean);
+  const IX_LEG = { f: 'f = 2 a 3 g de fibra por porción', ff: 'ff = más de 3 g de fibra por porción', $: '$ = alto en sodio (400 mg o más por 100 g)' };
+  function ixFoot(g, rows) {
+    const mk = new Set(rows.flatMap(ixMk)), out = [], leg = ['f', 'ff', '$'].filter((m) => mk.has(m)).map((m) => IX_LEG[m]);
+    if (leg.length) out.push(leg.join(' · '));
+    if (['LBG', 'LMG', 'LAG'].includes(g.id) && rows.some((f) => /ques|ricota|cottage/i.test(f.name))) out.push('Quesos: casi no aportan carbohidratos (el aporte del grupo lo cubren sus proteínas y grasas). Si cuentas carbohidratos, no los sumes.');
+    if (g.id === 'ARL' && rows.some((f) => /semilla|ch[ií]a|linaza|s[ée]samo|amapola|man[ií]|almendra|nue[zc]|avellana|pistacho|casta[ñn]a/i.test(f.name))) out.push('Las semillas y los frutos secos aportan proteína de bajo valor biológico.');
+    if (g.id === 'LEG') out.push('Cada porción de leguminosas reemplaza una porción de cereales, panes o tubérculos (CER).');
+    return out;
+  }
+  const ixKBars = (k, cls = 'ix-kb') => `<span class="${cls} l${ixKN(k)}" aria-hidden="true"><i></i><i></i><i></i></span>`;
   function ixData(a) {
     const pos = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((it, k) => pos.set(it[0], k)));
     const L = FOODS().map((f, i) => ({ f, k: pos.has(f.id) ? pos.get(f.id) : 1e6 + i })).filter((x) => isPlain(x.f) && String(x.f.name || '').trim());
@@ -4536,8 +4564,11 @@
     const d = ixData(a), on = docOn(a, 'inter');
     const steps = IX_STEPS.map(([n, t, fill, x]) => `<div class="ix-step${fill ? ' fill' : ''}"><span class="n">${n}.</span><div>${ixB(t)}${x === 'ex' ? `<div class="ix-ex"><span>${IX_EX[0]}</span><span class="or">O TAMBIÉN EN →</span><span>${IX_EX[1]}</span></div>`
       : x === 'meas' ? `<div class="ix-meas">${IX_MEAS.map(([k, l, v]) => `<div>${ixSvg(k)}<b>${l}</b><span>${v}</span></div>`).join('')}</div>` : ''}</div></div>`).join('');
-    const row = (f) => `<div class="ix-r"><span>${esc(f.name)}</span><span>${esc(ixQty(f))}</span></div>`;
-    const grp = ({ g, rows }) => `<div class="ix-g" style="--gh:${g.col[0]};--gb:${g.col[1]};--gk:${g.col[2]}"><div class="ix-gh"><div class="t"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></div>${gChip(g.id)}</div>${rows.map(row).join('')}</div>`;
+    const nm = (f) => `${esc(f.name)}${ixMk(f).map((m) => ` <span class="ix-mk" title="${esc(IX_LEG[m])}">${m}</span>`).join('')}${f.potN ? `<small class="ix-kn">${esc(f.potN)}</small>` : ''}`;
+    const row = (f) => `<div class="ix-r"><span>${nm(f)}</span><span>${esc(ixQty(f))}</span></div>`;
+    const blk = (g, b) => (b.k == null ? '' : `<div class="ix-kh">${ixKBars(b.k)}<b>${IX_KL[b.k]}</b><span>${ixKCut(g.id, b.k)}</span></div>`) + b.rows.map(row).join('');
+    const foot = (g, rows) => { const n = ixFoot(g, rows); return n.length ? `<div class="ix-ft">${n.map((t) => `<p>${esc(t)}</p>`).join('')}</div>` : ''; };
+    const grp = ({ g, rows }) => `<div class="ix-g" style="--gh:${g.col[0]};--gb:${g.col[1]};--gk:${g.col[2]}"><div class="ix-gh"><div class="t"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></div>${gChip(g.id)}</div>${ixBlocks(g, rows).map((b) => blk(g, b)).join('')}${foot(g, rows)}</div>`;
     const card = (r) => { const x = ixIdea(r); return `<div class="ix-card"><div class="top"><b>${esc(x.cat)}</b><span>${fmt(x.kcal)} kcal · ${fmt(x.p)}g P</span></div><div class="nm">${esc(x.name)}</div><div class="ch">${porChips(x.por)}</div></div>`; };
     const nRec = recipesOf().length;
     const ideas = `<div class="ix-rec"><div class="ix-rec-h"><h3>Ideas de recetas</h3><span class="sub">Sugerencias del recetario para ti</span><span class="spacer"></span>
@@ -4559,9 +4590,11 @@
   // Documento (vista previa y HTML para imprimir): la misma hoja; los grupos de a dos, cada par entero en una hoja.
   function ixDocHtml(a) {
     const d = ixData(a);
-    const row = (f) => `<tr><td>${esc(f.name)}</td><td>${esc(ixQty(f))}</td></tr>`;
+    const row = (f) => `<tr><td>${esc(f.name)}${ixMk(f).map((m) => ` <span class="ix-d-mk">${m}</span>`).join('')}${f.potN ? `<span class="ix-d-kn">${esc(f.potN)}</span>` : ''}</td><td>${esc(ixQty(f))}</td></tr>`;
     const chip = (id, n) => { const g = pgGrp(id); return g ? `<span class="ix-d-chip" style="background:${g.col[1]};color:${g.col[3] || g.col[2]}">${n != null ? `${n} ` : ''}${g.id}</span>` : ''; };
-    const grp = ({ g, rows }) => `<table class="ix-d-g"><thead><tr><th colspan="2" style="background:${g.col[0]};color:${g.col[2]};border-bottom-color:${g.col[2]}"><span class="ix-d-gt"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></span>${chip(g.id)}</th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table>`;
+    const blk = (g, b) => (b.k == null ? '' : `<tr class="ix-d-kh"><td colspan="2">${ixKBars(b.k, 'ix-d-kb')}<b>${IX_KL[b.k]}</b> · ${ixKCut(g.id, b.k)}</td></tr>`) + b.rows.map(row).join('');
+    const foot = (g, rows) => { const n = ixFoot(g, rows); return n.length ? `<tr class="ix-d-ft"><td colspan="2">${n.map(esc).join('<br>')}</td></tr>` : ''; };
+    const grp = ({ g, rows }) => `<table class="ix-d-g"><thead><tr><th colspan="2" style="background:${g.col[0]};color:${g.col[2]};border-bottom-color:${g.col[2]}"><span class="ix-d-gt"><b>${esc(g.name)}</b><small>${ixPer(g)}</small></span>${chip(g.id)}</th></tr></thead><tbody>${ixBlocks(g, rows).map((b) => blk(g, b)).join('')}${foot(g, rows)}</tbody></table>`;
     const steps = IX_STEPS.map(([n, t, fill, x]) => `<div class="ix-d-step${fill ? ' fill' : ''}"><span class="n">${n}.</span><div>${ixB(t)}${x === 'ex' ? `<div class="ix-d-ex"><b>${IX_EX[0]}</b><span>O TAMBIÉN EN →</span><b>${IX_EX[1]}</b></div>`
       : x === 'meas' ? `<div class="ix-d-meas">${IX_MEAS.map(([k, l, v]) => `<div>${ixSvg(k, 30, '#222')}<b>${l}</b><span>${v}</span></div>`).join('')}</div>` : ''}</div></div>`).join('');
     const card = (r) => { const x = ixIdea(r); return `<div class="ix-d-card"><div class="top"><b>${esc(x.cat)}</b><span>${fmt(x.kcal)} kcal · ${fmt(x.p)}g P</span></div><div class="nm">${esc(x.name)}</div><div class="ch">${ppGroups().filter((g) => x.por[g.id]).map((g) => chip(g.id, fPor(Math.round(x.por[g.id] * 100) / 100))).join('')}</div></div>`; };
@@ -4584,14 +4617,19 @@
     IX_STEPS.forEach(([n, t, fill, x]) => {
       const st = [{ text: rich(t), fontSize: 9.5, lineHeight: 1.2 }];
       if (x === 'ex') st.push({ columns: [{ width: '*', text: IX_EX[0], bold: true, alignment: 'center' }, { width: 'auto', text: 'O TAMBIÉN EN', fontSize: 7.5, color: '#777', characterSpacing: 0.8, margin: [0, 1.5, 0, 0] }, { width: 11, svg: '<svg width="11" height="7" viewBox="0 0 11 7"><path d="M0 3.5h9.5M6.5 0.8l3 2.7-3 2.7" fill="none" stroke="#777" stroke-width="1"/></svg>', margin: [0, 2.5, 0, 0] }, { width: '*', text: IX_EX[1], bold: true, alignment: 'center' }], columnGap: 10, fontSize: 9.5, margin: [0, 8, 0, 2] });
-      if (x === 'meas') st.push({ columns: IX_MEAS.map(([k, l, v]) => ({ width: '*', stack: [{ columns: [{ width: '*', text: '' }, { width: 22, svg: ixSvg(k, 22, '#222') }, { width: '*', text: '' }] }, { text: l, bold: true, fontSize: 8.5, alignment: 'center', margin: [0, 3, 0, 0] }, { text: v, fontSize: 8.5, color: '#555', alignment: 'center' }] })), columnGap: 8, margin: [0, 8, 0, 2] });
+      if (x === 'meas') for (let i = 0; i < IX_MEAS.length; i += 4) { const r = IX_MEAS.slice(i, i + 4);
+        st.push({ columns: r.map(([k, l, v]) => ({ width: '*', stack: [{ columns: [{ width: '*', text: '' }, { width: 22, svg: ixSvg(k, 22, '#222') }, { width: '*', text: '' }] }, { text: l, bold: true, fontSize: 8.5, alignment: 'center', margin: [0, 3, 0, 0] }, { text: v, fontSize: 8.5, color: '#555', alignment: 'center' }] }))
+          .concat(Array.from({ length: 4 - r.length }, () => ({ width: '*', text: '' }))), columnGap: 8, margin: [0, i ? 10 : 8, 0, 2] }); }
       out.push({ table: { widths: [28, '*'], body: [[{ text: `${n}.`, fontSize: 16, bold: true, color: DOC.acc }, { stack: st }]] }, unbreakable: true, margin: [0, 0, 0, 7],
         layout: { hLineWidth: () => 0.75, vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.75 : 0), hLineColor: () => (fill ? '#bcd0f2' : DOC.line), vLineColor: () => (fill ? '#bcd0f2' : DOC.line), fillColor: () => (fill ? DOC.cur : null), paddingLeft: (i) => (i ? 4 : 10), paddingRight: () => 10, paddingTop: () => 8, paddingBottom: () => 8 } });
     });
     const colW = (W - 14) / 2;
+    const kBars = (k) => [0, 1, 2].map((i) => ({ type: 'rect', x: i * 3.6, y: 7 - (3 + i * 2), w: 2.6, h: 3 + i * 2, color: i < ixKN(k) ? '#333333' : '#c9c9c4' }));
     const gTab = ({ g, rows }) => { const c = chip(g.id, null, 8);
       return { table: { widths: ['*', 'auto'], headerRows: 1, dontBreakRows: true, body: [[{ colSpan: 2, fillColor: g.col[0], margin: [3, 2, 3, 2], columns: [{ width: '*', stack: [{ text: g.name, bold: true, fontSize: 9.5, color: g.col[2] }, { text: ixPer(g), fontSize: 7.5, color: g.col[2] }] }, Object.assign(c, { margin: [0, 4, 0, 0] })], columnGap: 6 }, {}]]
-        .concat(rows.map((f) => [{ text: f.name, fontSize: 8.5 }, { text: ixQty(f), fontSize: 8.5, alignment: 'right', color: '#2b3b2f' }])) },
+        .concat(ixBlocks(g, rows).flatMap((b) => (b.k == null ? [] : [[{ colSpan: 2, fillColor: '#f6f6f4', columns: [{ width: 12, canvas: kBars(b.k), margin: [0, 1.5, 0, 0] }, { width: '*', text: [{ text: IX_KL[b.k], bold: true }, `  ·  ${ixKCut(g.id, b.k)}`], fontSize: 7.5, color: '#333' }], columnGap: 3 }, {}]])
+          .concat(b.rows.map((f) => [{ text: [f.name, ...ixMk(f).map((m) => ({ text: `  ${m}`, fontSize: 6.5, bold: true, color: '#555' })), ...(f.potN ? [{ text: `\n${f.potN}`, fontSize: 7, color: '#666' }] : [])], fontSize: 8.5 }, { text: ixQty(f), fontSize: 8.5, alignment: 'right', color: '#2b3b2f', noWrap: true }]))))
+        .concat(ixFoot(g, rows).length ? [[{ colSpan: 2, stack: ixFoot(g, rows).map((t) => ({ text: t, fontSize: 7, color: '#555', lineHeight: 1.15 })) }, {}]] : []) },
         layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.75 : i === 1 ? 1.2 : 0.5), vLineWidth: (i, node) => (i === 0 || i === node.table.widths.length ? 0.75 : 0), hLineColor: (i) => (i === 1 ? g.col[2] : DOC.line), vLineColor: () => DOC.line, paddingLeft: () => 6, paddingRight: () => 6, paddingTop: () => 3.5, paddingBottom: () => 3.5 } }; };
     ixPairs(d.groups).forEach((p) => out.push({ stack: [{ columns: [Object.assign({ width: colW }, gTab(p[0])), p[1] ? Object.assign({ width: colW }, gTab(p[1])) : { width: colW, text: '' }], columnGap: 14 }], unbreakable: true, margin: [0, 6, 0, 6] }));
     if (d.ideas.length) {
@@ -6880,9 +6918,12 @@
     const L = FOODS(), FP = FOODS_P(), pg = PGX();
     // Población general: base por porciones de intercambio, en grupos (los de PG_GROUPS, en su orden) con filtro por grupo.
     const fg = pg ? T.foodGrp || '' : '', inG = (f) => !fg || (fg === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === fg);
-    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f));
+    // Filtro por potasio (manual UDD): solo frutas y verduras; se ofrece con «Todos» o con un grupo de frutas o verduras.
+    const isKG = (f) => IX_KG.includes(pgCode(f.grp)), kOn = pg && (!fg || IX_KG.includes(fg)), fk = kOn ? T.foodK || '' : '';
+    const inK = (f) => !fk || (isKG(f) && (fk === '-' ? !ixKOf(f) : ixKOf(f) === fk));
+    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f) && inK(f));
     if (!pg) list.sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
-    const c = (i, k, n = true) => `<td class="pad0">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
+    const c = (i, k, n = true) => `<td class="pad0 f-n">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
     // Ficha del alimento nuevo: no entra en la base hasta pulsar «Guardar alimento».
     const d = T.foodDraft, dg = pg && d ? pgGrp(d.grp) : null;
     const ff = (k, label, o = {}) => `<div class="field ff-${k}"><label for="ff-${k}">${label}</label>${I(`#foodDraft.${k}`, { ...o, attrs: `id="ff-${k}" autocomplete="off"` })}</div>`;
@@ -6915,10 +6956,12 @@
       ${pg ? `<td class="pad0 f-grp">${SEL(`${FP}.${i}.grp`, [['', '—'], ...PG_GROUPS().map((g) => [g.id, g.id])], { cls: 'cell', attrs: `data-fgrp="${FP}.${i}" aria-label="Grupo de ${esc(f.name)}" title="${esc((pgGrp(f.grp) || { name: 'Sin grupo' }).name)}"` })}</td>` : ''}
       <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
       ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>
-      <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}
+      <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>
+      ${isKG(f) ? `<td class="pad0 f-k">${SEL(`${FP}.${i}.pot`, [['', '—'], ['b', 'Baja'], ['m', 'Moderada'], ['a', 'Alta']], { cls: 'cell', attrs: `aria-label="Potasio por porción de ${esc(f.name)}"` })}</td>` : '<td class="f-k muted center" title="El manual clasifica por potasio solo frutas y verduras">·</td>'}
+      <td class="pad0 f-mk"><div class="f-mk2">${SEL(`${FP}.${i}.fib`, [['', '—'], ['f', 'f'], ['ff', 'ff']], { cls: 'cell', attrs: `aria-label="Fibra de ${esc(f.name)}: f = 2 a 3 g por porción, ff = más de 3 g" title="f = 2 a 3 g de fibra por porción · ff = más de 3 g"` })}${SEL(`${FP}.${i}.sod`, [['', '—'], ['1', '$']], { cls: 'cell', num: true, attrs: `aria-label="Sodio de ${esc(f.name)}: $ = alto en sodio" title="$ = alto en sodio (400 mg o más por 100 g)"` })}</div></td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}
       <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
       <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`;
-    const nCol = pg ? 12 : 9;
+    const nCol = pg ? 14 : 9;
     // En Población general, una fila de título por grupo con lo que aporta 1 porción; los alimentos, en el orden de la biblioteca.
     const body = !pg ? list.map(row).join('') : [...PG_GROUPS(), null].map((g) => {
       const rs = list.filter(([f]) => (g ? pgCode(f.grp) === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
@@ -6927,6 +6970,9 @@
     const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === id)).length;
     const chip = (v, label, n) => `<button type="button" class="chip fg-chip ${fg === v ? 'on' : ''}" data-action="foodGrp" data-v="${v}" aria-pressed="${fg === v}">${label} <span class="fg-n">${n}</span></button>`;
     const chips = !pg || !L.length ? '' : `<div class="chips fg-chips" role="group" aria-label="Filtrar por grupo">${chip('', 'Todos', L.length)}${PG_GROUPS().filter((g) => nG(g.id)).map((g) => chip(g.id, gChip(g.id, null, 'xs'), nG(g.id))).join('')}${nG('-') ? chip('-', 'Sin grupo', nG('-')) : ''}</div>`;
+    const kL = L.filter((f) => isKG(f) && inG(f)), nK = (k) => kL.filter((f) => (k === '-' ? !ixKOf(f) : ixKOf(f) === k)).length;
+    const kChip = (v, label, n) => `<button type="button" class="chip fg-chip ${fk === v ? 'on' : ''}" data-action="foodK" data-v="${v}" aria-pressed="${fk === v}">${label} <span class="fg-n">${n}</span></button>`;
+    const kChips = !kOn || !kL.length ? '' : `<div class="chips fg-chips fk-chips" role="group" aria-label="Filtrar frutas y verduras por potasio"><span class="small muted">Potasio (frutas y verduras):</span>${kChip('', 'Todos', kL.length)}${['b', 'm', 'a'].map((k) => kChip(k, `${ixKBars(k)} ${IX_KL[k].replace(' en potasio', '')}`, nK(k))).join('')}${nK('-') ? kChip('-', 'Sin clasificar', nK('-')) : ''}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
@@ -6934,9 +6980,9 @@
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
     ${draft}
-    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
-    ${chips}
-    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th>${pg ? '<th class="num">Lípidos (g)</th><th class="num">Carbohidratos (g)</th>' : '<th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th>'}<th class="num" title="4·P + 4·C + 9·${pg ? 'L' : 'G'}">Kcal calc.</th><th></th></tr></thead>
+    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) y salen en la pestaña. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
+    ${chips}${kChips}
+    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th><th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th><th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th>${pg ? '<th class="num">Lípidos (g)</th><th class="num">Carbohidratos (g)</th>' : '<th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th>'}<th class="num" title="4·P + 4·C + 9·${pg ? 'L' : 'G'}">Kcal calc.</th><th></th></tr></thead>
     <tbody>${body || `<tr><td colspan="${nCol}" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>`}</tbody></table></div>`}
     <div class="hint mt8">${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
@@ -7010,7 +7056,7 @@
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
+    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f;white-space:nowrap}.ix-d-g tr.ix-d-kh td{background:#f6f6f4;font-size:10px;color:#333;padding:3.33px 8px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-g tr.ix-d-ft td{font-size:9.33px;color:#555;line-height:1.3;text-align:left;padding:5.33px 8px}.ix-d-kb{display:inline-flex;align-items:flex-end;gap:1.33px;height:9.33px;margin-right:5.33px;vertical-align:-1px}.ix-d-kb i{width:3.47px;background:#c9c9c4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-kb i:nth-child(1){height:4px}.ix-d-kb i:nth-child(2){height:6.67px}.ix-d-kb i:nth-child(3){height:9.33px}.ix-d-kb.l1 i:nth-child(-n+1),.ix-d-kb.l2 i:nth-child(-n+2),.ix-d-kb.l3 i{background:#333}.ix-d-mk{font-size:8.67px;font-weight:700;color:#555;margin-left:1px}.ix-d-kn{display:block;font-size:9.33px;color:#666}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
     .pm-opt.is-cur{background:var(--pm-soft2,#eeeeec);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
     .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d4d4d0);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fafafa);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
@@ -9143,6 +9189,7 @@
     },
     cancelFood() { T.foodDraft = null; render(); },
     foodGrp(el) { T.foodGrp = el.dataset.v || ''; render(); },
+    foodK(el) { T.foodK = el.dataset.v || ''; render(); },
     saveFood() {
       const d = T.foodDraft; if (!d) return;
       const name = String(d.name || '').trim();
@@ -9401,17 +9448,20 @@
     const pg = s.pg, v1 = isPlain(pg.exSeed) ? pg.exSeed : {};
     if (pg.exLib !== 2) { if (Object.keys(v1).length) pgLibV2(pg); pg.exLib = 2; }
     pgRemap(pg);
+    if (pg.exUdd !== 1) { pgLibUdd(pg); pg.exUdd = 1; }
     const done = isPlain(pg.exSeed2) ? pg.exSeed2 : (pg.exSeed2 = {});
     const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
     const gk = (g, n) => `${pgCode(g || '')}|${key(n)}`;
     const ids = new Set(pg.foods.map((f) => f && f.id)), names = new Set(pg.foods.filter(isPlain).map((f) => gk(f.grp, f.name)));
     lib.forEach((gr) => {
       const from = Math.max(0, Math.round(+done[gr.id] || 0));
-      gr.items.slice(from).forEach(([id, name, gpp, med, uni, ex]) => {
-        if (ids.has(id) || names.has(gk(gr.id, name))) return;
+      gr.items.slice(from).forEach((it) => {
+        const [id, name, gpp, med, uni, ex] = it;
+        if (ex === 'X' || ids.has(id) || names.has(gk(gr.id, name))) return;
         const o = /^pgx-([A-Z]+)-(\d+)$/.exec(id); if (o && +v1[o[1]] > +o[2]) return; // de la biblioteca anterior: el coach lo borró
         const f = { id, name, porcion: med || '', gpp: gpp ?? null, kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: gr.id };
         if (uni === 'ml') f.uni = 'ml'; if (ex) f.ex = ex;
+        pgMarks(f, it);
         pg.foods.push(f); ids.add(id); names.add(gk(gr.id, name));
       });
       if (done[gr.id] !== gr.items.length && from <= gr.items.length) done[gr.id] = gr.items.length;
@@ -9451,6 +9501,59 @@
     (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => { if (!isPlain(c) || !Array.isArray(c.dayTypes)) return;
       c.dayTypes.forEach((dt) => { if (!isPlain(dt) || !Array.isArray(dt.meals)) return; dt.meals.forEach((m) => { if (!isPlain(m) || !isPlain(m.por)) return;
         Object.keys(PG_GMAP).forEach((o) => { if (!(o in m.por)) return; const n = PG_GMAP[o]; if (num(m.por[n]) == null) m.por[n] = m.por[o]; delete m.por[o]; }); }); }); });
+  }
+  // Datos del Manual de Porciones de Intercambio para Chile (UDD 2019) en un alimento de la biblioteca (posiciones 6–9 de su
+  // fila en PG_EXCHANGE2): potasio por porción (pot: 'b' | 'm' | 'a'), fibra (fib: 'f' | 'ff'), sodio alto (sod: 1) y, en una
+  // fila que junta alimentos de distinto potasio, cuál es cuál (potN). Solo pone los que el alimento aún no tiene (undefined):
+  // si el coach vació uno (''), queda vacío.
+  function pgMarks(f, it) {
+    const [, , , , , , k, fib, na, note] = it;
+    if (k && f.pot === undefined) f.pot = k;
+    if (fib && f.fib === undefined) f.fib = fib;
+    if (na && f.sod === undefined) f.sod = 1;
+    if (note && f.potN === undefined) f.potN = note;
+  }
+  // Cruce con el manual UDD (una sola vez, bandera s.pg.exUdd = 1; no exLib, que la versión anterior de la app volvería a 2).
+  // [id, campo, valor anterior]: el valor nuevo es el de PG_EXCHANGE2 y se pone solo si el alimento sigue con el anterior (el
+  // coach no lo cambió). Arroz cocido 130 g, mandarinas, queso fresco, ricota, aceitunas, legumbres cocidas 140 g, cerdo (la
+  // cazuela pasa a CAG) y los gramos o medidas vacíos que el manual tiene. Un alimento marcado 'X' (retirado: el huevo de CAG)
+  // sale de la base si no se cambió ni se usa en un menú o receta; si se usa, sigue en la base pero sale de la pestaña. Todos
+  // los alimentos de la biblioteca reciben potasio, fibra y sodio (pgMarks). Determinista: dos equipos que migran a la vez
+  // llegan a lo mismo.
+  const PG_UDD_FIX = [
+    ['pgx-CR-27', 'gpp', 80], ['pgx-CR-8', 'gpp', null], ['pgx-CR-22', 'porcion', ''], ['pgx-CR-24', 'porcion', ''], ['pgx-CR-25', 'porcion', ''],
+    ['pgx-CR-26', 'porcion', ''], ['pgx2-CBG-10', 'name', 'Cerdo (pulpa o cazuela cocido)'], ['pgx-CBG-0', 'porcion', ''], ['pgx-CBG-1', 'porcion', ''],
+    ['pgx-CBG-4', 'porcion', ''], ['pgx-CBG-7', 'porcion', ''], ['pgx-CBG-8', 'porcion', ''], ['pgx-CBG-9', 'porcion', ''], ['pgx-CBG-10', 'porcion', ''],
+    ['pgx-CBG-11', 'porcion', ''], ['pgx-CBG-22', 'porcion', ''], ['pgx-CAG-0', 'porcion', ''],
+    ['pgx-CAG-1', 'name', 'Cerdo (Chuleta de cerdo, pernil, costillar de cerdo)'], ['pgx-CAG-1', 'porcion', ''], ['pgx-CAG-2', 'porcion', ''],
+    ['pgx-CAG-4', 'porcion', ''], ['pgx-CAG-5', 'porcion', ''], ['pgx-CAG-6', 'porcion', ''], ['pgx-CAG-9', 'porcion', ''], ['pgx-CAG-10', 'porcion', ''],
+    ['pgx-CAG-11', 'porcion', ''], ['pgx-CAG-13', 'gpp', null], ['pgx-CAG-14', 'gpp', null], ['pgx-LEG-6', 'gpp', 150], ['pgx-LEG-8', 'gpp', 120],
+    ['pgx-LEG-9', 'gpp', 110], ['pgx-LEG-5', 'gpp', 100], ['pgx-LEG-10', 'porcion', ''], ['pgx-FRT-4', 'gpp', 100], ['pgx-FRT-4', 'porcion', '3 unidades'],
+    ['pgx-VG-4', 'porcion', ''], ['pgx-LE-4', 'gpp', 30], ['pgx-LE-4', 'porcion', '1 rebanada 1,5 cm'], ['pgx2-LMG-0', 'gpp', 25],
+    ['pgx2-LMG-0', 'porcion', '2 cucharadas'], ['pgx-LE-7', 'porcion', ''], ['pgx-LE-8', 'porcion', ''], ['pgx-LE-9', 'porcion', ''], ['pgx-LE-10', 'porcion', ''],
+    ['pgx2-ARL-0', 'porcion', '11 unidades'], ['pgx-ACG-10', 'porcion', '6 unidades'], ['pgx-AZ-5', 'porcion', ''],
+  ];
+  function pgLibUdd(pg) {
+    const it = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((x) => it.set(x[0], { g, x })));
+    const byId = new Map(pg.foods.filter(isPlain).map((f) => [f.id, f]));
+    const val = (f, k) => (k === 'gpp' ? (f.gpp ?? null) : (f[k] ?? ''));
+    PG_UDD_FIX.forEach(([id, k, old]) => {
+      const f = byId.get(id), n = it.get(id); if (!f || !n) return;
+      const nv = k === 'name' ? n.x[1] : k === 'gpp' ? (n.x[2] ?? null) : (n.x[3] || '');
+      if (val(f, k) === old) f[k] = nv;
+    });
+    const used = new Set(), opt = (o) => optAllLines(o).forEach((l) => { if (l && l.foodId) used.add(l.foodId); });
+    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => (isPlain(c) && Array.isArray(c.dayTypes) ? c.dayTypes : []).forEach((dt) =>
+      (isPlain(dt) && Array.isArray(dt.meals) ? dt.meals : []).forEach((m) => (isPlain(m) && Array.isArray(m.options) ? m.options : []).forEach((o) => { if (isPlain(o)) opt(o); }))));
+    (Array.isArray(pg.recipes) ? pg.recipes : []).forEach((r) => { if (isPlain(r)) opt(r); });
+    for (let i = pg.foods.length - 1; i >= 0; i--) {
+      const f = pg.foods[i], n = isPlain(f) && it.get(f.id); if (!n || n.x[5] !== 'X') continue;
+      const [, name, gpp, med] = n.x, same = f.name === name && (f.gpp ?? null) === (gpp ?? null) && (f.porcion || '') === (med || '') && pgCode(f.grp) === n.g.id
+        && ['kcal', 'p', 'c', 'g'].every((k) => +f[k] === +n.g[k]);
+      if (same && !used.has(f.id)) pg.foods.splice(i, 1);
+      else if (f.ex === 'L' || f.ex === 'S') f.ex = '';
+    }
+    pg.foods.forEach((f) => { const n = isPlain(f) && it.get(f.id); if (n && n.x[5] !== 'X') pgMarks(f, n.x); });
   }
   // Base de Población general: al cambiar el grupo de un alimento que tenía los valores de 1 porción de su grupo (o ninguno),
   // pasa a los del grupo nuevo; si el coach los había cambiado, se conservan.
