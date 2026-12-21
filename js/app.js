@@ -254,7 +254,7 @@
   // =====================================================================
   const DB = 'prepcoach', STORE = 'kv', LS_KEY = 'prepcoach-state';
   let S = null;
-  const T = { foodQ: '', foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
+  const T = { foodQ: '', foodGrp: '', foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
 
   function idb() {
     return new Promise((res, rej) => {
@@ -1116,6 +1116,10 @@
   const A = () => (PGX() ? pgActive() : S.athletes.find((a) => a.id === S.activeId) || null);
   const FOODS = () => (PGX() ? (Array.isArray(S.pg.foods) ? S.pg.foods : (S.pg.foods = [])) : S.foods); // base de alimentos del contexto (la de Población general parte vacía)
   const FOODS_P = () => (PGX() ? '@pg.foods' : '@foods'); // su ruta en los campos
+  // Grupos de la biblioteca de porciones de intercambio de Población general (window.PG_EXCHANGE, js/foods.js), en su orden.
+  const PG_GROUPS = () => window.PG_EXCHANGE || [];
+  const pgGrp = (id) => (id ? PG_GROUPS().find((g) => g.id === id) || null : null);
+  const gU = (f) => (f && f.uni === 'ml' ? 'ml' : 'g'); // unidad de la porción (Población general: g o ml)
   // Personas del contexto con Plan (sugerencias de la Lista de compras, alimentos en uso).
   const PEOPLE = () => (PGX() ? S.pg.clients.filter((c) => isPlain(c) && Array.isArray(c.dayTypes)) : S.athletes);
   // Rutas de los campos: @ = S, # = T (transitorio), % = el usuario elegido de Población general; sin prefijo, el atleta activo.
@@ -1494,7 +1498,7 @@
       ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${FOODS().length} alimentos`} · por porción de intercambio</div>`
         + FD.items.map((f, i) => `<div class="fdd-item ${i === FD.idx ? 'active' : ''}" role="option" aria-selected="${i === FD.idx}" data-fid="${f.id}">
           <div class="fdd-name">${f.id === cur ? `<span class="fdd-check">${ic('check', 13)}</span>` : ''}<span class="fdd-text">${hl(f.name, q)}</span></div>
-          <div class="fdd-meta">${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} g` : ' · por unidad'}</div>
+          <div class="fdd-meta">${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}${f.grp ? ` · ${esc(f.grp)}` : ''}</div>
           <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span><span class="kp">P ${fmt(f.p, 1)}</span> · <span class="kcarb">C ${fmt(f.c, 1)}</span> · <span class="kg">G ${fmt(f.g, 1)}</span></span></div></div>`).join('')
       : !FOODS().length ? `<div class="fdd-empty">La base de alimentos${PGX() ? ' de Población general' : ''} está vacía.<br>Agrega alimentos en <b>Base de alimentos</b> para elegirlos en el menú.</div>`
       : `<div class="fdd-empty">Sin coincidencias para “${esc(q)}”.<br>Agrégalo en <b>Base de alimentos</b> para usarlo en el menú.</div>`;
@@ -2495,7 +2499,7 @@
   function syncDatalist() {
     const L = FOODS(), v = (PGX() ? 'pg' : 'a') + L.length + ':' + L.map((f) => f.name).join('|').length;
     if (v === dlVersion) return; dlVersion = v;
-    $('#dl-foods').innerHTML = L.map((f) => `<option value="${esc(f.name)}">${esc(f.porcion || (f.gpp ? f.gpp + ' g' : ''))}</option>`).join('');
+    $('#dl-foods').innerHTML = L.map((f) => `<option value="${esc(f.name)}">${esc(f.porcion || (f.gpp ? f.gpp + ' ' + gU(f) : ''))}</option>`).join('');
   }
 
   function renderHeader() {
@@ -4055,7 +4059,7 @@
       return `<tr>
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
         <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd"></td>
-        <td class="porc">${x.f ? esc(x.f.porcion || (x.f.gpp ? x.f.gpp + ' g' : '')) : ''}</td>
+        <td class="porc">${x.f ? esc(x.f.porcion || (x.f.gpp ? x.f.gpp + ' ' + gU(x.f) : '')) : ''}</td>
         <td class="c-qty"><label class="qty-field">${ic('edit', 13)}${I(`${lp}.cantidad`, { cls: 'qty-input', ph: 'Escribe la indicación…', attrs: `aria-label="Cantidad indicada para el atleta" title="Ej.: 1 unidad picada, 2 cdas, 1 taza cocida"` })}</label></td>
         <td class="pad0 c-n">${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0' })}</td>
         <td class="pad0 c-n">${x.f && x.f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${x.f.gpp}" value="${x.gramos != null ? r1(x.gramos) : ''}" placeholder="g">` : '<span class="muted small" style="padding:0 8px">unidad</span>'}</td>
@@ -4197,11 +4201,11 @@
   // Total semanal: gramos (y kg) si el alimento tiene gramos por porción en la base; si no, porciones; sin alimento de la
   // base, sin dato.
   function shopQty(it, raw = false) {
-    if (it.f && it.f.gpp) return { main: it.grams ? `${fmt(Math.round(it.grams))} g` : '—', sub: it.grams >= 1000 ? `≈ ${fmt(it.grams / 1000, 1)} kg` : '' };
+    if (it.f && it.f.gpp) return { main: it.grams ? `${fmt(Math.round(it.grams))} ${gU(it.f)}` : '—', sub: it.grams >= 1000 ? `≈ ${fmt(it.grams / 1000, 1)} ${gU(it.f) === 'ml' ? 'L' : 'kg'}` : '' };
     if (it.f) return { main: it.por ? `${fmt(it.por, it.por % 1 ? 1 : 0)} × ${(raw ? String : esc)(it.f.porcion || 'porción')}` : '—', sub: '' };
     return { main: '—', sub: 'No está en la base de alimentos' };
   }
-  const shopBy = (it) => [...it.by.values()].map((b) => { const v = it.f && it.f.gpp ? `${fmt(Math.round(b.grams))} g` : `${fmt(b.por, b.por % 1 ? 1 : 0)} porc.`;
+  const shopBy = (it) => [...it.by.values()].map((b) => { const v = it.f && it.f.gpp ? `${fmt(Math.round(b.grams))} ${gU(it.f)}` : `${fmt(b.por, b.por % 1 ? 1 : 0)} porc.`;
     return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
   const shopWeekTxt = (d, raw = false) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${raw ? dt.name : esc(dt.name)}`).join(' y ');
   const SHOP_STORES = ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus', 'Feria'];
@@ -6483,31 +6487,53 @@
   function viewFoods() {
     const q = T.foodQ.trim().toLowerCase();
     const L = FOODS(), FP = FOODS_P(), pg = PGX();
-    const list = L.map((f, i) => [f, i]).filter(([f]) => !q || f.name.toLowerCase().includes(q)).sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
+    // Población general: base por porciones de intercambio, en grupos (los de PG_GROUPS, en su orden) con filtro por grupo.
+    const fg = pg ? T.foodGrp || '' : '', inG = (f) => !fg || (fg === '-' ? !pgGrp(f.grp) : f.grp === fg);
+    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f));
+    if (!pg) list.sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
     const c = (i, k, n = true) => `<td class="pad0">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
     // Ficha del alimento nuevo: no entra en la base hasta pulsar «Guardar alimento».
-    const d = T.foodDraft;
+    const d = T.foodDraft, dg = pg && d ? pgGrp(d.grp) : null;
     const ff = (k, label, o = {}) => `<div class="field ff-${k}"><label for="ff-${k}">${label}</label>${I(`#foodDraft.${k}`, { ...o, attrs: `id="ff-${k}" autocomplete="off"` })}</div>`;
+    const fs = (k, label, opts) => `<div class="field ff-${k}"><label for="ff-${k}">${label}</label>${SEL(`#foodDraft.${k}`, opts, { attrs: `id="ff-${k}"` })}</div>`;
     const draft = !d ? '' : `<div class="card food-form" role="group" aria-labelledby="ff-title">
         <div class="card-head"><span class="sec-num">${ic('plus', 12)}</span><h3 id="ff-title">Nuevo alimento</h3><span class="sub">Valores por porción de intercambio</span></div>
         <div class="card-body">
-          <div class="ff-grid">
+          <div class="ff-grid${pg ? ' ff-pg' : ''}">
             ${ff('name', 'Nombre del alimento', { ph: 'Ej.: Pechuga de pollo' })}
-            ${ff('porcion', 'Porción de intercambio', { ph: 'Ej.: 1 taza' })}
-            ${ff('gpp', 'g por porción', { num: true, ph: 'Por unidad' })}
-            ${ff('kcal', 'Kcal', { num: true, ph: '0' })}
-            ${ff('p', 'Proteína (g)', { num: true, ph: '0' })}
-            ${ff('c', 'Carbohidratos (g)', { num: true, ph: '0' })}
-            ${ff('g', 'Grasa total (g)', { num: true, ph: '0' })}
+            ${pg ? fs('grp', 'Grupo', [['', 'Sin grupo'], ...PG_GROUPS().map((g) => [g.id, `${g.id} · ${g.name}`])]) : ''}
+            ${ff('porcion', pg ? 'Medida casera' : 'Porción de intercambio', { ph: 'Ej.: 1 taza' })}
+            ${ff('gpp', pg ? 'Porción' : 'g por porción', { num: true, ph: 'Por unidad' })}
+            ${pg ? fs('uni', 'Unidad', [['', 'g'], ['ml', 'ml']]) : ''}
+            ${ff('kcal', 'Kcal', { num: true, ph: dg ? fmt(dg.kcal) : '0' })}
+            ${ff('p', 'Proteína (g)', { num: true, ph: dg ? fmt(dg.p, 1) : '0' })}
+            ${ff('c', 'Carbohidratos (g)', { num: true, ph: dg ? fmt(dg.c, 1) : '0' })}
+            ${ff('g', 'Grasa total (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' })}
           </div>
           <div class="ff-foot">
-            <span class="hint">Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.</span>
+            <span class="hint">${pg ? 'Si dejas las kcal y los macros vacíos, se usan los de 1 porción del grupo. Sin porción se mide por unidad.' : 'Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.'}</span>
             <span class="spacer"></span>
             <button class="btn sm" data-action="cancelFood">Cancelar</button>
             <button class="btn sm primary" data-action="saveFood">${ic('check', 14)} Guardar alimento</button>
           </div>
         </div>
       </div>`;
+    const row = ([f, i]) => `<tr${f.id === T.foodSaved ? ' class="food-new"' : ''}>
+      <td class="pad0" style="min-width:260px">${I(`${FP}.${i}.name`, { cls: 'cell' })}</td>
+      ${pg ? `<td class="pad0 f-grp">${SEL(`${FP}.${i}.grp`, [['', '—'], ...PG_GROUPS().map((g) => [g.id, g.id])], { cls: 'cell', attrs: `data-fgrp="${FP}.${i}" aria-label="Grupo de ${esc(f.name)}" title="${esc((pgGrp(f.grp) || { name: 'Sin grupo' }).name)}"` })}</td>` : ''}
+      <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
+      ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${c(i, 'c')}${c(i, 'g')}
+      <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
+      <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`;
+    const nCol = pg ? 11 : 9;
+    // En Población general, una fila de título por grupo con lo que aporta 1 porción; los alimentos, en el orden de la biblioteca.
+    const body = !pg ? list.map(row).join('') : [...PG_GROUPS(), null].map((g) => {
+      const rs = list.filter(([f]) => (g ? f.grp === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
+      return `<tr class="grp-row"><td colspan="${nCol}">${g ? `<b>${g.id} · ${esc(g.name)}</b> <span class="muted">· 1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · C ${fmt(g.c, 1)} g · G ${fmt(g.g, 1)} g · ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>` : `<b>Sin grupo</b> <span class="muted">· ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>`}</td></tr>${rs.map(row).join('')}`;
+    }).join('');
+    const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : f.grp === id)).length;
+    const chip = (v, label, n) => `<button type="button" class="chip fg-chip ${fg === v ? 'on' : ''}" data-action="foodGrp" data-v="${v}" aria-pressed="${fg === v}">${label} <span class="fg-n">${n}</span></button>`;
+    const chips = !pg || !L.length ? '' : `<div class="chips fg-chips" role="group" aria-label="Filtrar por grupo">${chip('', 'Todos', L.length)}${PG_GROUPS().filter((g) => nG(g.id)).map((g) => chip(g.id, `<span title="${esc(g.name)}">${g.id}</span>`, nG(g.id))).join('')}${nG('-') ? chip('-', 'Sin grupo', nG('-')) : ''}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
@@ -6515,15 +6541,11 @@
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
     ${draft}
-    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general.</b> ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
-    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
-    <tbody>${list.map(([f, i]) => `<tr${f.id === T.foodSaved ? ' class="food-new"' : ''}>
-      <td class="pad0" style="min-width:260px">${I(`${FP}.${i}.name`, { cls: 'cell' })}</td>
-      <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
-      ${c(i, 'gpp')}${c(i, 'kcal')}${c(i, 'p')}${c(i, 'c')}${c(i, 'g')}
-      <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
-      <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`).join('')}</tbody></table></div>`}
-    <div class="hint mt8">Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.</div>`;
+    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo, su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
+    ${chips}
+    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
+    <tbody>${body || `<tr><td colspan="${nCol}" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>`}</tbody></table></div>`}
+    <div class="hint mt8">${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
 
   // ---------------- Minuta: vista previa y descarga ----------------
@@ -8677,10 +8699,11 @@
 
     addFood() {
       // Abre la ficha «Nuevo alimento» sobre la tabla; el alimento entra en la base solo al pulsar «Guardar alimento».
-      if (!T.foodDraft) { T.foodDraft = { name: '', porcion: '', gpp: null, kcal: null, p: null, c: null, g: null }; render(); }
+      if (!T.foodDraft) { T.foodDraft = { name: '', porcion: '', gpp: null, kcal: null, p: null, c: null, g: null, grp: PGX() && pgGrp(T.foodGrp) ? T.foodGrp : '', uni: '' }; render(); }
       setTimeout(() => { const el = $('#ff-name'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0);
     },
     cancelFood() { T.foodDraft = null; render(); },
+    foodGrp(el) { T.foodGrp = el.dataset.v || ''; render(); },
     saveFood() {
       const d = T.foodDraft; if (!d) return;
       const name = String(d.name || '').trim();
@@ -8688,6 +8711,10 @@
       if (!name) return bad('Escribe el nombre del alimento para guardarlo.');
       if (FOODS().some((x) => x.name.trim().toLowerCase() === name.toLowerCase())) return bad(`Ya existe «${name}» en la base. Usa otro nombre o edita el existente.`);
       const f = { id: uid(), name, porcion: String(d.porcion || '').trim(), gpp: d.gpp ?? null, kcal: d.kcal ?? 0, p: d.p ?? 0, c: d.c ?? 0, g: d.g ?? 0 };
+      // Población general: su grupo y la unidad de la porción; sin kcal ni macros anotados, los de 1 porción del grupo.
+      const gr = PGX() ? pgGrp(d.grp) : null;
+      if (gr) { f.grp = gr.id; if (['kcal', 'p', 'c', 'g'].every((k) => d[k] == null)) Object.assign(f, { kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g }); }
+      if (PGX() && d.uni === 'ml') f.uni = 'ml';
       // Se agrega a la base y se muestra en su lugar alfabético (con la búsqueda limpia), resaltado unos segundos.
       FOODS().push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id; commit();
       toast(`«${name}» se guardó en la base de alimentos.`);
@@ -8792,6 +8819,7 @@
     }
     if (el.dataset.bind && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date')) {
       // Un campo transitorio (#…, como la revisión de un documento importado) no cambia los datos: no se guarda.
+      if (el.dataset.fgrp) pgGrpSwap(el);
       readBound(el); if (el.dataset.bind[0] !== '#') save(); render();
     } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
       // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
@@ -8913,6 +8941,36 @@
     }
     s.foodsSeedN = seed.length;
   }
+  // Biblioteca de porciones de intercambio de Población general (window.PG_EXCHANGE, js/foods.js): se agrega una sola vez a su
+  // base de alimentos (s.pg.foods), cada alimento con su grupo (grp), su porción en g o ml (gpp; uni: 'ml'), su medida casera
+  // (porcion) y las kcal y macros de 1 porción del grupo. s.pg.exSeed = { código del grupo: alimentos ya cargados }: los que se
+  // sumen al final de un grupo entran en la próxima carga y uno que el coach borró no vuelve. Ids fijos ('pgx-<grupo>-<n>'), así
+  // dos equipos que cargan a la vez agregan los mismos alimentos y la nube los junta sin repetir. Si ya hay un alimento con el
+  // mismo nombre (sin mayúsculas ni tildes), no se agrega.
+  function pgSeedFoods(s) {
+    const lib = window.PG_EXCHANGE || []; if (!lib.length) return;
+    const done = isPlain(s.pg.exSeed) ? s.pg.exSeed : (s.pg.exSeed = {});
+    const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const ids = new Set(s.pg.foods.map((f) => f && f.id)), names = new Set(s.pg.foods.map((f) => key(f && f.name)));
+    lib.forEach((gr) => {
+      const from = Math.max(0, Math.round(+done[gr.id] || 0));
+      gr.items.slice(from).forEach(([name, por, med, uni], k) => {
+        const id = `pgx-${gr.id}-${from + k}`;
+        if (ids.has(id) || names.has(key(name))) return;
+        const f = { id, name, porcion: med || '', gpp: por ?? null, kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: gr.id };
+        if (uni === 'ml') f.uni = 'ml';
+        s.pg.foods.push(f); ids.add(id); names.add(key(name));
+      });
+      if (done[gr.id] !== gr.items.length && from <= gr.items.length) done[gr.id] = gr.items.length;
+    });
+  }
+  // Base de Población general: al cambiar el grupo de un alimento que tenía los valores de 1 porción de su grupo (o ninguno),
+  // pasa a los del grupo nuevo; si el coach los había cambiado, se conservan.
+  function pgGrpSwap(el) {
+    const f = getP(el.dataset.fgrp), o = pgGrp(f && f.grp), n = pgGrp(el.value); if (!f || !n || n === o) return;
+    const K = ['kcal', 'p', 'c', 'g'];
+    if (o ? K.every((k) => +f[k] === +o[k]) : K.every((k) => !+f[k])) { K.forEach((k) => { f[k] = n[k]; }); toast(`«${f.name}» quedó con los valores de 1 porción de ${n.id} (${fmt(n.kcal)} kcal).`); }
+  }
   // Completa campos que falten en datos antiguos o importados.
   function migrate(s) {
     s.foods = s.foods || newState().foods; s.athletes = (s.athletes || []).map(migrateAthlete);
@@ -8927,6 +8985,7 @@
       if (Array.isArray(c.dayTypes)) migrateAthlete(c); }); // su Plan (si ya lo tiene) se completa como el de un atleta
     // Base de alimentos y recetario de Población general (campos nuevos): aparte de los de los atletas; la base parte vacía.
     if (!Array.isArray(s.pg.foods)) s.pg.foods = [];
+    pgSeedFoods(s); // biblioteca de porciones de intercambio (una sola vez)
     if (!Array.isArray(s.pg.recipes)) s.pg.recipes = [];
     if (s.pg.activeId && !s.pg.clients.some((c) => c && c.id === s.pg.activeId)) s.pg.activeId = null; // usuario elegido en Población general
     if (!s.athletes.find((a) => a.id === s.activeId)) s.activeId = s.athletes[0]?.id || null;

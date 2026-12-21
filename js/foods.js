@@ -176,3 +176,108 @@ window.EXCHANGE_TABLES = [
     ['Plátano', 60, '1/2 unidad'], ['Uva', 90, '10 unidades'],
   ] },
 ];
+
+// Biblioteca de alimentos por porciones de intercambio de Población general (PDF del coach «Biblioteca alimentos - porciones»).
+// Se carga una sola vez en la base de alimentos de Población general (S.pg.foods; ver pgSeedFoods en js/app.js).
+// { id: código del grupo, name, kcal, p, c, g (aporte de 1 porción del grupo), items: [[alimento, porción en g o ml (null = sin
+// gramos, solo medida casera), medida casera, 'ml' si la porción va en ml], …] }. Tal cual el PDF, con sus posibles errores
+// (el coach los revisa y corrige en la app). Para sumar alimentos, agrégalos al final de los items de su grupo, nunca en medio
+// (la app agrega los que pasen del número ya cargado); un grupo nuevo, al final de la lista.
+window.PG_EXCHANGE = [
+  { id: 'LD', name: 'Lácteos descremados', kcal: 70, p: 7, c: 10, g: 0, items: [
+    ['Leche descremada', 200, '1 taza', 'ml'], ['Yogur light', 125, '1 unidad'], ['Leche en caja light', 200, '1 caja', 'ml'],
+    ['Yogur sin azúcar', 125, '1 unidad', 'ml'], ['Leche cultivada descremada y sin azúcar', 200, '1 taza', 'ml'],
+    ['Leche en polvo descremada', 20, '2 cucharadas colmadas'], ['Quesillo light', 90, '1 rodela 4 cm'],
+    ['Leche cultivada light', 200, '1 taza', 'ml']
+  ] },
+  { id: 'LSD', name: 'Lácteos semidescremados', kcal: 85, p: 5, c: 9, g: 3, items: [
+    ['Leche semidescremada', 200, '1 vaso', 'ml'], ['Quesillo', 60, '1 rodela 3cm'], ['Quesillo fresco light', 60, 'Rebanada de 3 cm'],
+    ['Queso cottage', 80, '4 cucharadas'], ['Ricota light', 65, '3 cucharadas'], ['Loncoleche extra proteína (50%)', 200, '1 vaso', 'ml']
+  ] },
+  { id: 'LE', name: 'Lácteos enteros', kcal: 110, p: 5, c: 9, g: 6, items: [
+    ['Leche entera', 200, '1 taza', 'ml'], ['Yogurt Griego', 110, '1/2 taza', 'ml'], ['Yogurt normal (batido)', 125, '1 unidad'],
+    ['Leche cultivada', 200, '1 taza', 'ml'], ['Queso fresco', 60, ''], ['Queso chanco, mantecoso o Gouda', null, '1 lámina'],
+    ['Queso chédar', null, '1 lámina'], ['Queso de cabra', 30, ''], ['Queso parmesano', 25, ''], ['Queso crema', 30, ''], ['Ricota', 65, ''],
+    ['Yogur natural', null, '1 unidad']
+  ] },
+  { id: 'CBG', name: 'Proteínas bajas en grasas', kcal: 65, p: 11, c: 1, g: 2, items: [
+    ['Vacuno (Abastero, asiento picana, filete, lomo liso, pollo ganso, posta negra, posta rosada, punta paleta, entraña, tártaro)', 50, ''],
+    ['Pechuga de pollo', 50, ''], ['Jamón de pechuga de pavo o pollo cocida o asada', null, '3 láminas'], ['Trutro de pollo sin piel', 50, ''],
+    ['Cerdo (Filete, lomo de centro, lomo liso, pulpa)', 50, ''], ['Atún en agua', 60, '1/2 lata'], ['Jurel enlatado', 75, '1/4 de lata'],
+    ['Reineta', 80, ''], ['Congrio', 80, ''], ['Merluza', 80, ''], ['Pejerrey', 80, ''], ['Tilapia', 80, ''], ['Camarón', 120, '20 unidades'],
+    ['Cholga', 80, '8 unidades'], ['Choritos en agua', 60, '8 unidades'], ['Jaiba', 60, ''], ['Ostras', 60, '6 unidades'],
+    ['Almejas', 70, '7 unidades'], ['Piures', 120, '12 unidades'], ['Locos', 60, '1 unidad'], ['Gambas', 75, '15 unidades'],
+    ['Carne molida menos del 5% de grasa', 50, ''], ['Proteína de soya texturizada', 25, ''],
+    ['Whey protein o proteína vegetal (suplemento)', 15, '1/2 scoop'], ['Tofu firme', 50, ''], ['Tofu blando', 100, ''],
+    ['Barrita de proteína (Twenty´s, ProteinSnack, Wild foods, En línea, Notco', null, '1/2 barra']
+  ] },
+  { id: 'CAG', name: 'Proteínas altas en grasa', kcal: 120, p: 11, c: 1, g: 8, items: [
+    ['Vacuno (Osobuco, huachalomo, lomo vetado, plateada, asado de tira, tapa pecho, asado carnicero, sobrecostilla)', 50, ''],
+    ['Cerdo (Chuleta de cerdo, pernil, costillar de cerdo)', 50, ''], ['Cordero', 50, ''], ['Atún, jurel y sardinas en aceite', 50, ''],
+    ['Salmón', 80, ''], ['Trucha', 80, ''], ['Sierra', 80, ''], ['Cholgas en aceite', 60, '6 unidades'], ['Choritos en aceite', 60, '9 unidades'],
+    ['Hígado de vacuno cocido', 80, ''], ['Hígado de cordero cocido', 60, ''], ['Lengua cocida', 60, ''], ['Hígado de pollo', 80, '2 unidades'],
+    ['Vienesas', null, '1 unidad'], ['Mortadela', null, '4 láminas']
+  ] },
+  { id: 'LEG', name: 'Legumbres', kcal: 170, p: 11, c: 30, g: 1, items: [
+    ['Habas crudas', 50, '1/4 de taza'], ['Lentejas crudas', 50, '1/4 de taza'], ['Arvejas crudas', 50, '1/4 de taza'],
+    ['Porotos crudos', 50, '1/4 de taza'], ['Garbanzos crudos', 50, '1/4 de taza'], ['Habas cocidas', 140, '3/4 de taza'],
+    ['Lentejas cocidas', 140, '3/4 de taza'], ['Arvejas cocidas', 140, '3/4 de taza'], ['Porotos cocidos', 140, '3/4 de taza'],
+    ['Garbanzos cocidos', 140, '3/4 de taza'], ['Haria de legumbres', 50, '']
+  ] },
+  { id: 'VG', name: 'Verduras generales', kcal: 25, p: 0, c: 5, g: 0, items: [
+    ['Alcachofa cocida', 50, '1 unidad'], ['Brócoli hervido', 100, '1 taza'], ['Cebolla cruda', 60, '3/4 de taza'],
+    ['Pepinillos', 120, '3 unidades'], ['Pickles', 120, ''], ['Porotos verdes cocidos', 70, '3/4 de taza'], ['Zanahoria cruda', 50, '1 taza'],
+    ['Zanahoria cocida', 50, '1/2 taza'], ['Berenjena cocida', 100, '1/2 taza'], ['Espárragos blancos', 100, '5 unidades regulares'],
+    ['Salsa de tomate', 30, '2 cucharadas'], ['Zapallo italiano cocido', 150, '1 taza'], ['Zapallo', 70, '1/2 taza'],
+    ['Acelga cocida', 110, '1/2 taza'], ['Betarraga cocida', 90, '1/2 taza'], ['Betarraga cruda', 130, '1 taza'],
+    ['Champiñón cocido', 100, '3/4 de taza'], ['Champiñoes crudos', 100, '1 1/2 taza'], ['Coles de bruselas', 100, '1/2 taza'],
+    ['Coliflor', 110, '1 taza'], ['Espinaca cocida', 130, '1/2 taza'], ['Tomate', 120, '1 unidad regular']
+  ] },
+  { id: 'VLC', name: 'Verduras libre consumo', kcal: 10, p: 0, c: 2.5, g: 0, items: [
+    ['Ajo', 8, '8 dientes'], ['Apio', 70, '1 taza'], ['Cebollín', 30, '1/2 unidad'], ['Lechuga', 50, '1 taza'], ['Pimentón', 60, '1/2 taza'],
+    ['Rabanito', 50, '5 unidades'], ['Repollo', 50, '1 taza'], ['Rúcula', 50, '1 taza'], ['Albahaca fresca', 50, '2 1/2 cucharadas'],
+    ['Acelga cruda', 50, '1 taza'], ['Espinaca cruda', 50, '1 taza'], ['Zapallito italiano crudo', 100, '1 taza'], ['Perejil', 30, '3 cucharadas']
+  ] },
+  { id: 'FRT', name: 'Frutas', kcal: 60, p: 0, c: 15, g: 0, items: [
+    ['Arándanos', 120, '1/2 taza'], ['Frutilla', 200, '1 1/2 taza'], ['Frambuesa', 130, '1 taza'], ['Granada', 70, '1/2 unidad chica'],
+    ['Mandarina', 180, '2 unidades chicas'], ['Manzana', 100, '1 unidad chica'], ['Mora', 120, '1/2 taza'], ['Pera', 100, '1 unidad chica'],
+    ['Pepino dulce', 240, '1 unidad grande'], ['Piña', 120, '3/4 taza'], ['Caqui', 90, '1 unidad chica'], ['Cereza', 90, '15 unidades'],
+    ['Ciruela', 110, '3 unidades'], ['Chirimoya', 90, '1/4 de unidad'], ['Damasco', 120, '3 unidades'], ['Durazno', 130, '1 unidad regular'],
+    ['Kiwi', 100, '2 unidades chicas'], ['Mango', 90, '1/2 taza'], ['Membrillo', 100, '1 unidad chica'], ['Naranja', 120, '1 unidad regular'],
+    ['Níspero', 120, '7 unidades'], ['Pomelo', 200, '1 unidad chica'], ['Papaya', 400, '3 unidades'], ['Sandía', 200, '1 1/4 taza'],
+    ['Tuna', 150, '2 unidades medianas'], ['Ciruelas secas', 30, '3 unidades'], ['Damascos secos', 30, '3 unidades'],
+    ['Higos frescos', 80, '2 unidades'], ['Higos secos', 25, '2 unidades'], ['Huesillo', 30, '1 unidad'], ['Melón', 180, '1 taza'],
+    ['Pasas', 20, '20 unidades'], ['Plátano', 60, '1/2 unidad'], ['Uva', 90, '10 unidades']
+  ] },
+  { id: 'CR', name: 'Cereales y tubérculos', kcal: 140, p: 3, c: 30, g: 1, items: [
+    ['Marraqueta', 50, '1 diente'], ['Hallulla', 50, '1/2 unidad'], ['Molde blanco', 50, '2 rebanadas'], ['Molde integral', 50, '2 rebanadas'],
+    ['Pita blanco', 50, '1 unidad'], ['Pita integral', 50, '1 unidad'], ['Cereal bar (Quaker, Costa, otra)', 40, '2 barritas'],
+    ['Puré de papa (Leche descremada)', 150, '1/4 de taza'], ['Tortilla para tacos', null, '1 tortilla grande'], ['Tortilla M', null, '2 unidades'],
+    ['Tortilla L', null, '2 unidades'], ['Tortilla XL', null, '1 unidad'], ['Rapiditas', null, '2 unidades'],
+    ['Galletas de agua', null, '7 unidades'], ['Galletas de soda', null, '7 unidades'], ['CusCús cocido', 100, '3/4 de taza'],
+    ['Galletas de arroz grande', null, '5 unidades'], ['Arroz crudo', 40, '1/4 de taza'], ['Arroz integral crudo', 40, '1/4 de taza'],
+    ['Fideos crudos', 40, '1/2 taza'], ['Quínoa cruda', 4, ''], ['Avena', 40, ''], ['Maicena', 40, ''], ['Cuscús crudo', 40, '1/4 de taza'],
+    ['Harina tostada', 40, ''], ['Harina de trigo', 40, ''], ['Sémola', 40, ''], ['Arroz cocido', 100, '3/4 de taza'],
+    ['Arroz integral cocido', 100, '3/4 de taza'], ['Choclo cocido', 130, '3/4 de taza'], ['Mote de maíz', 120, '3/4 de taza'],
+    ['Mote de trigo', 100, '3/4 de taza'], ['Fideos cocidos', 100, '3/4 de taza'], ['Cabritas', 35, '1 1/2 taza'],
+    ['Cereales de desayuno (Chocapic, Estrellitas, Zucaritas, Froot loops, Mono balls, Corn flakes, Quadritos, etc)', 40, '3/4 de taza'],
+    ['Cereales sin azúcar', 40, '1 taza'], ['Granola', 30, '1/3 de taza'], ['Papa', 150, '']
+  ] },
+  { id: 'ACG', name: 'Aceites y grasas', kcal: 45, p: 0, c: 0, g: 5, items: [
+    ['Aceite de maravilla', 5, '1 cucharadita', 'ml'], ['Aceite de maíz', 5, '1 cucharadita', 'ml'], ['Aceite de soya', 5, '1 cucharadita', 'ml'],
+    ['Aceite de pepita de uva', 5, '1 cucharadita', 'ml'], ['Mantequilla', 6, '1 cucharadita'], ['Margarina', 6, '1 cucharadita'],
+    ['Mayonesa light', 15, '1 cucharada'], ['Aceite de oliva', 5, '1 cucharadita', 'ml'], ['Aceite de canola', 5, '1 cucharadita', 'ml'],
+    ['Palta', 30, '1/4 de unidad'], ['Aceitunas sin cuesco', 30, '6 unidades'], ['Aceite de coco', 5, '1 cucharadita'],
+    ['Crema de leche', 13, '3 cucharaditas'], ['Paté de ternera o ave', 15, '2 cucharaditas']
+  ] },
+  { id: 'ARL', name: 'Alimentos ricos en lípidos', kcal: 180, p: 6, c: 2, g: 16, items: [
+    ['Almendras', 30, '30 unidades'], ['Avellana', 30, '22 unidades'], ['Castañas de cajú', 30, '18 unidades'], ['Maní', 30, '40 unidades'],
+    ['Nuez', 30, '6 unidades'], ['Pistacho', 30, '40 unidades'], ['Semilla de linaza', 40, '4 cucharadas'],
+    ['Semilla de sésamo', 30, '3 cucharadas'], ['Semilla de zapallo', 30, '3 cucharadas'], ['Mantequilla de maní', 20, '4 cucharaditas'],
+    ['Semilla de chía', 40, '5 cucharadas'], ['Semilla de maravilla', 5, '1 cucharadita']
+  ] },
+  { id: 'AZ', name: 'Azúcares', kcal: 20, p: 0, c: 5, g: 0, items: [
+    ['Azúcar blanca', 5, '1 cucharadita'], ['Azúcar rubia', 5, '1 cucharadita'], ['Miel de abeja', 5, '1 cucharadita'],
+    ['Miel de palma', 5, '1 cucharadita'], ['Mermelada con azúcar', 8, '1 cucharada'], ['Dulce de membrillo', 8, ''], ['Manjar', 8, '1 cucharadita']
+  ] }
+];
