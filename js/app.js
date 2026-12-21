@@ -4511,8 +4511,8 @@
   ];
   const IX_EX = ['Avena, plátano, yogur natural', 'Pan integral c/ quesillo, manzana'];
   // Medidas caseras de referencia: las del material del coach y, del manual UDD, el plato hondo, el plato extendido y la cajita
-  // de fósforos (tamaño de una porción de queso). El vaso sigue en 300 ml, como en el material del coach (el manual dice 180 cc).
-  const IX_MEAS = [['taza', '1 taza (de té)', '200 ml'], ['vaso', '1 vaso (promedio)', '300 ml'], ['cuch', '1 cuchara sopera', '10 ml'], ['cdta', '1 cucharadita de té', '5 ml'],
+  // de fósforos (tamaño de una porción de queso). El vaso mide 200 ml (decisión del coach; su material decía 300 ml y el manual, 180 cc).
+  const IX_MEAS = [['taza', '1 taza (de té)', '200 ml'], ['vaso', '1 vaso (promedio)', '200 ml'], ['cuch', '1 cuchara sopera', '10 ml'], ['cdta', '1 cucharadita de té', '5 ml'],
     ['hondo', '1 plato hondo', '250 ml'], ['plano', '1 plato extendido', '22 cm de diámetro'], ['fosf', '1 cajita de fósforos', 'tamaño de 30 g de queso']];
   const IX_SVG = { taza: '<path d="M6 10h20v12a6 6 0 0 1-6 6h-8a6 6 0 0 1-6-6z"/><path d="M26 13h3a3 3 0 0 1 0 6h-3"/>', vaso: '<path d="M9 6h18l-2.5 24h-13z"/><path d="M10 12h16"/>',
     cuch: '<ellipse cx="10" cy="18" rx="6" ry="4"/><path d="M16 18h16"/>', cdta: '<ellipse cx="12" cy="18" rx="4" ry="3"/><path d="M16 18h14"/>',
