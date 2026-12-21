@@ -753,6 +753,8 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .pp-tot td { font-weight: 600; background: var(--surface); border-bottom: 0; }
 .pp-tot td.pp-tm { background: var(--surface); }
 .pp-note { border-top: 1px solid var(--border); }
+/* Plan de alimentación impreso con el navegador (respaldo en HTML): hoja horizontal. */
+@page pf { size: A4 landscape; }
 .pp-card .card-head h3 .sw, .ppa-name .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--dc, currentColor); vertical-align: 1px; }
 .pp-adq .card-head { flex-wrap: wrap; row-gap: 4px; }
 .pp-adq .card-head .sub { flex-basis: 100%; }

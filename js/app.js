@@ -4763,7 +4763,7 @@
           <td colspan="${gs.length + 3}"><button class="btn sm ghost pp-add" data-action="ppAddMeal">${ic('plus', 14)} Agregar tiempo de comida</button></td></tr></tbody>
       <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num">${fPor(tot.n[g.id] || 0)}</td>`).join('')}<td class="num pp-k"><b>${fmt(tot.kcal)}</b></td><td class="num pp-m">${pcg(tot)}</td><td></td></tr></tfoot>
     </table></div>`;
-    return `<div class="pp-cq mt16"><div class="pp-wrap">
+    return `${porPrintRow(a)}<div class="pp-cq mt16"><div class="pp-wrap">
       ${ppLegend(gs)}
       <section class="card pp-card" aria-label="Plan de alimentación de ${esc(dt.name)}">
         <div class="card-head">${chIc('layers')}<h3>Plan de alimentación · <span class="sw" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</h3><span class="sub">Porciones de intercambio de cada grupo por tiempo de comida</span></div>
@@ -4772,6 +4772,65 @@
       </section>
       ${ppAdequacy(a)}
     </div></div>`;
+  }
+  // Hoja imprimible del Plan de alimentación: una hoja horizontal por tipo de día con porciones (apartados «por:<id>» del
+  // documento, solo en Población general). Solo entran los grupos y los tiempos de comida con porciones; debajo, qué significa
+  // cada sigla. Las kcal y los macros, solo con docMac (como la minuta). La usan la vista previa, el HTML y el PDF.
+  const porDays = (a) => (PGX() ? a.dayTypes.filter((dt) => ppTot(dt.meals).any) : []);
+  const porMac = (x) => `P ${fmt(x.p)} · L ${fmt(x.g)} · C ${fmt(x.c)}`;
+  function porData(a, dt) {
+    const tot = ppTot(dt.meals), t = menuTargets(a, dt), mac = docMac(a);
+    return { mac, tot, gs: ppGroups().filter((g) => tot.n[g.id]),
+      rows: dt.meals.map((m, i) => ({ name: String(m.name || '').trim() || `Comida ${i + 1}`, time: String(m.time || '').trim(), x: ppTot([m]) })).filter((r) => r.x.any),
+      right: mac ? [t.ok ? `Requerimientos: ${fmt(t.kcal)} kcal · ${porMac(t)} g` : '', `Plan: ${fmt(tot.kcal)} kcal · ${porMac(tot)} g`].filter(Boolean) : [],
+      note: `Cada número es la cantidad de porciones de ese grupo en el tiempo de comida.${docOn(a, 'inter') && ixHas(a) ? ' Los alimentos de cada grupo y cuánto es 1 porción están en «Intercambio de porciones».' : ''}` };
+  }
+  function porDocHtml(a, dt) {
+    const d = porData(a, dt), ink = (g) => g.col[3] || g.col[2];
+    const row = (cls, name, time, x) => `<tr${cls ? ` class="${cls}"` : ''}><td class="pf-m">${esc(name)}</td><td class="pf-h">${esc(time)}</td>${d.gs.map((g) => `<td class="pf-c"${x.n[g.id] ? ` style="background:${g.col[0]};color:${g.col[2]}"` : ''}>${fPor(x.n[g.id] || 0) || '–'}</td>`).join('')}${d.mac ? `<td class="pf-k">${fmt(x.kcal)}</td><td class="pf-x">${fmt(x.p)} · ${fmt(x.g)} · ${fmt(x.c)}</td>` : ''}</tr>`;
+    return `<div class="pm-head"><div><div class="pm-eyebrow">Plan de alimentación</div><h2 class="pd-h">${esc(dt.name)}</h2></div>${d.right.length ? `<div class="pm-targets">${d.right.map(esc).join('<br>')}</div>` : ''}</div>
+      <table class="pf-t"><thead><tr><th class="pf-m">Tiempo de comida</th><th class="pf-h">Hora</th>${d.gs.map((g) => `<th class="pf-c" style="width:${Math.round((PF_CW(d) + 8) * 4 / 3)}px;background:${g.col[1]};color:${ink(g)}">${g.id}</th>`).join('')}${d.mac ? '<th class="pf-k">Kcal</th><th class="pf-x">P · L · C (g)</th>' : ''}</tr></thead>
+        <tbody>${d.rows.map((r) => row('', r.name, r.time, r.x)).join('')}${row('pf-tot', 'Total del día', '', d.tot)}</tbody></table>
+      <p class="pf-note">${esc(d.note)}</p>
+      <div class="pf-leg"><b>Qué significa cada grupo</b><ul>${d.gs.map((g) => `<li><span class="pf-chip" style="background:${g.col[1]};color:${ink(g)}">${g.id}</span><span>${esc(g.name)}</span></li>`).join('')}</ul></div>`;
+  }
+  const porSheet = (a, dt, title = '') => `<div class="pf pm-scheme" style="${schemeStyle(dayScheme(dt))}">${title}${porDocHtml(a, dt)}</div>`;
+  // PDF: la misma hoja. Devuelve el encabezado del tipo de día (con el destino del índice), la tabla y la lista de grupos.
+  function porPdfNodes(a, dt, kit, id) {
+    const d = porData(a, dt), sc = dayScheme(dt), ink = (g) => g.col[3] || g.col[2], hd = kit.dayHead('Plan de alimentación', dt.name, d.right.join('\n'));
+    hd[0].columns[0].stack[0].color = sc.ink; hd[1] = landRule(2.5, sc.c, 5, 8); if (id) hd[0].columns[0].stack[1].id = id;
+    const row = (name, time, x, tot) => { const f = tot ? { bold: true, fillColor: DOC.fill } : {};
+      return [Object.assign({ text: name, bold: true }, f), Object.assign({ text: time, color: '#555' }, f)]
+        .concat(d.gs.map((g) => (x.n[g.id] ? { text: fPor(x.n[g.id]), bold: true, alignment: 'center', fillColor: g.col[0], color: g.col[2] } : { text: '–', alignment: 'center', color: '#bbbbbb' })),
+          d.mac ? [Object.assign({ text: fmt(x.kcal), alignment: 'right', bold: true }, f), Object.assign({ text: `${fmt(x.p)} · ${fmt(x.g)} · ${fmt(x.c)}`, alignment: 'right', noWrap: true }, f)] : []); };
+    const hc = (t, al, o = {}) => Object.assign({ text: t, bold: true, fontSize: 8.5, alignment: al, color: DOC.th, fillColor: DOC.fill }, o);
+    const table = { table: { headerRows: 1, dontBreakRows: true, widths: ['*', 40].concat(d.gs.map(() => PF_CW(d)), d.mac ? [34, 78] : []),
+      body: [[hc('Tiempo de comida', 'left'), hc('Hora', 'left')].concat(d.gs.map((g) => hc(g.id, 'center', { color: ink(g), fillColor: g.col[1] })), d.mac ? [hc('Kcal', 'right'), hc('P · L · C (g)', 'right')] : [])]
+        .concat(d.rows.map((r) => row(r.name, r.time, r.x)), [row('Total del día', '', d.tot, true)]) },
+      layout: { hLineWidth: (i, node) => (i === node.table.body.length - 1 ? 1 : 0.5), vLineWidth: () => 0.5, hLineColor: (i, node) => (i === node.table.body.length - 1 ? '#999999' : DOC.line), vLineColor: () => DOC.line, paddingLeft: () => 4, paddingRight: () => 4, paddingTop: () => 5, paddingBottom: () => 5 }, fontSize: 10 };
+    const chip = (g) => ({ width: 30, table: { widths: [22], body: [[{ text: g.id, bold: true, fontSize: 7.5, alignment: 'center', color: ink(g), fillColor: g.col[1] }]] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 1.5, paddingBottom: () => 1.5 } });
+    const legRows = []; for (let i = 0; i < d.gs.length; i += 4) legRows.push([0, 1, 2, 3].map((k) => { const g = d.gs[i + k]; return g ? { columns: [chip(g), { width: '*', text: g.name, fontSize: 8.5, margin: [0, 1, 0, 0] }], columnGap: 4 } : { text: '' }; }));
+    return hd.concat([table, { text: d.note, fontSize: 8.5, color: '#444', margin: [0, 6, 0, 0] },
+      { unbreakable: true, margin: [0, 12, 0, 0], stack: [{ text: 'Qué significa cada grupo', bold: true, fontSize: 9.5, margin: [0, 0, 0, 5] },
+        { table: { widths: ['*', '*', '*', '*'], body: legRows }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 8, paddingTop: () => 2, paddingBottom: () => 2 } }] }]);
+  }
+  // Ancho (pt) de la columna de cada grupo: hasta 80, menos si van muchos grupos (o las kcal y los macros).
+  const PF_CW = (d) => Math.min(80, Math.floor(((d.mac ? 460 : 580) - d.gs.length * 8.5) / d.gs.length));
+  // «Descargar PDF» de la pestaña: solo el Plan de alimentación, una hoja por cada tipo de día marcado.
+  async function printPor() {
+    const a = A(), days = docPorDays(a), name = a.q.nombre || 'Usuario'; if (!days.length) { toast('Marca al menos un tipo de día con porciones.'); return; }
+    const title = `Plan de alimentación · ${name}`, base = `plan-de-alimentacion-${slug(name)}`;
+    await savePdf({ base, images: [], okMsg: 'Plan de alimentación descargado en PDF.', failMsg: 'No se pudo descargar el plan de alimentación.',
+      build: () => { const kit = pdfKit(); return Object.assign(pdfDoc(kit, title, title, days.flatMap((dt, i) => { const n = porPdfNodes(a, dt, kit); if (i) n[0].pageBreak = 'before'; return [Object.assign(n[0], { columns: [Object.assign(n[0].columns[0], { stack: [{ text: `Plan de alimentación · ${name}`, style: 'eyebrow', color: dayScheme(dt).ink }, n[0].columns[0].stack[1]] }), n[0].columns[1]] }), ...n.slice(1)]; })), { pageOrientation: 'landscape' }); },
+      fallback: () => deliverDoc({ body: days.map((dt, i) => `<div class="pf-page${i ? ' pd-break' : ''}">${porSheet(a, dt)}</div>`).join(''), title, fname: `${base}.html`, what: 'Plan de alimentación descargado', fail: 'No se pudo descargar el plan de alimentación.' }) });
+  }
+  // Fila de la pestaña: qué tipos de día se imprimen, la vista previa y la descarga directa.
+  function porPrintRow(a) {
+    const ds = porDays(a), on = docPorDays(a), cur = activeDay(a), k = `por:${(on.includes(cur) ? cur : on[0] || ds[0] || cur).id}`, dl = MODE === 'sync';
+    return `<div class="row mt16 ex-print no-print pp-print"><span class="small">Se imprime en «Descargar planificación»:</span>
+      ${a.dayTypes.map((dt) => { const has = ds.includes(dt), o = on.includes(dt); return has ? `<label class="chip${o ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="por:${esc(dt.id)}" ${o ? 'checked' : ''}><span class="box"></span><span class="color-dot" style="background:${dcol(dt.color)}"></span>${esc(dt.name)}</label>` : `<span class="chip off pp-nop" title="Aún no tiene porciones: no sale en el documento"><span class="color-dot" style="background:${dcol(dt.color)}"></span>${esc(dt.name)} · sin porciones</span>`; }).join('')}
+      ${ds.length ? `<a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="${esc(k)}">${ic('eye', 14)} Ver en la vista previa</a>
+      ${!dl || cdownloads ? `<button class="btn sm" data-action="printPor" ${on.length && !T.pdfBusy ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 14)} ${T.pdfBusy ? 'Generando PDF…' : 'Descargar PDF'}</button>` : ''}` : ''}</div>`;
   }
   function ppAdequacy(a) {
     const cur = activeDay(a), wp = weekPlan(a), ms = menuStageOf(a), cs = currentStage(a);
@@ -7008,7 +7067,7 @@
     const a = A(), dl = MODE === 'sync', parts = docParts(a), nOn = parts.filter(([k]) => docOn(a, k)).length;
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
-    const partIc = (k) => { if (k.startsWith('min:')) { const dt = a.dayTypes.find((x) => `min:${x.id}` === k); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
+    const partIc = (k) => { if (/^(min|por):/.test(k)) { const dt = a.dayTypes.find((x) => x.id === k.slice(4)); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
       return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
@@ -7042,7 +7101,7 @@
         </div>
       </div>
     </section>
-    <div class="callout small mn-info no-print">Vista previa hoja por hoja, <b>del mismo tamaño que el PDF</b>: cada hoja mide A4 (vertical u horizontal), todas a la misma escala, con la letra, los márgenes y el pie de página del PDF. Lo que no cabe en una hoja sigue en la siguiente y cada hoja lleva su número. Las minutas van en hojas horizontales, una por tipo de día; solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>, con la hoja de cada apartado; al pie de cada hoja, «Volver al índice» regresa a él.</div>
+    <div class="callout small mn-info no-print">Vista previa hoja por hoja, <b>del mismo tamaño que el PDF</b>: cada hoja mide A4 (vertical u horizontal), todas a la misma escala, con la letra, los márgenes y el pie de página del PDF. Lo que no cabe en una hoja sigue en la siguiente y cada hoja lleva su número. ${porDays(a).length ? 'El Plan de alimentación va en hojas horizontales, una por cada tipo de día con porciones. ' : ''}Las minutas van en hojas horizontales, una por tipo de día; solo entran las opciones que tienen alimentos. La primera hoja lleva la portada y el <b>índice</b>, con la hoja de cada apartado; al pie de cada hoja, «Volver al índice» regresa a él.</div>
     <div class="mn-stage"><div class="mn-sheets" id="minuta-preview" role="document" aria-label="Vista previa de la planificación">${planDocBody(a, (v) => imgSrc(v), true)}</div></div>`;
   }
 
@@ -7071,7 +7130,8 @@
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f;white-space:nowrap}.ix-d-g tr.ix-d-kh td{background:#f6f6f4;font-size:10px;color:#333;padding:3.33px 8px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-g tr.ix-d-ft td{font-size:9.33px;color:#555;line-height:1.3;text-align:left;padding:5.33px 8px}.ix-d-kb{display:inline-flex;align-items:flex-end;gap:1.33px;height:9.33px;margin-right:5.33px;vertical-align:-1px}.ix-d-kb i{width:3.47px;background:#c9c9c4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-kb i:nth-child(1){height:4px}.ix-d-kb i:nth-child(2){height:6.67px}.ix-d-kb i:nth-child(3){height:9.33px}.ix-d-kb.l1 i:nth-child(-n+1),.ix-d-kb.l2 i:nth-child(-n+2),.ix-d-kb.l3 i{background:#333}.ix-d-mk{font-size:8.67px;font-weight:700;color:#555;margin-left:1px}.ix-d-kn{display:block;font-size:9.33px;color:#666}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
+    #pd-sec-por,.pf-page{page:pf}.pf{color:#111}.pf-t{width:100%;border-collapse:collapse;table-layout:auto;font-size:13.33px;line-height:1.35}.pf-t th,.pf-t td{padding:6.67px 5.33px;border:.67px solid #e1e1dc;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pf-t th{background:#f1f1ef;color:#5f5f5f;font-size:11.33px;font-weight:700}.pf-t .pf-m{text-align:left;font-weight:700}.pf-t .pf-h{width:42.67px;text-align:left;color:#555;white-space:nowrap}.pf-t td.pf-c{color:#bbb;font-weight:700}.pf-t .pf-k{width:45.33px;white-space:nowrap;text-align:right;font-weight:700}.pf-t .pf-x{width:104px;text-align:right;white-space:nowrap}.pf-t .pf-tot td{border-top:1.33px solid #999}.pf-t .pf-tot td:not(.pf-c){background:#f1f1ef;font-weight:700}.pf-note{margin:8px 0 0;font-size:11.33px;line-height:1.35;color:#444}.pf-leg{margin-top:16px;break-inside:avoid;font-size:11.33px;line-height:1.35}.pf-leg>b{display:block;font-size:12.67px;margin-bottom:6.67px}.pf-leg ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5.33px 10.67px}.pf-leg li{display:flex;gap:8px;align-items:center}.pf-chip{flex:none;min-width:34.67px;padding:2px 2.67px;text-align:center;font-size:10px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f;white-space:nowrap}.ix-d-g tr.ix-d-kh td{background:#f6f6f4;font-size:10px;color:#333;padding:3.33px 8px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-g tr.ix-d-ft td{white-space:normal;font-size:9.33px;color:#555;line-height:1.3;text-align:left;padding:5.33px 8px}.ix-d-kb{display:inline-flex;align-items:flex-end;gap:1.33px;height:9.33px;margin-right:5.33px;vertical-align:-1px}.ix-d-kb i{width:3.47px;background:#c9c9c4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-kb i:nth-child(1){height:4px}.ix-d-kb i:nth-child(2){height:6.67px}.ix-d-kb i:nth-child(3){height:9.33px}.ix-d-kb.l1 i:nth-child(-n+1),.ix-d-kb.l2 i:nth-child(-n+2),.ix-d-kb.l3 i{background:#333}.ix-d-mk{font-size:8.67px;font-weight:700;color:#555;margin-left:1px}.ix-d-kn{display:block;font-size:9.33px;color:#666}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
     .pm-opt.is-cur{background:var(--pm-soft2,#eeeeec);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
     .pm-opt{break-inside:avoid;margin:0 0 14px;padding:10px 12px 12px;border:1.5px solid var(--pm-c,#d4d4d0);border-left-width:5px;border-radius:8px;background:var(--pm-soft,#fafafa);-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt h3{font-size:12.5px;margin-bottom:6px}
     .pm-opt img{max-height:180px;max-width:280px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
@@ -7129,7 +7189,7 @@
     .shop-t tr{break-inside:avoid;page-break-inside:avoid}.shs-also{font-size:9.5px;color:#777;margin-top:1px}
     .shop-note{font-size:10px;color:#666;margin-top:10px}
     .shop-box{display:inline-block;width:12px;height:12px;border:1.3px solid #8a8a86;border-radius:3px;vertical-align:-2px}`;
-  const MINUTA_CSS = `body{margin:24px;${MINUTA_BASE}}
+  const MINUTA_CSS = `@page pf{size:A4 landscape}body{margin:24px;${MINUTA_BASE}}
     ${MINUTA_RULES}`;
   // Vista previa dentro de la app: las mismas reglas del archivo, limitadas a la hoja .mn-paper para que no afecten al resto.
   (() => {
@@ -7303,7 +7363,7 @@
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -7312,13 +7372,15 @@
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : [[k, l]]));
   }
+  // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
+  const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
   const docMinDays = (a) => a.dayTypes.filter((dt) => docOn(a, `min:${dt.id}`));
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -7386,8 +7448,9 @@
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
     const secs = docSecs(a), num = (k) => (secs.find((x) => x.key === k) || {}).n;
     // Índice: los apartados que se imprimen y, dentro de la minuta, cada tipo de día.
-    const tocItems = secs.flatMap((x) => [{ k: x.key === 'min' ? `min:${(docMinDays(a)[0] || {}).id}` : x.key, id: `pd-sec-${x.key}`, n: x.n, label: x.title }]
-      .concat(x.key === 'min' ? docMinDays(a).map((dt) => ({ k: `min:${dt.id}`, id: `pd-min-${dt.id}`, sub: true, label: `Minuta · ${dt.name}` })) : []));
+    const subs = { min: docMinDays(a), por: docPorDays(a) }, subL = { min: 'Minuta', por: 'Plan de alimentación' };
+    const tocItems = secs.flatMap((x) => [{ k: subs[x.key] ? `${x.key}:${(subs[x.key][0] || {}).id}` : x.key, id: `pd-sec-${x.key}`, n: x.n, label: x.title }]
+      .concat((subs[x.key] || []).map((dt) => ({ k: `${x.key}:${dt.id}`, id: `pd-${x.key}-${dt.id}`, sub: true, label: `${subL[x.key]} · ${dt.name}` }))));
     const tocHtml = (link) => `<nav class="pd-toc" id="pd-indice" aria-label="Índice"><h2 class="pd-toc-h">Índice</h2><p class="pd-toc-note">${sheets ? 'En el PDF, cada línea lleva el número de su hoja y te lleva a ella. Al pie de cada hoja, «Volver al índice» te trae de vuelta aquí.' : 'Toca un apartado para ir a él; «Volver al índice» te trae de vuelta aquí.'}</p>
       <ol>${tocItems.map((e) => `<li${e.sub ? ' class="sub"' : ''}>${link(e, `${e.sub ? '' : `<span class="pd-toc-n">${e.n}</span>`}<span>${esc(e.label)}</span>`)}</li>`).join('')}</ol></nav>`;
     if (sheets) {
@@ -7397,13 +7460,15 @@
       const N = (k) => num(k) || '–';
       const pick = (k, label) => { const on = docOn(a, k);
         return `<label class="mn-pick no-print${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="${esc(k)}" ${on ? 'checked' : ''} aria-label="Imprimir ${esc(label)}"><span class="box" aria-hidden="true"></span><b>${on ? 'Se imprime' : 'No se imprime'}</b><span class="mn-pick-l">${esc(label)}</span></label>`; };
-      const part = (k, label, inner) => `<div class="mn-part${docOn(a, k) ? '' : ' is-off'}${k.startsWith('min:') ? ' is-land' : ''}" data-part="${esc(k)}">${pick(k, label)}${inner}</div>`;
+      const part = (k, label, inner) => `<div class="mn-part${docOn(a, k) ? '' : ' is-off'}${/^(min|por):/.test(k) ? ' is-land' : ''}" data-part="${esc(k)}">${pick(k, label)}${inner}</div>`;
       // Cada hoja mide lo mismo que en el PDF (A4 a 96 ppp: 794 × 1123 px vertical, 1123 × 794 horizontal) con sus márgenes y
       // su pie; todas a la misma escala (--ps). Lo que no cabe pasa a otra hoja igual (paginatePreview).
       const foot = `<div class="pg-foot"><span class="pg-ft">Planificación nutricional · ${esc(a.q.nombre || 'Atleta')}</span><button type="button" class="pg-back" data-action="docJump" data-k="indice">Volver al índice</button><span class="pg-n"></span></div>`;
       const frame = (html, land = false) => `<div class="mn-sheet pg-wrap ${land ? 'pg-l' : 'pg-p'}"><div class="mn-paper pg${land ? ' mn-land' : ''}"><div class="pg-body">${html}</div>${foot}</div></div>`;
       const sheet = (k, html) => frame(html);
       const front = `<div class="mn-part mn-front" data-part="indice">${frame(`${cover}${secs.length ? tocHtml((e, inner) => `<button type="button" data-action="docJump" data-k="${esc(e.k)}">${inner}<span class="pd-toc-pg" data-k="${esc(e.k)}"></span></button>`) : ''}`)}</div>`;
+      const porAll = porDays(a), porHead = docPorDays(a)[0] || porAll[0];
+      const por = porAll.map((dt) => part(`por:${dt.id}`, `Plan de alimentación · ${dt.name}`, frame(porSheet(a, dt, dt === porHead ? `<div class="pd-sec-title"><span>${N('por')}</span>Plan de alimentación</div>` : ''), true))).join('');
       const minHead = (docMinDays(a)[0] || a.dayTypes[0] || {}).id;
       const land = a.dayTypes.map((dt) => {
         const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
@@ -7414,7 +7479,7 @@
       }).join('');
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
-        + land
+        + por + land
         + part('fibra', 'Fibra diaria', sheet('fibra', sec(N('fibra'), 'Fibra diaria', fibraHtml, false)))
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
@@ -7422,7 +7487,8 @@
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
-    const html = { planif, cal: calHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
+    const porHtml = docPorDays(a).map((dt, i) => `<div class="pf-page${i ? ' pd-break' : ''}" id="pd-por-${esc(dt.id)}">${porSheet(a, dt)}</div>`).join('');
+    const html = { planif, cal: calHtml, por: porHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
@@ -7484,7 +7550,7 @@
   // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
   const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
-  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec';
+  const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec,.pf';
   const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-irow,.ix-d-sos';
   let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
   // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
@@ -7902,7 +7968,7 @@
     // Primera hoja: portada e índice. Cada línea del índice lleva a su apartado (y, en la minuta, a cada tipo de día),
     // con el número de hoja; al pie de cada hoja, «Volver al índice» regresa aquí.
     const toc = secs.flatMap((x) => [{ id: `sec-${x.key}`, n: x.n, label: x.title }]
-      .concat(x.key === 'min' ? minDays.map((dt) => ({ id: `min-${dt.id}`, sub: true, label: `Minuta · ${dt.name}` })) : []));
+      .concat(x.key === 'min' ? minDays.map((dt) => ({ id: `min-${dt.id}`, sub: true, label: `Minuta · ${dt.name}` })) : x.key === 'por' ? docPorDays(a).map((dt) => ({ id: `por-${dt.id}`, sub: true, label: `Plan de alimentación · ${dt.name}` })) : []));
     const tocNodes = [
       { text: 'Índice', id: 'indice', style: 'h2', margin: [0, 26, 0, 3] },
       { text: 'Toca un apartado para ir a él. Al pie de cada hoja, «Volver al índice» te trae de vuelta aquí.', fontSize: 8.5, color: '#666', margin: [0, 0, 0, 10] },
@@ -7912,10 +7978,12 @@
           { pageReference: e.id, alignment: 'right', color: '#555' }]) },
         layout: { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => '#e3e3e3', paddingLeft: () => 2, paddingRight: () => 2, paddingTop: () => 7, paddingBottom: () => 7 }, fontSize: 11 },
     ];
-    // Cada apartado parte en hoja nueva: horizontal la minuta, vertical los demás.
+    // Plan de alimentación (Población general): una hoja horizontal por tipo de día; la primera comparte hoja con el título.
+    const por = docPorDays(a).flatMap((dt, i) => { const n = porPdfNodes(a, dt, kit, `por-${dt.id}`); if (i) { n[0].pageBreak = 'before'; n[0].pageOrientation = 'landscape'; } return n; });
+    // Cada apartado parte en hoja nueva: horizontales el Plan de alimentación y la minuta, verticales los demás.
     // Fibra diaria: hoja en blanco por ahora (solo el título del apartado).
-    const nodes = { planif, cal: calPdf, min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
-    secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
+    const nodes = { planif, cal: calPdf, por, min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' || x.key === 'por' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
   // Genera un PDF y lo entrega. Si no se puede generar (sin conexión o generador bloqueado), entrega la versión HTML con fallback().
@@ -8518,6 +8586,7 @@
       const tr = document.querySelector(`.shop-row[data-shop="${CSS.escape(k)}"]`);
       if (tr) { tr.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); tr.classList.add('mv-flash'); const b = tr.querySelector('[data-action="shopDel"]'); if (b) b.focus({ preventScroll: true }); }
     },
+    printPor() { printPor(); },
     printShop() { const a = A(); deliverDoc({ body: shopSheet(a), title: `Lista de compras · ${a.q.nombre || ''}`, fname: `lista-de-compras-${slug(a.q.nombre || 'atleta')}.html`, what: 'Lista de compras descargada', fail: 'No se pudo preparar la lista de compras.' }); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
