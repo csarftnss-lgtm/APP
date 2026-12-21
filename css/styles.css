@@ -2868,6 +2868,13 @@ label.mn-opt:hover { border-color: var(--border-2); }
 .fg-chip .gx-chip { margin: -2px 0; }
 .food-pg .grp-row .gx-chip { margin-right: 4px; vertical-align: 1px; }
 .food-pg .f-ex { min-width: 84px; }
+.food-pg .f-k { min-width: 96px; }
+.food-pg .f-mk { min-width: 104px; }
+.food-pg .f-n { min-width: 60px; }
+.f-mk2 { display: grid; grid-template-columns: 1fr 1fr; }
+.fk-chips { align-items: center; margin-top: -4px; }
+.fk-chips .ix-kb { height: 10px; vertical-align: -1px; }
+.fk-chips .ix-kb i:nth-child(1) { height: 4px; } .fk-chips .ix-kb i:nth-child(2) { height: 7px; } .fk-chips .ix-kb i:nth-child(3) { height: 10px; }
 /* Menú diario: alimento, cantidad, medida casera y porciones con su grupo */
 .pgf-t td { vertical-align: middle; }
 .pgf-t .c-food { min-width: 230px; }
@@ -2926,7 +2933,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .ix-step .n { font-size: 30px; font-weight: 700; color: var(--accent-text); line-height: 1; }
 .ix-ex { display: flex; align-items: center; justify-content: center; gap: 12px 40px; margin-top: 12px; font-weight: 600; flex-wrap: wrap; text-align: center; }
 .ix-ex .or { color: var(--muted); font-size: 12px; letter-spacing: .1em; font-weight: 500; }
-.ix-meas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; text-align: center; }
+.ix-meas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 8px; margin-top: 12px; text-align: center; }
 .ix-meas b { display: block; margin-top: 6px; }
 .ix-meas span { color: var(--text-2); font-size: 13px; }
 .ix-meas svg { width: 34px; height: 34px; color: var(--text); }
@@ -2940,6 +2947,21 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .ix-r { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; border-top: 1px solid var(--border); font-size: 13.5px; }
 .ix-gh + .ix-r { border-top: 0; }
 .ix-r span:last-child { color: var(--text-2); text-align: right; white-space: nowrap; }
+.ix-r span:first-child { min-width: 0; }
+/* Datos del manual UDD: bloques por potasio (frutas y verduras), marcas de fibra y sodio, y notas bajo la tabla. */
+.ix-kh { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; padding: 6px 14px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--gh) 12%, var(--surface-2)); font-size: 12.5px; }
+.ix-gh + .ix-kh { border-top: 0; }
+.ix-kh b { font-weight: 600; }
+.ix-kh span:last-child { color: var(--muted); }
+.ix-kb { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
+.ix-kb i { width: 3.5px; border-radius: 1px; background: color-mix(in srgb, var(--text) 24%, transparent); }
+.ix-kb i:nth-child(1) { height: 5px; } .ix-kb i:nth-child(2) { height: 8.5px; } .ix-kb i:nth-child(3) { height: 12px; }
+.ix-kb.l1 i:nth-child(-n+1), .ix-kb.l2 i:nth-child(-n+2), .ix-kb.l3 i { background: var(--text); }
+.ix-mk { display: inline-block; margin-left: 2px; padding: 0 4px; border: 1px solid var(--border-2); border-radius: 4px; font-size: 10.5px; font-weight: 700; line-height: 15px; color: var(--text-2); vertical-align: 1px; cursor: help; }
+.ix-kn { display: block; color: var(--muted); font-size: 12px; }
+.ix-ft { border-top: 1px solid var(--border); padding: 8px 14px; color: var(--text-2); font-size: 12.5px; line-height: 1.45; background: var(--surface-2); }
+.ix-ft p { margin: 0; }
+.ix-ft p + p { margin-top: 4px; }
 .ix-rec { margin-top: 18px; border: 1px solid var(--border-2); border-radius: 12px; padding: 16px; }
 .ix-rec-h { display: flex; align-items: center; gap: 6px 10px; margin-bottom: 12px; flex-wrap: wrap; }
 .ix-rec-h h3 { margin: 0; font-size: 17px; }
