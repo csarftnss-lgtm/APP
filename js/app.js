@@ -63,6 +63,7 @@
     clip: '<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/>',
     calc: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h8"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>',
     menu: '<path d="M3 11h18M5 11a7 7 0 0 1 14 0M4 15h16l-1 4H5z"/>',
     book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     chart: '<path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/>',
@@ -254,7 +255,7 @@
   // =====================================================================
   const DB = 'prepcoach', STORE = 'kv', LS_KEY = 'prepcoach-state';
   let S = null;
-  const T = { foodQ: '', foodGrp: '', foodK: '', ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
+  const T = { foodQ: '', foodGrp: '', foodK: '', foodHist: false, ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
 
   function idb() {
     return new Promise((res, rej) => {
@@ -6972,14 +6973,23 @@
     const chips = !pg || !L.length ? '' : `<div class="chips fg-chips" role="group" aria-label="Filtrar por grupo">${chip('', 'Todos', L.length)}${PG_GROUPS().filter((g) => nG(g.id)).map((g) => chip(g.id, gChip(g.id, null, 'xs'), nG(g.id))).join('')}${nG('-') ? chip('-', 'Sin grupo', nG('-')) : ''}</div>`;
     const kL = L.filter((f) => isKG(f) && inG(f)), nK = (k) => kL.filter((f) => (k === '-' ? !ixKOf(f) : ixKOf(f) === k)).length;
     const kChip = (v, label, n) => `<button type="button" class="chip fg-chip ${fk === v ? 'on' : ''}" data-action="foodK" data-v="${v}" aria-pressed="${fk === v}">${label} <span class="fg-n">${n}</span></button>`;
+    // Población general: alimentos de la biblioteca que quedaron en otro grupo (p. ej., cambiados sin querer).
+    const off = pg ? pgGrpOff() : [];
+    const offBox = !off.length ? '' : `<div class="callout warn grp-off" role="status">
+        <b>${off.length === 1 ? '1 alimento de la biblioteca está en otro grupo' : `${off.length} alimentos de la biblioteca están en otro grupo`}.</b> Si lo cambiaste sin querer, vuelve a dejarlo en su grupo; si fue a propósito, déjalo así.
+        <ul class="go-list">${off.map(({ f, g }) => { const c = pgCode(f.grp);
+          return `<li><span class="go-n">«${esc(f.name)}»</span><span class="go-g">ahora en ${c ? gChip(c, null, 'xs') : '<b>Sin grupo</b>'} · en la biblioteca: ${gChip(g.id, null, 'xs')} <span class="muted">${esc(g.name)}</span></span>
+            <span class="go-b"><button class="btn xs primary" data-action="foodGrpBack" data-id="${esc(f.id)}">Volver a ${g.id}</button><button class="btn xs ghost" data-action="foodGrpKeep" data-id="${esc(f.id)}">Dejarlo en ${c || 'Sin grupo'}</button></span></li>`; }).join('')}</ul>
+      </div>`;
     const kChips = !kOn || !kL.length ? '' : `<div class="chips fg-chips fk-chips" role="group" aria-label="Filtrar frutas y verduras por potasio"><span class="small muted">Potasio (frutas y verduras):</span>${kChip('', 'Todos', kL.length)}${['b', 'm', 'a'].map((k) => kChip(k, `${ixKBars(k)} ${IX_KL[k].replace(' en potasio', '')}`, nK(k))).join('')}${nK('-') ? kChip('-', 'Sin clasificar', nK('-')) : ''}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
       <span class="muted small">${list.length} de ${L.length} alimentos · valores por porción de intercambio</span><span class="spacer"></span>
+      <span class="undo-ctl">${undoCtl()}</span>
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
-    ${draft}
+    ${offBox}<div class="food-hist-w">${foodHistHtml()}</div>${draft}
     ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo. «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) y salen en la pestaña. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
     ${chips}${kChips}
     ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th><th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th><th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th>${pg ? '<th class="num">Lípidos (g)</th><th class="num">Carbohidratos (g)</th>' : '<th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th>'}<th class="num" title="4·P + 4·C + 9·${pg ? 'L' : 'G'}">Kcal calc.</th><th></th></tr></thead>
@@ -9190,6 +9200,32 @@
     cancelFood() { T.foodDraft = null; render(); },
     foodGrp(el) { T.foodGrp = el.dataset.v || ''; render(); },
     foodK(el) { T.foodK = el.dataset.v || ''; render(); },
+    // Deshacer: el último cambio de esta base (en este equipo) o uno de la lista «Últimos cambios».
+    foodUndo() { const b = undoBase(), e = [...UNDO].reverse().find((x) => x.b === b); if (e) undoRun(e); else toast('No hay cambios para deshacer en esta base.'); },
+    foodUndoOne(el) { const e = UNDO.find((x) => `${x.t}-${x.id}` === el.dataset.k); if (e) undoRun(e); },
+    foodHist() { T.foodHist = !T.foodHist; render(); if (T.foodHist) setTimeout(() => $('.food-hist')?.scrollIntoView({ block: 'nearest' }), 0); },
+    foodHistClear() {
+      const b = undoBase();
+      confirmModal('Vaciar la lista de cambios', 'Se borra la lista de últimos cambios de esta base en este equipo, y ya no se podrán deshacer. Los alimentos no cambian.', () => {
+        UNDO = UNDO.filter((x) => x.b !== b); undoSave(); UL = null; closeModal(); render();
+      }, 'Vaciar lista');
+    },
+    // Alimento de la biblioteca en otro grupo: volver a su grupo (con sus kcal y macros, si tenía los del grupo en que quedó) o dejarlo.
+    foodGrpBack(el) {
+      const x = pgGrpOff().find((o) => o.f.id === el.dataset.id); if (!x) return;
+      const { f, g } = x, before = ucp(f), o = pgGrp(f.grp), K = ['kcal', 'p', 'c', 'g'];
+      const mac = o ? K.every((k) => +f[k] === +o[k]) : K.every((k) => !+f[k]);
+      if (mac) K.forEach((k) => { f[k] = g[k]; });
+      f.grp = g.id; delete f.grpKeep;
+      undoPush(undoEditOf('pg', f, before)); foodFlash(f.id); commit();
+      toast(`«${f.name}» volvió a ${g.id} (${g.name})${mac ? `, con los valores de 1 porción del grupo (${fmt(g.kcal)} kcal)` : ''}.`);
+    },
+    foodGrpKeep(el) {
+      const x = pgGrpOff().find((o) => o.f.id === el.dataset.id); if (!x) return;
+      const before = ucp(x.f), c = pgCode(x.f.grp); x.f.grpKeep = c || '-';
+      undoPush(undoEditOf('pg', x.f, before)); commit();
+      toast(`«${x.f.name}» queda en ${c || 'Sin grupo'}. No se volverá a avisar mientras siga ahí.`);
+    },
     saveFood() {
       const d = T.foodDraft; if (!d) return;
       const name = String(d.name || '').trim();
@@ -9202,7 +9238,8 @@
       if (gr) { f.grp = gr.id; if (['kcal', 'p', 'c', 'g'].every((k) => d[k] == null)) Object.assign(f, { kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g }); }
       if (PGX() && d.uni === 'ml') f.uni = 'ml';
       // Se agrega a la base y se muestra en su lugar alfabético (con la búsqueda limpia), resaltado unos segundos.
-      FOODS().push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id; commit();
+      FOODS().push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id;
+      undoPush({ kind: 'new', b: undoBase(), id: f.id, name, to: ucp(f), t: Date.now() }); commit();
       toast(`«${name}» se guardó en la base de alimentos.`);
       setTimeout(() => {
         const row = $(`[data-bind="${FOODS_P()}.${FOODS().indexOf(f)}.name"]`)?.closest('tr');
@@ -9212,8 +9249,12 @@
     },
     delFood(el) {
       const L = FOODS(), f = L.find((x) => x.id === el.dataset.id); if (!f) return;
-      const used = PEOPLE().some((a) => a.dayTypes.some((d) => d.meals.some((m) => m.options.some((o) => optAllLines(o).some((l) => l.foodId === f.id)))));
-      confirmModal('Eliminar alimento', `Se eliminará <b>${esc(f.name)}</b> de la base.${used ? ' <br><br><span style="color:var(--warn)">Está en uso en algún menú: esas líneas quedarán sin datos.</span>' : ''}`, () => { const i = L.indexOf(f); if (i >= 0) L.splice(i, 1); closeModal(); commit(); });
+      const used = foodUsed(f.id);
+      confirmModal('Eliminar alimento', `Se eliminará <b>${esc(f.name)}</b> de la base.${used ? ' <br><br><span style="color:var(--warn)">Está en uso en algún menú: esas líneas quedarán sin datos.</span>' : ''} Si fue un error, lo recuperas con «Deshacer».`, () => {
+        const i = L.indexOf(f);
+        if (i >= 0) { undoPush({ kind: 'del', b: undoBase(), id: f.id, name: f.name, from: ucp(f), i, t: Date.now() }); L.splice(i, 1); }
+        closeModal(); commit();
+      });
     },
 
     // Apariencia: el cambio se aplica al momento y el diálogo se actualiza en el sitio.
@@ -9244,7 +9285,9 @@
       if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') return; // se maneja en change
       // Campos de una sola línea que se muestran en varias (nombre de la comida): sin saltos de línea.
       if (el.hasAttribute('data-oneline') && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
-      readBound(el); if (el.dataset.bind[0] !== '#') save();
+      const fr = foodRef(el.dataset.bind); // Base de alimentos: el cambio queda en la lista para deshacer
+      if (fr) undoTyping(el, fr, () => readBound(el)); else readBound(el);
+      if (el.dataset.bind[0] !== '#') save();
       if (el.classList.contains('shop-in')) shopSync(el);
       if (el.dataset.bind.startsWith('#foodDraft.')) el.classList.remove('invalid');
       if (el.hasAttribute('data-live')) scheduleRender();
@@ -9310,8 +9353,10 @@
     }
     if (el.dataset.bind && (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio' || el.type === 'date')) {
       // Un campo transitorio (#…, como la revisión de un documento importado) no cambia los datos: no se guarda.
+      const fr = foodRef(el.dataset.bind), before = fr && ucp(fr.f); // Base de alimentos: para deshacer
       if (el.dataset.fgrp) pgGrpSwap(el);
-      readBound(el); if (el.dataset.bind[0] !== '#') save(); render();
+      readBound(el); if (fr) undoPush(undoEditOf(fr.b, fr.f, before));
+      if (el.dataset.bind[0] !== '#') save(); render();
     } else if (el.dataset.bind && el.hasAttribute('data-rr')) {
       // Campo que se muestra en otros lugares (nombre de un día del peak week): se redibuja al salir, un instante después para no
       // interferir con un clic en curso.
@@ -9331,6 +9376,8 @@
     }
   });
   document.addEventListener('focusin', (ev) => { const el = ev.target; if (el.dataset && el.dataset.food) ddOpen(el); });
+  // Al salir de un campo de la Base de alimentos, lo escrito ahí queda como un solo cambio (volver a entrar abre otro).
+  document.addEventListener('focusout', (ev) => { if (UL && UL.el === ev.target) UL = null; });
   document.addEventListener('focusout', (ev) => {
     if (!ev.target.dataset || !ev.target.dataset.food) return;
     setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.food === FD.key)) ddClose(); }, 0);
@@ -9561,6 +9608,134 @@
     const f = getP(el.dataset.fgrp), o = pgGrp(f && f.grp), n = pgGrp(el.value); if (!f || !n || n === o) return;
     const K = ['kcal', 'p', 'c', 'g'];
     if (o ? K.every((k) => +f[k] === +o[k]) : K.every((k) => !+f[k])) { K.forEach((k) => { f[k] = n[k]; }); toast(`«${f.name}» quedó con los valores de 1 porción de ${n.id} (${fmt(n.kcal)} kcal).`); }
+  }
+  // Alimentos de la biblioteca de Población general que están en otro grupo que el de la biblioteca (pedido del usuario: cambió
+  // uno sin querer y no sabía cuál). No se avisa de uno que el coach dejó a propósito en ese grupo (f.grpKeep = el grupo elegido).
+  function pgGrpOff() {
+    const lib = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((x) => lib.set(x[0], g)));
+    return (S.pg.foods || []).filter((f) => isPlain(f) && lib.has(f.id) && pgCode(f.grp) !== lib.get(f.id).id && f.grpKeep !== (pgCode(f.grp) || '-'))
+      .map((f) => ({ f, g: lib.get(f.id) }));
+  }
+
+  // ---------------- Deshacer en la Base de alimentos ----------------
+  // Pedido del usuario: un botón para volver atrás un cambio hecho por error. Cada cambio de la tabla (un campo; el grupo con sus
+  // kcal y macros; un alimento nuevo o eliminado; volver a su grupo) queda en una lista de este equipo, los últimos UNDO_MAX, en
+  // localStorage prepcoach-undo (clave nueva; no va a la nube). Cada entrada guarda el alimento antes y después (copias). Se
+  // deshace del último al primero o uno en particular, y solo si el alimento sigue como quedó: si cambió después (aquí o en otro
+  // equipo), se avisa y no se toca.
+  const UNDO_KEY = 'prepcoach-undo', UNDO_MAX = 40;
+  let UNDO = (() => { try { const x = JSON.parse(lsGet(UNDO_KEY) || 'null'); return Array.isArray(x && x.items) ? x.items.filter(isPlain) : []; } catch { return []; } })();
+  let UL = null; // campo de texto en edición: lo escrito en él va en una sola entrada
+  const undoSave = () => { if (UNDO.length > UNDO_MAX) UNDO = UNDO.slice(-UNDO_MAX); lsSet(UNDO_KEY, JSON.stringify({ v: 1, items: UNDO })); };
+  const ucp = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+  const ujs = (v) => JSON.stringify(v ?? null);
+  const undoBase = () => (FOODS_P() === '@pg.foods' ? 'pg' : 'ath');
+  const undoFoods = (b) => (b === 'pg' ? (S.pg && S.pg.foods) || [] : S.foods || []);
+  // El alimento de un campo de la tabla (@foods.3.kcal o @pg.foods.3.grp).
+  function foodRef(path) {
+    const m = /^@(pg\.)?foods\.(\d+)\.\w+$/.exec(path || ''); if (!m) return null;
+    const b = m[1] ? 'pg' : 'ath', f = undoFoods(b)[+m[2]];
+    return isPlain(f) && f.id ? { b, f } : null;
+  }
+  const undoKeys = (e) => [...new Set([...Object.keys(e.from || {}), ...Object.keys(e.to || {})])].filter((k) => ujs(e.from[k]) !== ujs(e.to[k]));
+  function undoEditOf(b, f, before) {
+    const e = { kind: 'edit', b, id: f.id, name: f.name || before.name || '', from: ucp(before), to: ucp(f), t: Date.now() };
+    return undoKeys(e).length ? e : null;
+  }
+  function undoPush(e) { if (e) { UNDO.push(e); undoSave(); } }
+  // Escribir en un campo de texto de la tabla: una entrada por campo mientras se escribe (se reemplaza en cada tecla).
+  function undoTyping(el, fr, apply) {
+    if (!UL || UL.el !== el || UL.id !== fr.f.id) UL = { el, b: fr.b, id: fr.f.id, before: ucp(fr.f), e: null };
+    apply();
+    if (UL.e) { const j = UNDO.indexOf(UL.e); if (j >= 0) UNDO.splice(j, 1); }
+    UL.e = undoEditOf(UL.b, fr.f, UL.before); if (UL.e) UNDO.push(UL.e); undoSave(); undoRefresh();
+  }
+  const U_LBL = (pg) => ({ name: 'nombre', grp: 'grupo', porcion: pg ? 'medida casera' : 'porción', gpp: pg ? 'porción' : 'g por porción', uni: 'unidad', ex: 'pestaña',
+    pot: 'potasio', fib: 'fibra', sod: 'sodio', potN: 'nota de potasio', kcal: 'kcal', p: 'proteína', c: 'carbohidratos', g: pg ? 'lípidos' : 'grasa', grpKeep: 'aviso de grupo' });
+  function undoVal(k, v) {
+    if (v == null || v === '') return k === 'uni' ? 'g' : '—';
+    if (k === 'ex') return (EX_TAB.find((x) => x[0] === v) || [, v])[1];
+    if (k === 'pot') return { b: 'Baja', m: 'Moderada', a: 'Alta' }[v] || v;
+    if (k === 'sod') return '$';
+    if (k === 'grp' || k === 'grpKeep') return pgCode(v) || String(v);
+    return typeof v === 'number' ? fmt(v, v % 1 ? 1 : 0) : `«${String(v).length > 28 ? String(v).slice(0, 27) + '…' : v}»`;
+  }
+  // Qué fue el cambio, en palabras (texto sin HTML: la vista lo escapa): «Grupo de «Plátano»: FRT → VG (con sus kcal y macros)».
+  function undoTxt(e) {
+    const nm = `«${e.name || 'alimento'}»`;
+    if (e.kind === 'new') return `Alimento nuevo ${nm}`;
+    if (e.kind === 'del') return `Alimento eliminado ${nm}`;
+    const L = U_LBL(e.b === 'pg'), ks = undoKeys(e), mac = ['kcal', 'p', 'c', 'g'];
+    if (ks.includes('grp')) return `Grupo de ${nm}: ${undoVal('grp', e.from.grp)} → ${undoVal('grp', e.to.grp)}${ks.some((k) => mac.includes(k)) ? ' (con sus kcal y macros)' : ''}`;
+    if (ks.length === 1 && ks[0] === 'grpKeep') return `${nm} se dejó en ${undoVal('grp', e.to.grpKeep)}`;
+    if (ks.includes('name')) return `Nombre: ${undoVal('name', e.from.name)} → ${undoVal('name', e.to.name)}`;
+    const shown = ks.slice(0, 2).map((k) => `${L[k] || k} ${undoVal(k, e.from[k])} → ${undoVal(k, e.to[k])}`).join(' · ');
+    return `${nm}: ${shown}${ks.length > 2 ? ` y ${ks.length - 2} más` : ''}`;
+  }
+  const foodUsed = (id) => PEOPLE().some((a) => (a.dayTypes || []).some((d) => d.meals.some((m) => m.options.some((o) => optAllLines(o).some((l) => l.foodId === id)))));
+  // Deshace una entrada. Devuelve el mensaje si no se pudo (y la entrada queda en la lista), o '' si se deshizo.
+  function undoApply(e) {
+    const L = undoFoods(e.b), i = L.findIndex((f) => isPlain(f) && f.id === e.id), f = L[i];
+    if (e.kind === 'edit') {
+      if (!f) return `«${e.name}» ya no está en la base.`;
+      const ks = undoKeys(e);
+      if (ks.some((k) => ujs(f[k]) !== ujs(e.to[k]))) return `«${f.name}» cambió después (aquí o en otro equipo), así que ese cambio no se deshizo.`;
+      ks.forEach((k) => { if (k in e.from) f[k] = ucp(e.from[k]); else delete f[k]; });
+    } else if (e.kind === 'new') {
+      if (!f) return '';
+      if (foodUsed(f.id)) return `«${f.name}» ya está en un menú: elimínalo a mano si quieres quitarlo (esas líneas quedarían sin datos).`;
+      L.splice(i, 1);
+    } else if (e.kind === 'del') {
+      if (f) return `«${f.name}» ya está en la base.`;
+      L.splice(Math.min(Math.max(+e.i || 0, 0), L.length), 0, ucp(e.from));
+    }
+    return '';
+  }
+  // Resalta en la tabla el alimento que cambió (como al guardar uno nuevo).
+  function foodFlash(id) {
+    T.foodSaved = id;
+    setTimeout(() => {
+      const L = FOODS(), row = $(`[data-bind="${FOODS_P()}.${L.findIndex((f) => f && f.id === id)}.name"]`)?.closest('tr');
+      row?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      setTimeout(() => { if (T.foodSaved === id) { T.foodSaved = null; row?.classList.remove('food-new'); } }, 4000);
+    }, 0);
+  }
+  function undoRun(e) {
+    const msg = undoApply(e); if (msg) { toast(msg); return; }
+    UNDO.splice(UNDO.indexOf(e), 1); undoSave(); UL = null;
+    const back = e.kind === 'del' ? 'volvió a la base' : e.kind === 'new' ? 'salió de la base' : 'quedó como antes';
+    if (e.kind !== 'new') foodFlash(e.id);
+    commit(); toast(`Deshecho (${undoTxt(e)}): «${e.name}» ${back}.`);
+  }
+  // Botones «Deshacer» y «Últimos cambios» de la Base de alimentos, y la lista. Se actualizan en el lugar mientras se escribe
+  // (undoRefresh), sin redibujar la tabla.
+  const undoHist = () => UNDO.filter((e) => e.b === undoBase()).reverse();
+  function undoCtl() {
+    const hist = undoHist(), last = hist[0];
+    return `<button class="btn sm" data-action="foodUndo" ${last ? `title="Deshacer: ${esc(undoTxt(last))}"` : 'disabled title="No hay cambios para deshacer"'}>${ic('undo', 14)} Deshacer</button>
+      <button class="btn sm ghost" data-action="foodHist" aria-expanded="${T.foodHist ? 'true' : 'false'}">${ic('clock', 14)} Últimos cambios${hist.length ? ` <span class="fg-n">${hist.length}</span>` : ''}</button>`;
+  }
+  function foodHistHtml() {
+    if (!T.foodHist) return '';
+    const hist = undoHist();
+    return `<div class="card food-hist">
+        <div class="card-head">${chIc('clock')}<h3>Últimos cambios</h3><span class="sub">De esta base, en este equipo · el más reciente primero</span><span class="spacer"></span>
+          ${hist.length ? '<button class="btn xs ghost" data-action="foodHistClear">Vaciar lista</button>' : ''}<button class="btn xs ghost icon" data-action="foodHist" aria-label="Cerrar los últimos cambios" title="Cerrar">${ic('x', 13)}</button></div>
+        <div class="card-body">${hist.length ? `<ol class="fh-list">${hist.slice(0, 20).map((e) => `<li><span class="fh-t">${agoTxt(e.t)}</span><span class="fh-d">${esc(undoTxt(e))}</span>
+          <button class="btn xs" data-action="foodUndoOne" data-k="${esc(`${e.t}-${e.id}`)}">${ic('undo', 12)} Deshacer</button></li>`).join('')}</ol>`
+          : '<p class="muted small" style="margin:0">Todavía no hay cambios. Cada cambio que hagas en esta tabla aparecerá aquí y lo podrás deshacer.</p>'}
+          <p class="hint" style="margin:10px 0 0">Se guardan los últimos ${UNDO_MAX} cambios de este equipo (un cambio hecho en otro equipo no aparece aquí). Solo se deshace si el alimento sigue como quedó.</p></div>
+      </div>`;
+  }
+  function undoRefresh() {
+    const c = $('.undo-ctl'); if (c) c.innerHTML = undoCtl();
+    const h = $('.food-hist-w'); if (h) h.innerHTML = foodHistHtml();
+  }
+  function agoTxt(t) {
+    const s = (Date.now() - t) / 1000, d = new Date(t), hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (s < 60) return 'hace un momento';
+    if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+    return iso(d) === todayISO() ? `hoy ${hm}` : `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${hm}`;
   }
   // Completa campos que falten en datos antiguos o importados.
   function migrate(s) {
