@@ -696,7 +696,7 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .food-pg .f-grp { min-width: 78px; }
 .food-pg .f-uni { min-width: 64px; }
 /* Plan de alimentación de Población general (Menú diario): a la izquierda, qué significa cada grupo; al centro, la tabla de
-   porciones por tiempo de comida y grupo; a la derecha, «Adecuación por tipo de día». La tabla necesita unos 811 px: con menos
+   porciones por tiempo de comida y grupo; a la derecha, «Adecuación por tipo de día». La tabla necesita unos 827 px: con menos
    ancho, la adecuación pasa bajo la lista de grupos; con menos aún, arriba de todo, y al final la lista va en columnas sobre
    la tabla, que se desplaza de lado dentro de su recuadro. */
 .pp-cq { container: ppw / inline-size; }
@@ -719,25 +719,48 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
   .pp-adq .card-body { padding-left: 12px; padding-right: 12px; }
   .pp-adq .ppa-on { padding-left: 12px; padding-right: 12px; }
 }
-@container ppw (min-width: 1325px) {
+@container ppw (min-width: 1345px) {
   .pp-wrap { grid-template-columns: 190px minmax(0, 1fr) 290px; grid-template-rows: none; grid-template-areas: "leg tab adq"; }
 }
-@container ppw (min-width: 1400px) {
+@container ppw (min-width: 1425px) {
   .pp-wrap { grid-template-columns: 240px minmax(0, 1fr) 316px; }
 }
 .pp-tw { border: 0; border-radius: 0; }
 .pp-t { min-width: 100%; }
 .pp-t th, .pp-t td { white-space: nowrap; }
-.pp-t th.pp-g { text-align: center; padding: 8px 1px 7px; min-width: 28px; }
-.pp-t th.pp-g .gx-chip { min-width: 0; padding: 3px; font-size: 10px; }
+.pp-t th.pp-g { text-align: center; padding: 8px 1px 7px; min-width: 26px; }
+.pp-t th.pp-g .gx-chip { min-width: 0; padding: 3px 2px; font-size: 10px; }
 .pp-t td.pp-c { padding: 2px 1px; border-left: 1px solid var(--border); }
-.pp-t .pp-in { text-align: center; min-width: 26px; padding: 4px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
-.pp-t .pp-in.lg { min-width: 32px; font-size: 12.5px; } /* «1,25»: que no se corte */
+.pp-t .pp-in { text-align: center; min-width: 24px; padding: 4px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pp-t .pp-in.lg { min-width: 30px; font-size: 12px; } /* «1,25»: que no se corte */
+/* AP (altos en proteína): la celda abre la lista de productos y los elegidos van bajo la comida, con su aporte. */
+.pp-t .pp-ap { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 32px; font: inherit; font-size: 13px; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer; }
+.pp-ap.empty { color: var(--placeholder); }
+.pp-ap:hover { border-color: var(--border-2); color: var(--text); }
+.pp-ap:focus-visible, .pp-apl:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pp-row:has(+ .pp-apr) td { border-bottom: 0; }
+.pp-t .pp-apr td { padding-top: 0; padding-bottom: 8px; white-space: normal; }
+.pp-apl { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; text-align: left; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 0; border-radius: 6px; padding: 2px 4px; cursor: pointer; }
+.pp-apl:hover { background: var(--surface-2); }
+.pp-api b { font-weight: 600; color: var(--text); }
+@container ppw (max-width: 1019px) { /* la tabla se desplaza de lado: los productos quedan a la vista */
+  .pp-apl { position: sticky; left: 148px; max-width: calc(100cqi - 168px); }
+}
+.ap-list { display: grid; gap: 6px; max-height: min(52vh, 520px); overflow: auto; overscroll-behavior: contain; padding: 2px; }
+.ap-i { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }
+.ap-i[hidden] { display: none; }
+.ap-i.on { border-color: rgb(var(--accent-rgb) / .55); background: var(--accent-soft); }
+.ap-n { display: grid; gap: 1px; min-width: 0; }
+.ap-q { display: flex; align-items: center; gap: 4px; }
+.ap-q .ap-in { width: 54px; text-align: center; }
+.ap-foot { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); align-items: center; }
+.ap-sum { margin-right: auto; font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .pp-in::placeholder { color: var(--placeholder); }
 .pp-t td.pp-c.on { background: color-mix(in srgb, var(--f) 12%, transparent); }
 .pp-t td.pp-c.on .pp-in { font-weight: 600; }
-.pp-t .pp-tm { position: sticky; left: 0; z-index: 2; background: var(--card-bg); min-width: 142px; padding-left: 14px; }
+.pp-t .pp-tm { position: sticky; left: 0; z-index: 2; background: var(--card-bg); min-width: 126px; padding-left: 14px; padding-right: 4px; }
 .pp-t thead .pp-tm { z-index: 4; background: var(--surface); }
+@container ppw (max-width: 1019px) { .pp-t .pp-tm { min-width: 142px; } }
 .pp-name { display: block; width: 100%; min-width: 0; font: inherit; font-weight: 600; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin-left: -7px; }
 .pp-time { display: flex; align-items: center; gap: 4px; color: var(--muted); margin-left: -7px; }
 .pp-time input { width: 78px; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; }
@@ -749,17 +772,17 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .pp-add { color: var(--accent-text); }
 .pp-t .pp-k { min-width: 48px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--border-2); }
 /* P, L y C: cada uno en su columna, con la letra sobre sus números (cifras del mismo ancho). */
-.pp-t .pp-m { min-width: 38px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pp-t .pp-m { min-width: 36px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pp-t th.pp-m { font-size: 12.5px; font-weight: 700; }
 .pp-t .pp-m0 { border-left: 1px solid var(--border); }
-.pp-t .pp-x { width: 28px; padding: 4px 2px; text-align: center; }
-.pp-t .pp-k { padding-left: 8px; padding-right: 8px; }
-.pp-t .pp-m { padding-left: 5px; padding-right: 7px; }
+.pp-t .pp-x { width: 24px; padding: 4px 1px; text-align: center; }
+.pp-t .pp-k { padding-left: 5px; padding-right: 7px; }
+.pp-t .pp-m { padding-left: 3px; padding-right: 6px; }
 .pp-x .btn { color: var(--muted); }
 .pp-x .btn:hover, .pp-x .btn:focus-visible { color: var(--bad); }
 .pp-tot td { font-weight: 600; background: var(--surface); border-bottom: 0; }
 .pp-tot td.pp-tm { background: var(--surface); }
-.pp-tot td.num:not(.pp-k):not(.pp-m) { padding-left: 1px; padding-right: 1px; text-align: center; font-size: 13px; }
+.pp-tot td.num:not(.pp-k):not(.pp-m) { padding-left: 0; padding-right: 0; text-align: center; font-size: 12.5px; }
 /* Bajo el total: requerimientos del tipo de día y adecuación, en las mismas columnas. */
 .pp-tot.pp-sub td { padding-top: 5px; padding-bottom: 5px; border-top: 1px solid var(--border); font-weight: 500; font-size: 12px; color: var(--text-2); }
 .pp-sub td.pp-k b { font-weight: 500; }
@@ -2998,6 +3021,10 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .ix-gh small { opacity: .8; font-size: 12.5px; }
 .ix-r { display: flex; justify-content: space-between; gap: 12px; padding: 7px 14px; border-top: 1px solid var(--border); font-size: 13.5px; }
 .ix-gh + .ix-r { border-top: 0; }
+.ix-own { grid-column: 1 / -1; }
+.ix-2c { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ix-2c .ix-r:nth-child(-n+2) { border-top: 0; }
+@media (max-width: 900px) { .ix-2c { grid-template-columns: minmax(0, 1fr); } .ix-2c .ix-r:nth-child(2) { border-top: 1px solid var(--border); } }
 .ix-r span:last-child { color: var(--text-2); text-align: right; white-space: nowrap; }
 .ix-r span:first-child { min-width: 0; }
 /* Datos del manual UDD: bloques por potasio (frutas y verduras), marcas de fibra y sodio, y notas bajo la tabla. */
@@ -3048,6 +3075,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
   .ix-meas { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 14px; }
   .ix-cards, .ix-sos .cols { grid-template-columns: 1fr; }
   .ix-r span:last-child { white-space: normal; }
+  .ix-own .ix-r span:last-child { white-space: nowrap; }
   .ix-pick { grid-template-columns: auto minmax(0, 1fr); }
   .ix-pick-ch { grid-column: 2; justify-content: flex-start; }
 }
