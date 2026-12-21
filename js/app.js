@@ -9653,6 +9653,7 @@
     if (pg.exLib !== 2) { if (Object.keys(v1).length) pgLibV2(pg); pg.exLib = 2; }
     pgRemap(pg);
     if (pg.exUdd !== 1) { pgLibUdd(pg); pg.exUdd = 1; }
+    pgLibPalta(pg);
     const done = isPlain(pg.exSeed2) ? pg.exSeed2 : (pg.exSeed2 = {});
     const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
     const gk = (g, n) => `${pgCode(g || '')}|${key(n)}`;
@@ -9738,6 +9739,14 @@
     ['pgx2-LMG-0', 'porcion', '2 cucharadas'], ['pgx-LE-7', 'porcion', ''], ['pgx-LE-8', 'porcion', ''], ['pgx-LE-9', 'porcion', ''], ['pgx-LE-10', 'porcion', ''],
     ['pgx2-ARL-0', 'porcion', '11 unidades'], ['pgx-ACG-10', 'porcion', '6 unidades'], ['pgx-AZ-5', 'porcion', ''],
   ];
+  // Ids de los alimentos que se usan en algún menú o receta de Población general.
+  function pgUsedFoods(pg) {
+    const used = new Set(), opt = (o) => optAllLines(o).forEach((l) => { if (l && l.foodId) used.add(l.foodId); });
+    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => (isPlain(c) && Array.isArray(c.dayTypes) ? c.dayTypes : []).forEach((dt) =>
+      (isPlain(dt) && Array.isArray(dt.meals) ? dt.meals : []).forEach((m) => (isPlain(m) && Array.isArray(m.options) ? m.options : []).forEach((o) => { if (isPlain(o)) opt(o); }))));
+    (Array.isArray(pg.recipes) ? pg.recipes : []).forEach((r) => { if (isPlain(r)) opt(r); });
+    return used;
+  }
   function pgLibUdd(pg) {
     const it = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((x) => it.set(x[0], { g, x })));
     const byId = new Map(pg.foods.filter(isPlain).map((f) => [f.id, f]));
@@ -9747,10 +9756,7 @@
       const nv = k === 'name' ? n.x[1] : k === 'gpp' ? (n.x[2] ?? null) : (n.x[3] || '');
       if (val(f, k) === old) f[k] = nv;
     });
-    const used = new Set(), opt = (o) => optAllLines(o).forEach((l) => { if (l && l.foodId) used.add(l.foodId); });
-    (Array.isArray(pg.clients) ? pg.clients : []).forEach((c) => (isPlain(c) && Array.isArray(c.dayTypes) ? c.dayTypes : []).forEach((dt) =>
-      (isPlain(dt) && Array.isArray(dt.meals) ? dt.meals : []).forEach((m) => (isPlain(m) && Array.isArray(m.options) ? m.options : []).forEach((o) => { if (isPlain(o)) opt(o); }))));
-    (Array.isArray(pg.recipes) ? pg.recipes : []).forEach((r) => { if (isPlain(r)) opt(r); });
+    const used = pgUsedFoods(pg);
     for (let i = pg.foods.length - 1; i >= 0; i--) {
       const f = pg.foods[i], n = isPlain(f) && it.get(f.id); if (!n || n.x[5] !== 'X') continue;
       const [, name, gpp, med] = n.x, same = f.name === name && (f.gpp ?? null) === (gpp ?? null) && (f.porcion || '') === (med || '') && pgCode(f.grp) === n.g.id
@@ -9759,6 +9765,22 @@
       else if (f.ex === 'L' || f.ex === 'S') f.ex = '';
     }
     pg.foods.forEach((f) => { const n = isPlain(f) && it.get(f.id); if (n && n.x[5] !== 'X') pgMarks(f, n.x); });
+  }
+  // Palta (pedido del usuario): queda solo la de AC, 1/4 de unidad = 30 g, que pasa a la lista de Intercambio de porciones. La de
+  // ARL (1/2 palta = 100 g) sale de la base; si se usa en un menú o receta, sigue ahí (así no cambian sus gramos ni su aporte),
+  // fuera de la lista, hasta que nadie la use. La de AC se ajusta una sola vez (bandera s.pg.exPalta = 1) o si la de ARL aún
+  // está en la lista: un equipo nuevo, con la bandera ya puesta, puede recibir de la nube la base anterior.
+  function pgLibPalta(pg) {
+    const OLD = 'pgx2-ARL-4', NEW = 'pgx-ACG-9', gr = pgGrp('AC'), it = gr && gr.items.find((x) => x[0] === NEW); if (!it) return;
+    const i = pg.foods.findIndex((f) => isPlain(f) && f.id === OLD), old = i >= 0 ? pg.foods[i] : null;
+    if (pg.exPalta !== 1 || (old && old.ex === 'L')) {
+      let f = pg.foods.find((x) => isPlain(x) && x.id === NEW);
+      if (!f && old) { f = { id: NEW }; pg.foods.splice(i + 1, 0, f); }
+      if (f) { Object.assign(f, { name: it[1], porcion: it[3], gpp: it[2], kcal: gr.kcal, p: gr.p, c: gr.c, g: gr.g, grp: 'AC', ex: 'L' }); delete f.uni; delete f.grpKeep; }
+      if (old) old.ex = '';
+      pg.exPalta = 1;
+    }
+    if (old && old.name === 'Palta' && !pgUsedFoods(pg).has(OLD)) pg.foods.splice(i, 1);
   }
   // Base de Población general: al cambiar el grupo de un alimento que tenía los valores de 1 porción de su grupo (o ninguno),
   // pasa a los del grupo nuevo; si el coach los había cambiado, se conservan.
