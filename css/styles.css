@@ -2953,7 +2953,11 @@ label.mn-opt:hover { border-color: var(--border-2); }
 /* Menú diario: alimento, cantidad, medida casera y porciones con su grupo */
 .pgf-t td { vertical-align: middle; }
 .pgf-t .c-food { min-width: 230px; }
-.pgf-old { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 0 10px 6px; }
+.foods-table .pgf-ind { min-width: 196px; }
+.pgf-ind .qty-input:placeholder-shown { text-overflow: ellipsis; }
+.ind-l { display: none; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.pgf-sp .ind-l { display: inline; }
+.pgf-wrap { container: pgfw / inline-size; }
 .pgf-n { width: 112px; white-space: nowrap; }
 .pgf-n .cell { width: 72px; display: inline-block; text-align: right; }
 .pgf-n .u { color: var(--muted); margin-left: 6px; font-size: 12.5px; }
@@ -2980,6 +2984,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .pgf-sp .pgf-med { flex: 1 1 120px; min-width: 110px; }
 .pgf-sp .pgf-med .cell { height: 30px; }
 .pgf-sp .pgf-med small { padding: 2px 0 0; }
+.pgf-sp .pgf-ind { margin-top: 5px; } .pgf-sp .pgf-ind .qty-field { height: 30px; }
 .pgf-sp .pgf-por { width: auto; display: inline-flex; align-items: center; }
 .pgf-sp .pgf-por .cell { width: 52px; margin-right: 4px; }
 /* Recetario */
@@ -2987,12 +2992,25 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .rec-pgl .gx-chip { flex: none; min-width: 36px; }
 .rec-por, .rp-por { display: flex; flex-wrap: wrap; gap: 4px; }
 .rp-por { justify-content: flex-end; margin-top: 2px; }
-@media (max-width: 640px) {
-  .pgf-t thead { display: none; }
-  .pgf-t tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "mv food food act" "mv gr por por" "mv med med med"; align-items: center; border-bottom: 1px solid var(--border); padding: 4px 0; }
+/* Sin ancho para la columna «Cantidad indicada» (min. 928 px): baja a una segunda línea de cada alimento, siempre a la vista */
+@container pgfw (max-width: 927px) {
+  .pgf-t .ind-l { display: inline; }
+  .pgf-t thead .qty-th { display: none; } .pgf-t thead tr { align-items: stretch !important; }
+  .pgf-t thead tr, .pgf-t tbody tr { display: grid; grid-template-columns: 34px minmax(0, 1fr) 112px minmax(130px, .6fr) 136px 68px; align-items: center; }
+  .pgf-t tbody tr { grid-template-areas: "mv food gr med por act" "mv ind ind ind ind ind"; border-bottom: 1px solid var(--border); padding: 4px 0; }
   .pgf-t tbody td { display: block; border: 0; width: auto; }
   .pgf-t td.c-mv { grid-area: mv; } .pgf-t td.c-food { grid-area: food; min-width: 0; } .pgf-t td.pgf-n { grid-area: gr; }
-  .pgf-t td.pgf-por { grid-area: por; text-align: right; } .pgf-t td.pgf-med { grid-area: med; min-width: 0; } .pgf-t tbody td.nowrap { grid-area: act; }
+  .pgf-t td.pgf-por { grid-area: por; } .pgf-t td.pgf-med { grid-area: med; min-width: 0; } .pgf-t tbody td.nowrap { grid-area: act; width: auto !important; } .foods-table.pgf-t td.pgf-ind { grid-area: ind; min-width: 0; padding: 4px 8px 6px 0; }
+  .pgf-t tbody tr td[colspan] { grid-column: 1 / -1; grid-row: 1; }
+  .pgf-t tfoot td { display: block; } .pgf-t tfoot td:empty { display: none; } .pgf-t tfoot tr { display: block; }
+  .pgf-t, .pgf-t thead, .pgf-t tbody, .pgf-t tfoot { display: block; width: 100%; }
+}
+@container pgfw (max-width: 660px) {
+  .pgf-t thead { display: none; }
+  .pgf-t tbody tr { display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "mv food food act" "mv gr por por" "mv med med med" "mv ind ind ind"; align-items: center; border-bottom: 1px solid var(--border); padding: 4px 0; }
+  .pgf-t tbody td { display: block; border: 0; width: auto; }
+  .pgf-t td.c-mv { grid-area: mv; } .pgf-t td.c-food { grid-area: food; min-width: 0; } .pgf-t td.pgf-n { grid-area: gr; }
+  .pgf-t td.pgf-por { grid-area: por; text-align: right; } .pgf-t td.pgf-med { grid-area: med; min-width: 0; } .pgf-t tbody td.nowrap { grid-area: act; } .foods-table.pgf-t td.pgf-ind { grid-area: ind; min-width: 0; padding: 4px 8px 6px 0; }
   .pgf-t tbody tr td[colspan] { grid-column: 1 / -1; }
   .pgf-t tfoot td { display: block; } .pgf-t tfoot td:empty { display: none; }
   .pgf-sum { justify-content: flex-start; }
