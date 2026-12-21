@@ -695,14 +695,33 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .fg-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .food-pg .f-grp { min-width: 78px; }
 .food-pg .f-uni { min-width: 64px; }
-/* Plan de alimentación de Población general (Menú diario): tabla de porciones por tiempo de comida y grupo, y a la derecha
-   «Adecuación por tipo de día». Con poco ancho, la adecuación va arriba y la tabla se desplaza de lado dentro de su recuadro. */
+/* Plan de alimentación de Población general (Menú diario): a la izquierda, qué significa cada grupo; al centro, la tabla de
+   porciones por tiempo de comida y grupo; a la derecha, «Adecuación por tipo de día». La tabla necesita unos 811 px: con menos
+   ancho, la adecuación pasa bajo la lista de grupos; con menos aún, arriba de todo, y al final la lista va en columnas sobre
+   la tabla, que se desplaza de lado dentro de su recuadro. */
 .pp-cq { container: ppw / inline-size; }
-.pp-wrap { display: grid; gap: 16px; grid-template-areas: "adq" "tab"; }
+.pp-wrap { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); grid-template-areas: "adq" "leg" "tab"; }
 .pp-card { grid-area: tab; min-width: 0; overflow: hidden; }
 .pp-adq { grid-area: adq; min-width: 0; }
+.pp-leg { grid-area: leg; min-width: 0; }
+.pp-leg ul { list-style: none; margin: 0; padding: 8px 14px 10px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); column-gap: 14px; }
+.pp-leg li { display: grid; grid-template-columns: 38px minmax(0, 1fr); align-items: center; gap: 8px; padding: 4px 0; font-size: 12.5px; line-height: 1.3; }
+.pp-leg .gx-chip.xs { padding: 3px 4px; }
+@container ppw (min-width: 600px) {
+  .pp-leg ul { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); }
+}
+@container ppw (min-width: 1020px) {
+  .pp-wrap { grid-template-columns: 190px minmax(0, 1fr); grid-template-areas: "adq adq" "leg tab"; align-items: start; }
+  .pp-leg ul { grid-template-columns: minmax(0, 1fr); }
+}
 @container ppw (min-width: 1100px) {
-  .pp-wrap { grid-template-columns: minmax(0, 1fr) 316px; grid-template-areas: "tab adq"; align-items: start; }
+  .pp-wrap { grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "leg tab" "adq tab"; }
+}
+@container ppw (min-width: 1325px) {
+  .pp-wrap { grid-template-columns: 190px minmax(0, 1fr) 290px; grid-template-rows: none; grid-template-areas: "leg tab adq"; }
+}
+@container ppw (min-width: 1400px) {
+  .pp-wrap { grid-template-columns: 240px minmax(0, 1fr) 316px; }
 }
 .pp-tw { border: 0; border-radius: 0; }
 .pp-t { min-width: 100%; }
