@@ -4736,6 +4736,10 @@
   // Tabla de porciones de intercambio por tiempo de comida (filas = comidas del tipo de día elegido, columnas = grupos de la
   // biblioteca) y, a la derecha, «Adecuación por tipo de día»: lo que aporta el plan de cada tipo de día frente a sus
   // requerimientos (los de la etapa elegida en «Metas de la etapa» del Menú diario), con la adecuación (95–105 %).
+  // A la izquierda, qué significa la sigla de cada grupo (ppLegend), en el orden de las columnas.
+  const ppLegend = (gs) => `<section class="card pp-leg" aria-label="Qué significa cada grupo de alimentos">
+      <div class="card-head">${chIc('list')}<h3>Grupos de alimentos</h3></div>
+      <ul>${gs.map((g) => `<li>${gChip(g.id, null, 'xs')}<span>${esc(g.name)}</span></li>`).join('')}</ul></section>`;
   function viewPortions(a) {
     const dt = activeDay(a), di = a.dayTypes.indexOf(dt), gs = ppGroups(), tot = ppTot(dt.meals), base = `dayTypes.${di}.meals`;
     if (!gs.length) return '<div class="callout warn">No se encontró la biblioteca de porciones de intercambio.</div>';
@@ -4760,6 +4764,7 @@
       <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num">${fPor(tot.n[g.id] || 0)}</td>`).join('')}<td class="num pp-k"><b>${fmt(tot.kcal)}</b></td><td class="num pp-m">${pcg(tot)}</td><td></td></tr></tfoot>
     </table></div>`;
     return `<div class="pp-cq mt16"><div class="pp-wrap">
+      ${ppLegend(gs)}
       <section class="card pp-card" aria-label="Plan de alimentación de ${esc(dt.name)}">
         <div class="card-head">${chIc('layers')}<h3>Plan de alimentación · <span class="sw" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</h3><span class="sub">Porciones de intercambio de cada grupo por tiempo de comida</span></div>
         ${table}
