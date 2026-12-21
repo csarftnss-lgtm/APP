@@ -715,7 +715,9 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
   .pp-leg ul { grid-template-columns: minmax(0, 1fr); }
 }
 @container ppw (min-width: 1100px) {
-  .pp-wrap { grid-template-columns: 280px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "leg tab" "adq tab"; }
+  .pp-wrap { grid-template-columns: 264px minmax(0, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "leg tab" "adq tab"; }
+  .pp-adq .card-body { padding-left: 12px; padding-right: 12px; }
+  .pp-adq .ppa-on { padding-left: 12px; padding-right: 12px; }
 }
 @container ppw (min-width: 1325px) {
   .pp-wrap { grid-template-columns: 190px minmax(0, 1fr) 290px; grid-template-rows: none; grid-template-areas: "leg tab adq"; }
@@ -726,10 +728,11 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .pp-tw { border: 0; border-radius: 0; }
 .pp-t { min-width: 100%; }
 .pp-t th, .pp-t td { white-space: nowrap; }
-.pp-t th.pp-g { text-align: center; padding: 8px 1px 7px; min-width: 30px; }
-.pp-t th.pp-g .gx-chip { min-width: 0; padding: 3px 5px; font-size: 10.5px; }
+.pp-t th.pp-g { text-align: center; padding: 8px 1px 7px; min-width: 28px; }
+.pp-t th.pp-g .gx-chip { min-width: 0; padding: 3px; font-size: 10px; }
 .pp-t td.pp-c { padding: 2px 1px; border-left: 1px solid var(--border); }
-.pp-t .pp-in { text-align: center; min-width: 28px; padding: 4px 1px; font-variant-numeric: tabular-nums; }
+.pp-t .pp-in { text-align: center; min-width: 26px; padding: 4px 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pp-t .pp-in.lg { min-width: 32px; font-size: 12.5px; } /* «1,25»: que no se corte */
 .pp-in::placeholder { color: var(--placeholder); }
 .pp-t td.pp-c.on { background: color-mix(in srgb, var(--f) 12%, transparent); }
 .pp-t td.pp-c.on .pp-in { font-weight: 600; }
@@ -744,14 +747,23 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .pp-new td { background: var(--bg-2); }
 .pp-new td.pp-tm { background: var(--bg-2); }
 .pp-add { color: var(--accent-text); }
-.pp-t .pp-k { min-width: 52px; border-left: 1px solid var(--border-2); }
-.pp-t .pp-m { min-width: 84px; font-size: 12px; color: var(--muted); }
-.pp-t .pp-x { width: 34px; padding: 4px 6px; text-align: center; }
-.pp-t .pp-k, .pp-t .pp-m { padding-left: 8px; padding-right: 8px; }
+.pp-t .pp-k { min-width: 48px; font-variant-numeric: tabular-nums; border-left: 1px solid var(--border-2); }
+/* P, L y C: cada uno en su columna, con la letra sobre sus números (cifras del mismo ancho). */
+.pp-t .pp-m { min-width: 38px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pp-t th.pp-m { font-size: 12.5px; font-weight: 700; }
+.pp-t .pp-m0 { border-left: 1px solid var(--border); }
+.pp-t .pp-x { width: 28px; padding: 4px 2px; text-align: center; }
+.pp-t .pp-k { padding-left: 8px; padding-right: 8px; }
+.pp-t .pp-m { padding-left: 5px; padding-right: 7px; }
 .pp-x .btn { color: var(--muted); }
 .pp-x .btn:hover, .pp-x .btn:focus-visible { color: var(--bad); }
 .pp-tot td { font-weight: 600; background: var(--surface); border-bottom: 0; }
 .pp-tot td.pp-tm { background: var(--surface); }
+.pp-tot td.num:not(.pp-k):not(.pp-m) { padding-left: 1px; padding-right: 1px; text-align: center; font-size: 13px; }
+/* Bajo el total: requerimientos del tipo de día y adecuación, en las mismas columnas. */
+.pp-tot.pp-sub td { padding-top: 5px; padding-bottom: 5px; border-top: 1px solid var(--border); font-weight: 500; font-size: 12px; color: var(--text-2); }
+.pp-sub td.pp-k b { font-weight: 500; }
+.pp-sub .adq { font-size: 12px; font-weight: 700; }
 .pp-note { border-top: 1px solid var(--border); }
 /* Plan de alimentación impreso con el navegador (respaldo en HTML): hoja horizontal. */
 @page pf { size: A4 landscape; }
