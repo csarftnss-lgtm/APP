@@ -1705,15 +1705,15 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg .pd-wk .pd-pill { padding: 0 4px; border-radius: 0; font-size: 10px; }
 .pg .pd-scroll { overflow: visible; }
 /* Lista de compras */
-.pg .shop-t { font-size: 11.33px; }
+.pg .shop-t { font-size: 11.33px; line-height: 15.27px; } /* alturas de renglón del PDF: corta las hojas donde corta el PDF */
 .pg .shop-t th, .pg .shop-t td { height: auto; padding: 4px 5.33px; border-bottom-width: .67px; }
 .pg .shop-t tr:has(> td:nth-child(2):empty) td { height: 34px; }
 .pg .shop-t th { padding: 5.33px; font-size: 10px; font-weight: 700; }
-.pg .shop-t th:nth-child(1) { width: 22.7px; } .pg .shop-t th:nth-child(2) { width: auto; } .pg .shop-t th:nth-child(3) { width: 114.7px; }
-.pg .shop-t th:nth-child(4) { width: 93.3px; } .pg .shop-t th:nth-child(5) { width: 133.3px; } .pg .shop-t th:nth-child(6) { width: 96px; }
+.pg .shop-t th:nth-child(1) { width: 22.7px; } .pg .shop-t th:nth-child(2) { width: auto; } .pg .shop-t th:nth-child(3) { width: 101.3px; }
+.pg .shop-t th:nth-child(4) { width: 130.7px; } .pg .shop-t th:nth-child(5) { width: 122.7px; } .pg .shop-t th:nth-child(6) { width: 96px; }
 .pg .shop-g td { padding: 13.33px 5.33px 5.33px; font-size: 13.33px; border-bottom-width: 1.6px; }
 .pg .shs-gn { font-size: 10.67px; }
-.pg .shs-also { font-size: 9.33px; }
+.pg .shs-also { font-size: 9.33px; line-height: 12.58px; margin-top: 0; }
 .pg .shop-note { font-size: 10px; margin-top: 10.67px; }
 .mn-land { --mg-fs: 9; --mg-ih: 64; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.25; }
 .mn-land .pd-sec-title { margin-bottom: 12px; }
@@ -2700,13 +2700,14 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
   .shop-tbl tr.shop-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px 14px; border-top: 1px solid var(--border); }
   .shop-tbl tr.shop-row:first-child { border-top: 0; }
   .shop-tbl tr.shop-row > td { display: block; padding: 0; border: 0; }
-  .shop-tbl tr.shop-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .shop-tbl tr.shop-row { grid-template-columns: minmax(0, 1fr) fit-content(58%) auto; }
   .shop-tbl tr.shop-row > td:not(.shop-prod):not(.shop-qty):not(.shop-act) { grid-column: 1 / -1; }
   .shop-tbl tr.shop-row > td.shop-qty { grid-row: 1; grid-column: 2; }
   .shop-tbl tr.shop-row > td.shop-act { grid-row: 1; grid-column: 3; margin: -4px -6px 0 0; }
   .shop-li { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; }
   .shop-li svg { color: var(--accent-text); }
   .shop-qty .shop-li { justify-content: flex-end; }
+  .shop-dd { flex-direction: column; align-items: flex-end; gap: 1px; }
 }
 @container shopg (min-width: 761px) { .shop-qty .shop-li { display: none; } }
 /* Quitar un producto de la lista (el Menú diario no cambia) y la sección «Quitados de la lista». */
