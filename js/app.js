@@ -8074,11 +8074,22 @@
   }
   const aguaBox = (dt, ed = null, W) => { const x = aguaSvg(dt, W); return x ? noteSpot(ed, ed ? `${ed.base}.aguaMsg` : '', 'Mensaje para completar el agua', `Menú diario › ${dt.name} › Agua del día`, x.svg, 'agua-box') : ''; };
   // Recuadro del Menú diario (al final de cada tipo de día): la suma, la meta y el mensaje.
+  // «Traer de Entrenamiento» (pedido del usuario): un botón por cada otro tipo de día con agua anotada, que copia aquí su meta y su
+  // mensaje (acción aguaFrom). La copia es independiente. Si este día ya tiene lo mismo, solo lo dice.
+  const aguaSet = (dt) => ({ meta: aguaDia(dt).meta || 0, msg: String(dt.aguaMsg || '').trim() });
+  const aguaHas = (dt) => { const x = aguaSet(dt); return !!(x.meta || x.msg); };
+  const aguaSame = (a, b) => { const x = aguaSet(a), y = aguaSet(b); return x.meta === y.meta && x.msg === y.msg; };
+  const aguaWhat = (dt) => { const x = aguaSet(dt); return [x.meta ? aguaL(x.meta) : '', x.msg ? (x.meta ? 'su mensaje' : 'solo su mensaje') : ''].filter(Boolean).join(' y '); };
+  function aguaFromRow(dt) {
+    const src = A().dayTypes.filter((x) => x !== dt && aguaHas(x)); if (!src.length) return '';
+    const same = src.filter((x) => aguaSame(x, dt)), dif = src.filter((x) => !same.includes(x));
+    return `<div class="agua-from no-print">${dif.map((x) => `<button class="btn sm" data-action="aguaFrom" data-id="${x.id}" title="${esc(`Copia aquí la meta y el mensaje de «${x.name}»: ${aguaSet(x).msg || AGUA_MSG}`)}">${ic('copy', 14)}<span>Traer de <b>${esc(x.name)}</b> · ${esc(aguaWhat(x))}</span></button>`).join('')}${same.length ? `<span class="small muted agua-eq">${ic('check', 13)} Igual que ${esc(same.map((x) => x.name).join(', '))}</span>` : ''}</div>`;
+  }
   function aguaCard(dt, di) {
     const d = aguaDia(dt), f = d.meta ? d.meta - d.ml : 0;
     return `<section class="card mt16 agua-card">
       <div class="card-head">${chIc('drop')}<h3>Agua del día</h3><span class="sub">Se suma sola con el agua de cada comida y se imprime al final de la minuta</span></div>
-      <div class="card-body"><div class="agua-g"><div class="agua-sum"><span class="label">Con las comidas</span><b>${d.ml ? aguaL(d.ml) : '—'}</b><span class="small muted">${d.ml ? `${aguaVasos(d)} en ${d.it.length} ${d.it.length === 1 ? 'comida' : 'comidas'}` : 'Agrega el alimento «Agua» a las comidas para sumarla.'}</span></div>
+      <div class="card-body">${aguaFromRow(dt)}<div class="agua-g"><div class="agua-sum"><span class="label">Con las comidas</span><b>${d.ml ? aguaL(d.ml) : '—'}</b><span class="small muted">${d.ml ? `${aguaVasos(d)} en ${d.it.length} ${d.it.length === 1 ? 'comida' : 'comidas'}` : 'Agrega el alimento «Agua» a las comidas para sumarla.'}</span></div>
         ${F('Meta del día (litros)', I(`dayTypes.${di}.aguaMeta`, { num: true, live: true, ph: 'Ej.: 3' }), d.meta ? (f >= 50 ? `Faltan ${aguaL(f)} para completar ${aguaL(d.meta)}.` : 'Con las comidas llega a la meta.') : 'Opcional. Con ella, el recuadro dice cuánto falta.')}
         ${F('Mensaje para completar', I(`dayTypes.${di}.aguaMsg`, { ph: AGUA_MSG }), `Se imprime después de «${d.meta && d.ml ? 'Complétalos durante el día' : d.meta ? `Toma ${aguaL(d.meta)} durante el día` : 'Completa tu hidratación'}…». Vacío = el mensaje en gris.`)}</div>
         ${d.dif.length ? `<div class="callout small mt12">En ${esc(d.dif.join(', '))}, las opciones llevan distinta cantidad de agua. Se cuenta la de la opción «actual» (o la ★ si no hay).</div>` : ''}</div>
@@ -9566,6 +9577,13 @@
     },
     apStep(el) {
       const x = el.closest('.ap-i').querySelector('.ap-in'), v = Math.max(0, (num(x.value) || 0) + +el.dataset.d); x.value = fPor(v); apSync();
+    },
+    aguaFrom(el) {
+      const dt = activeDay(A()), x = A().dayTypes.find((z) => z.id === el.dataset.id); if (!dt || !x || x === dt) return;
+      const put = () => { ['aguaMeta', 'aguaMsg'].forEach((k) => { if (x[k] == null || x[k] === '') delete dt[k]; else dt[k] = x[k]; }); commit(); toast(`Agua de «${x.name}» copiada a «${dt.name}».`); };
+      if (!aguaHas(dt)) { put(); return; }
+      const now = aguaSet(dt), n2 = aguaSet(x), t = (o) => `${o.meta ? `<b>${aguaL(o.meta)}</b>` : 'sin meta'}, «${esc(o.msg || AGUA_MSG)}»`;
+      confirmModal(`Reemplazar el agua de «${esc(dt.name)}»`, `Ahora: ${t(now)}<br>Queda como «${esc(x.name)}»: ${t(n2)}`, () => { closeModal(); put(); }, 'Reemplazar');
     },
     ppCopy() {
       const a = A(), src = activeDay(a), others = a.dayTypes.filter((d) => d !== src); if (!others.length) return;

@@ -3240,6 +3240,10 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 /* Agua del día: recuadro del Menú diario (el que se imprime es un dibujo, aguaSvg) */
 .agua-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 .agua-sum { display: grid; gap: 2px; }
+.agua-from { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 14px; }
+.agua-from .btn { max-width: 100%; height: auto; min-height: 34px; padding-top: 7px; padding-bottom: 7px; line-height: 1.35; white-space: normal; text-align: left; }
+.agua-from .btn svg { flex: none; }
+.agua-eq { display: inline-flex; align-items: center; gap: 5px; }
 .agua-sum > b { font-size: 20px; line-height: 1.3; }
 @media (max-width: 760px) { .agua-g { grid-template-columns: minmax(0, 1fr); } }
 .mg-grid > .agua-box { grid-column: 1 / -1; }
