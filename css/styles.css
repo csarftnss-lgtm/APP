@@ -1637,7 +1637,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
    la vertical es más angosta que la horizontal, como en el papel. Lo que no cabe sigue en otra hoja (paginatePreview). */
 .pg-wrap { position: relative; width: calc(794px * var(--ps)); height: calc(1123px * var(--ps)); margin: 0 auto; overflow: hidden; border-radius: 3px; background: #fff; box-shadow: 0 2px 6px rgb(0 0 0 / .18), 0 18px 40px -18px rgb(0 0 0 / .45); }
 .pg-wrap.pg-l { width: calc(1123px * var(--ps)); height: calc(794px * var(--ps)); }
-.mn-paper.pg { position: absolute; top: 0; left: 0; width: 794px; height: 1123px; max-width: none; margin: 0; padding: 53px 48px 61px; box-sizing: border-box; overflow: hidden; border-radius: 0; box-shadow: none; transform: scale(var(--ps)); transform-origin: 0 0; background: #fff; }
+.mn-paper.pg { position: absolute; top: 0; left: 0; width: 794px; height: 1123px; max-width: none; margin: 0; padding: 53px 48px 62px; box-sizing: border-box; overflow: hidden; border-radius: 0; box-shadow: none; transform: scale(var(--ps)); transform-origin: 0 0; background: #fff; }
 .mn-paper.pg.mn-land { width: 1123px; height: 794px; }
 .pg-body { height: 100%; overflow: hidden; }
 .pg-foot { position: absolute; left: 48px; right: 48px; top: calc(100% - 40px); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 16px; align-items: baseline; font-size: 10px; line-height: 1.2; color: #888; }
@@ -1653,18 +1653,19 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg-aside .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed var(--border-2); border-radius: 4px; font-size: 11px; }
 .shop-t thead.pg-ghost { visibility: collapse; }
 .shop-t thead.pg-ghost th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
-/* Columna de las comidas: 92 pt o, con un nombre largo, el ancho que le da el PDF (mgMealW; --mc y --mt: letras del nombre y de
-   la hora más largos), a lo más 170 pt. Así el nombre queda centrado y no se sale del recuadro. */
-.pg.mn-land .mg-grid { grid-template-columns: clamp(var(--mw, 123px), max(var(--mc, 0) * (var(--mg-fs) + 1.5) * .76px, var(--mt, 0) * var(--mg-fs) * .8px) + 18.67px, 226.67px) minmax(0, 1fr); }
+/* Columna de las comidas: el ancho que le da el PDF con esa letra (--mm = mgMealW, lo pone fitPreviewSheets), así el nombre queda
+   centrado y no se sale del recuadro. */
+.pg.mn-land .mg-grid { max-width: 1026.5px; grid-template-columns: calc(var(--mm, 92) * 1.3333px) minmax(0, 1fr); }
 /* Misma letra y medidas del PDF (Roboto; pt × 4/3 = px; interlineado de pdfmake 1,15 × 1,17 de Roboto), para que cada hoja
    corte donde corta el PDF. Solo en la vista previa: el HTML para imprimir no cambia. */
 .mn-paper.pg { font-family: Roboto, Inter, system-ui, sans-serif; line-height: 1.35; }
 .pg .pd-sec { margin-top: 0; }
-.pg:not(.mn-land) .pm-eyebrow { font-size: 10.67px; }
-.pg:not(.mn-land) .pd-h { font-size: 18.67px; line-height: 1.35; }
-.pg:not(.mn-land) .pm-head { padding-bottom: 6.67px; border-bottom-width: 1.6px; margin-bottom: 10.67px; }
-.pg:not(.mn-land) .pm-targets { font-size: 10.67px; }
-.pg:not(.mn-land) .pd-sec-title { font-size: 14.67px; padding: 6px 10px; margin-bottom: 16px; }
+/* Títulos: mismas medidas del PDF (secTitle, head, rule y landRule) */
+.mn-paper.pg .pm-eyebrow { font-size: 10.67px; line-height: 1.3477; }
+.mn-paper.pg .pd-h { margin-top: 1.33px; font-size: 18.67px; line-height: 1.3477; }
+.pg:not(.mn-land) .pm-head { padding-bottom: 5.87px; border-bottom-width: 1.6px; margin-bottom: 9.87px; }
+.mn-paper.pg .pm-targets { font-size: 10.67px; line-height: 1.3477; }
+.mn-paper.pg .pd-sec-title { box-sizing: border-box; height: 33.07px; margin-bottom: 16px; padding: 0 10px; font-size: 14.67px; line-height: 1; }
 .pg:not(.mn-land) .pd-day { margin-bottom: 21.33px; }
 .pg:not(.mn-land) .pd-note { font-size: 11.33px; padding: 5.33px 9.33px; margin: 0 0 8px; border-radius: 0; }
 .pg:not(.mn-land) .pd-foot { font-size: 10.67px; margin-top: 6.67px; }
@@ -1705,19 +1706,23 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg .pd-wk .pd-pill { padding: 0 4px; border-radius: 0; font-size: 10px; }
 .pg .pd-scroll { overflow: visible; }
 /* Lista de compras */
-.pg .shop-t { font-size: 11.33px; line-height: 15.27px; } /* alturas de renglón del PDF: corta las hojas donde corta el PDF */
-.pg .shop-t th, .pg .shop-t td { height: auto; padding: 4px 5.33px; border-bottom-width: .67px; }
-.pg .shop-t tr:has(> td:nth-child(2):empty) td { height: 34px; }
-.pg .shop-t th { padding: 5.33px; font-size: 10px; font-weight: 700; }
+/* Alturas de fila del PDF: corta las hojas donde corta el PDF. Las líneas van como sombra: un borde de .67px se redondea y descuadra la hoja. */
+.pg .shop-t { font-size: 11.33px; line-height: 15.27px; border-collapse: separate; border-spacing: 0; }
+.pg .shop-t th, .pg .shop-t td { height: auto; padding: 4px 5.33px 4.67px; border-bottom: 0; box-shadow: inset 0 -.67px #cfcfcb; }
+.pg .shop-t tr:has(> td:nth-child(2):empty) td { box-sizing: border-box; height: 34.6px; }
+.pg .shop-t th { box-sizing: border-box; height: 25.3px; padding: 0 5.33px; font-size: 10px; font-weight: 700; line-height: 1; box-shadow: none; }
 .pg .shop-t th:nth-child(1) { width: 22.7px; } .pg .shop-t th:nth-child(2) { width: auto; } .pg .shop-t th:nth-child(3) { width: 101.3px; }
 .pg .shop-t th:nth-child(4) { width: 130.7px; } .pg .shop-t th:nth-child(5) { width: 122.7px; } .pg .shop-t th:nth-child(6) { width: 96px; }
-.pg .shop-g td { padding: 13.33px 5.33px 5.33px; font-size: 13.33px; border-bottom-width: 1.6px; }
+.pg .shop-t .shop-g td { box-sizing: border-box; height: 38.24px; padding: 13.33px 5.33px 6.93px; font-size: 13.33px; line-height: 16px; box-shadow: inset 0 -1.6px #2f6bd8; }
 .pg .shs-gn { font-size: 10.67px; }
 .pg .shs-also { font-size: 9.33px; line-height: 12.58px; margin-top: 0; }
 .pg .shop-note { font-size: 10px; margin-top: 10.67px; }
-.mn-land { --mg-fs: 9; --mg-ih: 64; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.25; }
-.mn-land .pd-sec-title { margin-bottom: 12px; }
-.mn-land .pm-head { margin-bottom: 11px; border-bottom: 3px solid var(--pm-c, #111); }
+.mn-land { --mg-fs: 9; --mg-ih: 64; --mg-gf: max(6.5, var(--mg-fs) - 1.5); --mg-lh: 1.2305; /* gf: letra de las fichas de grupo; lh: interlineado de la minuta en el PDF (1,05 × 1,172 de Roboto) */ font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.25; }
+.pg.mn-land .pm-head { align-items: flex-start; margin-bottom: 9.6px; padding-bottom: 5px; border-bottom: 3.33px solid var(--pm-c, #111); }
+.pg.mn-land .pm-targets { margin-top: 8px; }
+.pg.mn-land .pm-targets .mg-legend { margin: 0; }
+.pg.mn-land .pm-targets .mg-cur { display: inline; line-height: 1; }
+.pg.mn-land .mg-how { line-height: 1.3477; }
 .mg-row { display: grid; grid-template-columns: 123px minmax(0, 1fr); gap: 0 5px; margin-bottom: 7px; }
 .mg-meal { background: var(--pm-band, #111); color: #fff; padding: 5px 7px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .mg-meal b { display: block; font-size: calc((var(--mg-fs) + 1.5) * 1.333px); line-height: 1.2; }
@@ -1735,7 +1740,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-f .mg-miss { color: #999; }
 .mg-tot { margin-top: 4px; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) - .5) * 1.333px); }
 .mg-notes { margin-top: 3px; color: #333; font-size: calc((var(--mg-fs) - .5) * 1.333px); }
-.mg-day { margin-top: 6px; font-size: calc(var(--mg-fs) * 1.333px); }
+.mg-day { margin-top: 5.33px; font-size: calc(var(--mg-fs) * 1.333px); }
 
 /* Minuta horizontal: franja de tiempos ajustada al título más largo y opciones centradas (igual que el PDF) */
 .mg-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 5px; }
@@ -1746,63 +1751,67 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-opt { text-align: center; }
 .mg-on { font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) + .5) * 1.333px); }
 .mg-dish { font-weight: 700; margin-top: 1px; font-size: calc((var(--mg-fs) + .5) * 1.333px); }
-.mn-land .mg-img { display: block; margin: 4px auto 0; max-width: 100%; }
-.mn-land table.mg-ft { width: 100%; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
-.mn-land .mg-ft td { padding: 1px 1px; border: 0; border-bottom: .7px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; vertical-align: top; }
-.mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; padding-left: 8px; overflow-wrap: break-word; text-wrap: balance; }
-/* Cantidades: si no caben en una línea se reparten en varias, como en el PDF, para no dejar sin espacio la columna de los
-   alimentos; el número va pegado a su unidad (qtyKeep), así nunca queda «40» en una línea y «g» en la siguiente. */
-.mn-land .mg-ft td:first-child { min-width: 5.5em; }
+/* Medidas del PDF (pdfMinutaGrid, altPdf, stepsPdf; pt × 4/3 = px): una fila de la minuta tiene que medir lo mismo en los dos, o la
+   vista previa corta las hojas en otro lugar. Si cambias una medida allá, cámbiala aquí. */
+.mn-land table.mg-ft { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 5.33px; text-align: left; font-size: calc(var(--mg-fs) * 1.3333px); line-height: var(--mg-lh); }
+.mn-land .mg-ft td { padding: 1.33px 1.33px 1px; border: 0; border-bottom: 1px solid var(--pm-line, #e1e1dc); background: none; text-align: left; font-weight: 400; vertical-align: top; overflow-wrap: break-word; } /* el nombre no se corta a mitad de palabra («Espárrag-o») */
+/* Cantidades: si no caben junto al nombre, los dos ceden ancho en proporción, como en pdfmake, y bajan de línea; el número va pegado
+   a su unidad (qtyKeep), así nunca queda «40» en una línea y «g» en la siguiente. */
+.mn-land .mg-ft td:last-child { text-align: right; font-weight: 700; text-wrap: balance; }
 .mn-land .mg-ft td.mg-miss { color: #999; }
-.mn-land .mg-ft tr:last-child td { border-bottom: 0; }
+.mn-land .mg-ft tr:last-child td { padding-bottom: 1.33px; border-bottom: 0; }
 .mg-opt .mg-tot { text-align: center; }
-.mg-step { margin-top: 5px; text-align: left; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc(var(--mg-fs) * 1.333px); }
-.mn-land .mg-step + table.mg-ft { margin-top: 1px; }
+.mg-step { margin-top: 5.33px; line-height: var(--mg-lh); text-align: left; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc(var(--mg-fs) * 1.333px); }
+.mn-land .mg-step + table.mg-ft { margin-top: 1.33px; }
 .mg-opt .mg-notes { text-align: left; }
 /* Población general: porciones y grupo de cada alimento (primera columna) y las porciones de la opción bajo su nombre. */
-.mn-paper.mn-land .mg-por { margin: 4px 0 0; font-size: calc(max(6.5, var(--mg-fs) - 1.5) * 1.333px); line-height: 1.75; color: #444; }
-.mn-paper.mn-land .mg-gc { padding: 1.6px .5em; font-size: calc(max(6.5, var(--mg-fs) - 1.5) * 1.333px); line-height: 1.2; }
-.mn-land .mg-ft td.mg-g { width: 1%; min-width: 0; white-space: nowrap; padding-right: 5px; }
-.mn-land .mg-ft td.mg-nm { min-width: 5.5em; }
-.mn-land .mg-ft td.mg-g ~ td { padding-top: 2px; }
-.mn-land .mg-ft td.mg-g + td.mg-nm { overflow-wrap: break-word; } /* el nombre no se corta a mitad de palabra («Espárrag-o») */
-.mn-land .mg-ft tr:has(+ .mg-plus) td { border-bottom: 0; }
-/* «Arma tu comida»: pasos numerados y alternativas con letra (.sb-*, en MINUTA_RULES) */
-.mn-land .sb { font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
-.mn-land .sb-a table.mg-ft { margin: 1.33px 0; align-self: center; }
-.mn-land .sb-a .mg-ft td.mg-nm { min-width: 4em; }
-.mn-land .sb-a .mg-ft td { padding-top: 1.6px; padding-bottom: 1.6px; vertical-align: baseline; }
-.mn-land .sb-a .mg-ft td.mg-g { padding-left: 5.3px; min-width: calc(var(--sg) * max(6.5, var(--mg-fs) - 1.5) * 1.333px + 10.3px); }
-.mn-land .sb-a .mg-ft td:last-child { padding-right: 5.3px; }
-.mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
-
-/* Un alimento con sus reemplazos: recuadro «Elige 1 de n» (.ra, en MINUTA_RULES) */
-.mn-land .ra { margin: 4px 0; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
-.mn-land .mg-ft + .ra { margin-top: 4px; }
-.mn-land .ra + table.mg-ft { margin-top: 0; }
-.mn-land .ra-q { text-wrap: balance; }
-.mn-land .ra-q small { font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
+.mn-paper.mn-land .mg-por { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.67px 4px; margin: 4px 0 0; font-size: calc(var(--mg-gf) * 1.3333px); line-height: 1.172; color: #444; }
+.mn-paper.mn-land.mg-side .mg-por { justify-content: flex-start; }
+.mn-land .mg-por > span:first-child { padding-top: 1.6px; white-space: nowrap; }
+.mn-paper.mn-land .mg-por .mg-gc { margin-bottom: calc((.172 * var(--mg-gf) - 2.2) * 1.3333px); }
+.mn-paper.mn-land .mg-gc { width: calc(var(--ck) * var(--mg-gf) * 1.3333px); height: calc((var(--mg-gf) + 3.6) * 1.3333px); padding: 0; text-align: center; font-size: calc(var(--mg-gf) * 1.3333px); line-height: calc((var(--mg-gf) + 3.6) * 1.3333px); }
+.mn-land .mg-ft td.mg-g { box-sizing: border-box; width: calc((var(--gk, 0) * var(--mg-gf) + 5) * 1.3333px); min-width: calc((var(--gk, 0) * var(--mg-gf) + 5) * 1.3333px); padding-right: 0; line-height: 0; white-space: nowrap; }
+.mn-land .mg-ft td.mg-g .mg-gc { margin: 0 0 -5px; vertical-align: top; }
+.mn-land .mg-ft td.mg-g ~ td { padding-top: 2.4px; }
+.mn-land .mg-ft tr:has(+ .mg-plus) td { padding-bottom: 1.33px; border-bottom: 0; }
+.mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.3333px); }
+/* «Arma tu comida» y «Elige 1 de n»: el mismo dibujo del PDF (stepsPdf, altPdf), del ancho de la tarjeta (mgDraw en js/app.js). */
+.mn-land .mg-dw svg { display: block; width: 100%; height: auto; }
+.mn-land .mg-dw.is-alt { padding: 4px 0; }
+.mn-land .mg-dw.is-alt + table.mg-ft { margin-top: 0; }
 
 /* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
    cabe en una hoja, junto al título de la opción (mg-side, 1,25 : 1; ver abajo). */
 .mn-land .mg-meal { border-radius: 4px; }
+.mn-land .mg-meal { padding: 6.67px 5.33px; }
+.mn-land .mg-meal b { line-height: var(--mg-lh); }
+.mn-land .mg-meal span { margin-top: 2.67px; line-height: var(--mg-lh); }
+.mn-land .mg-grid { gap: 8px 5.33px; padding-bottom: 8px; } /* el PDF deja 6 pt bajo cada comida, también bajo la última */
+.mn-land .mg-grid:has(> .agua-box) { padding-bottom: 0; }
+.mn-land .mg-grid > .agua-box { margin: 0; }
 .mn-land .mg-opts { gap: 8px; border: 0; background: none; }
-.mn-land .mg-opt, .mn-land .mg-opt:first-child { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "img" "hd" "ls" "tot" "nt"; align-content: start; padding: 0 0 6px; border: 1px solid var(--pm-line, #d4d4d0); border-radius: 5px; background: var(--pm-soft, #fafafa); overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mn-land .mg-opt, .mn-land .mg-opt:first-child { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-areas: "img" "hd" "ls" "tot" "nt"; align-content: start; padding: 0 0 5.67px; border: 1px solid var(--pm-line, #d4d4d0); border-radius: 5px; background: var(--pm-soft, #fafafa); overflow: hidden; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .mn-land .mg-opt.is-cur { background: var(--pm-soft2, #eeeeec); border-color: var(--pm-c, #999); }
-.mn-land .mg-opt > .mg-img { grid-area: img; display: block; justify-self: center; width: calc(var(--mg-ih) * 1.4 * 1.333px); max-width: calc(100% - 16px); height: calc(var(--mg-ih) * 1.333px); margin: 8px 0 0; border-radius: 4px; object-fit: cover; }
-.mn-land .mg-hd { grid-area: hd; padding: 6px 8px 0; min-width: 0; }
-.mn-land .mg-opt.has-img .mg-hd { padding-top: 5px; }
-.mn-land .mg-ls { grid-area: ls; padding: 0 8px; min-width: 0; }
-.mn-land .mg-opt > .mg-tot { grid-area: tot; padding: 0 8px; }
-.mn-land .mg-opt > .mg-notes { grid-area: nt; margin: 3px 8px 0; }
+.mn-land .mg-opt > .mg-img { grid-area: img; display: block; justify-self: center; width: calc(var(--mg-ih) * 1.4 * 1.333px); max-width: calc(100% - 16px); height: calc(var(--mg-ih) * 1.333px); margin: 7px 0 0; border-radius: 4px; object-fit: cover; }
+.mn-land .mg-hd { grid-area: hd; padding: 5.67px 7px 0; min-width: 0; }
+.mn-land .mg-opt.has-img .mg-hd { padding-top: 5.33px; }
+.mn-land .mg-ls { grid-area: ls; padding: 0 7px; min-width: 0; }
+.mn-land .mg-opt > .mg-tot { grid-area: tot; padding: 0 7px; line-height: var(--mg-lh); }
+.mn-land .mg-opt > .mg-notes { grid-area: nt; margin: 2.67px 7px 0; line-height: var(--mg-lh); }
+.mn-land .mg-on, .mn-land .mg-dish { line-height: var(--mg-lh); }
+.mn-land .mg-dish { margin-top: 1.33px; }
+.mn-land .mg-on.is-cur { font-size: calc(var(--mg-fs) * 1.3333px); line-height: 1.4063; }
+.mn-land.mg-side .mg-on.is-cur { font-size: calc((var(--mg-fs) + .5) * 1.3333px); line-height: calc(max(9, var(--mg-fs) + .5) * 1.4063 * 1.3333px); }
+.mn-land:not(.mg-side) .mg-on.is-cur { height: 1.4063em; }
+.mn-land .mg-on .mg-cur { display: inline; line-height: 1; }
 /* Miniatura al lado (mg-side): junto al título de la opción, que va a su derecha alineado a la izquierda; los alimentos debajo,
    con todo el ancho de la tarjeta (al lado de los alimentos les quitaba casi la mitad del ancho y se partían en varias líneas).
    La miniatura mide a lo más el 38 % del ancho de la tarjeta (igual que en el PDF). */
 .mn-land.mg-side .mg-opt { container-type: inline-size; }
 .mn-land.mg-side .mg-hd { text-align: left; }
 .mn-land.mg-side .mg-opt.has-img { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "img hd" "ls ls" "tot tot" "nt nt"; }
-.mn-land.mg-side .mg-opt.has-img > .mg-img { justify-self: start; align-self: start; width: min(calc(var(--mg-ih) * 1.25 * 1.333px), calc((100cqw - 16px) * .38)); height: auto; aspect-ratio: 1.25; max-width: none; margin: 6px 0 0 8px; }
-.mn-land.mg-side .mg-opt.has-img .mg-hd { padding: 6px 8px 0 8px; }
+.mn-land.mg-side .mg-opt.has-img > .mg-img { justify-self: start; align-self: start; width: min(calc(var(--mg-ih) * 1.25 * 1.333px), calc((100cqw - 14px) * .38)); height: auto; aspect-ratio: 1.25; max-width: none; margin: 5.67px 0 0 7px; }
+.mn-land.mg-side .mg-opt.has-img .mg-hd { padding: 5.67px 7px 0 8px; }
 /* Opción de la alimentación actual: con la imagen arriba, una franja «Opción N · Actual ajustada»; con la miniatura al lado
    (título más angosto), «Opción N» y la franja «Actual ajustada» a su lado, o debajo si no cabe. */
 .mn-land .mg-on.is-cur > .mg-cn { display: none; }
