@@ -4866,7 +4866,10 @@
   const pfMid = (y, h, fs) => y + h / 2 + fs * 0.355; // línea base para que el texto quede centrado en su recuadro
   // Plan de un tipo de día: { h, svg }. Todo va en recuadros redondeados con una separación (como la ficha «3 CBG» que pidió el
   // usuario): los grupos arriba en su color pleno, las porciones en el tinte del grupo y, aparte, el total del día.
-  function porPlanSvg(a, dt, [fs, H, G]) {
+  // Los textos de un mismo tipo miden siempre lo mismo en todos los planes (pedido del usuario: «Desayuno» y «Última comida del
+  // día» se veían de distinto tamaño). Sin Z devuelve los tamaños que necesita este plan: { nm: nombres, v: porciones, t: totales,
+  // h: siglas, k: kcal y macros, kt: su total, kh: sus títulos }; porPages toma el menor de cada uno y dibuja todos los planes con él (Z).
+  function porPlanSvg(a, dt, [fs, H, G], Z = null) {
     const d = porData(a, dt), sc = dayScheme(dt), n = d.gs.length, big = fs * 1.3, out = [], W = PF.W;
     // Columnas: el tiempo de comida con su hora, un recuadro por grupo y, con docMac, kcal y macros.
     const mw = d.mac ? [Math.max(28, fs * 3.1), ...Array(3).fill(Math.max(21, fs * 2.35))] : [], hr = Math.max(7, fs * 0.85), macW = mw.reduce((t, x) => t + x + G, 0);
@@ -4874,32 +4877,39 @@
     const free = W - macW, gMax = 62, m0 = Math.max(84, Math.min(170, nameW, free - n * (24 + G))), gw = Math.min(gMax, (free - m0) / n - G), m = free - n * (gw + G);
     const gx = (k) => m + G + k * (gw + G), mx = (k) => W - macW + G + mw.slice(0, k).reduce((t, x) => t + x + G, 0);
     const fit = (t, f, w, b = true) => Math.min(f, f * (w - 1.4) / Math.max(1, rbW(t, f, b))); // achica un número solo si no cabe en su recuadro
+    const hf = Math.max(7, fs * 0.9), nMax = (r) => m - 11 - (r.time ? rbW(r.time, hr) + 5 : 0), least = (xs) => Math.min(...xs), mac4 = (x) => [x.kcal, x.p, x.g, x.c];
+    if (!Z) {
+      // Nombres: en una línea si basta con achicarlos un poco (todos); si no, letra completa y los largos en dos líneas.
+      const one = least([fs, ...d.rows.map((r) => fs * nMax(r) / rbW(r.name, fs, true))]), word = least([fs, ...d.rows.flatMap((r) => r.name.split(/\s+/).map((x) => fs * nMax(r) / rbW(x, fs, true)))]);
+      return { nm: one >= Math.max(7, fs * 0.88) ? one : Math.min(word, Math.max(7, fs * 0.92)), h: least(d.gs.map((g) => fit(g.id, hf, gw))),
+        v: least([fs * 1.05, ...d.rows.flatMap((r) => d.gs.map((g) => fit(fPor(r.x.n[g.id] || 0) || '–', fs * 1.05, gw)))]), t: least(d.gs.map((g) => fit(fPor(d.tot.n[g.id]), big, gw - 2))),
+        ...(d.mac ? { k: least(d.rows.flatMap((r) => mac4(r.x).map((v, k) => fit(fmt(v), fs * 0.95, mw[k])))), kt: least(mac4(d.tot).map((v, k) => fit(fmt(v), fs * 1.05, mw[k] - 1.5))), kh: least(['Kcal', 'P (g)', 'L (g)', 'C (g)'].map((t, k) => fit(t, hf, mw[k]))) } : {}) };
+    }
     let y = 0;
     // Título del tipo de día (y, a la derecha, las kcal y los macros)
     const TT = Math.min(21, H * 1.2 + 4.5), tf = TT * 0.57;
     out.push(pfB(0, y, W, TT, sc.soft2), pfB(6, y + TT * 0.24, 3.5, TT * 0.52, sc.c), pfT(15, pfMid(y, TT, tf), dt.name || 'Tipo de día', tf));
     d.right.forEach((t, i) => out.push(pfT(W - 8, d.right.length > 1 ? y + TT / 2 - 1.3 + i * 8.2 : pfMid(y, TT, 7.5), t, 7.5, { a: 'end', b: false, c: '#333333' })));
     y += TT + G + 1;
-    const hf = Math.max(7, fs * 0.9);
     out.push(pfB(0, y, m, H, DOC.fill), pfT(7, pfMid(y, H, hf), 'Tiempo de comida', fit('Tiempo de comida', hf, m - 10), { c: DOC.th }));
-    d.gs.forEach((g, k) => out.push(pfB(gx(k), y, gw, H, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, H, hf), g.id, fit(g.id, hf, gw), { a: 'middle', c: porTotInk(g) })));
-    if (d.mac) ['Kcal', 'P (g)', 'L (g)', 'C (g)'].forEach((t, k) => { const f = fit(t, hf, mw[k]); out.push(pfB(mx(k), y, mw[k], H, DOC.fill), pfT(mx(k) + mw[k] / 2, pfMid(y, H, f), t, f, { a: 'middle', c: DOC.th })); });
+    d.gs.forEach((g, k) => out.push(pfB(gx(k), y, gw, H, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, H, Z.h), g.id, Z.h, { a: 'middle', c: porTotInk(g) })));
+    if (d.mac) ['Kcal', 'P (g)', 'L (g)', 'C (g)'].forEach((t, k) => { const f = Z.kh; out.push(pfB(mx(k), y, mw[k], H, DOC.fill), pfT(mx(k) + mw[k] / 2, pfMid(y, H, f), t, f, { a: 'middle', c: DOC.th })); });
     y += H + G;
     d.rows.forEach((r) => {
-      // Un nombre largo se achica un poco o va en dos líneas (la fila crece lo justo): nunca se corta ni baja de 7.
-      const max = m - 11 - (r.time ? rbW(r.time, hr) + 5 : 0), f1 = Math.min(fs, fs * max / rbW(r.name, fs, true)), one = f1 >= Math.max(7, fs * 0.88), f2 = Math.max(7, fs * 0.85), ls = one ? [r.name] : rbWrap(r.name, f2, max, 0, true), nf = one ? f1 : f2, R = Math.max(H, ls.length > 1 ? ls.length * nf * 1.12 + 3 : 0);
+      // Un nombre que no cabe en una línea va en dos (la fila crece lo justo), con la misma letra que los demás: nunca se corta.
+      const nf = Z.nm, ls = rbW(r.name, nf, true) <= nMax(r) + 0.05 ? [r.name] : rbWrap(r.name, nf, nMax(r), 0, true), R = Math.max(H, ls.length > 1 ? ls.length * nf * 1.12 + 3 : 0);
       out.push(pfB(0, y, m, R, '#f4f4f2'));
       ls.forEach((t, i) => out.push(pfT(7, pfMid(y, R, nf) + (i - (ls.length - 1) / 2) * nf * 1.12, t, nf)));
       if (r.time) out.push(pfT(m - 5, pfMid(y, R, hr), r.time, hr, { a: 'end', b: false, c: '#555555' }));
-      d.gs.forEach((g, k) => { const v = fPor(r.x.n[g.id] || 0), f = fit(v || '–', fs * 1.05, gw); out.push(pfB(gx(k), y, gw, R, v ? g.col[0] : '#f7f7f5'), pfT(gx(k) + gw / 2, pfMid(y, R, f), v || '–', f, { a: 'middle', c: v ? g.col[2] : '#b9b9b4', b: !!v })); });
-      if (d.mac) [r.x.kcal, r.x.p, r.x.g, r.x.c].forEach((v, k) => { const f = fit(fmt(v), fs * 0.95, mw[k]); out.push(pfB(mx(k), y, mw[k], R, '#f4f4f2'), pfT(mx(k) + mw[k] / 2, pfMid(y, R, f), fmt(v), f, { a: 'middle', b: !k })); });
+      d.gs.forEach((g, k) => { const v = fPor(r.x.n[g.id] || 0), f = Z.v; out.push(pfB(gx(k), y, gw, R, v ? g.col[0] : '#f7f7f5'), pfT(gx(k) + gw / 2, pfMid(y, R, f), v || '–', f, { a: 'middle', c: v ? g.col[2] : '#b9b9b4', b: !!v })); });
+      if (d.mac) [r.x.kcal, r.x.p, r.x.g, r.x.c].forEach((v, k) => { const f = Z.k; out.push(pfB(mx(k), y, mw[k], R, '#f4f4f2'), pfT(mx(k) + mw[k] / 2, pfMid(y, R, f), fmt(v), f, { a: 'middle', b: !k })); });
       y += R + G;
     });
     // Total del día: una franja aparte (más separación, más alta, color pleno y número grande), para distinguirla de las comidas.
     y += 3; const HT = H * 1.32;
-    out.push(pfB(0, y, m, HT, POR_TINK), pfT(7, pfMid(y, HT, fs * 1.05), 'Total del día', fs * 1.05, { c: '#ffffff' }));
-    d.gs.forEach((g, k) => { const v = fPor(d.tot.n[g.id]), f = fit(v, big, gw); out.push(pfB(gx(k), y, gw, HT, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, HT, f), v, f, { a: 'middle', c: porTotInk(g) })); });
-    if (d.mac) [d.tot.kcal, d.tot.p, d.tot.g, d.tot.c].forEach((v, k) => { const f = fit(fmt(v), fs * 1.05, mw[k]); out.push(pfB(mx(k), y, mw[k], HT, POR_TINK), pfT(mx(k) + mw[k] / 2, pfMid(y, HT, f), fmt(v), f, { a: 'middle', c: '#ffffff' })); });
+    out.push(pfB(0, y, m, HT, POR_TINK), pfT(7, pfMid(y, HT, Z.nm), 'Total del día', Z.nm, { c: '#ffffff' }));
+    d.gs.forEach((g, k) => { const v = fPor(d.tot.n[g.id]), f = Z.t; out.push(pfB(gx(k), y, gw, HT, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, HT, f), v, f, { a: 'middle', c: porTotInk(g) })); });
+    if (d.mac) [d.tot.kcal, d.tot.p, d.tot.g, d.tot.c].forEach((v, k) => { const f = Z.kt; out.push(pfB(mx(k), y, mw[k], HT, POR_TINK), pfT(mx(k) + mw[k] / 2, pfMid(y, HT, f), fmt(v), f, { a: 'middle', c: '#ffffff' })); });
     y += HT;
     const ap = porAp(d), af = Math.max(7, Math.min(8.5, fs * 0.9));
     if (ap.length) { y += 4 + af; out.push(pfT(2, y, POR_AP, af));
@@ -4924,7 +4934,8 @@
     const n = days.length, tries = [...(n > 3 ? [[n, PF_LV.filter((l) => l[0] >= 8.5)]] : []), ...[3, 2, 1].filter((k) => k <= Math.max(1, n)).map((k) => [k, PF_LV])];
     let last = null;
     for (const [k, lvs] of tries) for (const lv of lvs) {
-      const ps = days.map((dt) => porPlanSvg(a, dt, lv)), pages = [];
+      const zs = days.map((dt) => porPlanSvg(a, dt, lv)), Z = Object.fromEntries(Object.keys(zs[0] || {}).map((q) => [q, Math.min(...zs.map((z) => z[q]))]));
+      const ps = days.map((dt) => porPlanSvg(a, dt, lv, Z)), pages = [];
       for (let i = 0; i < n; i += k) { const xs = ps.slice(i, i + k), on = new Set(xs.flatMap((x) => x.gs.map((g) => g.id))), foot = porFootSvg(a, ppGroups().filter((g) => on.has(g.id)));
         pages.push({ plans: xs.map((x) => ({ dt: x.dt, h: x.h + pfSep(lv), svg: x.svg(pfSep(lv)) })), foot, h: xs.reduce((t, x) => t + x.h + pfSep(lv), foot.h) + (i ? 0 : PF.TITLE) }); }
       last = pages; if (pages.every((p) => p.h <= PF.H)) return pages;
