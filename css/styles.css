@@ -1653,9 +1653,19 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg-aside .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed var(--border-2); border-radius: 4px; font-size: 11px; }
 .shop-t thead.pg-ghost { visibility: collapse; }
 .shop-t thead.pg-ghost th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
-/* Columna de las comidas: el ancho que le da el PDF con esa letra (--mm = mgMealW, lo pone fitPreviewSheets), así el nombre queda
-   centrado y no se sale del recuadro. */
-.pg.mn-land .mg-grid { max-width: 1026.5px; grid-template-columns: calc(var(--mm, 92) * 1.3333px) minmax(0, 1fr); }
+/* Columna de las comidas: cada comida toma solo el ancho de su nombre, el que le da el PDF con esa letra (--mm = mgMealOne, lo pone
+   mgDraw en cada fila). Los renglones del nombre y de la hora ya vienen cortados (mgMealLines). */
+.pg.mn-land .mg-grid { max-width: 1026.5px; grid-template-columns: minmax(0, 1fr); }
+.pg.mn-land .mg-row { display: grid; grid-template-columns: calc(var(--mm, 62) * 1.3333px) minmax(0, 1fr); gap: 0 5.33px; margin: 0; }
+.pg.mn-land .mg-meal { min-width: 0; }
+.pg.mn-land .mg-meal b, .pg.mn-land .mg-meal span { white-space: nowrap; text-wrap: nowrap; }
+/* Diferencia entre tipos de día: «Este día: +1 CER…» en el encabezado (ddHeadPdf) y el alimento que cambia (ddPdf). Mismas medidas del PDF. */
+.pg.mn-land .dd-h { margin-left: auto; line-height: 0; }
+.pg.mn-land .dd-h.b { margin-top: 2.67px; }
+.pg.mn-land .dd-h svg { display: block; width: 100%; height: auto; }
+.mn-land .mg-dw.is-dd { padding: 2px 0; }
+.mn-land .mg-dw.is-dd:first-child { padding-top: 5.33px; }
+.mn-land .mg-dw.is-dd + table.mg-ft { margin-top: 0; }
 /* Misma letra y medidas del PDF (Roboto; pt × 4/3 = px; interlineado de pdfmake 1,15 × 1,17 de Roboto), para que cada hoja
    corte donde corta el PDF. Solo en la vista previa: el HTML para imprimir no cambia. */
 .mn-paper.pg { font-family: Roboto, Inter, system-ui, sans-serif; line-height: 1.35; }
@@ -3248,3 +3258,11 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .agua-sum > b { font-size: 20px; line-height: 1.3; }
 @media (max-width: 760px) { .agua-g { grid-template-columns: minmax(0, 1fr); } }
 .mg-grid > .agua-box { grid-column: 1 / -1; }
+
+/* Población general: lo que cambia de un tipo de día a otro (Plan de alimentación y Menú diario) */
+.dd-c { display: inline-block; padding: 1px 7px; border-radius: 5px; font-weight: 700; font-size: 12px; line-height: 1.5; white-space: nowrap; }
+.dd-l { font-size: 13px; line-height: 1.6; }
+.dd-l.in { padding: 10px 16px; border-bottom: 1px solid var(--border); }
+.dd-l.ds { margin: 8px 0 12px; }
+.dd-m { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-right: 14px; font-size: 12px; }
+.pp-t td.dd { position: relative; box-shadow: inset 0 0 0 2px var(--f); font-weight: 700; }
