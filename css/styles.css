@@ -1610,7 +1610,9 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg-aside .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed var(--border-2); border-radius: 4px; font-size: 11px; }
 .shop-t thead.pg-ghost { visibility: collapse; }
 .shop-t thead.pg-ghost th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
-.pg.mn-land .mg-grid { grid-template-columns: 123px minmax(0, 1fr); } /* columna de las comidas: 92 pt, como en el PDF */
+/* Columna de las comidas: 92 pt o, con un nombre largo, el ancho que le da el PDF (mgMealW; --mc y --mt: letras del nombre y de
+   la hora más largos), a lo más 170 pt. Así el nombre queda centrado y no se sale del recuadro. */
+.pg.mn-land .mg-grid { grid-template-columns: clamp(123px, max(var(--mc, 0) * (var(--mg-fs) + 1.5) * .76px, var(--mt, 0) * var(--mg-fs) * .8px) + 18.67px, 226.67px) minmax(0, 1fr); }
 /* Misma letra y medidas del PDF (Roboto; pt × 4/3 = px; interlineado de pdfmake 1,15 × 1,17 de Roboto), para que cada hoja
    corte donde corta el PDF. Solo en la vista previa: el HTML para imprimir no cambia. */
 .mn-paper.pg { font-family: Roboto, Inter, system-ui, sans-serif; line-height: 1.35; }
@@ -1695,7 +1697,8 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 /* Minuta horizontal: franja de tiempos ajustada al título más largo y opciones centradas (igual que el PDF) */
 .mg-grid { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 5px; }
 .mg-row { display: contents; }
-.mg-meal { min-width: 70px; text-align: center; white-space: nowrap; padding: 5px 6px; }
+.mg-meal { min-width: 70px; text-align: center; overflow-wrap: break-word; padding: 5px 6px; } /* un nombre largo baja de línea, centrado, como en el PDF (antes se salía del recuadro) */
+.mg-meal b { text-wrap: balance; }
 .mg-meal b, .mg-meal span { text-align: center; }
 .mg-opt { text-align: center; }
 .mg-on { font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc((var(--mg-fs) + .5) * 1.333px); }
@@ -1719,6 +1722,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-ft td.mg-g { width: 1%; min-width: 0; white-space: nowrap; padding-right: 5px; }
 .mn-land .mg-ft td.mg-nm { min-width: 5.5em; }
 .mn-land .mg-ft td.mg-g ~ td { padding-top: 2px; }
+.mn-land .mg-ft td.mg-g + td.mg-nm { overflow-wrap: break-word; } /* el nombre no se corta a mitad de palabra («Espárrag-o») */
 .mn-land .mg-ft tr:has(+ .mg-plus) td { border-bottom: 0; }
 .mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
 

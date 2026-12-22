@@ -7268,6 +7268,7 @@
   const MINUTA_RULES = `h1,h2,h3{margin:0}.pm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:16px}
     h1{font-size:22px}.pm-eyebrow{font-size:11px;color:var(--pm-ink,#2456b5);font-weight:700}.pm-targets{text-align:right;font-size:11px;color:#333}
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
+    .mg-how{display:grid;grid-template-columns:41fr 36fr 23fr;margin:0 0 9.33px;background:var(--pm-soft,#f6f6f4);font-size:11.33px;line-height:1.35;color:#222;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how>div{padding:6.67px 10.67px;border-left:1px solid var(--pm-line,#e1e1dc)}.mg-how>div:first-child{border-left:0}.mg-how>div:only-child{grid-column:1/-1}.mg-how b{color:var(--pm-ink,#2456b5)}.mg-how b.mg-cur{color:#fff;font-size:11.33px;padding:0 6px;border-radius:3px;background:var(--pm-band,#1d1d1f);-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how span{display:block;margin-top:2px}
     .mg-gc{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-por{font-size:11px;color:#444;margin:0 0 6px;line-height:1.8}.pm-g{width:1%;white-space:nowrap}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -7361,9 +7362,23 @@
   // nuevo en cada llamada (pdfmake modifica los nodos que recibe).
   const minutaHeadRight = (a, dt, pm, targets) => {
     const out = targets ? [targets] : [];
-    if (anyCurOpt(a, pm)) out.push(targets ? '\n' : '', { text: ` ${CUR_SHORT} `, bold: true, color: '#ffffff', background: dayScheme(dt).band }, CUR_HEAD_NOTE);
+    if (!PGX() && anyCurOpt(a, pm)) out.push(targets ? '\n' : '', { text: ` ${CUR_SHORT} `, bold: true, color: '#ffffff', background: dayScheme(dt).band }, CUR_HEAD_NOTE);
     return out.length ? out : '';
   };
+  // «Cómo usar tu menú» (Población general; pedido del usuario): en cada minuta, bajo el encabezado, qué es la opción destacada,
+  // qué son las demás y que todas se pueden intercambiar. → [{ b: título, cur: va como la franja «Actual ajustada», t: texto }].
+  // Si ninguna comida tiene más de una opción, solo va la primera parte. En los atletas sigue la frase corta (CUR_HEAD_NOTE).
+  function menuHow(a, pm) {
+    if (!PGX() || !anyCurOpt(a, pm)) return [];
+    const one = { b: CUR_SHORT, cur: true, t: `Es la opción destacada de cada comida: tu alimentación actual, con algunos cambios. Sigue las porciones de intercambio que te indico en tu plan. Puedes modificarla: cambia un alimento por otro del mismo grupo, en la misma cantidad de porciones${docOn(a, 'inter') && ixHas(a) ? ' (mira «Intercambio de porciones»)' : ''}.` };
+    return pm.some((x) => x.opts.length > 1) ? [one,
+      { b: 'Las demás opciones', t: 'Son ejemplos para variar. También están en porciones de intercambio y te aportan lo mismo, pero con otros grupos de alimentos: por eso sus porciones no son iguales a las de tu plan.' },
+      { b: 'Todas son intercambiables', t: 'En cada tiempo de comida, elige la opción que prefieras: puedes reemplazar una por otra cuando quieras.' }] : [one];
+  }
+  const menuHowHtml = (a, pm) => { const xs = menuHow(a, pm); return xs.length ? `<div class="mg-how">${xs.map((x) => `<div><b${x.cur ? ' class="mg-cur"' : ''}>${x.b}</b><span>${esc(x.t)}</span></div>`).join('')}</div>` : ''; };
+  const menuHowPdf = (a, dt, pm) => { const xs = menuHow(a, pm), sc = dayScheme(dt); if (!xs.length) return [];
+    return [{ margin: [0, 0, 0, 7], table: { widths: xs.length > 1 ? ['41%', '36%', '23%'] : ['*'], body: [xs.map((x) => ({ stack: [{ text: x.cur ? { text: `\u00a0\u00a0${x.b.replace(/ /g, '\u00a0')}\u00a0\u00a0`, background: sc.band, color: '#ffffff' } : x.b, bold: true, fontSize: 8.5, color: sc.ink }, { text: x.t, fontSize: 8.5, color: '#222222', margin: [0, 1.5, 0, 0] }], fillColor: sc.soft }))] },
+      layout: { hLineWidth: () => 0, vLineWidth: (i) => (i && i < xs.length ? 0.8 : 0), vLineColor: () => sc.line, paddingLeft: () => 8, paddingRight: () => 8, paddingTop: () => 5, paddingBottom: () => 5 } }]; };
   const docActual = (a) => !(a && a.ui && a.ui.docActual === false);
   // Opción marcada en una comida (sin mirar la casilla general): la que tiene actual: true o, si no hay, la 1.ª salvo que
   // tenga actual: false.
@@ -7392,7 +7407,7 @@
         ${o.notes ? `<div class="pm-notes"><b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('')}</div>`).join('');
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
       ${mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>
-      ${anyCurOpt(a, pmeals) ? `<div class="pm-legend"><span class="pm-cur">${CUR_LABEL}</span> ${CUR_NOTE}</div>` : ''}
+      ${PGX() ? menuHowHtml(a, pmeals) : anyCurOpt(a, pmeals) ? `<div class="pm-legend"><span class="pm-cur">${CUR_LABEL}</span> ${CUR_NOTE}</div>` : ''}
       ${meals}${dt.notes ? `<div class="pm-notes pm-day"><b>Notas generales:</b><br>${esc(dt.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
   }
   // Minuta del tipo de día activo (botón del portal del cliente): también se descarga en PDF.
@@ -7618,7 +7633,7 @@
       const land = a.dayTypes.map((dt) => {
         const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
         const head = `${dt.id === minHead ? `<div class="pd-sec-title"><span>${N('min')}</span>Minuta ejemplo</div>` : ''}<div class="pm-head"><div><div class="pm-eyebrow">Minuta ejemplo</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
-          ${(pm.length && mac) || anyCurOpt(a, pm) ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}</div>` : ''}</div>`;
+          ${(pm.length && mac) || (!PGX() && anyCurOpt(a, pm)) ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${!PGX() && anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}</div>` : ''}</div>${menuHowHtml(a, pm)}`;
         const body = pm.length ? minutaGridHTML(dt, pm, imgOf, mac, edNotes ? { base: `dayTypes.${a.dayTypes.indexOf(dt)}` } : null) : '<p class="pd-empty">Este tipo de día aún no tiene opciones con alimentos en el Menú diario.</p>';
         return part(k, `Minuta · ${dt.name}`, frame(`<div class="mg-fit pm-scheme" style="${schemeStyle(dayScheme(dt))}">${head}${body}</div>`, true));
       }).join('');
@@ -7665,7 +7680,8 @@
       return `<div class="mg-row"><div class="mg-meal"><b>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}</b>${m.time ? `<span>${esc(m.time)}</span>` : ''}</div>
         <div class="mg-opts" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${cells}</div></div>`;
     }).join('');
-    return `<div class="mg-grid">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
+    const most = (f) => Math.max(0, ...pm.map(({ m }) => String(f(m) || '').trim().length));
+    return `<div class="mg-grid" style="--mc:${most((m) => m.name)};--mt:${most((m) => m.time)}">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
   }
   // Hojas A4 a 96 ppp con los márgenes del PDF (40 pt arriba, 46 pt abajo, 36 pt a los lados): vertical 794 × 1123 px y
   // horizontal 1123 × 794 px. Todas se ven a la misma escala (--ps): la que hace caber una hoja horizontal en el ancho
@@ -7695,7 +7711,7 @@
   // Lo que no cabe en una hoja pasa a otra igual, con los criterios del PDF: un título no queda solo al pie (PG_KEEP), una fila
   // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
-  const PG_KEEP = '.pd-sec-title,.pm-head,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
+  const PG_KEEP = '.pd-sec-title,.pm-head,.mg-how,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
   const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec,.pf';
   const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-own,.ix-d-irow,.ix-d-sos';
   let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
@@ -7993,7 +8009,7 @@
     const head = () => [
       { columns: [{ width: '*', stack: [{ text: `Minuta · ${kit.str(dt.name)}`, style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
         { width: 'auto', text: minutaHeadRight(a, dt, pm, mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''), style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
-      landRule(2.5, dayScheme(dt).c, 5, 8)];
+      landRule(2.5, dayScheme(dt).c, 5, 8), ...menuHowPdf(a, dt, pm)];
     const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
     return Object.assign(pdfDoc(kit, `Minuta ${dt.name} · ${name}`, `Minuta ${dt.name} · ${name}`, head().concat(pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs))), { pageOrientation: 'landscape' });
   }
@@ -8058,11 +8074,11 @@
       // Cada minuta ocupa su propia hoja horizontal (la primera comparte hoja con el título de la sección).
       if (di) { hd[0].pageBreak = 'before'; hd[0].pageOrientation = 'landscape'; }
       const dsc = dayScheme(dt); hd[0].columns[0].stack[0].color = dsc.ink; hd[1] = landRule(2.5, dsc.c, 5, 8);
-      minutas.push(...hd);
+      minutas.push(...hd, ...menuHowPdf(a, dt, pm));
       if (!pm.length) { minutas.push(empty('Este tipo de día aún no tiene opciones con alimentos en el Menú diario.')); continue; }
       const data = minutaGridData(kit, pm, imgOf);
       // Para medir, la hoja se arma igual que en el documento (la primera minuta lleva además el título de la sección).
-      const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
+      const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); h.push(...menuHowPdf(a, dt, pm)); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
       const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : testHead().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
       minutas.push(...pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs));
     }
