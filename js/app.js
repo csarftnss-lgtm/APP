@@ -4977,7 +4977,7 @@
       box(0.75, 446, TUT_W - 1.5, 162, 10, '#f7f9fc', '#dbe5f5'); t(15, 512, '¿Tu menú', 16, { b: 1 }); t(15, 532, 'dice otra', 16, { b: 1 }); t(15, 552, 'cantidad?', 16, { b: 1 });
       pic('media', [8, 8, 8, 8]); pic('plato', [8, 8, 8, 8]);
       [[290, '1', 'Media palma', '1 porción · 50 g'], [558, '4', '2 palmas', '4 porciones · 200 g']].forEach(([x, p, l, g]) => { chip(x, 489, 'CBG', p, 15); t(x, 540, l, 17, { b: 1 }); t(x, 560, g, 14, { c: MU }); });
-      head(632, 6, 'Otras porciones, comparadas con un tenedor');
+      head(632, 6, 'Otras porciones, en la palma de tu mano');
       [['vacuno', 'Carne de vacuno', '50 g crudos'], ['pescado', 'Pescado', '80 g crudos'], ['queso', 'Queso fresco', '60 g'], ['frutos', 'Frutos secos', '30 g · 1 puñado']].forEach(([k, l, s]) => { const x = TUT_SLOTS[k][1]; pic(k, [10, 10, 10, 10]); t(x, 908, l, 15, { b: 1 }); t(x, 927, s, 14, { c: MU }); });
       box(0.75, 954, TUT_W - 1.5, 46, 10, '#fffaf5', '#f0b27a'); t(15, 982.3, '¿Crudo o cocido?', 15, { b: 1 }); line(165, 982, 14, [['Al cocinarse, la carne pierde agua:'], [' 50 g crudos', 1, INK], [' son unos'], [' 40 g cocidos', 1, INK], ['.']]);
       H = 1002;
@@ -4997,7 +4997,7 @@
   function viewHowRead(a) {
     const on = docOn(a, 'leer');
     const slot = ([k, [n, x, y, w, h, name]], H) => { const own = tutOwn(k);
-      return `<div class="tut-slot${w < 300 ? ' sm' : ''}${w < 150 ? ' xs' : ''}" style="left:${(x / TUT_W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%;width:${(w / TUT_W * 100).toFixed(3)}%;height:${(h / H * 100).toFixed(3)}%">
+      return `<div class="tut-slot${w < 300 ? ' sm' : ''}${w < 170 ? ' xs' : ''}" style="left:${(x / TUT_W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%;width:${(w / TUT_W * 100).toFixed(3)}%;height:${(h / H * 100).toFixed(3)}%">
         ${filePick(`@pg.tutImg.${k}`, false, 'tut-pick', `<span class="tut-btn">${ic('camera', 14)}<span>Cambiar<i> imagen</i></span></span>`, `title="Cambiar la imagen «${esc(name)}»: toca, arrastra o pega una foto"`).replace('aria-label="Elegir imagen"', `aria-label="Cambiar la imagen «${esc(name)}»"`)}
         ${own ? `<button type="button" class="tut-btn tut-rst" data-action="tutReset" data-k="${k}" aria-label="Volver a la imagen original de «${esc(name)}»" title="Volver a la imagen original">${ic('undo', 14)}<span>Original</span></button>` : ''}</div>`; };
     const page = (n) => { const p = tutPage(a, n, { img: (k) => imgSrc(tutImg(k)) });
