@@ -1718,10 +1718,16 @@
       return { n: `${i ? '+\u00a0' : ''}${str(f ? f.name : l.foodName).trim()}`, q, q2: au && au !== q ? au : '', g: f && pgGrp(f.grp) ? { id: pgCode(f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: i > 0 }; };
     const por = pgPorOf(optLines(o)), chips = ppGroups().filter((g) => por[g.id]).map((g) => ({ id: g.id, n: fPor(Math.round(por[g.id] * 100) / 100) }));
     if (!isSteps(o)) return { foods: (o.foods || []).filter(lineHas).map((l) => fl(l, 0)), steps: null, por: chips };
-    const steps = o.steps.map((st) => { const srcs = stepItems(st).map((it) => (it.foods || []).filter(lineHas)).filter((x) => x.length); return { name: str(st.name).trim() || 'Lista', srcs, rows: srcs.flatMap((ls) => ls.map(fl)) }; }).filter((x) => x.srcs.length);
+    const steps = o.steps.map((st) => { const srcs = stepItems(st).map((it) => (it.foods || []).filter(lineHas)).filter((x) => x.length); return { name: str(st.name).trim() || 'Lista', srcs, alts: srcs.map((ls) => ls.map(fl)), rows: srcs.flatMap((ls) => ls.map(fl)) }; }).filter((x) => x.srcs.length);
     return { foods: [], steps, por: chips };
   }
   const POR_LBL = (steps) => (steps ? 'Porciones ref.:' : 'Porciones:');
+  // «Arma tu comida» en el documento de Población general (pedido del usuario, opción B de la simulación): cada lista es un paso
+  // numerado y cada alternativa, un bloque con su letra; lo que se come junto va en el mismo bloque con «+».
+  // Junto a otras opciones, su tarjeta es más ancha (optW, en partes): tiene más contenido.
+  const optW = (steps) => (steps && PGX() ? 1.6 : 1);
+  const altHint = (x) => (x.alts.length > 1 ? `elige 1 de ${x.alts.length}` : x.alts[0].length > 1 ? 'todo junto' : '');
+  const altLet = (x, i) => (x.alts.length > 1 ? (i < 26 ? String.fromCharCode(65 + i) : String(i + 1)) : '✓');
   const stepHead = (x) => `${x.name}${x.srcs.length > 1 ? ' · elige 1' : ''}`;
   // Cantidad para la minuta: el número queda pegado a la palabra que sigue («40 g», «2 unidades», «½ taza», «(5 ml)»), así,
   // si la cantidad no cabe en una línea, se corta entre palabras y nunca deja «40» en una línea y «g» en la siguiente.
@@ -7270,6 +7276,8 @@
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
     .mg-how{display:grid;grid-template-columns:41fr 36fr 23fr;margin:0 0 9.33px;background:var(--pm-soft,#f6f6f4);font-size:11.33px;line-height:1.35;color:#222;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how>div{padding:6.67px 10.67px;border-left:1px solid var(--pm-line,#e1e1dc)}.mg-how>div:first-child{border-left:0}.mg-how>div:only-child{grid-column:1/-1}.mg-how b{color:var(--pm-ink,#2456b5)}.mg-how b.mg-cur{color:#fff;font-size:11.33px;padding:0 6px;border-radius:3px;background:var(--pm-band,#1d1d1f);-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how span{display:block;margin-top:2px}
     .mg-gc{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-por{font-size:11px;color:#444;margin:0 0 6px;line-height:1.8}.pm-g{width:1%;white-space:nowrap}
+    .sb-h{display:flex;align-items:center;gap:.5em;margin:.75em 0 .25em;text-align:left;color:var(--pm-ink,#2456b5);break-after:avoid}.sb-h:first-child{margin-top:.65em}.sb-h i{flex:none;display:grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:var(--pm-band,#1d1d1f);color:#fff;font-style:normal;font-weight:700;font-size:.85em;line-height:1}.sb-h b{min-width:0}.sb-h em{flex:none;margin-left:auto;padding:.1em .7em;border-radius:1em;background:var(--pm-line,#e1e1dc);color:var(--pm-band,#1d1d1f);font-style:normal;font-weight:700;font-size:.85em}
+    .sb-a{display:grid;grid-template-columns:1.65em minmax(0,1fr);margin-top:.3em;background:#fff;border-radius:4px;overflow:hidden;break-inside:avoid}.sb-a>i{display:grid;place-items:center;background:var(--pm-line,#e1e1dc);color:var(--pm-band,#1d1d1f);font-style:normal;font-weight:700}.sb-h i,.sb-h em,.sb-a,.sb-a>i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt .sb-a table{margin:0}.pm-opt .sb-a td{border:0;padding:3px 7px}.pm-opt .sb-a td:last-child{text-align:right;font-weight:600}.pm-opt .sb-a .pm-g{padding-right:0;min-width:calc(var(--sg)*10px + 7px)}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pf svg{display:block;width:100%;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pf-plan,.pf-foot{break-inside:avoid}.pf-ttl small{display:block;font-size:10.67px;font-weight:700;color:#2456b5}.pf-ttl b{display:block;font-size:18.67px;margin:1px 0 8px}
@@ -7393,6 +7401,9 @@
   const minutaLabel = () => 'Descargar planificación';
   // Ficha de un grupo en el documento («1,5 CER»), con sus colores: g = { id, n }.
   const docChip = (g) => { const x = g && pgGrp(g.id); return x ? `<span class="mg-gc" style="background:${x.col[1]};color:${x.col[3] || x.col[2]}">${g.n ? `${g.n}\u00a0` : ''}${x.id}</span>` : ''; };
+  // Los pasos de «arma tu comida» con sus alternativas (vista previa y HTML). row(fila) → <tr>. --sg: ancho de la ficha más larga,
+  // en letras de la ficha, para que los nombres empiecen todos en el mismo lugar.
+  const stepsHtml = (steps, row) => `<div class="sb" style="--sg:${Math.max(0, ...steps.flatMap((x) => x.rows).map((r) => (r.g ? mgChipK(r.g) : 0))).toFixed(2)}">${steps.map((x, k) => `<div class="sb-h"><i>${k + 1}</i><b>${esc(x.name)}</b>${altHint(x) ? `<em>${altHint(x)}</em>` : ''}</div>${x.alts.map((rs, i) => `<div class="sb-a"><i>${altLet(x, i)}</i><table class="mg-ft"><tbody>${rs.map(row).join('')}</tbody></table></div>`).join('')}`).join('')}</div>`;
   // Contenido de la minuta: lo usan el archivo descargado, la impresión y la vista previa (imgOf resuelve cada imagen).
   function minutaBody(a, dt, pmeals, imgOf, head = null) {
     const t = menuTargets(a, dt), tot = dayTotals(dt), mac = docMac(a);
@@ -7401,8 +7412,8 @@
         <h3>Opción ${k + 1}${o.title ? ' — ' + esc(o.title) : ''}</h3>${cur ? `<div class="pm-cur">${CUR_LABEL}</div>` : ''}
         ${optImage(o) && imgOf(optImage(o)) ? `<img src="${imgOf(optImage(o))}" alt="">` : ''}
         ${((pr) => { const pg = !!pr.por, row = (r) => `<tr>${pg ? `<td class="pm-g">${docChip(r.g)}</td>` : ''}<td>${esc(r.n)}</td><td>${esc(r.q || '—')}${r.q2 ? `<br><small>${esc(r.q2)}</small>` : ''}</td></tr>`;
-          return `${pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : ''}<table><thead><tr>${pg ? '<th>Grupo</th>' : ''}<th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
-          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map(row).join('')}</tbody></table>`; })(minutaRows(o))}
+          return `${pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : ''}${pg && pr.steps ? stepsHtml(pr.steps, row) : `<table><thead><tr>${pg ? '<th>Grupo</th>' : ''}<th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
+          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map(row).join('')}</tbody></table>`}`; })(minutaRows(o))}
         ${mac ? `<div class="pm-total"><span class="pm-tl">Aporte total</span><b>${fmt(ot.kcal)} kcal</b><span>Proteína ${fmt(ot.p, 1)} g</span><span>Carbohidratos ${fmt(ot.c, 1)} g</span><span>Grasa ${fmt(ot.g, 1)} g</span></div>` : ''}
         ${o.notes ? `<div class="pm-notes"><b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('')}</div>`).join('');
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
@@ -7669,7 +7680,7 @@
         const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o);
         const pr = minutaRows(o), pg = !!pr.por, row = (r) => `<tr${r.plus ? ' class="mg-plus"' : ''}>${pg ? `<td class="mg-g">${docChip(r.g)}</td>` : ''}<td class="mg-nm">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</td><td${r.q ? '' : ' class="mg-miss"'}>${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small class="mg-q2">${esc(qtyKeep(r.q2))}</small>` : ''}</td></tr>`;
         const foods = pr.steps ? '' : pr.foods.map(row).join('');
-        const steps = pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`).join('') : '';
+        const steps = pr.steps && pg ? stepsHtml(pr.steps, row) : pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`).join('') : '';
         const por = pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : '';
         return `<div class="mg-opt${cur ? ' is-cur' : ''}${img ? ' has-img' : ''}">${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
           <div class="mg-hd">${cur ? `<div class="mg-on is-cur"><span class="mg-cn">Opción ${k + 1} </span><span class="mg-cur"><span class="mg-cn">Opción ${k + 1} · </span>${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}${por}</div>
@@ -7678,10 +7689,10 @@
           ${noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
       }).join('');
       return `<div class="mg-row"><div class="mg-meal"><b>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}</b>${m.time ? `<span>${esc(m.time)}</span>` : ''}</div>
-        <div class="mg-opts" style="grid-template-columns:repeat(${opts.length},minmax(0,1fr))">${cells}</div></div>`;
+        <div class="mg-opts" style="grid-template-columns:${opts.map((o) => `minmax(0,${optW(isSteps(o))}fr)`).join(' ')}">${cells}</div></div>`;
     }).join('');
     const most = (f) => Math.max(0, ...pm.map(({ m }) => String(f(m) || '').trim().length));
-    return `<div class="mg-grid" style="--mc:${most((m) => m.name)};--mt:${most((m) => m.time)}">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
+    return `<div class="mg-grid" style="${PGX() ? '--mw:69.33px;' : ''}--mc:${most((m) => m.name)};--mt:${most((m) => m.time)}">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
   }
   // Hojas A4 a 96 ppp con los márgenes del PDF (40 pt arriba, 46 pt abajo, 36 pt a los lados): vertical 794 × 1123 px y
   // horizontal 1123 × 794 px. Todas se ven a la misma escala (--ps): la que hace caber una hoja horizontal en el ancho
@@ -7887,7 +7898,45 @@
     return { svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><clipPath id="c"><path d="${path}"/></clipPath></defs><image x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="xMidYMid slice" xlink:href="${src}" clip-path="url(#c)"/></svg>`, width: W, height: H };
   }
   // Ficha redondeada de un grupo en la minuta («1,5 CER»): un canvas y el texto encima. fs: letra de la ficha.
-  const mgChipW = (g, fs) => Math.round((g.n ? g.n.length + 0.6 : 0) * fs * 0.56 + g.id.length * fs * 0.66 + fs * 0.8);
+  const mgChipK = (g) => (g.n ? g.n.length + 0.6 : 0) * 0.56 + g.id.length * 0.66 + 0.8;
+  const mgChipW = (g, fs) => Math.round(mgChipK(g) * fs);
+  // «Arma tu comida» en el PDF: un SVG por paso, de w pt de ancho (los fondos de celda de pdfmake quedarían debajo de la tarjeta).
+  // Los anchos de texto salen de rbW. Solo se corta entre palabras (o después de «/»); el número va pegado a su unidad.
+  const sbStr = (t) => String(t || '').replace(/(\d)?([⅓⅔⅛⅜⅝⅞])/g, (m, d, f) => (d ? `${d}\u00a0` : '') + PDF_FR[f]);
+  const sbW = (t, fs, b) => rbW(String(t).replace(/\u00a0/g, ' '), fs, b);
+  function sbWrap(t, fs, max, b) {
+    const out = ['']; sbStr(t).split(/ +/).forEach((word) => {
+      const bits = sbW(word, fs, b) > max ? word.split(/(?<=[/\u00a0])/).flatMap((x) => (sbW(x, fs, b) > max ? [...x] : [x])) : [word];
+      bits.forEach((x, i) => { const L = out[out.length - 1], j = !L || i ? L + x : `${L} ${x}`; if (L && sbW(j, fs, b) > max) out.push(x); else out[out.length - 1] = j; }); });
+    return out;
+  }
+  function stepsPdf(steps, sc, w, fs, gf) {
+    steps = steps.map((x) => Object.assign({}, x, { alts: x.alts.map((rs) => rs.map((r) => Object.assign({}, r, { q: qtyKeep(r.q || ''), q2: qtyKeep(r.q2 || '') }))) }));
+    const rows = steps.flatMap((x) => x.alts.flat()), LW = fs * 1.65, P = 4, gw = Math.max(0, ...rows.map((r) => (r.g ? mgChipW(r.g, gf) : 0))), f2 = Math.max(7, fs - 1), av = w - LW - 2 * P - (gw ? gw + 5 : 0) - 6;
+    const words = (t) => sbStr(t).split(/ +|(?<=\/)/), most = (f) => Math.max(0, ...rows.map(f)), qw = (r, g) => Math.max(...g(r.q || '—').map((t) => sbW(t, fs, true)), ...(r.q2 ? g(r.q2).map((t) => sbW(t, f2, false)) : [0])), all = (t) => [sbStr(t)];
+    // La cantidad toma lo que necesita; si no cabe junto al nombre, se reparten el ancho sin cortar palabras.
+    const nN = most((r) => sbW(sbStr(r.n), fs, false)) + 1, qN = most((r) => qw(r, all)) + 1, nM = most((r) => Math.max(...words(r.n).map((t) => sbW(t, fs, false)))) + 1, qM = most((r) => qw(r, words)) + 1;
+    const q = nN + qN <= av ? qN : Math.max(Math.min(qM, av * 0.6), Math.min(qN, Math.max(av * 0.45, av - nN), av - nM)), n = av - q, hc = gf + 3.6, lh = fs * 1.17, l2 = f2 * 1.17, tx = LW + P + (gw ? gw + 5 : 0);
+    return steps.map((x, k) => { const out = []; let y = fs * (k ? 0.75 : 0.65); const hh = fs * 1.25, r = hh * 0.47, hint = altHint(x), hf = Math.max(6.5, fs * 0.85), hw = hint ? sbW(hint, hf, true) + hf * 1.3 : 0;
+      const hl = sbWrap(x.name, fs, w - 2 * r - 9 - hw, true);
+      out.push(`<circle cx="${r.toFixed(2)}" cy="${(y + hh / 2).toFixed(2)}" r="${r.toFixed(2)}" fill="${sc.band}"/>`, pfT(r, pfMid(y, hh, fs * 0.85), String(k + 1), fs * 0.85, { a: 'middle', c: '#ffffff' }));
+      hl.forEach((t, i) => out.push(pfT(2 * r + 5, pfMid(y, hh, fs) + i * lh, t.replace(/\u00a0/g, ' '), fs, { c: sc.ink })));
+      if (hint) out.push(`<rect x="${(w - hw).toFixed(2)}" y="${y.toFixed(2)}" width="${hw.toFixed(2)}" height="${hh.toFixed(2)}" rx="${(hh / 2).toFixed(2)}" fill="${sc.line}"/>`, pfT(w - hw / 2, pfMid(y, hh, hf), hint, hf, { a: 'middle', c: sc.band }));
+      y += hh + (hl.length - 1) * lh;
+      x.alts.forEach((rs, i) => { y += i ? 2.6 : 2.2;
+        const ls = rs.map((f) => { const nm = sbWrap(f.n, fs, n), qt = sbWrap(f.q || '—', fs, q, true), q2 = f.q2 ? sbWrap(f.q2, f2, q) : []; return { f, nm, qt, q2, h: Math.max(hc, nm.length * lh, qt.length * lh + q2.length * l2) + 2.4 }; }), H = ls.reduce((t, z) => t + z.h, 0) + 2;
+        out.push(`<rect x="0" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${H.toFixed(2)}" rx="3.2" fill="#ffffff"/>`, `<path d="M${LW.toFixed(2)},${y.toFixed(2)} H3.2 A3.2,3.2 0 0 0 0,${(y + 3.2).toFixed(2)} V${(y + H - 3.2).toFixed(2)} A3.2,3.2 0 0 0 3.2,${(y + H).toFixed(2)} H${LW.toFixed(2)} Z" fill="${sc.line}"/>`);
+        const L = altLet(x, i), cy = y + H / 2, e = fs * 0.28;
+        out.push(L === '✓' ? `<path d="M${(LW / 2 - e).toFixed(2)},${cy.toFixed(2)} L${(LW / 2 - e * 0.25).toFixed(2)},${(cy + e * 0.75).toFixed(2)} L${(LW / 2 + e * 1.1).toFixed(2)},${(cy - e * 0.75).toFixed(2)}" fill="none" stroke="${sc.band}" stroke-width="${(fs * 0.13).toFixed(2)}"/>` : pfT(LW / 2, pfMid(y, H, fs), L, fs, { a: 'middle', c: sc.band }));
+        let ry = y + 1; ls.forEach((z) => { const t0 = ry + 1.2, g = z.f.g && pgGrp(z.f.g.id);
+          if (g) { const cw = mgChipW(z.f.g, gf); out.push(`<rect x="${(LW + P).toFixed(2)}" y="${t0.toFixed(2)}" width="${cw}" height="${hc.toFixed(2)}" rx="3" fill="${g.col[1]}"/>`, pfT(LW + P + cw / 2, pfMid(t0, hc, gf), `${z.f.g.n ? `${z.f.g.n} ` : ''}${g.id}`, gf, { a: 'middle', c: g.col[3] || g.col[2] })); }
+          const b0 = pfMid(t0, hc, fs), T = (t, X, j, o, f = fs) => out.push(pfT(X, j, t.replace(/\u00a0/g, ' '), f, o));
+          z.nm.forEach((t, j) => T(t, tx, b0 + j * lh, { b: false })); z.qt.forEach((t, j) => T(t, w - P, b0 + j * lh, { a: 'end', c: z.f.q ? '#111111' : '#999999' })); z.q2.forEach((t, j) => T(t, w - P, b0 + z.qt.length * lh + j * l2 - (fs - f2) * 0.4, { a: 'end', b: false, c: '#444444' }, f2));
+          ry += z.h; });
+        y += H; });
+      y += 0.5;
+      return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${y.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${y.toFixed(2)}" font-family="Roboto, Inter, sans-serif">${out.join('')}</svg>`, width: +w.toFixed(2) }; });
+  }
   const mgChip = (g, fs) => { const x = pgGrp(g.id), w = mgChipW(g, fs), h = fs + 3.6;
     return { width: w, stack: [{ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: 3, color: x.col[1] }] }, { text: `${g.n ? `${g.n}\u00a0` : ''}${x.id}`, bold: true, fontSize: fs, lineHeight: 1, color: x.col[3] || x.col[2], alignment: 'center', margin: [0, -h + 1.4, 0, 0] }] }; };
   // «Porciones: 2 CER · 1 LBG…» en renglones de a lo más max pt de ancho, centrados o a la izquierda.
@@ -7904,8 +7953,9 @@
     const bg = (w, h, fill, line) => ({ canvas: [Object.assign({ type: 'rect', x: 0, y: 0, w, h: h - 0.2, r: R, color: fill }, line ? { lineColor: line, lineWidth: LW } : {})], margin: [0, 0, 0, -(h - 0.2)] });
     const mark = (id) => ({ id, canvas: [{ type: 'rect', x: 0, y: 0, w: 0, h: 0, color: '#ffffff' }] });
     const rows = data.map(({ m, opts }, i) => {
-      const n = opts.length, cw = (AV - GAP * (n - 1)) / n, H = hs && hs[i];
+      const n = opts.length, ws = opts.map((d) => optW(d.steps)), cu = (AV - GAP * (n - 1)) / ws.reduce((t, x) => t + x, 0), H = hs && hs[i];
       const cells = opts.map((d, k) => {
+        const cw = cu * ws[k];
         const fill = d.cur ? sc.soft2 : sc.soft, line = d.cur ? sc.c : sc.line;
         // La imagen, recortada para llenar su recuadro: arriba de todo, centrada (1,4 : 1), o junto al título de la opción (1,25 : 1).
         // Al lado (side): la miniatura junto al título, a lo más el 38 % del ancho de la tarjeta (si no, el título no cabe).
@@ -7933,7 +7983,8 @@
         const ftable = (rows, mt) => ({ margin: [0, mt, 0, 0], table: { widths: [...(gw ? [gw + 3] : []), '*', 'auto'], body: rows.map((r) => [...(gw ? [r.g ? { columns: [mgChip(r.g, gf)] } : { text: '' }] : []), { text: r.n, fontSize: fs, margin: gw ? [0, 0.8, 0, 0] : undefined },
           { text: [r.q ? qtyKeep(r.q) : '—', ...(r.q2 ? [{ text: `\n${qtyKeep(r.q2)}`, bold: false, fontSize: Math.max(7, fs - 1), color: '#444' }] : [])], bold: true, fontSize: fs, alignment: 'right', color: r.q ? '#111' : '#999', margin: gw ? [0, 0.8, 0, 0] : undefined }]) },
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length || rows[j].plus ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
-        if (d.steps) d.steps.forEach((x) => { body.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); body.push(ftable(x.rows, 1)); });
+        if (d.steps && d.por) body.push(...stepsPdf(d.steps, sc, inner, fs, gf));
+        else if (d.steps) d.steps.forEach((x) => { body.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); body.push(ftable(x.rows, 1)); });
         else if (d.foods.length) body.push(ftable(d.foods, 4));
         if (mac) body.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes) body.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
@@ -7945,7 +7996,7 @@
       // Tarjetas con un espacio entre ellas: columnas [tarjeta, espacio, tarjeta…], sin líneas.
       const body = [];
       cells.forEach((c, k) => { if (k) body.push({ text: '' }); body.push(c); });
-      const widths = []; cells.forEach((c, k) => { if (k) widths.push(GAP); widths.push(cw); });
+      const widths = []; cells.forEach((c, k) => { if (k) widths.push(GAP); widths.push(cu * ws[k]); });
       const opt = { table: { widths, body: [body] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } };
       return [meal, opt];
     });

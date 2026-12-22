@@ -1612,7 +1612,7 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .shop-t thead.pg-ghost th { height: 0; padding-top: 0; padding-bottom: 0; border: 0; font-size: 0; line-height: 0; }
 /* Columna de las comidas: 92 pt o, con un nombre largo, el ancho que le da el PDF (mgMealW; --mc y --mt: letras del nombre y de
    la hora más largos), a lo más 170 pt. Así el nombre queda centrado y no se sale del recuadro. */
-.pg.mn-land .mg-grid { grid-template-columns: clamp(123px, max(var(--mc, 0) * (var(--mg-fs) + 1.5) * .76px, var(--mt, 0) * var(--mg-fs) * .8px) + 18.67px, 226.67px) minmax(0, 1fr); }
+.pg.mn-land .mg-grid { grid-template-columns: clamp(var(--mw, 123px), max(var(--mc, 0) * (var(--mg-fs) + 1.5) * .76px, var(--mt, 0) * var(--mg-fs) * .8px) + 18.67px, 226.67px) minmax(0, 1fr); }
 /* Misma letra y medidas del PDF (Roboto; pt × 4/3 = px; interlineado de pdfmake 1,15 × 1,17 de Roboto), para que cada hoja
    corte donde corta el PDF. Solo en la vista previa: el HTML para imprimir no cambia. */
 .mn-paper.pg { font-family: Roboto, Inter, system-ui, sans-serif; line-height: 1.35; }
@@ -1724,6 +1724,13 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-ft td.mg-g ~ td { padding-top: 2px; }
 .mn-land .mg-ft td.mg-g + td.mg-nm { overflow-wrap: break-word; } /* el nombre no se corta a mitad de palabra («Espárrag-o») */
 .mn-land .mg-ft tr:has(+ .mg-plus) td { border-bottom: 0; }
+/* «Arma tu comida»: pasos numerados y alternativas con letra (.sb-*, en MINUTA_RULES) */
+.mn-land .sb { font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
+.mn-land .sb-a table.mg-ft { margin: 1.33px 0; align-self: center; }
+.mn-land .sb-a .mg-ft td.mg-nm { min-width: 4em; }
+.mn-land .sb-a .mg-ft td { padding-top: 1.6px; padding-bottom: 1.6px; vertical-align: baseline; }
+.mn-land .sb-a .mg-ft td.mg-g { padding-left: 5.3px; min-width: calc(var(--sg) * max(6.5, var(--mg-fs) - 1.5) * 1.333px + 10.3px); }
+.mn-land .sb-a .mg-ft td:last-child { padding-right: 5.3px; }
 .mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
 
 /* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
