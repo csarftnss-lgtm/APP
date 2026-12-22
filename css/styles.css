@@ -1713,6 +1713,14 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mg-step { margin-top: 5px; text-align: left; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc(var(--mg-fs) * 1.333px); }
 .mn-land .mg-step + table.mg-ft { margin-top: 1px; }
 .mg-opt .mg-notes { text-align: left; }
+/* Población general: porciones y grupo de cada alimento (primera columna) y las porciones de la opción bajo su nombre. */
+.mn-paper.mn-land .mg-por { margin: 4px 0 0; font-size: calc(max(6.5, var(--mg-fs) - 1.5) * 1.333px); line-height: 1.75; color: #444; }
+.mn-paper.mn-land .mg-gc { padding: 1.6px .5em; font-size: calc(max(6.5, var(--mg-fs) - 1.5) * 1.333px); line-height: 1.2; }
+.mn-land .mg-ft td.mg-g { width: 1%; min-width: 0; white-space: nowrap; padding-right: 5px; }
+.mn-land .mg-ft td.mg-nm { min-width: 5.5em; }
+.mn-land .mg-ft td.mg-g ~ td { padding-top: 2px; }
+.mn-land .mg-ft tr:has(+ .mg-plus) td { border-bottom: 0; }
+.mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
 
 /* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
    cabe en una hoja, junto al título de la opción (mg-side, 1,25 : 1; ver abajo). */
