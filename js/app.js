@@ -7959,7 +7959,7 @@
         // columnas del mismo ancho en las dos filas
         const cw = Array.from({ length: per }, (_, k) => Math.max(...c.filter((_, i) => i % per === k).map((x) => x.w))), tot = cw.reduce((q, x) => q + x + sep, 0);
         if (c.every((x) => x.ls.length < 4) && tot <= av + 0.5) return { fs, c, sep, per, cw, tot, nr, hs: Array.from({ length: nr }, (_, k) => 15 + 8.6 * Math.max(...c.slice(k * per, k * per + per).map((x) => x.ls.length))) }; } return null; };
-    const F = fit(250, 1) || fit(205, 1) || fit(250, 2) || fit(205, 2) || fit(160, 3), midW = P + (F ? F.tot : d.ml ? 16 : 0) + totW + P, mx0 = low ? TAG : TAG + midW, mw = W - mx0 - 2 * P, L = wrap2(mw);
+    const F = fit(250, 1) || fit(205, 1) || fit(250, 2) || fit(205, 2) || fit(160, 3), midW = P + (F ? F.tot : d.ml ? 16 : 0) + totW + P, mx0 = low ? TAG : TAG + midW, mw = W - mx0 - 2 * P, L = wrap2(low ? mw * 0.93 : mw); // en el HTML la letra puede ser Inter, un poco más ancha
     const lh = 8.6, RG = 5, cellH = F ? F.hs.reduce((q, x) => q + x, 0) + RG * (F.nr - 1) : 12, bar = d.meta && d.ml, msgH = L.length * 11.4 + (bar ? 20 : 0), H1 = Math.max(45, cellH + 12, low ? 0 : msgH + 13), H = low ? H1 + msgH + 13 : H1;
     out.push(`<rect x="0.75" y="0.75" width="${W - 1.5}" height="${(H - 1.5).toFixed(2)}" rx="6" fill="#eef4fe"/>`, `<path d="M${TAG},0.75 H6.750 a6,6 0 0 0 -6,6 V${(H - 6.75).toFixed(2)} a6,6 0 0 0 6,6 H${TAG} Z" fill="${BL}"/>`);
     out.push(`<path transform="translate(${TAG / 2 - 7.8},${(H / 2 - 16).toFixed(2)}) scale(0.65)" d="M12 2.600${drop}" fill="#ffffff"/>`); t(TAG / 2, H / 2 + 11.5, 'Agua del día', 9.5, { b: true, c: '#ffffff', a: 'middle' });
