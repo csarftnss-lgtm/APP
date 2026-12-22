@@ -788,8 +788,6 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .pp-sub td.pp-k b { font-weight: 500; }
 .pp-sub .adq { font-size: 12px; font-weight: 700; }
 .pp-note { border-top: 1px solid var(--border); }
-/* Plan de alimentación impreso con el navegador (respaldo en HTML): hoja horizontal. */
-@page pf { size: A4 landscape; }
 .pp-card .card-head h3 .sw, .ppa-name .sw { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--dc, currentColor); vertical-align: 1px; }
 .pp-adq .card-head { flex-wrap: wrap; row-gap: 4px; }
 .pp-adq .card-head .sub { flex-basis: 100%; }
@@ -1605,6 +1603,8 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg-back { grid-column: 2; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: #2456b5; text-decoration: underline; cursor: pointer; }
 .pg-back[hidden] { display: none; }
 .mn-part.is-off .pg-n { color: #b0402f; font-weight: 600; }
+.mn-paper.pg .pd-toc li button { padding-top: 9.33px; padding-bottom: 9.33px; font-size: 14.67px; } /* mismas medidas del PDF */
+.mn-paper.pg .pd-toc li.sub button { font-size: 13.33px; }
 .pd-toc-pg { margin-left: auto; padding-left: 12px; font-weight: 400; color: #555; }
 .pg-aside { width: calc(794px * var(--ps)); max-width: 100%; margin: 0 auto; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .pg-aside .pd-screen-tag { display: inline-block; margin-right: 5px; padding: 0 5px; border: 1px dashed var(--border-2); border-radius: 4px; font-size: 11px; }
@@ -2054,14 +2054,16 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .mn-pick.off b { color: var(--muted); }
 .mn-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .mn-part.is-off > .mn-sheet { opacity: .38; filter: grayscale(.85); }
-@media print { .mn-pick, .mn-picks, .mn-pick-sum { display: none !important; } }
+@media print { .mn-pick-row, .mn-pick, .mn-picks, .mn-pick-sum { display: none !important; } }
 /* Las hojas de la vista previa se ajustan al ancho disponible (en el teléfono no empujan la página hacia los lados) */
 .mn-sheets > *, .mn-part > * { min-width: 0; }
 .mn-picks-l { align-self: center; margin: 0 2px 0 0; }
-.mn-part > .mn-pick { margin-left: max(0px, calc((100% - 794px * var(--ps)) / 2)); }
+#print-root.mn-paper .pf svg { width: 92%; margin: 0 auto; } /* al imprimir con el navegador (respaldo), los márgenes son otros: así caben los 3 planes */
+.mn-pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.mn-part > .mn-pick, .mn-part > .mn-pick-row { margin-left: max(0px, calc((100% - 794px * var(--ps)) / 2)); }
 .mn-part.is-land > .mn-pick { margin-left: max(0px, calc((100% - 1123px * var(--ps)) / 2)); }
 .mn-pick b { white-space: nowrap; }
-@media (max-width: 720px) { .mn-part > .mn-pick, .mn-part.is-land > .mn-pick { margin-left: 0; } }
+@media (max-width: 720px) { .mn-part > .mn-pick, .mn-part > .mn-pick-row, .mn-part.is-land > .mn-pick { margin-left: 0; } }
 
 /* Selección de usuarios tras el inicio de sesión: Atletas y Población general */
 .us-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
@@ -2120,7 +2122,7 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .mn-paper .pd-goals li > .nt-edit { padding: 1px 4px; }
 @media print { .mn-stages { display: none !important; } }
 .mn-mac { border-radius: 9px; }
-.mn-part, .mn-front { scroll-margin-top: calc(var(--topbar-h, 60px) + 14px); }
+.mn-part, .mn-front, .pf-plan { scroll-margin-top: calc(var(--topbar-h, 60px) + 14px); }
 .mn-paper .pd-toc button:focus-visible { outline: 2px solid #2f6bd8; outline-offset: 2px; border-radius: 4px; }
 @media print { .mn-opts { display: none !important; } }
 
