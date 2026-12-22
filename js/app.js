@@ -3689,7 +3689,7 @@
     const tab = (v, icn, l, title, n = '') => `<div class="seg"><button class="${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" title="${title}">${ic(icn, 14)} ${l}${n}</button></div>`;
     return `<div class="daytype-head no-print">
       ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día')
-        + tab('leer', 'info', HOW_READ, 'Guía para que la persona aprenda a leer su menú (por ahora en blanco)') : ''}
+        + tab('leer', 'info', HOW_READ, 'Tutorial para que la persona aprenda a leer su menú') : ''}
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
       ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Hoja de fibra diaria (por ahora en blanco)') : ''}
       ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
@@ -4786,9 +4786,169 @@
   // de día y antes de la Lista de compras, y es un apartado del documento (clave «fibra»): sale con su título en una hoja.
   const viewFiber = (a) => blankSheet(a, 'fibra', 'leaf', 'Fibra diaria', 'Va después de las minutas y antes de la Lista de compras, como en el Menú diario.');
   // ---------------- Cómo leer el menú ejemplo (Población general › Plan › Menú diario) ----------------
-  // Hoja nueva, por ahora en blanco (pedido del usuario): será un tutorial para que la persona aprenda a leer el menú que se le
-  // presenta. Va después del Plan de alimentación y antes de los tipos de día y, en el documento (clave «leer»), antes de las minutas.
-  const viewHowRead = (a) => blankSheet(a, 'leer', 'info', HOW_READ, 'Va después del Plan de alimentación y antes de las minutas, como en el Menú diario.');
+  // Tutorial para que la persona aprenda a leer su menú (pedido del usuario, aprobado tras una simulación): 2 hojas y 6 pasos, de
+  // arriba hacia abajo, con flechas y pocas palabras. Es un ejemplo fijo, igual para todos. Va después del Plan de alimentación
+  // y antes de los tipos de día y, en el documento (clave «leer»), antes de las minutas.
+  // Cada hoja es un solo dibujo SVG (tutPage) en px de la hoja A4 (698 de ancho): lo usan la pestaña, la vista previa, el HTML y el PDF.
+  // Imágenes: 7 lugares (TUT_SLOTS: hoja, x, y, ancho, alto). La de fábrica está en img/tutorial/<clave>.jpg; la del coach, en
+  // S.pg.tutImg[clave] (campo opcional), una para todos los usuarios de Población general.
+  const TUT_W = 698;
+  const TUT_SLOTS = {
+    bowl: [0, 0, 42, 212, 166, 'Comida de ejemplo'], balanza: [1, 0, 101, 340, 330, 'Pollo en la balanza'], mano: [1, 358, 101, 340, 330, 'Pollo en la mano'],
+    vacuno: [1, 0, 625, 164, 205, 'Carne de vacuno'], pescado: [1, 178, 625, 164, 205, 'Pescado'], queso: [1, 356, 625, 164, 205, 'Queso fresco'], frutos: [1, 534, 625, 164, 205, 'Frutos secos'],
+  };
+  const tutOwn = (k) => { const v = isPlain(S.pg.tutImg) ? S.pg.tutImg[k] : ''; return v && imgSrc(v) ? v : ''; }; // imagen del coach, si la hay
+  const tutImg = (k) => tutOwn(k) || `img/tutorial/${k}.jpg`;
+  const tutImages = () => Object.keys(TUT_SLOTS).map(tutImg);
+  // Cantidad de 1 porción según la Base de alimentos (la misma de Intercambio de porciones); si el alimento ya no está, la de fábrica.
+  const tutQty = (id, def) => { const f = S.pg.foods.find((x) => x.id === id); return (f && pgAuto({ foodId: id, porciones: 1 })) || def; };
+  // Dónde se ve cada cosa en el documento: un apartado que no se imprime no se nombra.
+  const TUT_REFS = { por: 'Plan de alimentación', inter: 'Intercambio de porciones' };
+  const tutHas = (a, k) => (k === 'por' ? docPorDays(a).length > 0 : docOn(a, 'inter') && ixHas(a));
+  // mode: 'n' = «hoja 5» (vista previa: el número lo pone paginatePreview; PDF: lo pone pdfmake) o '' = el nombre del apartado
+  // (la pestaña y el HTML, donde no hay número de hoja). Devuelve { h, svg, refs: [{ k, x, y, fs, label, nx }] } (refs: para el PDF).
+  function tutPage(a, n, { img, mode = '', num = '', pdf = false }) {
+    const o = [], refs = [], BL = DOC.acc, INK = DOC.accInk, TX = '#15171b', MU = '#5b606b', f2 = (v) => +v.toFixed(2);
+    const t = (x, y, txt, fs, q = {}) => o.push(pfT(x, y, txt, fs, { b: !!q.b, c: q.c || TX, a: q.a }));
+    const w = (txt, fs, b) => rbW(txt, fs, b);
+    // Trozos en un mismo renglón: [texto, negrita, color]… Cada uno es un texto aparte (en el PDF los <tspan> quedan muy separados).
+    const line = (x, y, fs, parts) => parts.forEach(([v, b, c]) => { const lead = /^ /.test(v) ? rbW(' ', fs) : 0; t(x + lead, y, v.trim(), fs, { b, c }); x += w(v, fs, b); });
+    const box = (x, y, bw, h, rr, fill, st = '') => o.push(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(bw)}" height="${f2(h)}" rx="${rr}" fill="${fill}"${st ? ` stroke="${st}" stroke-width="1.5"` : ''}/>`);
+    // Flecha de (x1, y1) a (x2, y2), con la punta en el segundo punto.
+    const arrow = (x1, y1, x2, y2) => { const L = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / L, uy = (y2 - y1) / L, hd = 9, sd = 6;
+      o.push(`<path d="M${f2(x1)} ${f2(y1)} L${f2(x2)} ${f2(y2)} M${f2(x2 - ux * hd - uy * sd)} ${f2(y2 - uy * hd + ux * sd)} L${f2(x2)} ${f2(y2)} L${f2(x2 - ux * hd + uy * sd)} ${f2(y2 - uy * hd - ux * sd)}" fill="none" stroke="${BL}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`); };
+    const head = (y, k, txt) => { o.push(`<circle cx="15" cy="${y + 15}" r="15" fill="${TX}"/>`); t(15, y + 20.8, String(k), 16, { b: 1, c: '#ffffff', a: 'middle' }); t(41, y + 21.8, txt, 19, { b: 1 }); };
+    // Ficha de un grupo, con los colores de la minuta. Devuelve su ancho.
+    const chip = (x, y, id, por = '', fs = 13) => { const g = pgGrp(id), s = `${por ? `${por} ` : ''}${id}`, cw = w(s, fs, true) + fs * 1.3, ch = fs * 1.72;
+      box(x, y, cw, ch, f2(fs * 0.36), g.col[1]); t(x + cw / 2, y + ch / 2 + fs * 0.355, s, fs, { b: 1, a: 'middle', c: g.col[3] || g.col[2] }); return cw; };
+    const chipC = (cx, y, id) => { const cw = w(id, 13, true) + 13 * 1.3; chip(cx - cw / 2, y, id); };
+    // Imagen que llena su lugar, con las esquinas redondeadas [arriba izq., arriba der., abajo der., abajo izq.].
+    const pic = (k, rr) => { const [, x, y, pw, ph] = TUT_SLOTS[k], src = img(k), [p, q, r, s] = rr, arc = (d, ax, ay) => (d ? ` A${d},${d} 0 0 1 ${ax},${ay}` : '');
+      const d = `M${x + p},${y} H${x + pw - q}${arc(q, x + pw, y + q)} V${y + ph - r}${arc(r, x + pw - r, y + ph)} H${x + s}${arc(s, x, y + ph - s)} V${y + p}${arc(p, x + p, y)} Z`;
+      o.push(`<path d="${d}" fill="#e6ebf0"/>`);
+      if (src) o.push(`<defs><clipPath id="tut-${k}"><path d="${d}"/></clipPath></defs><image x="${x}" y="${y}" width="${pw}" height="${ph}" preserveAspectRatio="xMidYMid slice" xlink:href="${esc(src)}" clip-path="url(#tut-${k})"/>`); };
+    // «→ Tu Plan de alimentación: hoja 5», a la derecha. Si el apartado no se imprime, no va.
+    const ref = (y, k, label) => { if (mode && !tutHas(a, k)) return;
+      const fs = 13.5, l = mode ? `${label}:` : /^Míralo/.test(label) ? label : `${label}: ${TUT_REFS[k]}`, lw = w(l, fs, !mode), hw = mode ? w('hoja ', fs, true) + 5 : 0, pw = 34 + lw + (mode ? hw + 18 : 0) + 14, x = TUT_W - pw, by = y + 14 + fs * 0.355;
+      if (mode) o.push(`<g data-action="docJump" data-k="${k}" class="tut-ref">`);
+      box(x, y, pw, 28, 14, '#e8f0fd');
+      o.push(`<path d="M${f2(x + 12)} ${y + 14} H${f2(x + 25)} M${f2(x + 20)} ${y + 9.5} L${f2(x + 25)} ${y + 14} L${f2(x + 20)} ${y + 18.5}" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`);
+      if (!pdf) { t(x + 34, by, l, fs, { c: INK, b: !mode }); if (mode) { t(x + 34 + lw + 5, by, 'hoja', fs, { b: 1, c: INK }); o.push(`<text class="tut-n" data-k="${k}" x="${f2(x + 34 + lw + hw)}" y="${f2(by)}" font-size="${fs}" fill="${INK}" font-weight="bold"></text>`); } }
+      if (mode) o.push('</g>');
+      refs.push({ k, x: x + 34, hx: x + 34 + lw + 5, nx: x + 34 + lw + hw, by, fs, label: l }); };
+    let H = 0, say = '';
+    const q = { yog: tutQty('pgx2-LBG-1', '1 unidad (125 g)'), cer: tutQty('pgx-CR-34', '¾ taza (40 g)'), fru: tutQty('pgx-FRT-1', '1 taza (200 g)'), ave: tutQty('pgx-CR-21', '½ taza (35 g)') };
+    if (n === 0) {
+      // 1 · Así se ve una comida
+      head(0, 1, 'Así se ve una comida de tu menú');
+      box(0, 42, TUT_W, 166, 10, '#fffaf5'); pic('bowl', [10, 0, 0, 10]);
+      o.push(`<rect x="0.75" y="42.75" width="${TUT_W - 1.5}" height="164.5" rx="9.5" fill="none" stroke="#f0b27a" stroke-width="1.5"/>`);
+      t(228, 68, 'Yogur con cereal y fruta', 16, { b: 1 }); t(682, 68, 'Desayuno · 08:00', 13, { a: 'end', c: '#8a5a33' });
+      [['LBG', 'Yogurt light', q.yog], ['CER', 'Cereal de desayuno', q.cer], ['FRT', 'Frutillas', q.fru]].forEach(([g, nm, qt], i) => { const y = 80 + i * 39;
+        o.push(`<line x1="228" y1="${y}" x2="682" y2="${y}" stroke="#f1e2d3" stroke-width="1"/>`); chip(228, y + 8.5, g, '1'); t(298, y + 25, nm, 15); t(682, y + 25, qt, 15, { b: 1, a: 'end' }); });
+      [252, 366, 640].forEach((x) => arrow(x, 254, x, 206));
+      t(252, 273, 'Porciones y grupo', 14, { b: 1, c: INK, a: 'middle' }); t(252, 291, 'lo explicamos abajo', 14, { c: MU, a: 'middle' });
+      t(366, 273, 'Qué comer', 14, { b: 1, c: INK, a: 'middle' });
+      t(682, 273, 'Cuánto servirte', 14, { b: 1, c: INK, a: 'end' }); t(682, 291, 'en medidas caseras y en gramos', 14, { c: MU, a: 'end' });
+      // 2 · Qué significa «1 CER»
+      let y = 314; head(y, 2, '¿Qué significa «1 CER»?');
+      box(279, y + 50, 140, 62, 10, pgGrp('CER').col[1]); t(349, y + 93, '1  CER', 34, { b: 1, a: 'middle', c: pgGrp('CER').col[3] });
+      arrow(205, y + 81, 271, y + 81); arrow(493, y + 81, 427, y + 81);
+      line(196 - w('1', 15, true) - w(' = una porción', 15), y + 86, 15, [['1', 1, INK], [' = una porción']]);
+      line(503, y + 76, 15, [['CER', 1, INK], [' = grupo cereales:']]); t(503, y + 96, 'pan, arroz, papa, avena…', 15, { c: MU });
+      let x = chip(0, y + 126, 'LBG') + 8; t(x, y + 141.6, 'lácteos bajos en grasa', 14); x += w('lácteos bajos en grasa', 14) + 22; x += chip(x, y + 126, 'FRT') + 8; t(x, y + 141.6, 'frutas', 14);
+      line(0, y + 171, 14, [['Los alimentos de un mismo grupo'], [' te aportan casi lo mismo.', 1]]);
+      ref(y + 146, tutHas(a, 'por') || !mode ? 'por' : 'inter', 'Todas las siglas');
+      // 3 · Por qué lleva esos grupos
+      y = 512; head(y, 3, '¿Por qué ese desayuno lleva esos grupos?');
+      const cols = ['CBG', 'CER', 'VG', 'FRT', 'LBG', 'AC'], cx = (i) => 153 + i * 50, rows = [['Desayuno', 0, 1, 0, 1, 1, 0], ['Almuerzo', 3, 2, 1, 1, 0, 1], ['Cena', 2, 1, 1, 0, 0, 1], ['Total del día', 5, 4, 2, 2, 1, 2]];
+      cols.forEach((g, i) => chipC(cx(i), y + 43, g));
+      rows.forEach((rw, i) => { const ry = y + 72 + i * 29, b = i === 0 || i === 3;
+        if (b) o.push(`<rect x="0" y="${ry}" width="428" height="29" fill="${i ? '#f1f2f4' : '#e8f0fd'}"/>`);
+        o.push(`<line x1="0" y1="${ry}" x2="428" y2="${ry}" stroke="${i === 3 ? TX : '#e3e4e6'}" stroke-width="${i === 3 ? 1.5 : 1}"/>`);
+        t(10, ry + 19.5, rw[0], 14, { b }); cols.forEach((g, k) => (rw[k + 1] ? t(cx(k), ry + 19.5, String(rw[k + 1]), 14, { b, a: 'middle' }) : o.push(`<circle cx="${cx(k)}" cy="${ry + 14.5}" r="1" fill="#c6cad1"/>`))); });
+      arrow(490, y + 86.5, 438, y + 86.5); arrow(490, y + 173.5, 438, y + 173.5);
+      t(500, y + 82, 'Tu desayuno', 14, { b: 1, c: INK }); t(500, y + 100, '1 CER + 1 FRT + 1 LBG', 14);
+      t(500, y + 169, 'Tu día completo', 14, { b: 1, c: INK }); t(500, y + 187, 'repartido entre tus comidas', 14, { c: MU });
+      t(0, y + 220, 'Son las porciones que planificamos para ti.', 14); ref(y + 201, 'por', mode ? 'Tu Plan de alimentación' : 'Míralo en tu Plan de alimentación');
+      // 4 · Cómo cambiar un alimento
+      y = 762; head(y, 4, '¿No quieres cereal? Cámbialo por otro del mismo grupo');
+      [[0, 'Cereal de desayuno', q.cer, '#ffffff', '#dcdfe4'], [426, 'Avena', q.ave, '#f3fbf6', '#3aa76d']].forEach(([bx, nm, qt, fill, st]) => { box(bx + 0.75, y + 42, 270.5, 88, 10, fill, st); chip(bx + 15, y + 53, 'CER', '1'); t(bx + 15, y + 95, nm, 15, { b: 1 }); t(bx + 15, y + 115, qt, 15); });
+      t(349, y + 76, 'se cambia por', 14, { b: 1, c: INK, a: 'middle' }); arrow(290, y + 90, 408, y + 90);
+      line(0, y + 163, 14, [['Mismo grupo, mismas porciones.', 1]].concat(mode && tutHas(a, 'inter') ? [[' La cantidad está en la lista.']] : [])); ref(y + 144, 'inter', 'Lista para cambiar');
+      H = y + 174;
+      say = `Cómo leer el menú ejemplo. 1: así se ve una comida: yogur con cereal y fruta, con 1 porción de lácteos bajos en grasa (LBG), 1 de cereales (CER) y 1 de frutas (FRT). 2: el número es la cantidad de porciones y la sigla, el grupo de alimentos. 3: esas porciones salen de tu plan de alimentación del día. 4: puedes cambiar el cereal, ${q.cer}, por avena, ${q.ave}: mismo grupo, mismas porciones.`;
+    } else {
+      // Título de la segunda hoja, como el de cada apartado
+      const ttl = '¿Cuánto es una porción?'; o.push(`<rect x="0" y="0" width="${TUT_W}" height="32" fill="${DOC.fill}"/><rect x="0" y="0" width="${pdf ? 7.5 : 4}" height="32" fill="${BL}"/>`);
+      if (num && pdf) { t(18, 21.2, String(num), 14.67, { b: 1, c: BL }); t(37, 21.2, ttl, 14.67, { b: 1 }); } // como el título de los apartados en el PDF
+      else if (num) { o.push(`<circle cx="24" cy="16" r="10" fill="${BL}"/>`); t(24, 20, String(num), 11, { b: 1, c: '#ffffff', a: 'middle' }); t(43, 21.2, ttl, 14.67, { b: 1 }); } else t(16, 21.2, ttl, 14.67, { b: 1 });
+      head(54, 5, '1 porción de pollo crudo = 50 g'); pic('balanza', [10, 10, 10, 10]); pic('mano', [10, 10, 10, 10]);
+      t(0, 454, 'Con balanza', 15, { b: 1 }); t(0, 473, 'Es lo más exacto. Pésalo crudo.', 14, { c: MU }); t(358, 454, 'Sin balanza', 15, { b: 1 }); t(358, 473, 'La mitad de tu palma y del grosor de un dedo.', 14, { c: MU });
+      box(0.75, 495, TUT_W - 1.5, 46, 10, '#f7f9fc', '#dbe5f5'); t(15, 523.3, '¿Tu menú dice más?', 15, { b: 1 });
+      [[169, '1', '½ palma · 50 g'], [341, '2', '1 palma · 100 g'], [517, '3', '1½ palma · 150 g']].forEach(([x, p, l]) => { const cw = chip(x, 506.8, 'CBG', p); t(x + cw + 7, 523, l, 14); });
+      head(576, 6, 'Otras porciones, comparadas con un tenedor');
+      [['vacuno', 'Carne de vacuno', '50 g crudos'], ['pescado', 'Pescado', '80 g crudos'], ['queso', 'Queso fresco', '60 g'], ['frutos', 'Frutos secos', '30 g · 1 puñado']].forEach(([k, l, s]) => { const x = TUT_SLOTS[k][1]; pic(k, [10, 10, 10, 10]); t(x, 852, l, 15, { b: 1 }); t(x, 871, s, 14, { c: MU }); });
+      box(0.75, 898, TUT_W - 1.5, 46, 10, '#fffaf5', '#f0b27a'); t(15, 926.3, '¿Crudo o cocido?', 15, { b: 1 }); line(165, 926, 14, [['Al cocinarse, la carne pierde agua:'], [' 50 g crudos', 1, INK], [' son unos'], [' 40 g cocidos', 1, INK], ['.']]);
+      H = 946;
+      say = '¿Cuánto es una porción? 1 porción de pollo crudo son 50 g: pésala en la balanza o compárala con la mitad de tu palma, del grosor de un dedo. 2 porciones: 1 palma, 100 g. 3 porciones: 1 palma y media, 150 g. Otras porciones: carne de vacuno, 50 g crudos; pescado, 80 g crudos; queso fresco, 60 g; frutos secos, 30 g, 1 puñado. Al cocinarse, 50 g crudos de carne son unos 40 g cocidos.';
+    }
+    return { h: H, refs, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PF.W}" height="${f2(H * PF.W / TUT_W)}" viewBox="0 0 ${TUT_W} ${H}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${o.join('')}</svg>` };
+  }
+  // PDF: los dibujos y, encima, el texto de cada «hoja n» (pdfmake pone el número y el enlace al apartado).
+  function tutPdfNodes(a, imgOf, num) {
+    const K = PF.W / TUT_W, img = (k) => imgOf(tutImg(k)) || '';
+    return [0, 1].flatMap((n) => { const p = tutPage(a, n, { img, mode: 'n', num, pdf: true }), h = p.h * K;
+      const at = (r, x, node) => Object.assign({ fontSize: r.fs * K, lineHeight: 1, color: DOC.accInk, linkToDestination: `sec-${r.k}`, relativePosition: { x: x * K, y: (r.by - r.fs * 0.93) * K - h } }, node);
+      return [{ svg: p.svg, width: PF.W, height: h, ...(n ? { pageBreak: 'before' } : {}) }, ...p.refs.flatMap((r) => [at(r, r.x, { text: r.label }), at(r, r.hx, { text: 'hoja', bold: true }), at(r, r.nx, { pageReference: `sec-${r.k}`, bold: true })])]; });
+  }
+  const tutHtml = (a, n, opt) => `<div class="pf tut"><div class="pf-plan">${tutPage(a, n, opt).svg}</div></div>`;
+  // Pestaña: las dos hojas y, sobre cada imagen, «Cambiar imagen» (tocar, arrastrar o pegar una foto) y «Volver a la original».
+  function viewHowRead(a) {
+    const on = docOn(a, 'leer');
+    const slot = ([k, [n, x, y, w, h, name]], H) => { const own = tutOwn(k);
+      return `<div class="tut-slot${w < 300 ? ' sm' : ''}" style="left:${(x / TUT_W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%;width:${(w / TUT_W * 100).toFixed(3)}%;height:${(h / H * 100).toFixed(3)}%">
+        ${filePick(`@pg.tutImg.${k}`, false, 'tut-pick', `<span class="tut-btn">${ic('camera', 14)}<span>Cambiar<i> imagen</i></span></span>`, `title="Cambiar la imagen «${esc(name)}»: toca, arrastra o pega una foto"`).replace('aria-label="Elegir imagen"', `aria-label="Cambiar la imagen «${esc(name)}»"`)}
+        ${own ? `<button type="button" class="tut-btn tut-rst" data-action="tutReset" data-k="${k}" aria-label="Volver a la imagen original de «${esc(name)}»" title="Volver a la imagen original">${ic('undo', 14)}<span>Original</span></button>` : ''}</div>`; };
+    const page = (n) => { const p = tutPage(a, n, { img: (k) => imgSrc(tutImg(k)) });
+      return `<div class="tut-sheet"><div class="tut-in">${p.svg}${Object.entries(TUT_SLOTS).filter(([, s]) => s[0] === n).map((e) => slot(e, p.h)).join('')}</div></div>`; };
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="leer" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="leer">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? 'Va después del Plan de alimentación y antes de las minutas. Ahí, cada indicación lleva su número de hoja.' : 'Esta persona no la recibe en el documento.'}</span></div>
+    <section class="card mt16 tut-card"><div class="card-head">${chIc('info')}<h3>${HOW_READ}</h3><span class="sub">2 hojas</span></div>
+      <div class="card-body"><p class="small muted tut-note">Toca cualquier imagen para poner una foto tuya. Las fotos son las mismas para todas las personas de Población general; los textos no cambian.</p>${page(0)}${page(1)}</div></section>`;
+  }
+  // Foto del coach para un lugar del tutorial: se encuadra en la proporción de ese lugar (arrastrar y acercar) y se guarda recortada.
+  async function tutCrop(file, k) {
+    const [, , , sw, sh, name] = TUT_SLOTS[k], CW = 1000, CH = Math.round(CW * sh / sw), im = new Image(); let url = '';
+    try { url = URL.createObjectURL(await compressImage(file, 2000, 0.9)); await new Promise((res, rej) => { im.onload = res; im.onerror = rej; im.src = url; }); }
+    catch { if (url) URL.revokeObjectURL(url); toast('No se pudo cargar la imagen. Intenta con otro archivo JPG o PNG.'); return; }
+    const cover = Math.max(CW / im.width, CH / im.height), fit = Math.min(CW / im.width, CH / im.height), lo = Math.round(fit / cover * 100);
+    let z = 1, x = CW / 2, y = CH / 2; // z: zoom (1 = llena el recuadro); x, y: centro de la foto
+    let busy = false;
+    openModal(`<div class="modal-head"><h3>Encuadra tu foto · ${esc(name)}</h3></div><div class="modal-body">
+        <canvas class="tut-cv" width="${CW}" height="${CH}" style="aspect-ratio:${CW}/${CH};max-width:min(100%,${Math.round(Math.min(420, 400 * CW / CH))}px)" tabindex="0" role="img" aria-label="Tu foto en su lugar. Arrástrala o usa las flechas del teclado para moverla."></canvas>
+        <label class="tut-zoom"><span>Alejar</span><input type="range" min="${lo}" max="300" value="100" aria-label="Acercar o alejar la foto"><span>Acercar</span></label>
+        <p class="small muted tut-hint">Arrastra la foto para moverla. Así se verá en la hoja.</p></div>
+      <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="modalOk">Usar esta foto</button></div>`, () => {
+      if (busy) return; busy = true;
+      cv.toBlob(async (b) => {
+        try { const v = await storeImage(b); setP(`@pg.tutImg.${k}`, v); closeModal(); commit(); toast('Imagen cambiada.'); }
+        catch { busy = false; toast('No se pudo guardar la imagen.'); }
+      }, 'image/jpeg', 0.86); });
+    const cv = $('#modal-root .tut-cv'), rg = $('#modal-root input[type="range"]'), cx = cv.getContext('2d');
+    const draw = () => { const w = im.width * cover * z, h = im.height * cover * z;
+      // La foto no se despega de los bordes; si es más chica que el recuadro (alejada), queda centrada.
+      x = w <= CW ? CW / 2 : Math.min(w / 2, Math.max(CW - w / 2, x)); y = h <= CH ? CH / 2 : Math.min(h / 2, Math.max(CH - h / 2, y));
+      cx.fillStyle = '#e6ebf0'; cx.fillRect(0, 0, CW, CH); cx.drawImage(im, x - w / 2, y - h / 2, w, h); };
+    rg.addEventListener('input', () => { const nz = rg.value / 100, q = nz / z; x = CW / 2 + (x - CW / 2) * q; y = CH / 2 + (y - CH / 2) * q; z = nz; draw(); });
+    let p0 = null; const sc = () => CW / cv.getBoundingClientRect().width;
+    cv.addEventListener('pointerdown', (e) => { p0 = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => { if (!p0) return; x += (e.clientX - p0[0]) * sc(); y += (e.clientY - p0[1]) * sc(); p0 = [e.clientX, e.clientY]; draw(); });
+    ['pointerup', 'pointercancel'].forEach((v) => cv.addEventListener(v, () => { p0 = null; }));
+    cv.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d) return; e.preventDefault(); x += d[0]; y += d[1]; draw(); });
+    draw(); URL.revokeObjectURL(url);
+  }
   // Pestaña de una hoja del documento que aún no tiene contenido: su casilla, «Ver en la vista previa» y el aviso.
   function blankSheet(a, k, icn, title, where) {
     const on = docOn(a, k), who = PGX() ? 'esta persona' : 'este atleta';
@@ -7703,8 +7863,6 @@
     const segNote = any ? `<p class="pg-aside pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : '';
     // Fibra diaria: hoja en blanco por ahora (solo su título).
     const fibraHtml = '';
-    // Cómo leer el menú ejemplo (Población general): también en blanco por ahora.
-    const leerHtml = '';
     const sec = (n, title, html, brk = true, key = '') => `<section class="pd-sec${brk ? ' pd-break' : ''}"${key ? ` id="pd-sec-${key}"` : ''}><div class="pd-sec-title"><span>${n}</span>${title}${key ? '<a class="pd-back" href="#pd-indice">Volver al índice</a>' : ''}</div>${html}</section>`;
     const cover = `<header class="pd-cover"><div><div class="pm-eyebrow">Planificación nutricional</div><h1>${esc(a.q.nombre || 'Atleta')}</h1></div>
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
@@ -7743,7 +7901,7 @@
       }).join('');
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
-        + por + (PGX() ? part('leer', HOW_READ, sheet('leer', sec(N('leer'), HOW_READ, leerHtml, false))) : '') + land
+        + por + (PGX() ? part('leer', HOW_READ, [0, 1].map((n) => { const h = tutHtml(a, n, { img: (k) => imgSrc(tutImg(k)), mode: 'n', num: N('leer') }); return frame(n ? h : sec(N('leer'), HOW_READ, h, false)); }).join('')) : '') + land
         + part('fibra', 'Fibra diaria', sheet('fibra', sec(N('fibra'), 'Fibra diaria', fibraHtml, false)))
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
@@ -7752,7 +7910,7 @@
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
-    const html = { planif, cal: calHtml, por: porHtml, leer: leerHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
+    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
@@ -7876,7 +8034,7 @@
     const all = [...document.querySelectorAll('#minuta-preview .pg-wrap')], on = all.filter((w) => !w.closest('.mn-part.is-off'));
     all.forEach((w) => { const i = on.indexOf(w), n = w.querySelector('.pg-n'), b = w.querySelector('.pg-back');
       if (n) n.textContent = i < 0 ? 'No se imprime' : `${i + 1} / ${on.length}`; if (b) b.hidden = i < 1; });
-    document.querySelectorAll('#minuta-preview .pd-toc-pg').forEach((s) => {
+    document.querySelectorAll('#minuta-preview .pd-toc-pg, #minuta-preview .tut-n').forEach((s) => {
       const t = docPartEl(s.dataset.k), w = t && (t.closest('.pg-wrap') || t.querySelector('.pg-wrap')), i = on.indexOf(w);
       s.textContent = i < 0 ? '' : String(i + 1);
     });
@@ -8324,8 +8482,8 @@
     // Plan de alimentación (Población general): 3 tipos de día por hoja vertical; la primera comparte hoja con el título.
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
-    // Cómo leer el menú ejemplo y Fibra diaria: hojas en blanco por ahora (solo el título del apartado).
-    const nodes = { planif, cal: calPdf, por, leer: [], min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    // Fibra diaria: hoja en blanco por ahora (solo el título del apartado).
+    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -8358,7 +8516,7 @@
   async function printPlan() {
     const a = A(), base = `planificacion-${slug(a.q.nombre || 'atleta')}`;
     if (!docSecs(a).length) { toast('Marca al menos un apartado para descargar la planificación.'); return; }
-    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map(optImage))).filter(Boolean);
+    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map(optImage))).filter(Boolean).concat(docSecs(a).some((x) => x.key === 'leer') ? tutImages() : []);
     await savePdf({ base, images, build: (imgOf) => planPdfDef(a, imgOf), okMsg: 'Planificación descargada en PDF.', failMsg: 'No se pudo descargar la planificación.',
       fallback: async () => { const imgs = await htmlImages(images); await deliverDoc({ body: planDocBody(a, (v) => imgs.get(v)), title: `Planificación · ${a.q.nombre || ''}`, fname: `${base}.html`, what: 'Planificación descargada', fail: 'No se pudo descargar la planificación.' }); } });
   }
@@ -8623,6 +8781,7 @@
   const filePick = (path, push, cls, inner, attrs = '') => `<label class="${cls} file-pick" ${attrs}><input type="file" accept="image/*" class="file-pick-in" data-img-path="${path}"${push ? ' data-img-push' : ''} aria-label="Elegir imagen">${inner}</label>`;
   async function handleImageFile(file, target) {
     if (!file || !target) return;
+    const tk = /^@pg\.tutImg\.(\w+)$/.exec(target.path || ''); if (tk) { tutCrop(file, tk[1]); return; } // tutorial: primero se encuadra
     try {
       toast('Subiendo imagen…');
       const data = await storeImage(await compressImage(file));
@@ -8678,7 +8837,7 @@
     if (!cassets) throw { code: 'no_assets' };
     return (await cassets.upload(blob, { type: 'image/jpeg' })).id;
   }
-  const imgSrc = (v) => (!v || String(v).startsWith(FB_REF) ? '' : String(v).startsWith('data:') ? v : '/_blob/' + v); // «pcimg:…»: imagen de la nube aún sin bajar
+  const imgSrc = (v) => (!v || String(v).startsWith(FB_REF) ? '' : String(v).startsWith('data:') || String(v).startsWith('img/') ? v : '/_blob/' + v); // «pcimg:…»: imagen de la nube aún sin bajar
 
   // =====================================================================
   // Acciones
@@ -8930,6 +9089,7 @@
       if (tr) { tr.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); tr.classList.add('mv-flash'); const b = tr.querySelector('[data-action="shopDel"]'); if (b) b.focus({ preventScroll: true }); }
     },
     printPor() { printPor(); },
+    tutReset(el) { const k = el.dataset.k; if (!TUT_SLOTS[k] || !isPlain(S.pg.tutImg)) return; confirmModal('Volver a la imagen original', `Se quitará tu foto de «${TUT_SLOTS[k][5]}» y volverá la imagen original.`, () => { delete S.pg.tutImg[k]; closeModal(); commit(); toast('Volvió la imagen original.'); }, 'Volver a la original'); },
     printShop() { const a = A(); deliverDoc({ body: shopSheet(a), title: `Lista de compras · ${a.q.nombre || ''}`, fname: `lista-de-compras-${slug(a.q.nombre || 'atleta')}.html`, what: 'Lista de compras descargada', fail: 'No se pudo preparar la lista de compras.' }); },
     // Resumen del menú: tocar una comida lleva a ella en su tipo de día.
     summaryMeal(el) {
