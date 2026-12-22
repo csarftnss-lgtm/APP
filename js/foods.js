@@ -296,11 +296,12 @@ window.PG_EXCHANGE = [
 // 'm' moderada, 'a' alta; frutas < 150, 150–300, ≥ 300 mg; verduras < 200, 200–350, ≥ 350 mg), fibra ('f' 2–3 g por porción,
 // 'ff' más de 3 g), sodio ('$' = 400 mg o más por 100 g) y, en una fila que junta alimentos de distinto potasio, cuál es cuál
 // (la fila queda en el nivel más alto). Para sumar alimentos, agrégalos al final de los items de su grupo (con un id nuevo);
-// un grupo nuevo, al final. Un cambio en un alimento que ya existe necesita su entrada en PG_UDD_FIX (app.js) o una nueva.
+// un grupo nuevo, al final. 'pgx6-<grupo>-<n>' = alimento de la base de los atletas, con la porción ajustada a 1 porción de su grupo.
+// Un alimento que cambia de grupo queda con 'X' en el anterior y con el mismo id al final del nuevo (Loncoleche: LMG → LBG). Un cambio en un alimento que ya existe necesita su entrada en PG_UDD_FIX (app.js) o una nueva.
 window.PG_EXCHANGE2 = [
   { id: 'CER', name: 'Cereales, tubérculos y leguminosas', kcal: 140, p: 3, c: 30, g: 1, col: ['#fce79a', '#f4d24a', '#6b4e08', '#6b4e08'], items: [
     ['pgx-CR-27', 'Arroz (cocido)', 130, '3/4 taza', '', 'L'],
-    ['pgx2-CER-0', 'Arroz integral, CusCus, Fideos (cocido)', 100, '3/4 taza', '', 'L'],
+    ['pgx2-CER-0', 'Arroz integral, CusCus, Fideos (cocido)', 100, '3/4 taza', '', 'X'],
     ['pgx2-CER-1', 'Mote (cocido)', 100, '1 taza', '', 'L'],
     ['pgx2-CER-2', 'Quinoa (cocida)', 100, '1/2 taza', '', 'L', '', 'f'],
     ['pgx2-CER-3', 'Marraqueta o hallulla normal', 50, '1/2 unidad', '', 'L', '', '', '$'],
@@ -317,7 +318,7 @@ window.PG_EXCHANGE2 = [
     ['pgx2-CER-10', 'Arepa mediana', 50, '1 unidad regular', '', 'L'],
     ['pgx2-CER-11', 'Galletas de arroz', 35, '4-6 galletas', '', 'L'],
     ['pgx2-CER-12', 'Tortillas/Fajitas', 50, '1 grande o 2 chicas', '', 'L'],
-    ['pgx-CR-34', 'Cereales Desayuno (Corn Flakes, Hojuelas Int, Chocapic, Quadritos)', 40, '3/4 taza', '', 'L'],
+    ['pgx-CR-34', 'Cereales Desayuno (Corn Flakes, Hojuelas Int, Chocapic, Quadritos, Cheerios, Milo, Trix, Vivo Line, Zucaritas)', 40, '1 taza', '', 'L'],
     ['pgx-CR-7', 'Puré de papa (leche desc)', 150, '3/4 taza', '', 'L'],
     ['pgx2-CER-13', 'Pan pita blanco o integral', 50, '1 unidad', '', 'L', '', '', '$'],
     ['pgx-CR-0', 'Marraqueta', 50, '1 diente', '', '', '', '', '$'],
@@ -333,7 +334,7 @@ window.PG_EXCHANGE2 = [
     ['pgx-CR-12', 'Rapiditas', null, '2 unidades', '', ''],
     ['pgx-CR-13', 'Galletas de agua', 40, '8 unidades', '', '', '', '', '$'],
     ['pgx-CR-14', 'Galletas de soda', 40, '8 unidades', '', '', '', '', '$'],
-    ['pgx-CR-15', 'CusCús cocido', 100, '3/4 de taza', '', ''],
+    ['pgx-CR-15', 'CusCús cocido', 130, '3/4 de taza', '', 'L'],
     ['pgx-CR-16', 'Galletas de arroz grande', 35, '5 unidades', '', ''],
     ['pgx-CR-17', 'Arroz crudo', 40, '1/4 de taza', '', ''],
     ['pgx-CR-18', 'Arroz integral crudo', 40, '1/4 de taza', '', '', '', 'ff'],
@@ -344,10 +345,10 @@ window.PG_EXCHANGE2 = [
     ['pgx-CR-24', 'Harina tostada', 40, '4 cucharadas', '', ''],
     ['pgx-CR-25', 'Harina de trigo', 40, '4 cucharadas', '', ''],
     ['pgx-CR-26', 'Sémola', 40, '3 cucharadas', '', ''],
-    ['pgx-CR-28', 'Arroz integral cocido', 100, '3/4 de taza', '', '', '', 'f'],
+    ['pgx-CR-28', 'Arroz integral cocido', 120, '3/4 de taza', '', 'L', '', 'f'],
     ['pgx-CR-30', 'Mote de maíz', 120, '3/4 de taza', '', ''],
     ['pgx-CR-31', 'Mote de trigo', 100, '1 taza', '', ''],
-    ['pgx-CR-32', 'Fideos cocidos', 100, '3/4 de taza', '', ''],
+    ['pgx-CR-32', 'Fideos cocidos', 100, '3/4 de taza', '', 'L'],
     ['pgx-CR-33', 'Cabritas', 35, '1 1/2 taza', '', '', '', 'ff'],
     ['pgx-CR-35', 'Cereales sin azúcar', 40, '1 taza', '', ''],
     ['pgx-CR-37', 'Papa', 150, '1 unidad regular', '', '', '', 'f'],
@@ -365,13 +366,18 @@ window.PG_EXCHANGE2 = [
     ['pgx3-CER-6', 'Chuño', 40, '4 cucharadas', '', ''],
     ['pgx3-CER-7', 'Chuchoca', 40, '3 cucharadas', '', ''],
     ['pgx3-CER-8', 'Tapioca', 40, '4 cucharadas', '', ''],
-    ['pgx3-CER-9', 'Cereales tipo Natur (inflados)', 70, '2 tazas', '', ''],
+    ['pgx3-CER-9', 'Cereales tipo Natur (inflados)', 35, '1 1/2 taza', '', ''],
     ['pgx3-CER-10', 'Cereales sin azúcar altos en fibra', 50, '1 1/4 taza', '', '', '', 'ff'],
     ['pgx3-CER-11', 'Barra de cereales con azúcar', 38, '1 1/2 unidades', '', ''],
     ['pgx3-CER-12', 'Habas (frescas)', 112, '3/4 taza', '', '', '', 'ff'],
     ['pgx3-CER-13', 'Arvejas (frescas)', 180, '1 taza', '', '', '', 'ff'],
     ['pgx3-CER-14', 'Porotos granados', 120, '3/4 taza', '', '', '', 'ff'],
-    ['pgx3-CER-15', 'Yuca', 120, '1/2 taza', '', '', '', 'f']
+    ['pgx3-CER-15', 'Yuca', 120, '1/2 taza', '', '', '', 'f'],
+    ['pgx6-CER-0', 'Pan de hamburguesa Castaño', null, '1 unidad', '', ''],
+    ['pgx6-CER-1', 'Marraqueta sin miga', 50, '1 1/2 diente', '', ''],
+    ['pgx6-CER-2', 'Muesli sin azúcar', 40, '2/3 taza', '', ''],
+    ['pgx6-CER-3', 'Crema de arroz (Nestum)', 35, '', '', ''],
+    ['pgx6-CER-4', 'Tortilla XXL', null, '3/4 unidad', '', '']
   ] },
   { id: 'CBG', name: 'Carnes y proteicos bajos en grasa', kcal: 65, p: 11, c: 1, g: 2, col: ['#fbb89c', '#ee5e2c', '#6f1d05', '#6f1d05'], items: [
     ['pgx2-CBG-0', 'Pechuga de pollo, pavo sin piel (cocida)', 40, '1/2 palma de mano', '', 'L'],
@@ -423,7 +429,9 @@ window.PG_EXCHANGE2 = [
     ['pgx3-CBG-3', 'Criadillas', 100, '2 unidades', '', ''],
     ['pgx3-CBG-4', 'Riñón cocido', 50, '2 lóbulos', '', ''],
     ['pgx3-CBG-5', 'Corazón', 50, '1 trozo de 6x6x1', '', ''],
-    ['pgx3-CBG-6', 'Contre de pollo cocido', 50, '2 1/2 unidades', '', '']
+    ['pgx3-CBG-6', 'Contre de pollo cocido', 50, '2 1/2 unidades', '', ''],
+    ['pgx6-CBG-0', 'Hamburguesa de pollo La Crianza', null, '3/4 unidad', '', ''],
+    ['pgx6-CBG-1', 'Hamburguesa de pollo Receta del Abuelo', null, '2/3 unidad', '', '']
   ] },
   { id: 'CAG', name: 'Carnes altas en grasa', kcal: 120, p: 11, c: 1, g: 8, col: ['#e08877', '#c55a40', '#5a1508', '#ffffff'], items: [
     ['pgx2-CAG-0', 'Cordero (cazuela, pulpa o chuleta cocida)', 60, '1 presa chica', '', 'L'],
@@ -449,7 +457,8 @@ window.PG_EXCHANGE2 = [
     ['pgx3-CAG-1', 'Sesos cocidos', 80, '1/2 taza', '', ''],
     ['pgx3-CAG-2', 'Salchicha de pavo', 50, '1 unidad', '', ''],
     ['pgx3-CAG-3', 'Salchicha de cerdo', 50, '1 unidad', '', '', '', '', '$'],
-    ['pgx3-CAG-4', 'Longaniza', 25, '1 rodela de 4 cm', '', '']
+    ['pgx3-CAG-4', 'Longaniza', 25, '1 rodela de 4 cm', '', ''],
+    ['pgx6-CAG-0', 'Carne molida 10% de grasa (cruda)', 75, '', '', '']
   ] },
   { id: 'LEG', name: 'Leguminosas', kcal: 170, p: 11, c: 30, g: 1, col: ['#d3c67a', '#ac9d46', '#4c4410', '#4c4410'], items: [
     ['pgx-LEG-6', 'Lentejas cocidas', 140, '3/4 taza', '', 'L', '', 'ff'],
@@ -527,13 +536,14 @@ window.PG_EXCHANGE2 = [
     ['pgx-VG-4', 'Pickles', 120, '3 unidades', '', '', 'b', '', '$'],
     ['pgx-VG-7', 'Zanahoria cocida', 50, '1/2 taza', '', '', 'b'],
     ['pgx-VG-8', 'Berenjena cocida', 90, '1/2 taza', '', '', 'm', 'f'],
-    ['pgx-VG-10', 'Salsa de tomate', 30, '2 cucharadas', '', '', 'm'],
+    ['pgx-VG-10', 'Salsa de tomate', 80, '4 cucharadas', '', '', 'm'],
     ['pgx-VG-13', 'Acelga cocida', 110, '1/2 taza', '', '', 'a', 'f'],
     ['pgx-VG-14', 'Betarraga cocida', 90, '1/2 taza', '', '', 'a', 'f'],
     ['pgx-VG-15', 'Betarraga cruda', 130, '1 taza', '', '', 'a', 'f'],
     ['pgx-VG-16', 'Champiñón cocido', 100, '3/4 de taza', '', '', 'a', 'f'],
     ['pgx-VG-19', 'Coliflor', 100, '1 taza', '', '', 'a', 'f'],
-    ['pgx-VG-20', 'Espinaca cocida', 130, '1/2 taza', '', '', 'a']
+    ['pgx-VG-20', 'Espinaca cocida', 130, '1/2 taza', '', '', 'a'],
+    ['pgx6-VG-0', 'Sofrito (sin aceite)', 55, '', '', '']
   ] },
   { id: 'VLC', name: 'Verduras de libre consumo', kcal: 10, p: 0, c: 2.5, g: 0, col: ['#e2efa8', '#c5d870', '#515f0e', '#515f0e'], items: [
     ['pgx-VLC-1', 'Apio', 70, '1 taza', '', 'L', 'b'],
@@ -566,8 +576,12 @@ window.PG_EXCHANGE2 = [
     ['pgx-LSD-2', 'Quesillo fresco light', 60, 'Rebanada de 3 cm', '', ''],
     ['pgx-LSD-3', 'Queso cottage', 80, '4 cucharadas', '', ''],
     ['pgx-LSD-4', 'Ricota light', 65, '3 cucharadas', '', ''],
-    ['pgx-LSD-5', 'Loncoleche extra proteína (50%)', 200, '1 taza', 'ml', ''],
-    ['pgx3-LMG-0', 'Yogurt griego light', 110, '1/2 taza', 'ml', '']
+    ['pgx-LSD-5', 'Loncoleche extra proteína (50%)', 200, '1 taza', 'ml', 'X'],
+    ['pgx3-LMG-0', 'Yogurt griego light', 110, '1/2 taza', 'ml', ''],
+    ['pgx6-LMG-0', 'Bebida vegetal', 200, '1 vaso', 'ml', ''],
+    ['pgx6-LMG-1', 'Yogur batido sin azúcar Soprole', 120, '1 unidad', '', ''],
+    ['pgx6-LMG-2', 'Yogur batido sin azúcar con trozos Soprole', 125, '3/4 unidad', '', ''],
+    ['pgx6-LMG-3', 'Yogur Nestlé Goodness', 140, '1 unidad', '', '']
   ] },
   { id: 'LBG', name: 'Lácteos bajos en grasa', kcal: 70, p: 7, c: 10, g: 0, col: ['#b5d4e8', '#79b0d1', '#12395a', '#12395a'], items: [
     ['pgx2-LBG-0', 'Leche descremada/Leche cultivada', 200, '1 taza', 'ml', 'L'],
@@ -581,7 +595,12 @@ window.PG_EXCHANGE2 = [
     ['pgx-LD-5', 'Leche en polvo descremada', 20, '2 cucharadas colmadas', '', ''],
     ['pgx-LD-6', 'Quesillo light', 90, '1 rodela 4 cm', '', ''],
     ['pgx-LD-7', 'Leche cultivada light', 200, '1 taza', 'ml', ''],
-    ['pgx3-LBG-0', 'Leche saborizada descremada y sin azúcar', 200, '1 taza', 'ml', '']
+    ['pgx3-LBG-0', 'Leche saborizada descremada y sin azúcar', 200, '1 taza', 'ml', ''],
+    ['pgx-LSD-5', 'Loncoleche extra proteína (50%)', 200, '1 taza', 'ml', ''],
+    ['pgx6-LBG-0', 'Yogur Colun light', 125, '1 unidad', '', ''],
+    ['pgx6-LBG-1', 'Yogur Colun light sin lactosa', 120, '1 unidad', '', ''],
+    ['pgx6-LBG-2', 'Yogur batido natural Colun', 120, '1 unidad', '', ''],
+    ['pgx6-LBG-3', 'Yogur vegetal Loncoleche', 130, '1 unidad', '', '']
   ] },
   { id: 'LAG', name: 'Lácteos altos en grasa', kcal: 110, p: 5, c: 9, g: 6, col: ['#e8c58c', '#c99755', '#523410', '#523410'], items: [
     ['pgx-LE-0', 'Leche entera', 200, '1 taza', 'ml', 'L'],
@@ -594,7 +613,9 @@ window.PG_EXCHANGE2 = [
     ['pgx-LE-8', 'Queso parmesano', 25, '5 cucharaditas rasas', '', '', '', '', '$'],
     ['pgx-LE-9', 'Queso crema', 30, '1 1/2 cucharadas', '', ''],
     ['pgx-LE-10', 'Ricota', 65, '3 cucharadas', '', ''],
-    ['pgx-LE-11', 'Yogur natural', null, '1 unidad', '', '']
+    ['pgx-LE-11', 'Yogur natural', 155, '1 unidad', '', ''],
+    ['pgx6-LAG-0', 'Yogur natural Soprole', 155, '1 unidad', '', ''],
+    ['pgx6-LAG-1', 'Yogur natural Oikos', 110, '3/4 unidad', '', '']
   ] },
   { id: 'ARL', name: 'Alimentos ricos en lípidos', kcal: 175, p: 5, c: 5, g: 15, col: ['#c9ab86', '#d4863c', '#4a3208', '#4a3208'], items: [
     ['pgx2-ARL-0', 'Aceitunas', 115, '27 unidades', '', 'L'],
@@ -642,7 +663,10 @@ window.PG_EXCHANGE2 = [
     ['pgx3-AC-5', 'Crema chantilly', 16, '1 cucharada', '', ''],
     ['pgx3-AC-6', 'Tocino', 8, '1 rebanada', '', '', '', '', '$'],
     ['pgx3-AC-7', 'Paté de foie', 20, '2 cucharaditas', '', ''],
-    ['pgx3-AC-8', 'Paté de ave', 18, '1 1/2 cucharaditas', '', '', '', '', '$']
+    ['pgx3-AC-8', 'Paté de ave', 18, '1 1/2 cucharaditas', '', '', '', '', '$'],
+    ['pgx6-AC-0', 'Queso crema (Lider, Philadelphia)', 15, '3/4 cucharada', '', ''],
+    ['pgx6-AC-1', 'Queso crema light Lider', 20, '1 cucharada', '', ''],
+    ['pgx6-AC-2', 'Crema de leche light Colun', 30, '', '', '']
   ] },
   { id: 'AZ', name: 'Azúcar', kcal: 20, p: 0, c: 5, g: 0, col: ['#cad4ec', '#3a55a8', '#1a2655', '#ffffff'], items: [
     ['pgx2-AZ-0', 'Jugos light con azúcar', 200, '1 taza', 'ml', 'L'],
@@ -715,7 +739,7 @@ window.PG_EXCHANGE2 = [
     ['pgx4-AP-25', 'Barra de proteína Revitta', null, '1 unidad', '', 'L', '', '', '', '', [124, 16, 3.4, 8.1]],
     ['pgx4-AP-26', 'Soprole Protein+ Snack', null, '1 unidad', '', 'L', '', '', '', '', [99, 11, 2.3, 8.5]],
     ['pgx4-AP-27', 'Yogur Full Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [112.5, 18, 1.2, 7.5]],
-    ['pgx4-AP-28', 'Yogur Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [91, 12, 1, 8.3]],
+    ['pgx4-AP-28', 'Yogur Protein Loncoleche', 140, '1 unidad', '', 'L', '', '', '', '', [91, 12, 1, 8.3]],
     ['pgx4-AP-29', 'Yogur Griego Protein Quillayes', 120, '1 unidad', '', 'L', '', '', '', '', [89, 11, 3, 4.2]],
     ['pgx4-AP-30', 'Leche Cultivada Protein Loncoleche', null, '1 unidad', '', 'L', '', '', '', '', [90, 12, 0.8, 8.8]],
     ['pgx4-AP-31', 'Yogur Protein+ con granola Soprole', null, '1 unidad', '', 'L', '', '', '', '', [187.5, 10, 5.1, 25.4]],
@@ -725,9 +749,12 @@ window.PG_EXCHANGE2 = [
     ['pgx4-AP-35', 'Queso Protein sin lactosa Surlat', 34, '2 láminas', '', 'L', '', '', '', '', [88, 10, 4.7, 1]],
     ['pgx4-AP-36', 'Granola Proteína Vivo', 50, '3/4 de taza', '', 'L', '', '', '', '', [221, 10, 9, 25.6]],
     ['pgx4-AP-37', 'Granola Proteína Wild Protein', 35, '1/2 taza', '', 'L', '', '', '', '', [126, 11, 3.9, 12]],
-    ['pgx4-AP-38', 'Yogurt Protein+ Soprole', null, '1 unidad', '', 'L', '', '', '', '', [105, 10, 2.8, 9.8]],
-    ['pgx4-AP-39', 'Yogurt Protein Goodness Nestlé', null, '1 unidad', '', 'L', '', '', '', '', [113, 10, 2.7, 12.3]],
-    ['pgx4-AP-40', 'Yogurt Protein+ con trozos Soprole', null, '1 unidad', '', 'L', '', '', '', '', [120, 10, 2.5, 13]]
+    ['pgx4-AP-38', 'Yogurt Protein+ Soprole', 155, '1 unidad', '', 'L', '', '', '', '', [105, 10, 2.8, 9.8]],
+    ['pgx4-AP-39', 'Yogurt Protein Goodness Nestlé', 140, '1 unidad', '', 'L', '', '', '', '', [113, 10, 2.7, 12.3]],
+    ['pgx4-AP-40', 'Yogurt Protein+ con trozos Soprole', null, '1 unidad', '', 'L', '', '', '', '', [120, 10, 2.5, 13]],
+    ['pgx6-AP-0', 'Yogur Protein Plus Colun', 150, '1 unidad', '', 'L', '', '', '', '', [120, 11, 0.5, 17.9]],
+    ['pgx6-AP-1', 'Yogur Griego Protein Quillayes (chico)', 110, '1 unidad', '', 'L', '', '', '', '', [82.5, 9, 2.4, 6.4]],
+    ['pgx6-AP-2', 'Barra de proteína Wild Protein (clásica)', null, '1 unidad', '', 'L', '', '', '', '', [168, 15, 4.2, 17.5]]
   ] },
   // HD: bebidas sin calorías. 1 porción = 1 vaso (200 ml). Una botella son varias porciones, así que su medida es la fracción
   // que hace 1 vaso (2/5 de 500 ml = 200 ml); whole: true = en Intercambio de porciones se muestra la botella entera
@@ -737,6 +764,7 @@ window.PG_EXCHANGE2 = [
     ['pgx5-HD-1', 'Agua en botella', 200, '2/5 botella', 'ml', 'L'],
     ['pgx5-HD-2', 'Agua en botella grande', 200, '1/5 botella', 'ml', 'L'],
     ['pgx5-HD-3', 'Infusión de hierbas', 200, '1 taza', 'ml', 'L'],
-    ['pgx5-HD-4', 'Té', 200, '1 taza', 'ml', 'L']
+    ['pgx5-HD-4', 'Té', 200, '1 taza', 'ml', 'L'],
+    ['pgx6-HD-0', 'Go light', 200, '1 vaso', 'ml', 'L']
   ] }
 ];
