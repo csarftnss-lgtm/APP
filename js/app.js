@@ -232,7 +232,7 @@
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
       tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, peakName: true, pwPorDia: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
-      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'fibra' (hoja de fibra diaria, por ahora en blanco), 'compras' (lista de compras), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
+      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'porciones' y 'leer' (Plan de alimentación y Cómo leer el menú ejemplo, solo Población general), 'fibra' (hoja de fibra diaria, por ahora en blanco), 'compras' (lista de compras), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
     };
@@ -3524,7 +3524,7 @@
     const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
+    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'leer' && PGX() ? HOW_READ : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
@@ -3605,7 +3605,7 @@
       if (k === 'menu' && (tab === 'menu' || tab === 'dist')) {
         const mv = tab === 'menu' ? a.ui.menuView : '', onDay = tab === 'menu' && !MENU_VIEWS.includes(mv);
         const view = (v, icn, l) => `<button class="sb-subitem ${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" ${mv === v ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic(icn, 13)}</span><span class="sb-text">${l}</span></button>`;
-        return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${PGX() ? view('porciones', 'layers', 'Plan de alimentación') : ''}${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
+        return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${PGX() ? view('porciones', 'layers', 'Plan de alimentación') + view('leer', 'info', HOW_READ) : ''}${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
           + view('fibra', 'leaf', 'Fibra diaria') + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
@@ -3635,7 +3635,8 @@
 
   // withRec: agrega «Resumen» y «Recetario» junto a los tipos de día (solo en Menú diario).
   // Vistas del Menú diario que no son un tipo de día (a.ui.menuView).
-  const MENU_VIEWS = ['porciones', 'fibra', 'compras', 'intercambio', 'resumen', 'recetas']; // 'porciones' = Plan de alimentación (solo Población general)
+  const HOW_READ = 'Cómo leer el menú ejemplo'; // hoja de Población general: pestaña «leer» del Menú diario y apartado «leer» del documento
+  const MENU_VIEWS = ['porciones', 'leer', 'fibra', 'compras', 'intercambio', 'resumen', 'recetas']; // 'porciones' (Plan de alimentación) y 'leer': solo Población general
   // Comidas marcadas como listas en un tipo de día (casilla «Lista» de cada comida): «3/5», en verde si están todas.
   // Solo en la pantalla del coach (pestañas y panel lateral).
   const doneTag = (dt) => {
@@ -3648,7 +3649,8 @@
     const cur = activeDay(a), onDist = here === 'dist', mv = withRec && !onDist ? a.ui.menuView : 'dia', rec = onDist || MENU_VIEWS.includes(mv);
     const tab = (v, icn, l, title, n = '') => `<div class="seg"><button class="${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" title="${title}">${ic(icn, 14)} ${l}${n}</button></div>`;
     return `<div class="daytype-head no-print">
-      ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día') : ''}
+      ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día')
+        + tab('leer', 'info', HOW_READ, 'Guía para que la persona aprenda a leer su menú (por ahora en blanco)') : ''}
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
       ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Hoja de fibra diaria (por ahora en blanco)') : ''}
       ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
@@ -4111,6 +4113,7 @@
   }
   function viewMenu() {
     if (A().ui.menuView === 'porciones' && PGX()) return `${daySeg(A(), '', true)}${viewPortions(A())}`;
+    if (A().ui.menuView === 'leer' && PGX()) return `${daySeg(A(), '', true)}${viewHowRead(A())}`;
     if (A().ui.menuView === 'recetas') return `${daySeg(A(), '', true)}${viewRecetario(A())}`;
     if (A().ui.menuView === 'resumen') return `${daySeg(A(), '', true)}${viewMenuSummary(A())}`;
     if (A().ui.menuView === 'intercambio') return `${daySeg(A(), '', true)}${viewExchange(A())}`;
@@ -4713,13 +4716,19 @@
   // ---------------- Fibra diaria (Plan › Menú diario › Fibra diaria) ----------------
   // Hoja nueva, por ahora en blanco (pedido del usuario: su contenido se definirá más adelante). Va después del último tipo
   // de día y antes de la Lista de compras, y es un apartado del documento (clave «fibra»): sale con su título en una hoja.
-  function viewFiber(a) {
-    const on = docOn(a, 'fibra');
-    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="fibra" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
-      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="fibra">${ic('eye', 14)} Ver en la vista previa</a>
-      <span class="small muted">${on ? 'Va después de las minutas y antes de la Lista de compras, como en el Menú diario.' : 'Este atleta no la recibe en el documento.'}</span></div>
-    <section class="card mt16 fib-card"><div class="card-head">${chIc('leaf')}<h3>Fibra diaria</h3><span class="sub">Hoja en blanco por ahora</span></div>
-      <div class="card-body"><div class="fib-empty">${ic('leaf', 28)}<b>Esta hoja aún no tiene contenido</b><span class="small muted">Cuando se agregue, aparecerá aquí y en su hoja del documento. Mientras tanto, en «Descargar planificación» sale una hoja con el título «Fibra diaria»${on ? '' : ' (para este atleta está desmarcada)'}.</span></div></div>
+  const viewFiber = (a) => blankSheet(a, 'fibra', 'leaf', 'Fibra diaria', 'Va después de las minutas y antes de la Lista de compras, como en el Menú diario.');
+  // ---------------- Cómo leer el menú ejemplo (Población general › Plan › Menú diario) ----------------
+  // Hoja nueva, por ahora en blanco (pedido del usuario): será un tutorial para que la persona aprenda a leer el menú que se le
+  // presenta. Va después del Plan de alimentación y antes de los tipos de día y, en el documento (clave «leer»), antes de las minutas.
+  const viewHowRead = (a) => blankSheet(a, 'leer', 'info', HOW_READ, 'Va después del Plan de alimentación y antes de las minutas, como en el Menú diario.');
+  // Pestaña de una hoja del documento que aún no tiene contenido: su casilla, «Ver en la vista previa» y el aviso.
+  function blankSheet(a, k, icn, title, where) {
+    const on = docOn(a, k), who = PGX() ? 'esta persona' : 'este atleta';
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="${k}">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? where : `${who[0].toUpperCase()}${who.slice(1)} no la recibe en el documento.`}</span></div>
+    <section class="card mt16 fib-card"><div class="card-head">${chIc(icn)}<h3>${title}</h3><span class="sub">Hoja en blanco por ahora</span></div>
+      <div class="card-body"><div class="fib-empty">${ic(icn, 28)}<b>Esta hoja aún no tiene contenido</b><span class="small muted">Cuando se agregue, aparecerá aquí y en su hoja del documento. Mientras tanto, en «Descargar planificación» sale una hoja con el título «${title}»${on ? '' : ` (para ${who} está desmarcada)`}.</span></div></div>
     </section>`;
   }
   function viewExchange(a) {
@@ -7221,7 +7230,7 @@
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
     const partIc = (k) => { if (/^(min|por):/.test(k)) { const dt = a.dayTypes.find((x) => x.id === k.slice(4)); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
-      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', leer: 'info', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
       if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
@@ -7539,7 +7548,7 @@
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -7548,7 +7557,7 @@
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'leer' && !PGX() ? [] : [[k, l]]));
   }
   // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
   const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
@@ -7556,7 +7565,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     const nl = (s) => esc(s).replace(/\n/g, '<br>'), mac = docMac(a), edNotes = sheets && !!T.docNotes;
@@ -7619,6 +7628,8 @@
     const segNote = any ? `<p class="pg-aside pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : '';
     // Fibra diaria: hoja en blanco por ahora (solo su título).
     const fibraHtml = '';
+    // Cómo leer el menú ejemplo (Población general): también en blanco por ahora.
+    const leerHtml = '';
     const sec = (n, title, html, brk = true, key = '') => `<section class="pd-sec${brk ? ' pd-break' : ''}"${key ? ` id="pd-sec-${key}"` : ''}><div class="pd-sec-title"><span>${n}</span>${title}${key ? '<a class="pd-back" href="#pd-indice">Volver al índice</a>' : ''}</div>${html}</section>`;
     const cover = `<header class="pd-cover"><div><div class="pm-eyebrow">Planificación nutricional</div><h1>${esc(a.q.nombre || 'Atleta')}</h1></div>
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
@@ -7657,7 +7668,7 @@
       }).join('');
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
-        + por + land
+        + por + (PGX() ? part('leer', HOW_READ, sheet('leer', sec(N('leer'), HOW_READ, leerHtml, false))) : '') + land
         + part('fibra', 'Fibra diaria', sheet('fibra', sec(N('fibra'), 'Fibra diaria', fibraHtml, false)))
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
@@ -7666,7 +7677,7 @@
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
-    const html = { planif, cal: calHtml, por: porHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
+    const html = { planif, cal: calHtml, por: porHtml, leer: leerHtml, min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
@@ -8218,8 +8229,8 @@
     // Plan de alimentación (Población general): 3 tipos de día por hoja vertical; la primera comparte hoja con el título.
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
-    // Fibra diaria: hoja en blanco por ahora (solo el título del apartado).
-    const nodes = { planif, cal: calPdf, por, min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    // Cómo leer el menú ejemplo y Fibra diaria: hojas en blanco por ahora (solo el título del apartado).
+    const nodes = { planif, cal: calPdf, por, leer: [], min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
