@@ -693,8 +693,50 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .fg-chip.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
 .fg-chip .fg-n { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .fg-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.food-pg .f-grp { min-width: 78px; }
-.food-pg .f-uni { min-width: 64px; }
+/* …y una tabla por grupo, con su color: el título queda fijo bajo la barra superior al bajar por la lista */
+.fgt { --ink: #1c1303; --pill: rgb(255 255 255 / .3); position: relative; border: 1.5px solid var(--gb); border-radius: 12px; overflow: clip; background: var(--surface); }
+.fgt.wh { --ink: #fff; --pill: rgb(0 0 0 / .2); }
+.fgt-0 { --gb: var(--border-2); --ink: var(--text); --pill: var(--surface); }
+.fgt + .fgt { margin-top: 22px; }
+.fgt-h { position: sticky; top: calc(var(--topbar-h, 60px) + env(safe-area-inset-top, 0px)); z-index: 5; display: flex; align-items: center; gap: 12px; padding: 9px 12px 9px 14px; background: var(--gb); color: var(--ink); }
+.fgt-h h3 { margin: 0; font-size: 15.5px; font-weight: 700; color: inherit; }
+.fgt-s { flex: none; padding: 3px 8px; border-radius: 7px; background: var(--pill); font-size: 13px; font-weight: 800; }
+.fgt-n { font-size: 12.5px; white-space: nowrap; }
+.fgt-ap { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fgt-ap span { padding: 3px 9px; border-radius: 99px; background: var(--pill); white-space: nowrap; }
+.fgt-up { flex: none; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: var(--pill); color: inherit; cursor: pointer; }
+.fgt-h > .fgt-n + .fgt-up { margin-left: auto; }
+.fgt-up:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.fgt .table-wrap { border: 0; border-radius: 0; margin: 0; }
+.food-pg { table-layout: fixed; width: 100%; min-width: 1240px; }
+.food-pg.has-k { min-width: 1258px; }
+.fgt .food-pg td { min-width: 0 !important; }
+.fgt .food-pg th { position: static; background: color-mix(in srgb, var(--gb) 24%, var(--surface)); color: var(--text); }
+.fgt .food-pg tbody td.computed { background: none; }
+.fgt .food-pg tbody tr:nth-child(even):not(.food-new) > td { background: color-mix(in srgb, var(--gb) 7%, var(--surface)); }
+.fc-grp { width: 76px; } .fc-med { width: 170px; } .fc-por { width: 70px; } .fc-uni { width: 66px; } .fc-ex { width: 84px; } .fc-k { width: 118px; }
+.fc-mk { width: 104px; } .fc-n { width: 68px; } .fc-m { width: 62px; } .fc-kc { width: 66px; } .fc-x { width: 44px; }
+/* Con menos ancho (p. ej., 1440 px con el panel lateral abierto), columnas más juntas: la tabla cabe entera, sin desplazarla de lado */
+.fgt .table-wrap { container: fgt / inline-size; }
+@container fgt (min-width: 900px) and (max-width: 1257px) {
+  .food-pg, .food-pg.has-k { min-width: 1024px; }
+  .fc-grp { width: 68px; } .fc-med { width: 148px; } .fc-por { width: 58px; } .fc-uni { width: 58px; } .fc-ex { width: 74px; } .fc-k { width: 106px; }
+  .fc-mk { width: 92px; } .fc-n { width: 58px; } .fc-m { width: 50px; } .fc-kc { width: 48px; } .fc-x { width: 38px; }
+  .food-pg th, .food-pg td:not(.pad0) { padding-inline: 6px; }
+  .food-pg .cell, .food-pg td.computed { padding-inline: 6px; font-size: 13px; }
+  .food-pg th { font-size: 11.5px; }
+  .food-pg th:first-child, .food-pg th:nth-child(3) { padding-left: 11px; }
+}
+html:has(.fgt) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe-area-inset-top, 0px) + 58px); }
+@media (max-width: 900px) { .fgt-n { display: none; } }
+@media (max-width: 760px) {
+  .food-pg, .food-pg.has-k { min-width: 1400px; } .fc-med { width: 190px; } .fc-n, .fc-m { width: 74px; }
+  .fgt-h { flex-wrap: wrap; gap: 5px 8px; padding: 7px 10px; }
+  .fgt-h h3 { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
+  .fgt-h > .fgt-ap { order: 4; gap: 4px; margin-left: 0; font-size: 11.5px; } .fgt-ap span { padding: 1px 6px; }
+  .fgt-h > .fgt-up { order: 2; margin-left: 0; }
+  .fgt-h::after { content: ""; order: 2; flex-basis: 100%; }
+}
 /* Plan de alimentación de Población general (Menú diario): a la izquierda, qué significa cada grupo; al centro, la tabla de
    porciones por tiempo de comida y grupo; a la derecha, «Adecuación por tipo de día». La tabla necesita unos 827 px: con menos
    ancho, la adecuación pasa bajo la lista de grupos; con menos aún, arriba de todo, y al final la lista va en columnas sobre
@@ -2962,11 +3004,6 @@ label.mn-opt:hover { border-color: var(--border-2); }
 .gx-chip.xs { font-size: 10.5px; padding: 3px 7px; min-width: 0; }
 .fdd-meta .gx-chip { vertical-align: 1px; margin-right: 2px; }
 .fg-chip .gx-chip { margin: -2px 0; }
-.food-pg .grp-row .gx-chip { margin-right: 4px; vertical-align: 1px; }
-.food-pg .f-ex { min-width: 84px; }
-.food-pg .f-k { min-width: 96px; }
-.food-pg .f-mk { min-width: 104px; }
-.food-pg .f-n { min-width: 60px; }
 .f-mk2 { display: grid; grid-template-columns: 1fr 1fr; }
 .fk-chips { align-items: center; margin-top: -4px; }
 .fk-chips .ix-kb { height: 10px; vertical-align: -1px; }

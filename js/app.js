@@ -7168,15 +7168,22 @@
       <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
       ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>
       <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>
-      ${isKG(f) ? `<td class="pad0 f-k">${SEL(`${FP}.${i}.pot`, [['', '—'], ['b', 'Baja'], ['m', 'Moderada'], ['a', 'Alta']], { cls: 'cell', attrs: `aria-label="Potasio por porción de ${esc(f.name)}"` })}</td>` : '<td class="f-k muted center" title="El manual clasifica por potasio solo frutas y verduras">·</td>'}
+      ${!isKG(f) ? '' : `<td class="pad0 f-k">${SEL(`${FP}.${i}.pot`, [['', '—'], ['b', 'Baja'], ['m', 'Moderada'], ['a', 'Alta']], { cls: 'cell', attrs: `aria-label="Potasio por porción de ${esc(f.name)}"` })}</td>`}
       <td class="pad0 f-mk"><div class="f-mk2">${SEL(`${FP}.${i}.fib`, [['', '—'], ['f', 'f'], ['ff', 'ff']], { cls: 'cell', attrs: `aria-label="Fibra de ${esc(f.name)}: f = 2 a 3 g por porción, ff = más de 3 g" title="f = 2 a 3 g de fibra por porción · ff = más de 3 g"` })}${SEL(`${FP}.${i}.sod`, [['', '—'], ['1', '$']], { cls: 'cell', num: true, attrs: `aria-label="Sodio de ${esc(f.name)}: $ = alto en sodio" title="$ = alto en sodio (400 mg o más por 100 g)"` })}</div></td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}
       <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
       <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`;
-    const nCol = pg ? 14 : 9;
-    // En Población general, una fila de título por grupo con lo que aporta 1 porción; los alimentos, en el orden de la biblioteca.
-    const body = !pg ? list.map(row).join('') : [...PG_GROUPS(), null].map((g) => {
+    // Población general: una tabla por grupo, separada y con su color (pedido del usuario; opción A de una simulación). El título
+    // lleva el color pleno del grupo y queda fijo arriba al bajar, así siempre se lee qué grupo es y cuánto aporta 1 porción.
+    // «Potasio» solo va en las tablas de frutas y verduras. Los alimentos, en el orden de la biblioteca.
+    const pgTables = () => [...PG_GROUPS(), null].map((g) => {
       const rs = list.filter(([f]) => (g ? pgCode(f.grp) === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
-      return `<tr class="grp-row"><td colspan="${nCol}">${g ? `${gChip(g.id, null, 'xs')} <b>${esc(g.name)}</b> <span class="muted">· ${g.own ? 'cada alimento suma su propio aporte' : `1 porción = ${fmt(g.kcal)} kcal · P ${fmt(g.p, 1)} g · L ${fmt(g.g, 1)} g · C ${fmt(g.c, 1)} g`} · ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>` : `<b>Sin grupo</b> <span class="muted">· ${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}</span>`}</td></tr>${rs.map(row).join('')}`;
+      const k = !!g && IX_KG.includes(g.id), c = (g && g.col) || [], wh = c[3] === '#ffffff', n = `${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}`;
+      const ap = !g ? '' : g.own ? '<span>Cada alimento suma su propio aporte</span>' : `<span>1 porción = ${fmt(g.kcal)} kcal</span>${[['P', g.p], ['L', g.g], ['C', g.c]].map(([l, v]) => `<span>${l} ${fG(v)} g</span>`).join('')}`;
+      const cols = ['', 'grp', 'med', 'por', 'uni', 'ex', ...(k ? ['k'] : []), 'mk', 'n', 'm', 'm', 'm', 'kc', 'x'];
+      return `<section class="fgt${g ? '' : ' fgt-0'}${wh ? ' wh' : ''}"${g ? ` style="--gb:${c[1] || '#999'}"` : ''} aria-label="${g ? esc(`${g.id} · ${g.name}`) : 'Sin grupo'}">
+        <div class="fgt-h">${g ? `<span class="fgt-s">${g.id}</span>` : ''}<h3>${g ? esc(g.name) : 'Sin grupo'}</h3><span class="fgt-n">${n}</span>${ap ? `<span class="fgt-ap">${ap}</span>` : ''}<button type="button" class="fgt-up" data-action="foodTop" title="Volver a los filtros" aria-label="Volver a los filtros">${ic('arrowUp', 14)}</button></div>
+        <div class="table-wrap"><table class="t food-table food-pg${k ? ' has-k' : ''}"><colgroup>${cols.map((x) => `<col${x ? ` class="fc-${x}"` : ''}>`).join('')}</colgroup><thead><tr><th>Alimento</th><th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th>${k ? '<th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th>' : ''}<th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th><th class="num">Kcal</th><th class="num" title="Proteínas (g)">P (g)</th><th class="num" title="Lípidos (g)">L (g)</th><th class="num" title="Carbohidratos (g)">C (g)</th><th class="num" title="4·P + 4·C + 9·L">Kcal calc.</th><th></th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div>
+      </section>`;
     }).join('');
     const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === id)).length;
     const chip = (v, label, n) => `<button type="button" class="chip fg-chip ${fg === v ? 'on' : ''}" data-action="foodGrp" data-v="${v}" aria-pressed="${fg === v}">${label} <span class="fg-n">${n}</span></button>`;
@@ -7202,8 +7209,8 @@
     ${offBox}<div class="food-hist-w">${foodHistHtml()}</div>${draft}
     ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo (en AP, altos en proteína, los de cada producto). «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) y salen en la pestaña. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
     ${chips}${kChips}
-    ${!L.length ? '' : `<div class="table-wrap week-table-wrap"><table class="t food-table${pg ? ' food-pg' : ''}"><thead><tr><th>Alimento</th>${pg ? '<th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th><th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th><th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th>' : '<th>Porción de intercambio</th><th class="num">g por porción</th>'}<th class="num">Kcal</th><th class="num">Proteína (g)</th>${pg ? '<th class="num">Lípidos (g)</th><th class="num">Carbohidratos (g)</th>' : '<th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th>'}<th class="num" title="4·P + 4·C + 9·${pg ? 'L' : 'G'}">Kcal calc.</th><th></th></tr></thead>
-    <tbody>${body || `<tr><td colspan="${nCol}" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>`}</tbody></table></div>`}
+    ${!L.length ? '' : pg ? pgTables() || '<div class="callout plain muted center">Ningún alimento coincide con la búsqueda.</div>' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
+    <tbody>${list.map(row).join('') || '<tr><td colspan="9" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>'}</tbody></table></div>`}
     <div class="hint mt8">${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
 
@@ -9523,6 +9530,12 @@
     },
     cancelFood() { T.foodDraft = null; render(); },
     foodGrp(el) { T.foodGrp = el.dataset.v || ''; render(); },
+    // Desde el título fijo de un grupo, vuelve a los filtros (la lista completa es larga).
+    foodTop() {
+      const el = $('#app .fg-chips'); if (!el) return;
+      el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      el.querySelector('.fg-chip.on')?.focus({ preventScroll: true });
+    },
     foodK(el) { T.foodK = el.dataset.v || ''; render(); },
     // Deshacer: el último cambio de esta base (en este equipo) o uno de la lista «Últimos cambios».
     foodUndo() { const b = undoBase(), e = [...UNDO].reverse().find((x) => x.b === b); if (e) undoRun(e); else toast('No hay cambios para deshacer en esta base.'); },
