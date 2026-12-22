@@ -411,7 +411,9 @@
   const planOf = (snap) => { const s = Object.assign({}, snap); delete s.updatedAt; return stable(s); };
   function planSnapshot(a) {
     const used = new Map();
-    const pubLines = (ls) => (ls || []).filter((l) => foodById(l.foodId)).map((l) => { const f = foodById(l.foodId); used.set(f.id, f); return { foodId: f.id, cantidad: l.cantidad || '', porciones: num(l.porciones) }; });
+    const pubLines = (ls) => (ls || []).filter((l) => foodById(l.foodId)).map((l) => { const f = foodById(l.foodId); used.set(f.id, f);
+      const alts = altsOf(l).filter((al) => foodById(al.foodId)); alts.forEach((al) => used.set(al.foodId, foodById(al.foodId)));
+      return { foodId: f.id, cantidad: l.cantidad || '', porciones: num(l.porciones), ...(alts.length ? { alts: alts.map((al) => ({ id: al.id, foodId: al.foodId, ...(al.by ? { by: al.by } : {}), ...(String(al.cantidad || '').trim() ? { cantidad: al.cantidad } : {}) })) } : {}) }; });
     const dayTypes = a.dayTypes.map((dt) => {
       const t = dayTargets(a, dt); // requerimientos de la etapa vigente
       return {
@@ -1606,7 +1608,7 @@
     return w ? (fr ? `${w} ${fr}` : `${w}`) : fr || '0';
   }
   // Palabras de la medida que cambian con la cantidad (singular → plural, desde 2: «1 ½ taza», «2 tazas»).
-  const MQ_PL = Object.fromEntries([['taza', 'tazas'], ['unidad', 'unidades'], ['rebanada', 'rebanadas'], ['galleta', 'galletas'], ['galletón', 'galletones'],
+  const MQ_PL = Object.fromEntries([['taza', 'tazas'], ['unidad', 'unidades'], ['porción', 'porciones'], ['rebanada', 'rebanadas'], ['galleta', 'galletas'], ['galletón', 'galletones'],
     ['cucharada', 'cucharadas'], ['cucharadita', 'cucharaditas'], ['cda', 'cdas'], ['cdta', 'cdtas'], ['lámina', 'láminas'], ['barra', 'barras'],
     ['cuadradito', 'cuadraditos'], ['rodela', 'rodelas'], ['lata', 'latas'], ['palma', 'palmas'], ['presa', 'presas'], ['clara', 'claras'], ['huevo', 'huevos'],
     ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['botella', 'botellas'], ['cajita', 'cajitas'],
@@ -1682,8 +1684,40 @@
   const lineHas = (l) => !!(l && (l.foodId || String(l.foodName || '').trim()));
   // Líneas que cuentan en el aporte: las de la opción o, por pasos, las de la fuente ★ de cada lista.
   const optLines = (o) => (isSteps(o) ? o.steps.flatMap((st) => { const it = stepItems(st)[stepSelIdx(st)]; return (it && it.foods) || []; }) : (o && o.foods) || []);
-  // Todas las líneas (por pasos, las de todas las fuentes): para saber si hay algo que imprimir o si un alimento se usa.
-  const optAllLines = (o) => (isSteps(o) ? o.steps.flatMap((st) => stepItems(st).flatMap((it) => it.foods || [])) : (o && o.foods) || []);
+  // Todas las líneas (por pasos, las de todas las fuentes; con los reemplazos de cada alimento): para saber si hay algo que imprimir o si un alimento se usa.
+  const optAllLines = (o) => (isSteps(o) ? o.steps.flatMap((st) => stepItems(st).flatMap((it) => it.foods || [])) : ((o && o.foods) || []).flatMap((l) => [l, ...altsOf(l)]));
+  // Reemplazos de un alimento (pedido del usuario: antes los escribía en las notas y quedaban desactualizados al cambiar el menú):
+  // l.alts = [{ id, foodId, foodName, by?, cantidad?, cq? }] (campo opcional, sin migración). La persona come el alimento o uno
+  // de sus reemplazos, así que no suman al aporte ni a la Lista de compras. Su cantidad no se guarda: sale siempre del alimento
+  // principal, para tener el mismo aporte. by: qué se iguala (sin el campo, las calorías; 'p', 'c' o 'g'). En Población general, un
+  // reemplazo del mismo grupo lleva las mismas porciones. cantidad: texto propio del coach para la persona; cq: la cantidad
+  // calculada cuando lo escribió (si después cambia, se avisa).
+  const altsOf = (l) => (l && Array.isArray(l.alts) ? l.alts.filter(isPlain) : []);
+  const altBy = (al) => (['p', 'c', 'g'].includes(al.by) ? al.by : 'kcal');
+  // Reemplazo ya calculado: { al, f, y: línea con sus porciones, x: su aporte, same: mismo grupo, why: por qué no se pudo calcular }.
+  function altCalc(l, al) {
+    const m = lineCalc(l), f = foodById(al.foodId), by = altBy(al), out = (k, why = '', same = false) => { const y = { foodId: al.foodId, foodName: al.foodName, porciones: k }; return { al, f, y, x: lineCalc(y), by, same, why }; };
+    if (!f) return out(null, 'food');
+    if (!m.f) return out(null, 'main');
+    const k0 = num(l.porciones); if (!(k0 > 0)) return out(null, 'qty');
+    if (PGX() && f.grp && pgCode(f.grp) === pgCode(m.f.grp) && !(pgGrp(f.grp) || {}).own) return out(k0, '', true);
+    if (!(f[by] > 0) || !(m[by] > 0)) return out(null, 'macro');
+    const k = m[by] / f[by];
+    if (!f.gpp) return out(Math.max(0.5, Math.round(k * 2) / 2)); // por unidad: medias unidades
+    // Gramos fáciles de pesar: múltiplos de 5 si no cambian más de un 5 %; si no, gramos enteros.
+    const g = k * f.gpp, g5 = Math.round(g / 5) * 5;
+    return out((Math.abs(g5 - g) <= g * 0.05 ? g5 : Math.max(1, Math.round(g))) / f.gpp);
+  }
+  // Cantidad del reemplazo: la calculada (altAuto: «1 ¼ taza (50 g)») o, si el coach la escribió, su texto (altQty).
+  function altAuto(z) {
+    const t = z.f ? pgAuto(z.y) : ''; if (PGX() || !t) return t;
+    const x = pgLine(z.y); return x.gr != null && (/porci[oó]n/i.test(x.med) || /^[\d.,\s½¼¾⅓⅔⅛⅜⅝⅞]+(g|gr|ml)$/i.test(x.med)) ? `${fG(x.gr)} ${x.u}` : t; // «50 g», no «50 g (50 g)»
+  }
+  const altQty = (z) => String(z.al.cantidad || '').trim() || altAuto(z);
+  const altStale = (z) => !!String(z.al.cantidad || '').trim() && z.al.cq != null && z.al.cq !== altAuto(z);
+  const altName = (z) => String(z.f ? z.f.name : z.al.foodName || '').trim();
+  const altPrint = (l) => altsOf(l).filter(lineHas).map((al) => altCalc(l, al)); // los que ve la persona
+  const altHead = (n) => `Elige 1 de ${n}`;
   function linesTotals(ls) {
     const t = { kcal: 0, p: 0, c: 0, g: 0 };
     (ls || []).forEach((l) => { const x = lineCalc(l); t.kcal += x.kcal; t.p += x.p; t.c += x.c; t.g += x.g; });
@@ -1711,16 +1745,21 @@
   // Población general (pedido del usuario): cada alimento lleva sus porciones y su grupo (g) y su medida casera con los gramos;
   // si el coach escribió la «Cantidad indicada», va arriba y la medida con los gramos debajo (q2). por = porciones de cada grupo
   // en la opción (por pasos, con la fuente ★ de cada lista). En una fuente con varios alimentos, cada uno va en su fila («+ …»).
+  // alts: filas de los reemplazos de ese alimento (se dibujan juntos en un bloque «Elige 1 de n»: altBlock y altPdf).
   function minutaRows(o, str = (x) => String(x == null ? '' : x)) {
     const pr = optPrint(o, str), F = (r) => ({ n: r[0], q: r[1], q2: '', g: null, plus: false });
-    if (!PGX()) return { foods: pr.foods.map(F), steps: pr.steps && pr.steps.map((x) => ({ name: x.name, srcs: x.srcs, rows: x.srcs.map(F) })), por: null };
+    const alts = (l) => { const pg = PGX(), v = altPrint(l).map((z) => { const q = str(altQty(z)).trim(), au = str(altAuto(z)).trim(), k = z.y.porciones; return { n: str(altName(z)), q, q2: pg && au && au !== q ? au : '', g: pg && z.f && pgGrp(z.f.grp) ? { id: pgCode(z.f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: false }; }); return v.length ? { alts: v } : {}; };
+    const own = isSteps(o) ? [] : ((o && o.foods) || []).filter(lineHas);
+    if (!PGX()) return { foods: pr.foods.map((q, i) => ({ ...F(q), ...alts(own[i]) })), steps: pr.steps && pr.steps.map((x) => ({ name: x.name, srcs: x.srcs, rows: x.srcs.map(F) })), por: null };
     const fl = (l, i) => { const f = foodById(l.foodId), k = num(l.porciones), q = str(pgQty(l)).trim(), au = f ? str(pgAuto(l)).trim() : '';
       return { n: `${i ? '+\u00a0' : ''}${str(f ? f.name : l.foodName).trim()}`, q, q2: au && au !== q ? au : '', g: f && pgGrp(f.grp) ? { id: pgCode(f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: i > 0 }; };
     const por = pgPorOf(optLines(o)), chips = ppGroups().filter((g) => por[g.id]).map((g) => ({ id: g.id, n: fPor(Math.round(por[g.id] * 100) / 100) }));
-    if (!isSteps(o)) return { foods: (o.foods || []).filter(lineHas).map((l) => fl(l, 0)), steps: null, por: chips };
+    if (!isSteps(o)) return { foods: own.map((l) => ({ ...fl(l, 0), ...alts(l) })), steps: null, por: chips };
     const steps = o.steps.map((st) => { const srcs = stepItems(st).map((it) => (it.foods || []).filter(lineHas)).filter((x) => x.length); return { name: str(st.name).trim() || 'Lista', srcs, alts: srcs.map((ls) => ls.map(fl)), rows: srcs.flatMap((ls) => ls.map(fl)) }; }).filter((x) => x.srcs.length);
     return { foods: [], steps, por: chips };
   }
+  // Alimentos de una opción en el orden en que se dibujan: tramos de filas seguidas y, aparte, cada alimento con reemplazos.
+  const foodParts = (foods) => foods.reduce((t, x) => { const z = t[t.length - 1]; if (x.alts) t.push({ alt: [x, ...x.alts] }); else if (z && z.rows) z.rows.push(x); else t.push({ rows: [x] }); return t; }, []);
   const POR_LBL = (steps) => (steps ? 'Porciones ref.:' : 'Porciones:');
   // «Arma tu comida» en el documento de Población general (pedido del usuario, opción B de la simulación): cada lista es un paso
   // numerado y cada alternativa, un bloque con su letra; lo que se come junto va en el mismo bloque con «+».
@@ -3951,7 +3990,10 @@
   }
   const exOpt = (m) => m.options[exIndex(m)] || null;
   const optFoods = (o) => optLines(o).filter((l) => l.foodId || String(l.foodName || '').trim())
-    .map((l) => { const x = lineCalc(l); return [x.f ? x.f.name : String(l.foodName || ''), lineQty(l).trim()]; });
+    .map((l) => { const x = lineCalc(l), n = x.f ? x.f.name : String(l.foodName || ''), q = lineQty(l).trim(), al = isSteps(o) ? [] : altPrint(l);
+      if (!al.length) return [n, q];
+      const t = (a, b) => (b ? `${a} (${b.replace(/ \(([^()]+)\)$/, ', $1')})` : a); // con reemplazos: «Avena (45 g) o Cereal (1 ¼ taza, 50 g)»
+      return [[t(n, q), ...al.map((z) => t(altName(z), altQty(z)))].join(' o '), '']; });
   const optMacros = (o) => { const t = optTotals(o); return `${fmt(t.kcal)} kcal · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.g)} g`; };
   // Total del día de ejemplo: suma de la comida de ejemplo de cada tiempo de comida.
   function exTotals(dt) {
@@ -4155,9 +4197,9 @@
   // Diferencia frente a la opción (o fuente) ★: menos → verde, igual → azul, más → rojo. «Igual» tiene un margen:
   // ±10 kcal (d = 0) o ±1 g en los macros (d = 1).
   const DIFF_TOL = { kcal: 10, g: 1 };
-  function diffTag(x, d = 0, suf = '') {
+  function diffTag(x, d = 0, suf = '', ref = 'la ★') {
     const r = Math.round(x * Math.pow(10, d)) / Math.pow(10, d), tol = d ? DIFF_TOL.g : DIFF_TOL.kcal, k = Math.abs(r) <= tol ? 'same' : r < 0 ? 'less' : 'more';
-    return `<span class="eq-d ${k}" title="${k === 'less' ? 'Menos que la ★' : k === 'more' ? 'Más que la ★' : `Igual que la ★ (margen ±${tol} ${d ? 'g' : 'kcal'})`}">${r > 0 ? '+' : r < 0 ? '−' : '±'}${fmt(Math.abs(r), d)}${suf}</span>`;
+    return `<span class="eq-d ${k}" title="${k === 'less' ? `Menos que ${ref}` : k === 'more' ? `Más que ${ref}` : `Igual que ${ref} (margen ±${tol} ${d ? 'g' : 'kcal'})`}">${r > 0 ? '+' : r < 0 ? '−' : '±'}${fmt(Math.abs(r), d)}${suf}</span>`;
   }
   // Editor de una opción por pasos: una columna por lista con sus fuentes. Cada fuente muestra su aporte y su adecuación: lo que
   // cubre de la meta del día (etapa elegida) en el macro de su lista y, frente a la fuente ★ de la lista, la diferencia.
@@ -4246,6 +4288,32 @@
     return { gram, med, por, ind };
   }
   // Población general: alimento, cantidad en gramos, medida casera y porciones con su grupo; al pie, kcal · P · L · C.
+  // Botón para agregar un reemplazo a un alimento, y las filas de sus reemplazos (tablas de alimentos de las dos poblaciones).
+  const altAddBtn = (op, li, name) => { const nm = esc(String(name || '').trim() || `el alimento ${li + 1}`); return `<button type="button" class="btn xs ghost alt-add" data-action="addAlt" data-p="${op}" data-i="${li}" title="Agregar un alimento que la persona puede comer en vez de ${nm}, con el mismo aporte" aria-label="Agregar un reemplazo para ${nm}">${ic('swap', 13)}<span>Reemplazo</span></button>`; };
+  // Si la tabla es angosta, el botón queda solo con su ícono: esta línea, junto a «Agregar alimento», dice para qué es.
+  const ALT_HINT = (lines) => (lines ? `<span class="alt-hint${PGX() ? ' pg' : ''} muted small">${ic('swap', 13)} agrega un reemplazo a ese alimento</span>` : '');
+  const ALT_BY = () => [['kcal', 'Calorías'], ['p', 'Proteínas'], ...(PGX() ? [['g', 'Lípidos'], ['c', 'Carbohidratos']] : [['c', 'Carbohidratos'], ['g', 'Grasas']])];
+  function altRows(l, op, li, fName, cols) {
+    if (!Array.isArray(l.alts)) return '';
+    const pg = PGX(), main = lineCalc(l), nm = esc(String(fName || '').trim() || 'el alimento'), KS = pg ? ['kcal', 'p', 'g', 'c'] : ['kcal', 'p', 'c', 'g'], ML = { kcal: 'Kcal', p: 'P', c: 'C', g: pg ? 'L' : 'G' };
+    const v = (t, cls = '') => `<span class="alt-v ${cls}">${t}</span>`;
+    return l.alts.map((al, k) => {
+      if (!isPlain(al)) return '';
+      const z = altCalc(l, al), ap = `${op}.foods.${li}.alts.${k}`, an = altName(z), ok = z.y.porciones > 0, auto = altAuto(z), da = `data-p="${op}" data-i="${li}" data-k="${k}"`;
+      const food = `<td class="pad0 c-food"><div class="alt-f"><span class="alt-o">o</span><input class="cell ${!z.f && an ? 'invalid' : ''}" data-food="${ap}" value="${esc(an)}" placeholder="Buscar el reemplazo…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Reemplazo de ${nm}"></div></td>`;
+      const qty = `<label class="qty-field">${ic('edit', 13)}${pg ? '<small class="ind-l">Indicada:</small>' : ''}${I(`${ap}.cantidad`, { cls: 'qty-input', live: true, ph: auto || 'Se calcula sola', attrs: `aria-label="Cantidad indicada del reemplazo${an ? ` ${esc(an)}` : ''}" title="Se calcula sola y se imprime así. Si escribes otra, se imprime la tuya."` })}</label>`;
+      const del = `<td class="nowrap no-print"><button type="button" class="btn xs ghost icon danger" data-action="delAlt" ${da} title="Quitar este reemplazo" aria-label="Quitar el reemplazo${an ? ` ${esc(an)}` : ''}">${ic('x', 13)}</button></td>`;
+      const row = pg ? `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="pad0 pgf-n">${ok && z.x.gramos != null ? `${v(fG(z.x.gramos), 'n')}<span class="u">${gU(z.f)}</span>` : ''}</td><td class="pad0 pgf-med">${ok ? v(esc(pgLine(z.y).med)) : ''}</td><td class="pad0 pgf-por">${ok ? v(fPor(Math.round(z.y.porciones * 100) / 100), 'n') : ''}${z.f ? gChip(z.f.grp) : ''}</td><td class="c-qty pgf-ind">${qty}</td>${del}</tr>`
+        : `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="porc">${z.f ? esc(z.f.porcion || (z.f.gpp ? `${z.f.gpp} ${gU(z.f)}` : '')) : ''}</td><td class="c-qty">${qty}</td><td class="pad0 c-n">${ok ? v(fPor(Math.round(z.y.porciones * 100) / 100), 'n') : ''}</td><td class="pad0 c-n">${ok && z.x.gramos != null ? v(fmt(z.x.gramos), 'n') : ''}</td>${KS.map((q) => `<td class="m">${ok ? fmt(z.x[q], q === 'kcal' ? 0 : 1) : ''}</td>`).join('')}${del}</tr>`;
+      const byN = ALT_BY().find(([b]) => b === z.by)[1].toLowerCase(), eq = z.same && KS.every((q) => Math.abs(z.x[q] - main[q]) < 0.05);
+      const why = { food: 'Elige un alimento de la base y la app calcula su cantidad.', main: `No se puede calcular: ${nm} no está en la base de alimentos.`, qty: `Anota la cantidad de ${nm} y la del reemplazo se calcula sola.`, macro: `No se puede igualar por ${byN}: uno de los dos no aporta. Elige otra forma de igualar.` }[z.why] || '';
+      const seg = z.same || !z.f || z.why === 'main' || z.why === 'qty' ? '' : `<span class="alt-by">Igualar por <span class="seg alt-seg" role="group" aria-label="Igualar por">${ALT_BY().map(([b, t]) => `<button type="button" class="${b === z.by ? 'active' : ''}" aria-pressed="${b === z.by}" data-action="altBy" ${da} data-v="${b}">${t}</button>`).join('')}</span></span>`;
+      const dif = ok && !eq ? `<span class="alt-dif">Frente a ${nm}: ${KS.map((q) => `<span>${ML[q]} ${diffTag(z.x[q] - main[q], q === 'kcal' ? 0 : 1, q === 'kcal' ? '' : ' g', nm)}</span>`).join('')}</span>` : '';
+      const same = z.same ? `<b class="alt-ok">${ic('check', 12)} Mismo grupo (${esc(pgCode(z.f.grp))}): mismas porciones${eq ? ', mismo aporte' : ''}</b>` : '';
+      const stale = altStale(z) ? `<div class="alt-stale" role="status"><span>${ic('info', 13)} Cambió la cantidad: escribiste «${esc(String(al.cantidad).trim())}» y ahora corresponde <b>${esc(auto || '—')}</b>.</span><button type="button" class="btn xs" data-action="altAuto" ${da}>Usar ${esc(auto || 'la calculada')}</button><button type="button" class="btn xs ghost" data-action="altKeep" ${da}>Mantener mi texto</button></div>` : '';
+      return `${row}<tr class="alt-cmp no-print"><td colspan="${cols}"><div class="alt-c"><span class="alt-tag">${ic('swap', 12)} Reemplazo de ${nm}</span>${same}${why ? `<span class="muted">${why}</span>` : ''}${seg}${dif}${ok ? '<span class="muted">Se ajusta solo · no suma al aporte</span>' : ''}${stale}</div></td></tr>`;
+    }).join('');
+  }
   function pgFoodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
     const lines = o.foods.map((l, li) => {
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || ''), c = pgCells(l, lp, fName);
@@ -4253,7 +4321,7 @@
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
         <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd"></td>
         <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td><td class="c-qty pgf-ind">${c.ind}</td>
-        <td class="nowrap no-print" style="width:64px"><button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>`;
+        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${altRows(l, op, li, fName, 7)}`;
     }).join('');
     return `<div class="table-wrap pgf-wrap">
           <table class="t foods-table pgf-t">
@@ -4265,7 +4333,7 @@
             </tfoot>
           </table>${after}
         </div>
-        <div class="no-print row-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}</div>`;
+        <div class="no-print row-btns fds-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}${ALT_HINT(lines)}</div>`;
   }
   // ¿La opción cumple las porciones que el Plan de alimentación le da a su comida (m.por)? Por grupo: lo que suma la opción
   // (sus alimentos, o por pasos la fuente ★ de cada lista) frente al plan, con un margen de ±0,25 porción.
@@ -4300,9 +4368,9 @@
         <td class="pad0 c-n">${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0' })}</td>
         <td class="pad0 c-n">${x.f && x.f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${x.f.gpp}" value="${x.gramos != null ? r1(x.gramos) : ''}" placeholder="g">` : '<span class="muted small" style="padding:0 8px">unidad</span>'}</td>
         <td class="m kc">${fmt(x.kcal)}</td><td class="m kp">${fmt(x.p, 1)}</td><td class="m kcarb">${fmt(x.c, 1)}</td><td class="m kg">${fmt(x.g, 1)}</td>
-        <td class="nowrap no-print" style="width:64px"><button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>`;
+        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${altRows(l, op, li, fName, 11)}`;
     }).join('');
-    return `<div class="table-wrap">
+    return `<div class="table-wrap fds-wrap">
           <table class="t foods-table">
             <thead><tr><th class="c-mv no-print"><span class="sr-only">Orden</span></th><th>Alimento</th><th>Porción de intercambio</th><th class="qty-th">${ic('edit', 12)} Cantidad indicada <span>(para el atleta)</span></th><th class="num">Porciones</th><th class="num">Gramos</th><th class="num">Kcal</th><th class="num">P (g)</th><th class="num">C (g)</th><th class="num">G (g)</th><th></th></tr></thead>
             <tbody>${lines || `<tr><td colspan="11" class="muted center" style="padding:18px">Sin alimentos. Agrega el primero.</td></tr>`}</tbody>
@@ -4312,7 +4380,7 @@
             </tfoot>
           </table>
         </div>
-        <div class="no-print row-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}</div>`;
+        <div class="no-print row-btns fds-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}${ALT_HINT(lines)}</div>`;
   }
   function mealCard(a, dt, di, m, i, t) {
     const mi = `dayTypes.${di}.meals.${i}`;
@@ -4382,7 +4450,7 @@
         ${isSteps(o) ? stepsEditor(o, op, t, tot) + (pg ? pgPlanRow(m, o) : '') : foodsTable(op, o, tot, !cmp ? '' : pg ? `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5"><div class="pgf-sum"><span class="muted">★ Opción ${selN} (total del día) · diferencia</span><span class="kc">${fmt(main.kcal)} kcal ${dv(tot.kcal, main.kcal)}</span>${MK.map(([k, c, l]) => `<span class="${c}">${l} ${fmt(main[k], 1)} ${dv(tot[k], main[k], 1)}</span>`).join('')}</div></td><td class="no-print"></td></tr>`
           : `<tr class="target-row eq-row"><td class="c-mv no-print"></td><td colspan="5">★ Opción ${selN} (total del día) · diferencia</td>
                 <td class="m">${fmt(main.kcal)} ${dv(tot.kcal, main.kcal)}</td><td class="m">${fmt(main.p, 1)} ${dv(tot.p, main.p, 1)}</td><td class="m">${fmt(main.c, 1)} ${dv(tot.c, main.c, 1)}</td><td class="m">${fmt(main.g, 1)} ${dv(tot.g, main.g, 1)}</td><td></td></tr>`, '', pg ? pgPlanRow(m, o) : '')}
-        ${F('Notas', TA(`${op}.notes`, { rows: 3, ph: 'Reemplazos, preparación, indicaciones…' }))}
+        ${F('Notas', TA(`${op}.notes`, { rows: 3, ph: 'Preparación, indicaciones…' }))}
       </div>
       </div>
     </section>`;
@@ -5154,7 +5222,7 @@
         ${r.image ? `<div class="img-drop img-has"><img src="${imgSrc(r.image)}" alt="Imagen de la receta"><div class="img-actions">${filePick(`${rp}.image`, false, 'btn xs', `${ic('image', 13)} Cambiar`)}<button class="btn xs danger" data-action="clearImage" data-p="${rp}.image">${ic('trash', 13)} Quitar</button></div></div>`
           : filePick(`${rp}.image`, false, 'img-drop', `<div class="img-cta">${ic('image', 22)}<span>Agregar imagen de la preparación</span><span class="small">JPG, PNG o foto de la cámara · se optimiza automáticamente</span></div>`)}
         ${isSteps(r) ? stepsEditor(r, rp, null, tot) : foodsTable(rp, r, tot, '', paste)}
-        ${F('Notas', TA(`${rp}.notes`, { rows: 4, ph: 'Preparación, reemplazos, indicaciones…' }))}
+        ${F('Notas', TA(`${rp}.notes`, { rows: 4, ph: 'Preparación, indicaciones…' }))}
         <div class="row rec-edit-foot"><button class="btn sm" data-action="recipeToMeal" data-id="${r.id}">${ic('plus', 14)} Agregar a una comida</button><span class="spacer"></span>
           <button class="btn sm primary" data-action="recipeDone">${ic('check', 14)} Listo</button></div>
       </div></section>`;
@@ -5172,10 +5240,11 @@
     const shown = all.filter(hit), groups = recipeGroups(a, shown);
     const card = (r) => {
       const t = optTotals(r), foods = optLines(r).filter((l) => l.foodId || String(l.foodName || '').trim());
+      const orT = (l) => (isSteps(r) ? [] : altPrint(l)).map((z) => ` <span class="rec-or"><b>o</b> ${esc(altName(z))}${altQty(z) ? ` <span class="muted">· ${esc(altQty(z))}</span>` : ''}</span>`).join('');
       const pg = PGX(), fl = foods.slice(0, 6).map((l) => { const f = foodById(l.foodId), nm = f ? f.name : l.foodName, k = num(l.porciones), pn = k ? `${fPor(Math.round(k * 100) / 100)} ${k === 1 ? 'porción' : 'porciones'}` : '';
-        if (pg) { const qty = pgQty(l); return `<li class="rec-pgl">${f ? gChip(f.grp, null, 'xs') : ''}<span>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}${f && pn ? ` <span class="muted">· ${pn}</span>` : ''}</span></li>`; }
+        if (pg) { const qty = pgQty(l); return `<li class="rec-pgl">${f ? gChip(f.grp, null, 'xs') : ''}<span>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}${f && pn ? ` <span class="muted">· ${pn}</span>` : ''}${orT(l)}</span></li>`; }
         const qty = String(l.cantidad || '').trim() || pn;
-        return `<li>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}</li>`; }).join('');
+        return `<li>${esc(nm)}${qty ? ` <span class="muted">· ${esc(qty)}</span>` : ''}${orT(l)}</li>`; }).join('');
       const pc = pg ? porChips(pgPorOf(optLines(r)), 'xs') : '';
       return `<article class="card rec-card" data-rec="${r.id}">
         ${r.image ? `<img class="rec-img" src="${imgSrc(r.image)}" alt="${esc(r.name || 'Receta')}">` : `<div class="rec-img rec-noimg" aria-hidden="true">${ic('book', 24)}</div>`}
@@ -7103,7 +7172,7 @@
       const x = lineCalc(l); if (!x.f) return '';
       return `<tr><td><b>${esc(x.f.name)}</b>${x.f.porcion ? `<div class="small muted">Porción de intercambio: ${esc(x.f.porcion)}</div>` : ''}</td><td>${l.cantidad ? esc(l.cantidad) : '<span class="muted">—</span>'}</td>
         <td class="num">${fmt(num(l.porciones), 2)}</td>
-        <td class="m kc">${fmt(x.kcal)}</td><td class="m kp">${fmt(x.p, 1)}</td><td class="m kcarb">${fmt(x.c, 1)}</td><td class="m kg">${fmt(x.g, 1)}</td></tr>`;
+        <td class="m kc">${fmt(x.kcal)}</td><td class="m kp">${fmt(x.p, 1)}</td><td class="m kcarb">${fmt(x.c, 1)}</td><td class="m kg">${fmt(x.g, 1)}</td></tr>${altPrint(l).map((z) => `<tr class="alt-row"><td><span class="alt-o">o</span> <b>${esc(altName(z))}</b><div class="small muted">En vez de ${esc(x.f.name)}</div></td><td>${esc(altQty(z) || '—')}</td><td class="num">${z.y.porciones ? fmt(z.y.porciones, 2) : ''}</td><td class="m">${fmt(z.x.kcal)}</td><td class="m">${fmt(z.x.p, 1)}</td><td class="m">${fmt(z.x.c, 1)}</td><td class="m">${fmt(z.x.g, 1)}</td></tr>`).join('')}`;
     }).join('');
     return `<section class="card meal ${col ? 'collapsed' : ''}">
       <div class="meal-top" data-action="toggleMeal" data-id="${m.id}">
@@ -7294,6 +7363,7 @@
     .mg-gc{display:inline-block;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:700;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-por{font-size:11px;color:#444;margin:0 0 6px;line-height:1.8}.pm-g{width:1%;white-space:nowrap}
     .sb-h{display:flex;align-items:center;gap:.5em;margin:.75em 0 .25em;text-align:left;color:var(--pm-ink,#2456b5);break-after:avoid}.sb-h:first-child{margin-top:.65em}.sb-h i{flex:none;display:grid;place-items:center;width:1.45em;height:1.45em;border-radius:50%;background:var(--pm-band,#1d1d1f);color:#fff;font-style:normal;font-weight:700;font-size:.85em;line-height:1}.sb-h b{min-width:0}.sb-h em{flex:none;margin-left:auto;padding:.1em .7em;border-radius:1em;background:var(--pm-line,#e1e1dc);color:var(--pm-band,#1d1d1f);font-style:normal;font-weight:700;font-size:.85em}
     .sb-a{display:grid;grid-template-columns:1.65em minmax(0,1fr);margin-top:.3em;background:#fff;border-radius:4px;overflow:hidden;break-inside:avoid}.sb-a>i{display:grid;place-items:center;background:var(--pm-line,#e1e1dc);color:var(--pm-band,#1d1d1f);font-style:normal;font-weight:700}.sb-h i,.sb-h em,.sb-a,.sb-a>i{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-opt .sb-a table{margin:0}.pm-opt .sb-a td{border:0;padding:3px 7px}.pm-opt .sb-a td:last-child{text-align:right;font-weight:600}.pm-opt .sb-a .pm-g{padding-right:0;min-width:calc(var(--sg)*10px + 7px)}
+    .ra{display:grid;grid-template-columns:auto minmax(min-content,1fr) fit-content(var(--raq,45%));column-gap:.5em;align-items:start;border:1px solid #9db4e6;border-radius:5px;background:#fff;padding:.3em .5em;text-align:left;font-weight:400;line-height:1.2;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ra.pg{grid-template-columns:auto auto minmax(min-content,1fr) fit-content(var(--raq,45%))}.ra-h{grid-column:1/-1;color:#2456b5;font-weight:700;font-size:.85em;padding-bottom:.1em}.ra-o{grid-column:2/-1;color:#2456b5;font-weight:700;font-size:.85em;line-height:1}.ra-c{width:.6em;height:.6em;margin-top:.38em;box-sizing:border-box;border:1px solid #2456b5;border-radius:50%}.ra-n,.ra-q,.ra-g{padding:.09em 0}.ra.pg .ra-n,.ra.pg .ra-q{padding-top:.16em}.ra.pg .ra-c{margin-top:.46em}.ra-q{text-align:right;font-weight:700;padding-left:.3em;overflow-wrap:break-word}.ra-q small{display:block;font-weight:400;color:#444}.ra-tr>td{padding:4px 0!important}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pf svg{display:block;width:100%;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pf-plan,.pf-foot{break-inside:avoid}.pf-ttl small{display:block;font-size:10.67px;font-weight:700;color:#2456b5}.pf-ttl b{display:block;font-size:18.67px;margin:1px 0 8px}
@@ -7420,6 +7490,11 @@
   // Los pasos de «arma tu comida» con sus alternativas (vista previa y HTML). row(fila) → <tr>. --sg: ancho de la ficha más larga,
   // en letras de la ficha, para que los nombres empiecen todos en el mismo lugar.
   const stepsHtml = (steps, row) => `<div class="sb" style="--sg:${Math.max(0, ...steps.flatMap((x) => x.rows).map((r) => (r.g ? mgChipK(r.g) : 0))).toFixed(2)}">${steps.map((x, k) => `<div class="sb-h"><i>${k + 1}</i><b>${esc(x.name)}</b>${altHint(x) ? `<em>${altHint(x)}</em>` : ''}</div>${x.alts.map((rs, i) => `<div class="sb-a"><i>${altLet(x, i)}</i><table class="mg-ft"><tbody>${rs.map(row).join('')}</tbody></table></div>`).join('')}`).join('')}</div>`;
+  // Un alimento con sus reemplazos (pedido del usuario, opción A de la simulación): un recuadro «Elige 1 de n» con cada alimento y
+  // «o» entre ellos, para que se entienda que se come solo uno. rows: filas de minutaRows (la 1.ª es el alimento principal).
+  // Reparto del ancho como en altPdf: la cantidad ocupa lo suyo si cabe junto al nombre; si no, hasta un 45 % (todo en em).
+  const altBlock = (rows) => { const pg = rows.some((r) => r.g), mx = (f) => Math.max(0, ...rows.map(f)), av = `(100% - ${(2.2 + (pg ? mx((r) => (r.g ? mgChipW(r.g, 7.5) : 0)) / 9 + 0.5 : 0)).toFixed(2)}em)`, nm = (mx((r) => sbW(sbStr(r.n), 10, false)) / 10 + 0.1).toFixed(2);
+    return `<div class="ra${pg ? ' pg' : ''}" style="--raq:max(${av} * .45, ${av} - ${nm}em)"><div class="ra-h">${altHead(rows.length)}</div>${rows.map((r, i) => `${i ? '<div class="ra-o">o</div>' : ''}<i class="ra-c"></i>${pg ? `<div class="ra-g">${docChip(r.g)}</div>` : ''}<div class="ra-n">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</div><div class="ra-q">${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small>${esc(qtyKeep(r.q2))}</small>` : ''}</div>`).join('')}</div>`; };
   // Contenido de la minuta: lo usan el archivo descargado, la impresión y la vista previa (imgOf resuelve cada imagen).
   function minutaBody(a, dt, pmeals, imgOf, head = null) {
     const t = menuTargets(a, dt), tot = dayTotals(dt), mac = docMac(a);
@@ -7429,7 +7504,7 @@
         ${optImage(o) && imgOf(optImage(o)) ? `<img src="${imgOf(optImage(o))}" alt="">` : ''}
         ${((pr) => { const pg = !!pr.por, row = (r) => `<tr>${pg ? `<td class="pm-g">${docChip(r.g)}</td>` : ''}<td>${esc(r.n)}</td><td>${esc(r.q || '—')}${r.q2 ? `<br><small>${esc(r.q2)}</small>` : ''}</td></tr>`;
           return `${pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : ''}${pg && pr.steps ? stepsHtml(pr.steps, row) : `<table><thead><tr>${pg ? '<th>Grupo</th>' : ''}<th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
-          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map(row).join('')}</tbody></table>`}`; })(minutaRows(o))}
+          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map((r) => (r.alts ? `<tr class="ra-tr"><td colspan="${pg ? 3 : 2}">${altBlock([r, ...r.alts])}</td></tr>` : row(r))).join('')}</tbody></table>`}`; })(minutaRows(o))}
         ${mac ? `<div class="pm-total"><span class="pm-tl">Aporte total</span><b>${fmt(ot.kcal)} kcal</b><span>Proteína ${fmt(ot.p, 1)} g</span><span>Carbohidratos ${fmt(ot.c, 1)} g</span><span>Grasa ${fmt(ot.g, 1)} g</span></div>` : ''}
         ${o.notes ? `<div class="pm-notes"><b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('')}</div>`).join('');
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
@@ -7697,12 +7772,12 @@
       const cells = opts.map((o, k) => {
         const ot = optTotals(o), src = optImage(o), img = src ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o);
         const pr = minutaRows(o), pg = !!pr.por, row = (r) => `<tr${r.plus ? ' class="mg-plus"' : ''}>${pg ? `<td class="mg-g">${docChip(r.g)}</td>` : ''}<td class="mg-nm">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</td><td${r.q ? '' : ' class="mg-miss"'}>${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small class="mg-q2">${esc(qtyKeep(r.q2))}</small>` : ''}</td></tr>`;
-        const foods = pr.steps ? '' : pr.foods.map(row).join('');
+        const foods = pr.steps ? '' : foodParts(pr.foods).map((x) => (x.alt ? altBlock(x.alt) : `<table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`)).join('');
         const steps = pr.steps && pg ? stepsHtml(pr.steps, row) : pr.steps ? pr.steps.map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`).join('') : '';
         const por = pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : '';
         return `<div class="mg-opt${cur ? ' is-cur' : ''}${img ? ' has-img' : ''}">${img ? `<img class="mg-img" src="${img}" alt="">` : ''}
           <div class="mg-hd">${cur ? `<div class="mg-on is-cur"><span class="mg-cn">Opción ${k + 1} </span><span class="mg-cur"><span class="mg-cn">Opción ${k + 1} · </span>${CUR_SHORT}</span></div>` : `<div class="mg-on">Opción ${k + 1}</div>`}${o.title ? `<div class="mg-dish">${esc(o.title)}</div>` : ''}${por}</div>
-          <div class="mg-ls">${pr.steps ? steps : `<table class="mg-ft"><tbody>${foods}</tbody></table>`}</div>
+          <div class="mg-ls">${pr.steps ? steps : foods}</div>
           ${mac ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
           ${noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
       }).join('');
@@ -7955,6 +8030,26 @@
       y += 0.5;
       return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${y.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${y.toFixed(2)}" font-family="Roboto, Inter, sans-serif">${out.join('')}</svg>`, width: +w.toFixed(2) }; });
   }
+  // Un alimento con sus reemplazos en el PDF: el recuadro «Elige 1 de n» como un SVG de w pt (igual que altBlock en la vista previa).
+  function altPdf(rows, w, fs, gf) {
+    rows = rows.map((r) => ({ ...r, q: qtyKeep(r.q || '') || '—', q2: qtyKeep(r.q2 || '') }));
+    const INK = DOC.accInk, P = fs * 0.5, gw = Math.max(0, ...rows.map((r) => (r.g ? mgChipW(r.g, gf) : 0))), rx = P + fs * 1.15, tx = rx + (gw ? gw + fs * 0.5 : 0), av = w - tx - P - fs * 0.7;
+    const f2 = Math.max(7, fs - 1), sm = fs * 0.85, lh = fs * 1.17, l2 = f2 * 1.17, hc = gw ? gf + 3.6 : 0, words = (t) => sbStr(t).split(/ +|(?<=\/)/), most = (f) => Math.max(0, ...rows.map(f));
+    const nN = most((r) => sbW(sbStr(r.n), fs, false)) + 1, qN = most((r) => Math.max(sbW(sbStr(r.q), fs, true), r.q2 ? sbW(sbStr(r.q2), f2, false) : 0)) + 1;
+    const nM = most((r) => Math.max(...words(r.n).map((t) => sbW(t, fs, false)))) + 1, qM = most((r) => Math.max(...words(r.q).map((t) => sbW(t, fs, true)))) + 1;
+    const q = nN + qN <= av ? qN : Math.max(Math.min(qM, av * 0.6), Math.min(qN, Math.max(av * 0.45, av - nN), av - nM)), n = av - q, out = [], T = (x, y, t, f, o) => out.push(pfT(x, y, t.replace(/\u00a0/g, ' '), f, o));
+    let y = fs * 0.3; T(P, pfMid(y, sm * 1.25, sm), altHead(rows.length), sm, { c: INK }); y += sm * 1.25 + fs * 0.08;
+    rows.forEach((r, i) => {
+      if (i) { T(rx, pfMid(y, sm, sm), 'o', sm, { c: INK }); y += sm; }
+      const nm = sbWrap(r.n, fs, n), qt = sbWrap(r.q, fs, q, true), q2 = r.q2 ? sbWrap(r.q2, f2, q) : [], t0 = y + fs * 0.09, b0 = pfMid(t0, Math.max(hc, lh), fs), g = r.g && pgGrp(r.g.id);
+      out.push(`<circle cx="${(P + fs * 0.31).toFixed(2)}" cy="${(t0 + Math.max(hc, lh) / 2).toFixed(2)}" r="${(fs * 0.28).toFixed(2)}" fill="#ffffff" stroke="${INK}" stroke-width="0.7"/>`);
+      if (g) { const cw = mgChipW(r.g, gf); out.push(`<rect x="${rx.toFixed(2)}" y="${t0.toFixed(2)}" width="${cw}" height="${hc.toFixed(2)}" rx="3" fill="${g.col[1]}"/>`); T(rx + cw / 2, pfMid(t0, hc, gf), `${r.g.n ? `${r.g.n} ` : ''}${g.id}`, gf, { a: 'middle', c: g.col[3] || g.col[2] }); }
+      nm.forEach((t, j) => T(tx, b0 + j * lh, t, fs, { b: false })); qt.forEach((t, j) => T(w - P, b0 + j * lh, t, fs, { a: 'end', c: r.q === '—' ? '#999999' : '#111111' }));
+      q2.forEach((t, j) => T(w - P, b0 + qt.length * lh + j * l2 - (fs - f2) * 0.4, t, f2, { a: 'end', b: false, c: '#444444' }));
+      y = t0 + Math.max(hc, nm.length * lh, qt.length * lh + q2.length * l2) + fs * 0.09; });
+    y += fs * 0.3;
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${y.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${y.toFixed(2)}" font-family="Roboto, Inter, sans-serif"><rect x="0.4" y="0.4" width="${(w - 0.8).toFixed(2)}" height="${(y - 0.8).toFixed(2)}" rx="3.6" fill="#ffffff" stroke="#9db4e6" stroke-width="0.8"/>${out.join('')}</svg>`, width: +w.toFixed(2), margin: [0, 3, 0, 3] };
+  }
   const mgChip = (g, fs) => { const x = pgGrp(g.id), w = mgChipW(g, fs), h = fs + 3.6;
     return { width: w, stack: [{ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: 3, color: x.col[1] }] }, { text: `${g.n ? `${g.n}\u00a0` : ''}${x.id}`, bold: true, fontSize: fs, lineHeight: 1, color: x.col[3] || x.col[2], alignment: 'center', margin: [0, -h + 1.4, 0, 0] }] }; };
   // «Porciones: 2 CER · 1 LBG…» en renglones de a lo más max pt de ancho, centrados o a la izquierda.
@@ -8003,7 +8098,7 @@
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length || rows[j].plus ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
         if (d.steps && d.por) body.push(...stepsPdf(d.steps, sc, inner, fs, gf));
         else if (d.steps) d.steps.forEach((x) => { body.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); body.push(ftable(x.rows, 1)); });
-        else if (d.foods.length) body.push(ftable(d.foods, 4));
+        else foodParts(d.foods).forEach((x, j) => body.push(x.alt ? altPdf(x.alt, inner, fs, gf) : ftable(x.rows, j ? 0 : 4)));
         if (mac) body.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes) body.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
         st.push({ stack: body, margin: [PAD, img && !side ? 4 : 5, PAD, 5] });
@@ -9313,7 +9408,7 @@
     },
     stepPick(el) { const st = getP(el.dataset.p); if (st) { st.sel = +el.dataset.k; commit(); } },
     // Lo copiado se pega una sola vez: después de pegar, se suelta (para pegarlo de nuevo, se vuelve a copiar).
-    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; it.foods.push(clone(clip.copy)); clip = null; commit(); toast('Alimento pegado.'); },
+    pasteLine(el) { if (!clip || clip.kind !== 'food') return; const it = getP(el.dataset.p); if (!it) return; const c = clone(clip.copy), st = /\.steps\.\d+\.items\.\d+$/.test(el.dataset.p) && altsOf(c).length; if (st) delete c.alts; it.foods.push(c); clip = null; commit(); toast(st ? 'Alimento pegado sin sus reemplazos: en una lista, cada fuente ya es una alternativa.' : 'Alimento pegado.'); },
     copyOpt(el) {
       const dt = activeDay(A()), m = getP(el.dataset.m), k = +el.dataset.k, o = m.options[k];
       const n = dt.meals.indexOf(m) + 1;
@@ -9379,6 +9474,25 @@
     docActual() { const a = A(); if (docActual(a)) a.ui.docActual = false; else delete a.ui.docActual; save(); render(); },
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
     addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },
+    // Reemplazos de un alimento: agregar (el foco queda en su buscador), quitar, qué se iguala y el texto propio de la cantidad.
+    addAlt(el) {
+      const p = el.dataset.p, i = +el.dataset.i, l = getP(`${p}.foods.${i}`); if (!l) return;
+      if (!Array.isArray(l.alts)) l.alts = [];
+      l.alts.push({ id: uid(), foodId: null, foodName: '' }); commit();
+      setTimeout(() => $(`[data-food="${p}.foods.${i}.alts.${l.alts.length - 1}"]`)?.focus(), 0);
+    },
+    delAlt(el) {
+      const p = el.dataset.p, i = +el.dataset.i, l = getP(`${p}.foods.${i}`); if (!l || !Array.isArray(l.alts)) return;
+      l.alts.splice(+el.dataset.k, 1); if (!l.alts.length) delete l.alts; commit();
+      refocus(`[data-action="addAlt"][data-p="${p}"][data-i="${i}"]`);
+    },
+    altBy(el) {
+      const p = el.dataset.p, al = getP(`${p}.foods.${el.dataset.i}.alts.${el.dataset.k}`); if (!al) return;
+      if (el.dataset.v === 'kcal') delete al.by; else al.by = el.dataset.v; commit();
+      refocus(`[data-action="altBy"][data-p="${p}"][data-i="${el.dataset.i}"][data-k="${el.dataset.k}"][data-v="${el.dataset.v}"]`);
+    },
+    altAuto(el) { const al = getP(`${el.dataset.p}.foods.${el.dataset.i}.alts.${el.dataset.k}`); if (al) { delete al.cantidad; delete al.cq; commit(); } },
+    altKeep(el) { const l = getP(`${el.dataset.p}.foods.${el.dataset.i}`), al = l && l.alts && l.alts[+el.dataset.k]; if (al) { al.cq = altAuto(altCalc(l, al)); commit(); } },
     delLine(el) { getP(el.dataset.p).foods.splice(+el.dataset.i, 1); commit(); },
     // Subir o bajar un alimento dentro de su opción (o fuente): el foco queda en el mismo botón, en la nueva posición.
     moveLine(el) {
@@ -9638,6 +9752,9 @@
       if (el.hasAttribute('data-oneline') && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
       const fr = foodRef(el.dataset.bind); // Base de alimentos: el cambio queda en la lista para deshacer
       if (fr) undoTyping(el, fr, () => readBound(el)); else readBound(el);
+      // Texto propio de un reemplazo: se recuerda la cantidad calculada en ese momento, para avisar si después cambia.
+      const am = el.dataset.bind.match(/^(.+)\.alts\.(\d+)\.cantidad$/);
+      if (am) { const l = getP(am[1]), al = l && l.alts && l.alts[+am[2]]; if (al) { if (String(al.cantidad || '').trim()) al.cq = altAuto(altCalc(l, al)); else { delete al.cantidad; delete al.cq; } } }
       if (el.dataset.bind[0] !== '#') save();
       if (el.classList.contains('shop-in')) shopSync(el);
       if (el.dataset.bind.startsWith('#foodDraft.')) el.classList.remove('invalid');

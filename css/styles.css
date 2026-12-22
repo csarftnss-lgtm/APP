@@ -1776,6 +1776,13 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .sb-a .mg-ft td:last-child { padding-right: 5.3px; }
 .mn-land .mg-ft .mg-q2 { display: block; font-weight: 400; color: #444; font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
 
+/* Un alimento con sus reemplazos: recuadro «Elige 1 de n» (.ra, en MINUTA_RULES) */
+.mn-land .ra { margin: 4px 0; font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.2; }
+.mn-land .mg-ft + .ra { margin-top: 4px; }
+.mn-land .ra + table.mg-ft { margin-top: 0; }
+.mn-land .ra-q { text-wrap: balance; }
+.mn-land .ra-q small { font-size: calc(max(7, var(--mg-fs) - 1) * 1.333px); }
+
 /* Minuta: cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada, 1,4 : 1) o, si así no
    cabe en una hoja, junto al título de la opción (mg-side, 1,25 : 1; ver abajo). */
 .mn-land .mg-meal { border-radius: 4px; }
@@ -3074,6 +3081,47 @@ td.pgf-med .qty-field { margin: 3px 6px; }
   .pgf-t tfoot td { display: block; } .pgf-t tfoot td:empty { display: none; }
   .pgf-sum { justify-content: flex-start; }
 }
+/* Reemplazos de un alimento: una fila bajo el alimento, con «o», y otra con lo que se iguala y la diferencia */
+.fds-wrap { container: fdsw / inline-size; }
+.foods-table td.c-act { width: 1%; text-align: right; }
+.alt-add { color: var(--accent-text); }
+.alt-row td, .alt-cmp td { background: rgb(var(--accent-rgb) / .08); }
+.alt-row td { border-bottom-color: transparent; }
+.foods-table .alt-row td:first-child, .foods-table .alt-cmp td { box-shadow: inset 3px 0 0 var(--accent); }
+.alt-row .alt-o { flex: none; font-size: 11.5px; font-weight: 700; line-height: 1.5; color: var(--accent-text); background: rgb(var(--accent-rgb) / .18); border-radius: 999px; padding: 1px 8px; }
+.alt-f { display: flex; align-items: center; padding-left: 12px; }
+.alt-f .cell { flex: 1; min-width: 0; }
+.alt-v { display: block; padding: 0 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.alt-v.n { text-align: right; }
+.pgf-n .alt-v { display: inline-block; width: 72px; }
+.pgf-por .alt-v { display: inline-block; width: 58px; margin-right: 6px; }
+.foods-table .alt-row td.m { color: var(--muted); }
+.foods-table .alt-cmp td { border-top: 0; padding: 0; }
+.alt-c { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; max-width: 100cqw; box-sizing: border-box; padding: 2px 12px 10px 46px; font-size: 12.5px; color: var(--text-2); white-space: normal; }
+.alt-tag { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; color: var(--accent-text); }
+.alt-ok { display: inline-flex; gap: 5px; align-items: center; color: var(--ok); }
+.alt-by { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.seg.alt-seg { padding: 2px; border-radius: 9px; }
+.seg.alt-seg button { min-height: 0; padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+.alt-dif { display: inline-flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; }
+.alt-dif > span { white-space: nowrap; }
+.alt-stale { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--text); }
+.alt-stale svg { color: var(--warn); vertical-align: -2px; margin-right: 3px; }
+.alt-hint { display: none; align-items: center; gap: 6px; }
+.alt-hint svg { color: var(--accent-text); }
+.rec-or b { color: var(--accent-text); }
+@container pgfw (max-width: 1080px) { .alt-add span { display: none; } }
+@container pgfw (max-width: 927px) {
+  .pgf-t tbody tr.alt-row, .pgf-t tbody tr.alt-cmp { background: rgb(var(--accent-rgb) / .08); box-shadow: inset 3px 0 0 var(--accent); }
+  .foods-table.pgf-t tbody tr.alt-row td, .foods-table.pgf-t tbody tr.alt-cmp td { background: none; box-shadow: none; }
+}
+@container fdsw (max-width: 1040px) { .foods-table .c-qty { min-width: 180px; } .foods-table .qty-input { width: 0; flex: 1 1 0; min-width: 0; } }
+@container fdsw (max-width: 1180px) { .alt-add span { display: none; } }
+.fds-btns { container: fdsb / inline-size; }
+@container fdsb (max-width: 1080px) { .alt-hint { display: inline-flex; } }
+@container fdsb (max-width: 1180px) { .alt-hint:not(.pg) { display: inline-flex; } }
+@container (max-width: 660px) { .alt-c { padding-left: 14px; } }
+
 /* Intercambio de porciones (Población general): la hoja del material del coach */
 .ix-wrap { margin-top: 16px; }
 .ix-sheet { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 26px 28px; }
