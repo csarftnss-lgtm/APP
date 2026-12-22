@@ -3092,10 +3092,6 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .alt-row .alt-o { flex: none; font-size: 11.5px; font-weight: 700; line-height: 1.5; color: var(--accent-text); background: rgb(var(--accent-rgb) / .18); border-radius: 999px; padding: 1px 8px; }
 .alt-f { display: flex; align-items: center; padding-left: 12px; }
 .alt-f .cell { flex: 1; min-width: 0; }
-.alt-v { display: block; padding: 0 10px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.alt-v.n { text-align: right; }
-.pgf-n .alt-v { display: inline-block; width: 72px; }
-.pgf-por .alt-v { display: inline-block; width: 58px; margin-right: 6px; }
 .foods-table .alt-row td.m { color: var(--muted); }
 .foods-table .alt-cmp td { border-top: 0; padding: 0; }
 .alt-c { position: sticky; left: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; max-width: 100cqw; box-sizing: border-box; padding: 2px 12px 10px 46px; font-size: 12.5px; color: var(--text-2); white-space: normal; }
@@ -3104,6 +3100,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .alt-by { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .seg.alt-seg { padding: 2px; border-radius: 9px; }
 .seg.alt-seg button { min-height: 0; padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+.alt-hand { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; font-size: 12px; font-weight: 600; border-radius: 7px; color: var(--accent-text); background: rgb(var(--accent-rgb) / .18); }
 .alt-dif { display: inline-flex; flex-wrap: wrap; gap: 4px 9px; align-items: center; }
 .alt-dif > span { white-space: nowrap; }
 .alt-stale { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--text); }
