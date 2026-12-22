@@ -3226,6 +3226,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .tut-btn.tut-rst { left: auto; right: 8px; z-index: 3; background: rgb(255 255 255 / .94); color: #15171b; cursor: pointer; pointer-events: auto; }
 .tut-btn.tut-rst:focus-visible { outline: 2px solid #2f6bd8; outline-offset: 2px; }
 .tut-slot.sm .tut-btn i { display: none; }
+.tut-slot.xs .tut-btn span { display: none; } /* imágenes chicas: solo el ícono, para no taparlas */
 @container tut (max-width: 640px) { .tut-btn span { display: none; } .tut-btn { left: 4px; bottom: 4px; width: 28px; height: 28px; padding: 0; justify-content: center; } .tut-btn.tut-rst { right: 4px; } }
 .tut-slot.sm .tut-rst span { display: none; } .tut-slot.sm .tut-rst { padding: 0 8px; }
 @container tut (max-width: 640px) { .tut-slot.sm .tut-rst { padding: 0; } }

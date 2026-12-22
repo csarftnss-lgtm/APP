@@ -4878,12 +4878,13 @@
   // arriba hacia abajo, con flechas y pocas palabras. Es un ejemplo fijo, igual para todos. Va después del Plan de alimentación
   // y antes de los tipos de día y, en el documento (clave «leer»), antes de las minutas.
   // Cada hoja es un solo dibujo SVG (tutPage) en px de la hoja A4 (698 de ancho): lo usan la pestaña, la vista previa, el HTML y el PDF.
-  // Imágenes: 7 lugares (TUT_SLOTS: hoja, x, y, ancho, alto). La de fábrica está en img/tutorial/<clave>.jpg; la del coach, en
+  // Imágenes: 9 lugares (TUT_SLOTS: hoja, x, y, ancho, alto). La de fábrica está en img/tutorial/<clave>.jpg; la del coach, en
   // S.pg.tutImg[clave] (campo opcional), una para todos los usuarios de Población general.
   const TUT_W = 698;
   const TUT_SLOTS = {
-    bowl: [0, 0, 42, 212, 166, 'Comida de ejemplo'], balanza: [1, 0, 101, 340, 330, 'Pollo en la balanza'], mano: [1, 358, 101, 340, 330, 'Pollo en la mano'],
-    vacuno: [1, 0, 625, 164, 205, 'Carne de vacuno'], pescado: [1, 178, 625, 164, 205, 'Pescado'], queso: [1, 356, 625, 164, 205, 'Queso fresco'], frutos: [1, 534, 625, 164, 205, 'Frutos secos'],
+    bowl: [0, 0, 42, 212, 166, 'Comida de ejemplo'], balanza: [1, 0, 101, 340, 275, 'Carne en la balanza'], mano: [1, 358, 101, 340, 275, 'Una palma'],
+    media: [1, 152, 454, 126, 146, 'Media palma'], plato: [1, 420, 454, 126, 146, 'Dos palmas'],
+    vacuno: [1, 0, 681, 164, 205, 'Carne de vacuno'], pescado: [1, 178, 681, 164, 205, 'Pescado'], queso: [1, 356, 681, 164, 205, 'Queso fresco'], frutos: [1, 534, 681, 164, 205, 'Frutos secos'],
   };
   const tutOwn = (k) => { const v = isPlain(S.pg.tutImg) ? S.pg.tutImg[k] : ''; return v && imgSrc(v) ? v : ''; }; // imagen del coach, si la hay
   const tutImg = (k) => tutOwn(k) || `img/tutorial/${k}.jpg`;
@@ -4971,15 +4972,16 @@
       const ttl = '¿Cuánto es una porción?'; o.push(`<rect x="0" y="0" width="${TUT_W}" height="32" fill="${DOC.fill}"/><rect x="0" y="0" width="${pdf ? 7.5 : 4}" height="32" fill="${BL}"/>`);
       if (num && pdf) { t(18, 21.2, String(num), 14.67, { b: 1, c: BL }); t(37, 21.2, ttl, 14.67, { b: 1 }); } // como el título de los apartados en el PDF
       else if (num) { o.push(`<circle cx="24" cy="16" r="10" fill="${BL}"/>`); t(24, 20, String(num), 11, { b: 1, c: '#ffffff', a: 'middle' }); t(43, 21.2, ttl, 14.67, { b: 1 }); } else t(16, 21.2, ttl, 14.67, { b: 1 });
-      head(54, 5, '1 porción de pollo crudo = 50 g'); pic('balanza', [10, 10, 10, 10]); pic('mano', [10, 10, 10, 10]);
-      t(0, 454, 'Con balanza', 15, { b: 1 }); t(0, 473, 'Es lo más exacto. Pésalo crudo.', 14, { c: MU }); t(358, 454, 'Sin balanza', 15, { b: 1 }); t(358, 473, 'La mitad de tu palma y del grosor de un dedo.', 14, { c: MU });
-      box(0.75, 495, TUT_W - 1.5, 46, 10, '#f7f9fc', '#dbe5f5'); t(15, 523.3, '¿Tu menú dice más?', 15, { b: 1 });
-      [[169, '1', '½ palma · 50 g'], [341, '2', '1 palma · 100 g'], [517, '3', '1½ palma · 150 g']].forEach(([x, p, l]) => { const cw = chip(x, 506.8, 'CBG', p); t(x + cw + 7, 523, l, 14); });
-      head(576, 6, 'Otras porciones, comparadas con un tenedor');
-      [['vacuno', 'Carne de vacuno', '50 g crudos'], ['pescado', 'Pescado', '80 g crudos'], ['queso', 'Queso fresco', '60 g'], ['frutos', 'Frutos secos', '30 g · 1 puñado']].forEach(([k, l, s]) => { const x = TUT_SLOTS[k][1]; pic(k, [10, 10, 10, 10]); t(x, 852, l, 15, { b: 1 }); t(x, 871, s, 14, { c: MU }); });
-      box(0.75, 898, TUT_W - 1.5, 46, 10, '#fffaf5', '#f0b27a'); t(15, 926.3, '¿Crudo o cocido?', 15, { b: 1 }); line(165, 926, 14, [['Al cocinarse, la carne pierde agua:'], [' 50 g crudos', 1, INK], [' son unos'], [' 40 g cocidos', 1, INK], ['.']]);
-      H = 946;
-      say = '¿Cuánto es una porción? 1 porción de pollo crudo son 50 g: pésala en la balanza o compárala con la mitad de tu palma, del grosor de un dedo. 2 porciones: 1 palma, 100 g. 3 porciones: 1 palma y media, 150 g. Otras porciones: carne de vacuno, 50 g crudos; pescado, 80 g crudos; queso fresco, 60 g; frutos secos, 30 g, 1 puñado. Al cocinarse, 50 g crudos de carne son unos 40 g cocidos.';
+      head(54, 5, 'Pollo o carne cruda: con balanza o con tu mano'); pic('balanza', [10, 10, 10, 10]); pic('mano', [10, 10, 10, 10]);
+      [[0, '1', '50 g = 1 porción', 'Con balanza: es lo más exacto. Pésalo crudo.'], [358, '2', '1 palma = 2 porciones', 'Sin balanza: son 100 g, del grosor de un dedo.']].forEach(([x, p, l, g]) => { const cw = chip(x, 386, 'CBG', p, 15); t(x + cw + 9, 404.5, l, 17, { b: 1 }); t(x, 431, g, 14, { c: MU }); });
+      box(0.75, 446, TUT_W - 1.5, 162, 10, '#f7f9fc', '#dbe5f5'); t(15, 512, '¿Tu menú', 16, { b: 1 }); t(15, 532, 'dice otra', 16, { b: 1 }); t(15, 552, 'cantidad?', 16, { b: 1 });
+      pic('media', [8, 8, 8, 8]); pic('plato', [8, 8, 8, 8]);
+      [[290, '1', 'Media palma', '1 porción · 50 g'], [558, '4', '2 palmas', '4 porciones · 200 g']].forEach(([x, p, l, g]) => { chip(x, 489, 'CBG', p, 15); t(x, 540, l, 17, { b: 1 }); t(x, 560, g, 14, { c: MU }); });
+      head(632, 6, 'Otras porciones, comparadas con un tenedor');
+      [['vacuno', 'Carne de vacuno', '50 g crudos'], ['pescado', 'Pescado', '80 g crudos'], ['queso', 'Queso fresco', '60 g'], ['frutos', 'Frutos secos', '30 g · 1 puñado']].forEach(([k, l, s]) => { const x = TUT_SLOTS[k][1]; pic(k, [10, 10, 10, 10]); t(x, 908, l, 15, { b: 1 }); t(x, 927, s, 14, { c: MU }); });
+      box(0.75, 954, TUT_W - 1.5, 46, 10, '#fffaf5', '#f0b27a'); t(15, 982.3, '¿Crudo o cocido?', 15, { b: 1 }); line(165, 982, 14, [['Al cocinarse, la carne pierde agua:'], [' 50 g crudos', 1, INK], [' son unos'], [' 40 g cocidos', 1, INK], ['.']]);
+      H = 1002;
+      say = '¿Cuánto es una porción? Pollo o carne cruda: 50 g en la balanza son 1 porción. 1 palma, del grosor de un dedo, son 2 porciones, 100 g. Media palma es 1 porción, 50 g, y 2 palmas son 4 porciones, 200 g. Otras porciones: carne de vacuno, 50 g crudos; pescado, 80 g crudos; queso fresco, 60 g; frutos secos, 30 g, 1 puñado. Al cocinarse, 50 g crudos de carne son unos 40 g cocidos.';
     }
     return { h: H, refs, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PF.W}" height="${f2(H * PF.W / TUT_W)}" viewBox="0 0 ${TUT_W} ${H}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${o.join('')}</svg>` };
   }
@@ -4995,7 +4997,7 @@
   function viewHowRead(a) {
     const on = docOn(a, 'leer');
     const slot = ([k, [n, x, y, w, h, name]], H) => { const own = tutOwn(k);
-      return `<div class="tut-slot${w < 300 ? ' sm' : ''}" style="left:${(x / TUT_W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%;width:${(w / TUT_W * 100).toFixed(3)}%;height:${(h / H * 100).toFixed(3)}%">
+      return `<div class="tut-slot${w < 300 ? ' sm' : ''}${w < 150 ? ' xs' : ''}" style="left:${(x / TUT_W * 100).toFixed(3)}%;top:${(y / H * 100).toFixed(3)}%;width:${(w / TUT_W * 100).toFixed(3)}%;height:${(h / H * 100).toFixed(3)}%">
         ${filePick(`@pg.tutImg.${k}`, false, 'tut-pick', `<span class="tut-btn">${ic('camera', 14)}<span>Cambiar<i> imagen</i></span></span>`, `title="Cambiar la imagen «${esc(name)}»: toca, arrastra o pega una foto"`).replace('aria-label="Elegir imagen"', `aria-label="Cambiar la imagen «${esc(name)}»"`)}
         ${own ? `<button type="button" class="tut-btn tut-rst" data-action="tutReset" data-k="${k}" aria-label="Volver a la imagen original de «${esc(name)}»" title="Volver a la imagen original">${ic('undo', 14)}<span>Original</span></button>` : ''}</div>`; };
     const page = (n) => { const p = tutPage(a, n, { img: (k) => imgSrc(tutImg(k)) });
