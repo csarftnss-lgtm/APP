@@ -1135,7 +1135,7 @@
   // guardadas en la comida del tipo de día (m.por = { CER: 2, LBG: 1, … }; campo opcional, sin migración). Columnas en el orden
   // de la tabla del coach (proteínas, cereales y legumbres, verduras, frutas, lácteos de más a menos grasa, grasas, azúcares,
   // intraentrenamiento y extras); un grupo nuevo de la biblioteca va al final. Cada grupo tiene el color del PDF.
-  const PP_ORDER = ['CBG', 'CAG', 'AP', 'CER', 'LEG', 'VG', 'VLC', 'FRT', 'LAG', 'LMG', 'LBG', 'AC', 'ARL', 'AZ', 'INT', 'EX'];
+  const PP_ORDER = ['CBG', 'CAG', 'AP', 'CER', 'LEG', 'VG', 'VLC', 'FRT', 'LAG', 'LMG', 'LBG', 'AC', 'ARL', 'AZ', 'INT', 'EX', 'HD'];
   const ppGroups = () => { const gs = PG_GROUPS(); return [...PP_ORDER.map((id) => gs.find((g) => g.id === id)).filter(Boolean), ...gs.filter((g) => !PP_ORDER.includes(g.id))]; };
   const ppN = (m, id) => { if (m && (pgGrp(id) || {}).own) return apSum(apOf(m)).n; if (!m || !isPlain(m.por)) return 0; const v = num(m.por[id]) ?? num(PG_GOLD[id] ? m.por[PG_GOLD[id]] : null); return v != null && v > 0 ? v : 0; };
   // Grupo sin aporte por porción (own: AP, altos en proteína): cada alimento lleva el suyo, así que en el plan se eligen los
@@ -1554,7 +1554,7 @@
       ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${FOODS().length} alimentos`} · por porción de intercambio</div>`
         + FD.items.map((f, i) => `<div class="fdd-item ${i === FD.idx ? 'active' : ''}" role="option" aria-selected="${i === FD.idx}" data-fid="${f.id}">
           <div class="fdd-name">${f.id === cur ? `<span class="fdd-check">${ic('check', 13)}</span>` : ''}<span class="fdd-text">${hl(f.name, q)}</span></div>
-          <div class="fdd-meta">${f.grp && pgGrp(f.grp) ? `${gChip(f.grp, null, 'xs')} ` : f.grp ? `${esc(f.grp)} · ` : ''}${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}</div>
+          <div class="fdd-meta">${f.grp && pgGrp(f.grp) ? `${gChip(f.grp, null, 'xs')} ` : f.grp ? `${esc(f.grp)} · ` : ''}${ixWhole(f) ? esc(ixQty(f)) : `${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}`}</div>
           <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span>${macTxt(f)}</span></div></div>`).join('')
       : !FOODS().length ? `<div class="fdd-empty">La base de alimentos${PGX() ? ' de Población general' : ''} está vacía.<br>Agrega alimentos en <b>Base de alimentos</b> para elegirlos en el menú.</div>`
       : `<div class="fdd-empty">Sin coincidencias para “${esc(q)}”.<br>Agrégalo en <b>Base de alimentos</b> para usarlo en el menú.</div>`;
@@ -1609,7 +1609,7 @@
   const MQ_PL = Object.fromEntries([['taza', 'tazas'], ['unidad', 'unidades'], ['rebanada', 'rebanadas'], ['galleta', 'galletas'], ['galletón', 'galletones'],
     ['cucharada', 'cucharadas'], ['cucharadita', 'cucharaditas'], ['cda', 'cdas'], ['cdta', 'cdtas'], ['lámina', 'láminas'], ['barra', 'barras'],
     ['cuadradito', 'cuadraditos'], ['rodela', 'rodelas'], ['lata', 'latas'], ['palma', 'palmas'], ['presa', 'presas'], ['clara', 'claras'], ['huevo', 'huevos'],
-    ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['cajita', 'cajitas'],
+    ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['botella', 'botellas'], ['cajita', 'cajitas'],
     ['caja', 'cajas'], ['tortilla', 'tortillas'], ['palta', 'paltas'], ['chica', 'chicas'], ['chico', 'chicos'], ['grande', 'grandes'], ['regular', 'regulares'],
     ['pequeña', 'pequeñas'], ['pequeño', 'pequeños'], ['mediana', 'medianas'], ['mediano', 'medianos'], ['delgada', 'delgadas'], ['colmada', 'colmadas'],
     ['normal', 'normales'], ['u', 'u'], ['u.', 'u.'], ['unid.', 'unid.'], ['reb', 'reb']].flatMap(([a, b]) => [[a, [a, b]], [b, [a, b]]]));
@@ -1626,7 +1626,9 @@
   }
   function medPart(s, k) {
     const a = qtyAt(s, 0); if (!a) return null;
-    let out = fmtQ(a.v * k), i = a.end, v = a.v * k;
+    // Botellas (HD): en décimos si son quintos exactos («0,4 botella» = 200 ml de 500, no «⅜»).
+    const bt = /botella/i.test(s), fq = (x) => { const d = x * 5; return bt && Math.abs(d - Math.round(d)) < 1e-6 ? fmt(x, Math.round(d) % 5 ? 1 : 0) : fmtQ(x); };
+    let out = fq(a.v * k), i = a.end, v = a.v * k;
     const rg = /^\s*[-–]\s*/.exec(s.slice(i)), b = rg ? qtyAt(s, i + rg[0].length) : null; // rango «3-4 cuadraditos»
     if (b) { out += `-${fmtQ(b.v * k)}`; i = b.end; v = b.v * k; }
     let rest = s.slice(i);
@@ -4531,10 +4533,13 @@
     fosf: '<rect x="5" y="15" width="26" height="12" rx="1.5"/><path d="M5 19.5h26"/><path d="M22 15l5.5-7.5"/><circle cx="28.3" cy="6.8" r="1.6"/>' };
   const ixSvg = (k, sz = 34, col = 'currentColor') => `<svg width="${sz}" height="${sz}" viewBox="0 0 36 36" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IX_SVG[k]}</svg>`;
   const ixB = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>'); // **negrita**
-  const ixQty = (f) => { const m = f.porcion ? medScale(f.porcion, 1) : '', g = f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''; return m && g ? `${m} (${g})` : m || g; };
+  // En un grupo whole (HD), un alimento cuya medida es una parte («2/5 botella») se muestra entero, con las porciones que son.
+  const ixWhole = (f) => { const g = pgGrp(f.grp), q = g && g.whole && f.porcion && f.gpp ? qtyAt(String(f.porcion).trim()) : null; return q && q.v < 1 ? 1 / q.v : 0; };
+  const ixQty = (f) => { const w = ixWhole(f), t = f.gpp * w; if (w) return `${medScale(f.porcion, w)} (${gU(f) === 'ml' && t >= 1000 ? `${fmt(t / 1000, t % 1000 ? 1 : 0)} L` : `${fG(t)} ${gU(f)}`}) = ${fmt(w, Math.abs(w - Math.round(w)) < 0.05 ? 0 : 1)} porciones`;
+    const m = f.porcion ? medScale(f.porcion, 1) : '', g = f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''; return m && g ? `${m} (${g})` : m || g; };
   const fD = (v) => fmt(v, Number.isInteger(+v) ? 0 : 1); // «3», «2,5»
   const ixOwn = (f) => `${fmt(f.kcal, Number.isInteger(+f.kcal) ? 0 : 1)} kcal · ${fD(f.p)}g P · ${fD(f.g)}g L · ${fD(f.c)}g CHO`; // aporte propio de un alimento AP
-  const ixPer = (g) => g.own ? 'Cada producto tiene su propio aporte' : `${fmt(g.kcal)} kcal · ${fD(g.p)}g P · ${fD(g.g)}g L · ${fD(g.c)}g CHO`;
+  const ixPer = (g) => g.own ? 'Cada producto tiene su propio aporte' : g.id === 'HD' ? '1 porción = 1 vaso (200 ml) · sin calorías' : `${fmt(g.kcal)} kcal · ${fD(g.p)}g P · ${fD(g.g)}g L · ${fD(g.c)}g CHO`;
   const IX_SOS_SUB = (g) => `equivalentes a **1 porción de ${g ? g.name : 'su grupo'}** (para un gusto ocasional)`;
   // Datos del manual UDD en la hoja (pantalla, vista previa y PDF usan lo mismo): frutas y verduras en bloques por su potasio
   // por porción (f.pot), fibra y sodio como marcas junto al nombre (f.fib, f.sod) con su leyenda bajo la tabla, cuál es cuál en
@@ -4556,6 +4561,7 @@
     if (['LBG', 'LMG', 'LAG'].includes(g.id) && rows.some((f) => /ques|ricota|cottage/i.test(f.name))) out.push('Quesos: casi no aportan carbohidratos (el aporte del grupo lo cubren sus proteínas y grasas). Si cuentas carbohidratos, no los sumes.');
     if (g.id === 'ARL' && rows.some((f) => /semilla|ch[ií]a|linaza|s[ée]samo|amapola|man[ií]|almendra|nue[zc]|avellana|pistacho|casta[ñn]a/i.test(f.name))) out.push('Las semillas y los frutos secos aportan proteína de bajo valor biológico.');
     if (g.own) out.push('Estos productos no equivalen entre sí: cada uno aporta lo que se indica bajo su nombre. Antes de cambiar uno por otro, compara sus proteínas y sus kcal.');
+    if (g.id === 'HD') out.push('El té y las infusiones no aportan calorías si van sin azúcar ni leche. Si les agregas, cuéntalo en su grupo.');
     if (g.id === 'LEG') out.push('Cada porción de leguminosas reemplaza una porción de cereales, panes o tubérculos (CER).');
     return out;
   }

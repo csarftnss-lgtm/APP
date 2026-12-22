@@ -726,5 +726,15 @@ window.PG_EXCHANGE2 = [
     ['pgx4-AP-38', 'Yogurt Protein+ Soprole', null, '1 unidad', '', 'L', '', '', '', '', [105, 10, 2.8, 9.8]],
     ['pgx4-AP-39', 'Yogurt Protein Goodness Nestlé', null, '1 unidad', '', 'L', '', '', '', '', [113, 10, 2.7, 12.3]],
     ['pgx4-AP-40', 'Yogurt Protein+ con trozos Soprole', null, '1 unidad', '', 'L', '', '', '', '', [120, 10, 2.5, 13]]
+  ] },
+  // HD: bebidas sin calorías. 1 porción = 1 vaso (200 ml). Una botella son varias porciones, así que su medida es la fracción
+  // que hace 1 vaso (2/5 de 500 ml = 200 ml); whole: true = en Intercambio de porciones se muestra la botella entera
+  // («1 botella (500 ml) = 2,5 porciones»).
+  { id: 'HD', name: 'Hidratación', whole: true, kcal: 0, p: 0, c: 0, g: 0, col: ['#c3e4f7', '#1579b3', '#0a3a57', '#ffffff'], items: [
+    ['pgx5-HD-0', 'Agua', 200, '1 vaso', 'ml', 'L'],
+    ['pgx5-HD-1', 'Agua en botella', 200, '2/5 botella', 'ml', 'L'],
+    ['pgx5-HD-2', 'Agua en botella grande', 200, '1/5 botella', 'ml', 'L'],
+    ['pgx5-HD-3', 'Infusión de hierbas', 200, '1 taza', 'ml', 'L'],
+    ['pgx5-HD-4', 'Té', 200, '1 taza', 'ml', 'L']
   ] }
 ];
