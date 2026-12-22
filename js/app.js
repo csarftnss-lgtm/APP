@@ -1772,14 +1772,16 @@
     const own = isSteps(o) ? [] : ((o && o.foods) || []).filter(lineHas);
     if (!PGX()) return { foods: pr.foods.map((q, i) => ({ ...F(q), ...alts(own[i]) })), steps: pr.steps && pr.steps.map((x) => ({ name: x.name, srcs: x.srcs, rows: x.srcs.map(F) })), por: null };
     const fl = (l, i) => { const f = foodById(l.foodId), k = num(l.porciones), q = str(pgQty(l)).trim(), au = f ? str(pgAuto(l)).trim() : '';
-      return { n: `${i ? '+\u00a0' : ''}${str(f ? f.name : l.foodName).trim()}`, q, q2: au && au !== q ? au : '', g: f && pgGrp(f.grp) ? { id: pgCode(f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: i > 0 }; };
+      return { n: `${i ? '+\u00a0' : ''}${str(f ? f.name : l.foodName).trim()}`, q, q2: au && au !== q ? au : '', g: f && pgGrp(f.grp) ? { id: pgCode(f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: i > 0, fid: l.foodId, k }; };
     const por = pgPorOf(optLines(o)), chips = ppGroups().filter((g) => por[g.id]).map((g) => ({ id: g.id, n: fPor(Math.round(por[g.id] * 100) / 100) }));
     if (!isSteps(o)) return { foods: own.map((l) => ({ ...fl(l, 0), ...alts(l) })), steps: null, por: chips };
     const steps = o.steps.map((st) => { const srcs = stepItems(st).map((it) => (it.foods || []).filter(lineHas)).filter((x) => x.length); return { name: str(st.name).trim() || 'Lista', srcs, alts: srcs.map((ls) => ls.map(fl)), rows: srcs.flatMap((ls) => ls.map(fl)) }; }).filter((x) => x.srcs.length);
     return { foods: [], steps, por: chips };
   }
   // Alimentos de una opción en el orden en que se dibujan: tramos de filas seguidas y, aparte, cada alimento con reemplazos.
-  const foodParts = (foods) => foods.reduce((t, x) => { const z = t[t.length - 1]; if (x.alts) t.push({ alt: [x, ...x.alts] }); else if (z && z.rows) z.rows.push(x); else t.push({ rows: [x] }); return t; }, []);
+  // Deja marcadas (dd) las filas que cambian de un tipo de día a otro (test: ddTest).
+  const ddApply = (pr, test) => { if (!test) return pr; const f = (r) => (test(r) ? { ...r, dd: true } : r); return { ...pr, foods: pr.foods.map(f), steps: pr.steps && pr.steps.map((x) => ({ ...x, rows: x.rows.map(f), alts: x.alts ? x.alts.map((rs) => rs.map(f)) : x.alts })) }; };
+  const foodParts = (foods) => foods.reduce((t, x) => { const z = t[t.length - 1]; if (x.alts) t.push({ alt: [x, ...x.alts] }); else if (x.dd) t.push({ dd: x }); else if (z && z.rows) z.rows.push(x); else t.push({ rows: [x] }); return t; }, []);
   const POR_LBL = (steps) => (steps ? 'Porciones ref.:' : 'Porciones:');
   // «Arma tu comida» en el documento de Población general (pedido del usuario, opción B de la simulación): cada lista es un paso
   // numerado y cada alternativa, un bloque con su letra; lo que se come junto va en el mismo bloque con «+».
@@ -4199,7 +4201,7 @@
     ${reqMissing(a, dt, ms)}
     <div class="menu-sticky">
     <section class="card day-summary" aria-label="Total diario">
-      <div class="row ds-head"><div class="ds-title"><b>${esc(dt.name)} · total del día</b><span class="muted small ds-sub">Suma de las opciones principales (★) frente a los requerimientos de la etapa elegida · adecuación</span></div>${stagePick}</div>
+      <div class="row ds-head"><div class="ds-title"><b>${esc(dt.name)} · total del día</b><span class="muted small ds-sub">Suma de las opciones principales (★) frente a los requerimientos de la etapa elegida · adecuación</span></div>${stagePick}</div>${ddLine(a, dt, 'ds')}
       <div class="sum-grid">
         ${sumItem('Kcal', tot.kcal, t.kcal, 'kcal', 'kc')}${MKS().map(([k, c, , l]) => sumItem(l, tot[k], t[k], 'g', c)).join('')}
       </div>
@@ -4406,6 +4408,7 @@
         </div>
         <div class="no-print row-btns fds-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}${ALT_HINT(lines)}</div>`;
   }
+  const ddMeal = (a, dt, m) => { const D = dayDiff(a, dt), x = D && D.by[m.id], ks = x ? Object.keys(x.d) : []; return ks.length ? `<span class="dd-m" title="Porciones de esta comida comparadas con ${esc(D.ref.name)}">${x.tw ? `${ks.map((id) => ddChip(id, x.d[id])).join(' ')}` : `<span>solo en ${esc(dt.name)}</span>`}</span>` : ''; };
   function mealCard(a, dt, di, m, i, t) {
     const mi = `dayTypes.${di}.meals.${i}`;
     const oi = clamp(m.active || 0, 0, m.options.length - 1), o = m.options[oi], op = `${mi}.options.${oi}`;
@@ -4435,6 +4438,7 @@
         <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta">
           <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}</div></div>
         <span class="spacer"></span>
+        ${ddMeal(a, dt, m)}
         <div class="meal-target">
           ${col || m.options.length > 1 ? `<div class="meal-main"><span class="mm-l">★ Opción ${i + 1}.${(m.sel || 0) + 1}</span><span class="mm-v kc"><b>${fmt(main.kcal)}</b> kcal</span>${MK.map(([k, c, l]) => `<span class="mm-v ${c}">${l} <b>${fmt(main[k])}</b></span>`).join('')}</div>` : ''}
         </div>
@@ -5121,7 +5125,7 @@
   const pcCls = (p) => { const d = Math.abs(p - 100); return d <= 5 ? 'sum-ok' : d <= 10 ? 'pp-warn' : 'sum-bad'; };
   const ppPct = (v, tv, paren) => { const q = adq(v, tv), p = q == null ? null : Math.round(q); return p != null ? `<span class="adq ${pcCls(p)}" title="${Math.abs(p - 100) <= 5 ? 'Adecuado (95–105 %)' : p < 100 ? 'Bajo el requerimiento' : 'Sobre el requerimiento'}">${paren ? '(' : ''}${fmt(p)}%${paren ? ')' : ''}</span>` : ''; };
   function viewPortions(a) {
-    const dt = activeDay(a), di = a.dayTypes.indexOf(dt), gs = ppGroups(), tot = ppTot(dt.meals), base = `dayTypes.${di}.meals`;
+    const dt = activeDay(a), di = a.dayTypes.indexOf(dt), gs = ppGroups(), tot = ppTot(dt.meals), base = `dayTypes.${di}.meals`, DD = dayDiff(a, dt), dm = (m, g) => (DD ? DD.by[m.id].d[g.id] || 0 : 0);
     if (!gs.length) return '<div class="callout warn">No se encontró la biblioteca de porciones de intercambio.</div>';
     // P, L y C en columnas propias (la letra sobre sus números); bajo el total, los requerimientos del tipo de día y su adecuación.
     const PLC = [['kp', 'p', 'P', 'Proteínas (g)'], ['kg', 'g', 'L', 'Lípidos (g)'], ['kcarb', 'c', 'C', 'Carbohidratos (g)']], tg = menuTargets(a, dt);
@@ -5139,7 +5143,7 @@
       return `<tr class="pp-row">
         <td class="pp-tm"><input class="pp-name" data-bind="${base}.${i}.name" data-oneline value="${esc(m.name || '')}" placeholder="Comida ${i + 1}" autocomplete="off" aria-label="Nombre del tiempo de comida ${i + 1}" title="${esc(nm)}">
           <label class="pp-time" title="Hora (la misma del Menú diario y la Distribución)"><input data-bind="${base}.${i}.time" value="${esc(m.time || '')}" placeholder="Hora" autocomplete="off" aria-label="Hora de ${esc(nm)}">${ic('clock', 12)}</label></td>
-        ${gs.map((g) => `<td class="pad0 pp-c${ppN(m, g.id) ? ' on' : ''}" ${fam(g)}>${g.own ? apCell(m, i, nm, g) : I(`${base}.${i}.por.${g.id}`, { num: true, cls: `cell pp-in${fPor(ppN(m, g.id)).length > 3 ? ' lg' : ''}`, live: true, ph: '·', value: fPor(ppN(m, g.id)), attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})" title="${esc(gTitle(g))}"` })}</td>`).join('')}
+        ${gs.map((g) => `<td class="pad0 pp-c${ppN(m, g.id) ? ' on' : ''}${dm(m, g) ? ' dd' : ''}" ${fam(g)}>${g.own ? apCell(m, i, nm, g) : I(`${base}.${i}.por.${g.id}`, { num: true, cls: `cell pp-in${fPor(ppN(m, g.id)).length > 3 ? ' lg' : ''}`, live: true, ph: '·', value: fPor(ppN(m, g.id)), attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})" title="${esc(gTitle(g))}"` })}</td>`).join('')}
         ${macs(x)}
         <td class="pp-x"><button class="btn xs ghost icon danger" data-action="delMeal" data-i="${i}" title="Eliminar ${esc(nm)}" aria-label="Eliminar ${esc(nm)}">${ic('x', 13)}</button></td></tr>${apRow(m, i, nm)}`;
     }).join('');
@@ -5149,7 +5153,7 @@
         <tr class="pp-new"><td class="pp-tm">${I('#ppNew.name', { cls: 'pp-name', ph: 'Nuevo tiempo…', attrs: 'autocomplete="off" aria-label="Nombre del tiempo de comida nuevo"' })}
           <label class="pp-time">${I('#ppNew.time', { ph: 'Hora', attrs: 'autocomplete="off" aria-label="Hora del tiempo de comida nuevo"' })}${ic('clock', 12)}</label></td>
           <td colspan="${gs.length + 5}"><button class="btn sm ghost pp-add" data-action="ppAddMeal">${ic('plus', 14)} Agregar tiempo de comida</button></td></tr></tbody>
-      <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num">${fPor(tot.n[g.id] || 0)}</td>`).join('')}${macs(tot)}<td></td></tr>
+      <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num${DD && DD.d[g.id] ? ' dd' : ''}" ${fam(g)}>${fPor(tot.n[g.id] || 0)}</td>`).join('')}${macs(tot)}<td></td></tr>
         <tr class="pp-tot pp-sub"><td class="pp-tm">Requerimientos</td><td colspan="${gs.length}">${tg.ok ? '' : `Faltan los de «${esc(dt.name)}»: anótalos en <a href="#/plan/planif">Planificación</a>`}</td>${tg.ok ? macs(tg, true) : none}<td></td></tr>
         <tr class="pp-tot pp-sub"><td class="pp-tm">Adecuación</td><td colspan="${gs.length}"></td>${tg.ok ? adqs : none}<td></td></tr></tfoot>
     </table></div>`;
@@ -5157,7 +5161,7 @@
       ${ppLegend(gs)}
       <section class="card pp-card" aria-label="Plan de alimentación de ${esc(dt.name)}">
         <div class="card-head">${chIc('layers')}<h3>Plan de alimentación · <span class="sw" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</h3><span class="sub">Porciones de intercambio de cada grupo por tiempo de comida</span></div>
-        ${table}
+        ${ddExp(a, dt)}${table}
         <div class="card-body small muted pp-note">Cada celda es el número de porciones del grupo (también medias: 0,5). Las kcal y los macros salen del aporte de 1 porción de cada grupo; pasa el mouse por un grupo para verlo. En AP (altos en proteína) se elige el producto, porque cada uno tiene su propio aporte, y se suma el suyo. Los tiempos de comida son los del Menú diario de «${esc(dt.name)}»: cambiar su nombre o su hora, agregar uno o eliminarlo también lo cambia ahí.</div>
       </section>
       ${ppAdequacy(a)}
@@ -5167,12 +5171,36 @@
   // al menos 3 planes, uno por tipo de día, en cada hoja vertical). Solo entran los grupos y los tiempos de comida con porciones;
   // al pie de cada hoja, qué significa cada sigla. Las kcal y los macros, solo con docMac (como la minuta).
   // Cada plan es un dibujo SVG con medidas en pt: la vista previa, el HTML y el PDF usan el mismo, así que coinciden siempre.
+  // Diferencia de porciones de un tipo de día frente a otro (Plan de alimentación): por grupo en el día y en cada comida (la de igual nombre).
+  const ddSoft = (g) => { const c = g.col[0], h = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), k = (h[0] + h[1] + h[2]) / 3 < 200 ? 0.5 : 0; return `#${h.map((v) => Math.round(v + (255 - v) * k).toString(16).padStart(2, '0')).join('')}`; };
+  const ddKey = (x) => String(x || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const ddR = (v) => Math.round(v * 100) / 100, ddS = (v) => `${v > 0 ? '+' : '−'}${fPor(Math.abs(v))}`;
+  function ddRef(a, dt) { if (!PGX()) return null; const ds = a.dayTypes.filter((x) => ppTot(x.meals).any); if (ds.length < 2 || !ds.includes(dt)) return null;
+    if (ds.length === 2) return ds.find((x) => x !== dt); const b = ds.find((x) => /descanso/i.test(x.name)) || ds[ds.length - 1]; return b === dt ? null : b; }
+  function dayDiff(a, dt) {
+    const ref = ddRef(a, dt); if (!ref) return null;
+    const gs = ppGroups(), seen = {}, rs = {}, by = {}; ref.meals.forEach((m) => { const k = ddKey(m.name); (rs[k] = rs[k] || []).push(m); });
+    const cmp = (x, y) => Object.fromEntries(gs.map((g) => [g.id, ddR((x[g.id] || 0) - (y[g.id] || 0))]).filter(([, v]) => v));
+    dt.meals.forEach((m, i) => { const k = ddKey(m.name), n = seen[k] = (seen[k] || 0) + 1, tw = (rs[k] || [])[n - 1] || null; by[m.id] = { tw, d: cmp(ppTot([m]).n, tw ? ppTot([tw]).n : {}), nm: String(m.name || '').trim() || `Comida ${i + 1}` }; });
+    const d = cmp(ppTot(dt.meals).n, ppTot(ref.meals).n), ms = Object.values(by).filter((x) => Object.keys(x.d).length);
+    return { ref, d, by, any: ms.length > 0 || Object.keys(d).length > 0, where: ms.map((x) => x.nm), ids: gs.map((g) => g.id).filter((id) => d[id]) };
+  }
+  // Explicación en palabras (Plan de alimentación): [{ g: grupo } o texto], de la más completa a la más corta.
+  const ddSame = (D) => D.ids.length > 0 && D.ids.length <= 2 && Object.values(D.by).every((x) => Object.keys(x.d).every((id) => D.d[id]));
+  const ddTail = (D) => `comparado con ${D.ref.name}${D.where.length && D.where.length <= 2 ? `, en ${D.where.join(' y ')}` : ''}.${ddSame(D) ? ' Lo demás es igual.' : ''}`;
+  const ddWords = (D) => { const R = D.ref.name, q = (v) => `${fPor(Math.abs(v))} ${Math.abs(v) > 1 ? 'porciones' : 'porción'} ${v > 0 ? 'más' : 'menos'}`, k = D.ids, w = D.where.length && D.where.length <= 2 ? `, en ${D.where.join(' y ')}` : '';
+    if (!k.length) return [[`Las mismas porciones que en ${R}, repartidas distinto en las comidas.`], [`Las mismas porciones que en ${R}, repartidas distinto.`]];
+    if (k.length === 1) { const a = [{ g: k[0] }, `${q(D.d[k[0]])} que en ${R}`]; return [[...a.slice(0, 1), `${a[1]}${w}.${ddSame(D) ? ' Lo demás es igual.' : ''}`], [a[0], `${a[1]}${w}.`], [a[0], `${a[1]}.`]]; }
+    const f = (long) => [`Comparado con ${R}:`, ...k.flatMap((id, i) => [{ g: id }, `${long ? q(D.d[id]) : q(D.d[id]).replace(/ porci\S+/, '')}${i < k.length - 1 ? ',' : '.'}`])]; return [f(true), f(false)]; };
+  const ddExp = (a, dt) => { const D = dayDiff(a, dt); return D && D.any ? `<div class="dd-l in">${ddWords(D)[0].map((x) => (x.g ? `<span class="dd-c" style="background:${pgGrp(x.g).col[1]};color:${pgGrp(x.g).col[3] || pgGrp(x.g).col[2]}">${x.g}</span>` : `<span>${esc(x)}</span>`)).join(' ')}</div>` : ''; };
+  const ddChip = (id, v) => { const x = pgGrp(id); return `<span class="dd-c" style="background:${x.col[1]};color:${x.col[3] || x.col[2]}">${ddS(v)}\u00a0${id}</span>`; };
+  const ddLine = (a, dt, cls = '') => { const D = dayDiff(a, dt); if (!D || !D.any) return ''; return `<div class="dd-l ${cls}"><b>Este día:</b> ${D.ids.length ? `${D.ids.map((id) => ddChip(id, D.d[id])).join(' ')} <span>${esc(ddTail(D))}</span>` : `<span>las mismas porciones que en ${esc(D.ref.name)}, repartidas distinto en las comidas.</span>`}</div>`; };
   const porDays = (a) => (PGX() ? a.dayTypes.filter((dt) => ppTot(dt.meals).any) : []);
   const porMac = (x) => `P ${fmt(x.p)} · L ${fmt(x.g)} · C ${fmt(x.c)}`;
   function porData(a, dt) {
     const tot = ppTot(dt.meals), t = menuTargets(a, dt), mac = docMac(a);
     return { mac, tot, gs: ppGroups().filter((g) => tot.n[g.id]),
-      rows: dt.meals.map((m, i) => ({ name: String(m.name || '').trim() || `Comida ${i + 1}`, time: String(m.time || '').trim(), x: ppTot([m]), ap: apOf(m) })).filter((r) => r.x.any),
+      rows: dt.meals.map((m, i) => ({ id: m.id, name: String(m.name || '').trim() || `Comida ${i + 1}`, time: String(m.time || '').trim(), x: ppTot([m]), ap: apOf(m) })).filter((r) => r.x.any),
       right: mac ? [t.ok ? `Requerimientos: ${fmt(t.kcal)} kcal · ${porMac(t)} g` : '', `Plan: ${fmt(tot.kcal)} kcal · ${porMac(tot)} g`].filter(Boolean) : [] };
   }
   const porTotInk = (g) => ((g.col[3] || '') === '#ffffff' ? '#ffffff' : '#111111'); // texto sobre el color pleno del grupo: negro o blanco, para que contraste
@@ -5204,7 +5232,7 @@
   // y la línea oscura de arriba, no por el tamaño. Sin Z devuelve los tamaños que necesita este plan: { s: nombres y números,
   // h: siglas, kh: títulos de kcal y macros }; porPages toma el menor de cada uno y dibuja todos los planes con él (Z).
   function porPlanSvg(a, dt, [fs, H, G], Z = null) {
-    const d = porData(a, dt), n = d.gs.length, out = [], W = PF.W, R = H + G * 0.75, hf = Math.max(7, fs * 0.86), hr = hf, GR = '#5b616b';
+    const DD = dayDiff(a, dt), d = porData(a, dt), n = d.gs.length, out = [], W = PF.W, R = H + G * 0.75, hf = Math.max(7, fs * 0.86), hr = hf, GR = '#5b616b';
     // Columnas: el tiempo de comida con su hora, una por grupo y, con docMac, kcal y macros.
     const mw = d.mac ? [Math.max(30, fs * 3.3), ...Array(3).fill(Math.max(22, fs * 2.5))] : [], macW = mw.reduce((t, x) => t + x, 0) + (d.mac ? 6 : 0);
     const tw = Math.max(0, ...d.rows.map((r) => (r.time ? rbW(r.time, hr) + 8 : 0))), nameW = Math.max(rbW('Tiempo de comida', hf), ...d.rows.map((r) => rbW(r.name, fs, true) + tw)) + 12;
@@ -5222,6 +5250,9 @@
     // Título del tipo de día (y, a la derecha, las kcal y los macros)
     const TT = Math.max(d.right.length > 1 ? 17 : 0, Math.min(20, H * 1.1 + 3)), tf = Math.max(10, TT * 0.6);
     out.push(pfB(0, y + TT * 0.2, 3.2, TT * 0.6, dayScheme(dt).c), pfT(9, pfMid(y, TT, tf), dt.name || 'Tipo de día', tf));
+    if (DD && DD.any) { const x0 = 9 + rbW(dt.name || 'Tipo de día', tf, true) + 12, room = W - x0 - (d.right.length ? Math.max(...d.right.map((t) => rbW(t, 7.5))) + 10 : 0);
+      const wd = (xs, f) => xs.reduce((t, p) => t + (p.g ? rbW(p.g, f, true) + 9 + 4 : rbW(p, f) + 5), 0), vs = ddWords(DD), xs = vs.find((v) => wd(v, 8.5) <= room) || vs[vs.length - 1], ff = Math.max(6, Math.min(8.5, 8.5 * room / wd(xs, 8.5))), bh = ff * 1.47, by = y + (TT - bh) / 2; let x = x0;
+      xs.forEach((p) => { if (p.g) { const g = pgGrp(p.g), w = rbW(p.g, ff, true) + 9; out.push(pfB(x, by, w, bh, g.col[1]), pfT(x + w / 2, pfMid(by, bh, ff), p.g, ff, { a: 'middle', c: porTotInk(g) })); x += w + 4; } else { out.push(pfT(x, pfMid(y, TT, ff), p, ff, { b: false, c: '#222222' })); x += rbW(p, ff) + 5; } }); }
     d.right.forEach((t, i) => out.push(pfT(W, d.right.length > 1 ? y + TT / 2 - 2.4 + i * 8.6 : pfMid(y, TT, 7.5), t, 7.5, { a: 'end', b: false, c: GR })));
     y += TT + 1; out.push(pfL(y, POR_TINK, 0.9));
     // Encabezado: las siglas en su color pleno
@@ -5230,18 +5261,20 @@
     d.gs.forEach((g, k) => out.push(pfB(gx(k) - cw / 2, y + (R - ch) / 2, cw, ch, g.col[1]), pfT(gx(k), pfMid(y, R, Z.h), g.id, Z.h, { a: 'middle', c: porTotInk(g) })));
     if (d.mac) MH.forEach((t, k) => out.push(pfT(mx(k), pfMid(y, R, Z.kh), t, Z.kh, { a: 'middle', b: false, c: GR })));
     y += R;
+    const mark = (id, k, v, yy, hh) => { const g = pgGrp(id), t = fPor(v) || '0', bw = Math.min(gw - 2, Math.max(s * 2, rbW(t, s, true) + 10)), bh = Math.min(hh - 2.6, s * 1.5);
+      out.push(`<rect x="${(gx(k) - bw / 2).toFixed(2)}" y="${(yy + (hh - bh) / 2).toFixed(2)}" width="${bw.toFixed(2)}" height="${bh.toFixed(2)}" rx="3" fill="${ddSoft(g)}" stroke="${g.col[1]}" stroke-width="1.1"/>`, pfT(gx(k), pfMid(yy, hh, s), t, s, { a: 'middle' })); };
     d.rows.forEach((r) => {
-      out.push(pfL(y));
+      out.push(pfL(y)); const dm = DD && DD.by[r.id] ? DD.by[r.id].d : {};
       // Un nombre que no cabe en una línea va en dos (la fila crece lo justo), con la misma letra que los demás: nunca se corta.
       const ls = rbW(r.name, s, true) <= nMax(r) + 0.05 ? [r.name] : rbWrap(r.name, s, nMax(r), 0, true), HR = Math.max(R, ls.length > 1 ? ls.length * s * 1.12 + 4 : 0);
       ls.forEach((t, i) => out.push(pfT(2, pfMid(y, HR, s) + (i - (ls.length - 1) / 2) * s * 1.12, t, s)));
       if (r.time) out.push(pfT(m - 7, pfMid(y, HR, hr), r.time, hr, { a: 'end', b: false, c: '#6b717b' }));
-      d.gs.forEach((g, k) => { const v = r.x.n[g.id]; out.push(v ? pfT(gx(k), pfMid(y, HR, s), fPor(v), s, { a: 'middle', b: false }) : `<circle cx="${gx(k).toFixed(2)}" cy="${(y + HR / 2).toFixed(2)}" r="0.75" fill="#c6cad1"/>`); });
+      d.gs.forEach((g, k) => { const v = r.x.n[g.id]; if (dm[g.id]) { mark(g.id, k, v, y, HR); return; } out.push(v ? pfT(gx(k), pfMid(y, HR, s), fPor(v), s, { a: 'middle', b: false }) : `<circle cx="${gx(k).toFixed(2)}" cy="${(y + HR / 2).toFixed(2)}" r="0.75" fill="#c6cad1"/>`); });
       if (d.mac) mac4(r.x).forEach((v, k) => out.push(pfT(mx(k), pfMid(y, HR, s), fmt(v), s, { a: 'middle', b: false, c: '#444a54' })));
       y += HR;
     });
     out.push(`<rect x="0" y="${y.toFixed(2)}" width="${W}" height="${R.toFixed(2)}" fill="#f1f2f4"/>`, pfL(y, POR_TINK, 0.9), pfT(2, pfMid(y, R, s), 'Total del día', s));
-    d.gs.forEach((g, k) => out.push(pfT(gx(k), pfMid(y, R, s), fPor(d.tot.n[g.id]), s, { a: 'middle' })));
+    d.gs.forEach((g, k) => { if (DD && DD.d[g.id]) mark(g.id, k, d.tot.n[g.id], y, R); else out.push(pfT(gx(k), pfMid(y, R, s), fPor(d.tot.n[g.id]), s, { a: 'middle' })); });
     if (d.mac) mac4(d.tot).forEach((v, k) => out.push(pfT(mx(k), pfMid(y, R, s), fmt(v), s, { a: 'middle' })));
     y += R;
     const ap = porAp(d), af = Math.max(7, Math.min(8.5, fs * 0.9));
@@ -5253,7 +5286,7 @@
   }
   // Pie de la hoja: qué es cada número y qué significa cada grupo (los de los planes de esa hoja).
   function porFootSvg(a, gs) {
-    const note = `Cada número es la cantidad de porciones de ese grupo en el tiempo de comida.${docOn(a, 'inter') && ixHas(a) ? ' Los alimentos de cada grupo y cuánto es 1 porción están en «Intercambio de porciones».' : ''}`;
+    const note = `Cada número es la cantidad de porciones de ese grupo en el tiempo de comida.${porDays(a).some((x) => (dayDiff(a, x) || {}).any) ? ' El recuadro de color marca lo que cambia de un tipo de día a otro.' : ''}${docOn(a, 'inter') && ixHas(a) ? ' Los alimentos de cada grupo y cuánto es 1 porción están en «Intercambio de porciones».' : ''}`;
     const out = [], C = 3, cw = PF.W / C, rows = Math.ceil(gs.length / C); let y = 0;
     rbWrap(note, 8, PF.W - 4).forEach((l) => { y += 10; out.push(pfT(0, y - 1, l, 8, { b: false, c: '#444444' })); });
     y += 13; out.push(pfT(0, y, 'Qué significa cada grupo', 9)); y += 5;
@@ -7606,7 +7639,7 @@
   }
   const schemeStyle = (sc) => `--pm-c:${sc.c};--pm-band:${sc.band};--pm-light:${sc.light};--pm-soft:${sc.soft};--pm-soft2:${sc.soft2};--pm-line:${sc.line};--pm-ink:${sc.ink}`;
   const MINUTA_BASE = 'font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#111;background:#fff;font-size:12px';
-  const MINUTA_RULES = `h1,h2,h3{margin:0}.pm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:16px}
+  const MINUTA_RULES = `h1,h2,h3{margin:0}.dd-c{display:inline-block;padding:1px 7px;border-radius:5px;font-weight:700;font-size:12px;line-height:1.5;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-scheme .dd-l{font-size:12px;line-height:1.6;color:#222}.pm-meal>.dd-l{margin:-4px 0 8px}.pm-head>.dd-l.mn{margin-left:auto;text-align:right}.pm-scheme tr.dd-r td{background:var(--f0);font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:16px}
     h1{font-size:22px}.pm-eyebrow{font-size:11px;color:var(--pm-ink,#2456b5);font-weight:700}.pm-targets{text-align:right;font-size:11px;color:#333}
     .pm-meal{margin-bottom:18px}.pm-meal h2{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:14px;line-height:1.3;color:#fff;background:var(--pm-band,#111);border-radius:3px;padding:6px 10px;margin-bottom:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pm-meal h2 span{flex:none;font-weight:700;color:var(--pm-light,#d0d0d0);font-size:12px}
     .mg-how{display:grid;grid-template-columns:41fr 36fr 23fr;margin:0 0 9.33px;background:var(--pm-soft,#f6f6f4);font-size:11.33px;line-height:1.35;color:#222;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how>div{padding:6.67px 10.67px;border-left:1px solid var(--pm-line,#e1e1dc)}.mg-how>div:first-child{border-left:0}.mg-how>div:only-child{grid-column:1/-1}.mg-how b{color:var(--pm-ink,#2456b5)}.mg-how b.mg-cur{color:#fff;font-size:11.33px;padding:0 6px;border-radius:3px;background:var(--pm-band,#1d1d1f);-webkit-print-color-adjust:exact;print-color-adjust:exact}.mg-how span{display:block;margin-top:2px}
@@ -7705,6 +7738,9 @@
   const CUR_HEAD_NOTE = ' = tu alimentación actual, con los cambios del plan. Las demás opciones son alternativas para variar.';
   // Texto del encabezado derecho de la minuta en el PDF: las metas (si se imprimen) y la explicación de la marca. Se arma de
   // nuevo en cada llamada (pdfmake modifica los nodos que recibe).
+  // El encabezado de la minuta con la diferencia entre tipos de día a la derecha (bajo las metas, si se imprimen).
+  const ddHeadNode = (a, dt, pm, h, mac) => { const x = pm.length ? ddHeadPdf(a, dt) : null, c = h[0].columns[1]; if (x) h[0].columns[1] = { width: x.width, stack: [...(mac ? [{ text: c.text, style: 'meta', alignment: 'right' }] : []), { ...x, margin: [0, mac ? 2 : 0, 0, 0] }], margin: c.margin };
+    if (x && mac) h[0].columns[1].width = 'auto'; return h; };
   const minutaHeadRight = (a, dt, pm, targets) => {
     const out = targets ? [targets] : [];
     if (!PGX() && anyCurOpt(a, pm)) out.push(targets ? '\n' : '', { text: ` ${CUR_SHORT} `, bold: true, color: '#ffffff', background: dayScheme(dt).band }, CUR_HEAD_NOTE);
@@ -7735,6 +7771,16 @@
   }
   const isCurOpt = (a, m, o) => docActual(a) && !!m && !!o && curOptOf(m) === o;
   const anyCurOpt = (a, pm) => pm.some(({ m, opts }) => opts.some((o) => isCurOpt(a, m, o)));
+  // Diferencia entre tipos de día en una comida de la minuta: → { chips: [{ id, t: '+1 CER' }], small: texto } o null.
+  const ddOfMeal = (DD, dt, m) => { const x = DD && DD.by[m.id], ks = x ? Object.keys(x.d) : []; return !ks.length ? null : x.tw ? { chips: ks.map((id) => ({ id, t: `${ddS(x.d[id])} ${id}` })), small: `comparado con ${DD.ref.name}` } : { chips: [], small: `solo en ${dt.name}` }; };
+  // Alimentos que cambian: los de un grupo con otras porciones en esa comida, con otra cantidad que en la misma opción del otro
+  // tipo de día (la actual con la actual; las demás, por su posición) o, en la actual, si allá no están. → test(fila) o null.
+  function ddTest(DD, m, o) {
+    const x = DD && DD.by[m.id]; if (!x || !x.tw || !Object.keys(x.d).length) return null;
+    const cur = curOptOf(m) === o, tO = cur ? curOptOf(x.tw) || x.tw.options[0] : x.tw.options[m.options.indexOf(o)]; if (!tO) return null;
+    const tl = optAllLines(tO).filter(lineHas);
+    return (r) => { if (!r.g || !r.fid || !x.d[r.g.id]) return false; const q = tl.filter((l) => l.foodId === r.fid); return q.length ? !q.some((l) => num(l.porciones) === r.k) : cur; };
+  }
   const minutaLabel = () => 'Descargar planificación';
   // Ficha de un grupo en el documento («1,5 CER»), con sus colores: g = { id, n }.
   const docChip = (g) => { const x = g && pgGrp(g.id); return x ? `<span class="mg-gc" style="background:${x.col[1]};color:${x.col[3] || x.col[2]}">${g.n ? `${g.n}\u00a0` : ''}${x.id}</span>` : ''; };
@@ -7745,21 +7791,21 @@
   // «o» entre ellos, para que se entienda que se come solo uno. rows: filas de minutaRows (la 1.ª es el alimento principal).
   // Reparto del ancho como en altPdf: la cantidad ocupa lo suyo si cabe junto al nombre; si no, hasta un 45 % (todo en em).
   const altBlock = (rows) => { const pg = rows.some((r) => r.g), mx = (f) => Math.max(0, ...rows.map(f)), av = `(100% - ${(2.2 + (pg ? mx((r) => (r.g ? mgChipW(r.g, 7.5) : 0)) / 9 + 0.5 : 0)).toFixed(2)}em)`, nm = (mx((r) => sbW(sbStr(r.n), 10, false)) / 10 + 0.1).toFixed(2);
-    return `<div class="ra${pg ? ' pg' : ''}" style="--raq:max(${av} * .45, ${av} - ${nm}em)"><div class="ra-h">${altHead(rows.length)}</div>${rows.map((r, i) => `${i ? '<div class="ra-o">o</div>' : ''}<i class="ra-c"></i>${pg ? `<div class="ra-g">${docChip(r.g)}</div>` : ''}<div class="ra-n">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</div><div class="ra-q">${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small>${esc(qtyKeep(r.q2))}</small>` : ''}</div>`).join('')}</div>`; };
+    return `<div class="ra${pg ? ' pg' : ''}" style="${rows[0].dd ? `background:${ddSoft(pgGrp(rows[0].g.id))};` : ''}--raq:max(${av} * .45, ${av} - ${nm}em)"><div class="ra-h">${altHead(rows.length)}</div>${rows.map((r, i) => `${i ? '<div class="ra-o">o</div>' : ''}<i class="ra-c"></i>${pg ? `<div class="ra-g">${docChip(r.g)}</div>` : ''}<div class="ra-n">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</div><div class="ra-q">${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small>${esc(qtyKeep(r.q2))}</small>` : ''}</div>`).join('')}</div>`; };
   // Contenido de la minuta: lo usan el archivo descargado, la impresión y la vista previa (imgOf resuelve cada imagen).
   function minutaBody(a, dt, pmeals, imgOf, head = null) {
-    const t = menuTargets(a, dt), tot = dayTotals(dt), mac = docMac(a);
-    const meals = pmeals.map(({ m, opts }, i) => `<div class="pm-meal"><h2>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}${m.time ? ` <span>${esc(m.time)}</span>` : ''}</h2>
+    const t = menuTargets(a, dt), tot = dayTotals(dt), mac = docMac(a), DD = dayDiff(a, dt), ddH = (m) => { const x = ddOfMeal(DD, dt, m); return x ? `<div class="dd-l">${x.chips.map((c) => ddChip(c.id, DD.by[m.id].d[c.id])).join(' ')} ${esc(x.small)}</div>` : ''; };
+    const meals = pmeals.map(({ m, opts }, i) => `<div class="pm-meal"><h2>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}${m.time ? ` <span>${esc(m.time)}</span>` : ''}</h2>${ddH(m)}
       ${opts.map((o, k) => { const ot = optTotals(o), cur = isCurOpt(a, m, o); return `<div class="pm-opt${cur ? ' is-cur' : ''}">
         <h3>Opción ${k + 1}${o.title ? ' — ' + esc(o.title) : ''}</h3>${cur ? `<div class="pm-cur">${CUR_LABEL}</div>` : ''}
         ${optImage(o) && imgOf(optImage(o)) ? `<img src="${imgOf(optImage(o))}" alt="">` : ''}
-        ${((pr) => { const pg = !!pr.por, row = (r) => `<tr>${pg ? `<td class="pm-g">${docChip(r.g)}</td>` : ''}<td>${esc(r.n)}</td><td>${esc(r.q || '—')}${r.q2 ? `<br><small>${esc(r.q2)}</small>` : ''}</td></tr>`;
+        ${((pr) => { const pg = !!pr.por, row = (r) => `<tr${r.dd ? ` class="dd-r" style="--f0:${ddSoft(pgGrp(r.g.id))}"` : ''}>${pg ? `<td class="pm-g">${docChip(r.g)}</td>` : ''}<td>${esc(r.n)}</td><td>${esc(r.q || '—')}${r.q2 ? `<br><small>${esc(r.q2)}</small>` : ''}</td></tr>`;
           return `${pg && pr.por.length ? `<div class="mg-por">${POR_LBL(pr.steps)} ${pr.por.map(docChip).join(' ')}</div>` : ''}${pg && pr.steps ? stepsHtml(pr.steps, row) : `<table><thead><tr>${pg ? '<th>Grupo</th>' : ''}<th>Alimento</th><th>Cantidad</th></tr></thead><tbody>
-          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map((r) => (r.alts ? `<tr class="ra-tr"><td colspan="${pg ? 3 : 2}">${altBlock([r, ...r.alts])}</td></tr>` : row(r))).join('')}</tbody></table>`}`; })(minutaRows(o))}
+          ${pr.steps ? pr.steps.map((x) => `<tr class="pm-step"><td colspan="${pg ? 3 : 2}">${esc(stepHead(x))}</td></tr>${x.rows.map(row).join('')}`).join('') : pr.foods.map((r) => (r.alts ? `<tr class="ra-tr"><td colspan="${pg ? 3 : 2}">${altBlock([r, ...r.alts])}</td></tr>` : row(r))).join('')}</tbody></table>`}`; })(ddApply(minutaRows(o), ddTest(DD, m, o)))}
         ${mac ? `<div class="pm-total"><span class="pm-tl">Aporte total</span><b>${fmt(ot.kcal)} kcal</b><span>Proteína ${fmt(ot.p, 1)} g</span><span>Carbohidratos ${fmt(ot.c, 1)} g</span><span>Grasa ${fmt(ot.g, 1)} g</span></div>` : ''}
         ${o.notes ? `<div class="pm-notes"><b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`; }).join('')}</div>`).join('');
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
-      ${mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>
+      ${ddLine(a, dt, 'mn')}${mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>
       ${PGX() ? menuHowHtml(a, pmeals) : anyCurOpt(a, pmeals) ? `<div class="pm-legend"><span class="pm-cur">${CUR_LABEL}</span> ${CUR_NOTE}</div>` : ''}
       ${meals}${aguaBox(dt, null, 523)}${dt.notes ? `<div class="pm-notes pm-day"><b>Notas generales:</b><br>${esc(dt.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
   }
@@ -7985,9 +8031,9 @@
       const por = porAll.length ? `<div class="mn-part${porOn.length ? '' : ' is-off'}" data-part="por"><div class="mn-pick-row">${porAll.map((dt) => pick(`por:${dt.id}`, `Plan de alimentación · ${dt.name}`)).join('')}</div>${porPages(a, porOn.length ? porOn : porAll).map((p, i) => frame(porPageHtml(p, (dt) => `data-sub="por:${esc(dt.id)}"`, i ? '' : porTtl))).join('')}</div>` : '';
       const minHead = (docMinDays(a)[0] || a.dayTypes[0] || {}).id;
       const land = a.dayTypes.map((dt) => {
-        const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
+        const k = `min:${dt.id}`, pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt), dh = pm.length ? ddHeadPdf(a, dt) : null;
         const head = `${dt.id === minHead ? `<div class="pd-sec-title"><span>${N('min')}</span>Minuta ejemplo</div>` : ''}<div class="pm-head"><div><div class="pm-eyebrow">Minuta ejemplo</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
-          ${(pm.length && mac) || (!PGX() && anyCurOpt(a, pm)) ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${!PGX() && anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}</div>` : ''}</div>${menuHowHtml(a, pm)}`;
+          ${(pm.length && mac) || (!PGX() && anyCurOpt(a, pm)) || dh ? `<div class="pm-targets">${pm.length && mac ? `${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''}${!PGX() && anyCurOpt(a, pm) ? `<div class="mg-legend"><span class="mg-cur">${CUR_SHORT}</span>${CUR_HEAD_NOTE}</div>` : ''}${dh ? `<div class="dd-h${mac ? ' b' : ''}" style="width:${(dh.width * 4 / 3).toFixed(2)}px">${dh.svg}</div>` : ''}</div>` : ''}</div>${menuHowHtml(a, pm)}`;
         const body = pm.length ? minutaGridHTML(dt, pm, imgOf, mac, edNotes ? { base: `dayTypes.${a.dayTypes.indexOf(dt)}` } : null) : '<p class="pd-empty">Este tipo de día aún no tiene opciones con alimentos en el Menú diario.</p>';
         return part(k, `Minuta · ${dt.name}`, frame(`<div class="mg-fit pm-scheme" style="${schemeStyle(dayScheme(dt))}">${head}${body}</div>`, true));
       }).join('');
@@ -8120,24 +8166,25 @@
   // Recuadros que en la vista previa son el mismo dibujo del PDF («Elige 1 de n», «Arma tu comida»): el alto depende de la letra y
   // del ancho de la tarjeta, así que se guardan aquí (MG_DW, se vacía al dibujar el documento) y mgDraw los dibuja en cada prueba.
   let MG_DW = [];
-  const mgDw = (x) => { MG_DW.push(x); return `<div class="mg-dw${x.alt ? ' is-alt' : ''}" data-dw="${MG_DW.length - 1}"></div>`; };
+  const mgDw = (x) => { MG_DW.push(x); return `<div class="mg-dw${x.alt ? ' is-alt' : x.dd ? ' is-dd' : ''}" data-dw="${MG_DW.length - 1}"></div>`; };
   function mgDraw(el, fs) {
     const gf = Math.max(6.5, fs - 1.5), g = el.querySelector('.mg-grid'), d = g && MG_DW[g.dataset.dw];
-    if (d) el.style.setProperty('--mm', mgMealW(d.pm, fs));
+    if (d) { const ws = mgMealWs(d.rows, fs, (q) => ddOfMeal(d.DD, d.dt, q.m)); g.querySelectorAll(':scope > .mg-row').forEach((x, i) => x.style.setProperty('--mm', ws[i])); }
     const xs = [...el.querySelectorAll('.mg-dw')].map((x) => [x, MG_DW[x.dataset.dw], parseFloat(getComputedStyle(x).width) * 0.75]);
-    xs.forEach(([x, m, w]) => { if (m && w > 20) x.innerHTML = (m.alt ? [altPdf(m.alt, w, fs, gf)] : stepsPdf(m.steps, m.sc, w, fs, gf).slice(...(m.r || []))).map((n) => n.svg).join(''); });
+    xs.forEach(([x, m, w]) => { if (m && w > 20) x.innerHTML = (m.ddm ? [ddMealPdf(m.ddm, w, fs)] : m.dd ? [ddPdf(m.dd, w, fs, gf, Math.round(m.gk * gf))] : m.alt ? [altPdf(m.alt, w, fs, gf)] : stepsPdf(m.steps, m.sc, w, fs, gf).slice(...(m.r || []))).map((n) => n.svg).join(''); });
   }
   function minutaGridHTML(dt, pm, imgOf, mac = true, ed = null) {
-    // Una sola cuadrícula: la columna de los tiempos de comida toma el ancho del título más largo y el resto queda para las opciones.
+    // Cada comida es una fila: la columna de su nombre toma solo el ancho que necesita (mgMealOne) y el resto queda para las opciones.
     // Cada opción es una tarjeta, como en el Recetario, con la imagen arriba de todo (miniatura centrada) o, si así la minuta no
     // cabe en una hoja, junto al título de la opción (clase mg-side de la hoja): los alimentos van debajo, con todo el ancho de
     // la tarjeta. fitPreviewSheets elige, igual que el PDF.
     const rows = pm.map(({ m, opts }, i) => ({ m, i, opts: opts.map((o, k) => ({ o, k })) }));
-    const html = ({ m, i, opts, cont }, ri, all) => {
+    const DD = dayDiff(A(), dt);
+    const html = ({ m, i, opts, cont }, ri, all) => { const ddm = cont ? null : ddOfMeal(DD, dt, m);
       const cells = opts.map(({ o, k, r: rg, cont: oc }) => {
-        const pr = mgPart(minutaRows(o), rg), end = !rg || rg[1] >= mgUnits(o), ot = optTotals(o), src = optImage(o), img = src && !oc ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o), tail = oc ? ' (sigue)' : '';
+        const pr = mgPart(ddApply(minutaRows(o), ddTest(DD, m, o)), rg), end = !rg || rg[1] >= mgUnits(o), ot = optTotals(o), src = optImage(o), img = src && !oc ? imgOf(src) || '' : '', cur = isCurOpt(A(), m, o), tail = oc ? ' (sigue)' : '';
         const pg = !!pr.por, chip = (g) => docChip(g).replace('style="', `style="--ck:${g ? mgChipK(g).toFixed(2) : 0};`), gk = pg ? Math.max(0, ...pr.foods.map((r) => (r.g ? mgChipK(r.g) : 0))) : 0, row = (r) => `<tr${r.plus ? ' class="mg-plus"' : ''}>${pg ? `<td class="mg-g">${chip(r.g)}</td>` : ''}<td class="mg-nm">${esc(r.n).replace(/\/(?=\S)/g, '/<wbr>')}</td><td${r.q ? '' : ' class="mg-miss"'}>${esc(r.q ? qtyKeep(r.q) : '—')}${r.q2 ? `<small class="mg-q2">${esc(qtyKeep(r.q2))}</small>` : ''}</td></tr>`;
-        const foods = pr.steps ? '' : foodParts(pr.foods).map((x) => (x.alt ? mgDw({ alt: x.alt }) : `<table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`)).join('');
+        const foods = pr.steps ? '' : foodParts(pr.foods).map((x) => (x.alt ? mgDw({ alt: x.alt }) : x.dd ? mgDw({ dd: x.dd, gk }) : `<table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`)).join('');
         const steps = pr.steps && pg ? mgDw({ steps: pr.steps, sc: dayScheme(dt), r: rg }) : pr.steps ? pr.steps.slice(...(rg || [])).map((x) => `<div class="mg-step">${esc(stepHead(x))}</div><table class="mg-ft"><tbody>${x.rows.map(row).join('')}</tbody></table>`).join('') : '';
         // Mismas medidas de mgPorRows, para que los renglones se corten donde los corta el PDF.
         const lbl = POR_LBL(pr.steps), por = pg && !oc && pr.por.length ? `<div class="mg-por"><span style="width:calc(${(lbl.length * 0.47).toFixed(2)}em + 1.33px)">${lbl}</span>${pr.por.map((g) => chip(g)).join('')}</div>` : '';
@@ -8147,11 +8194,11 @@
           ${mac && end ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
           ${!end ? '' : noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
       }).join('');
-      return `<div class="mg-row${ri === all.length - 1 ? ' mg-last' : ''}"><div class="mg-meal"><b>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}</b>${m.time ? `<span>${esc(m.time)}</span>` : ''}${cont ? '<span>(sigue)</span>' : ''}</div>
+      return `<div class="mg-row${ri === all.length - 1 ? ' mg-last' : ''}"><div class="mg-meal"><b>${mgMealLines(String(m.name || '').trim() || `Comida ${i + 1}`).map(esc).join('<br>')}</b>${m.time ? `<span>${mgWrap(m.time).map(esc).join('<br>')}</span>` : ''}${cont ? '<span>(sigue)</span>' : ''}${ddm ? mgDw({ ddm }) : ''}</div>
         <div class="mg-opts" style="grid-template-columns:${opts.map(({ o }) => `minmax(0,${optW(isSteps(o))}fr)`).join(' ')}">${cells}</div></div>`;
     };
     // fitPreviewSheets saca de aquí el ancho de la columna de las comidas y vuelve a armar las filas si reparte una.
-    const d = { pm, rows, make: () => d.rows.map(html).join('') + aguaBox(dt, ed) }; MG_DW.push(d);
+    const d = { pm, rows, dt, DD, make: () => d.rows.map(html).join('') + aguaBox(dt, ed) }; MG_DW.push(d);
     return `<div class="mg-grid" data-dw="${MG_DW.length - 1}">${d.make()}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
   }
   // Hojas A4 a 96 ppp con los márgenes del PDF (40 pt arriba, 46 pt abajo, 36 pt a los lados): vertical 794 × 1123 px y
@@ -8353,15 +8400,58 @@
   // Si nada cabe en una hoja con letra 7: [letra, imagen, modo]. La minuta sigue en otra hoja horizontal con letra 8 (ya ocupa
   // 2 hojas: achicar más no sirve) y, si tiene imágenes, con la miniatura junto al título.
   const minutaLast = (hasImg) => (hasImg ? [8, 36, 'side'] : [8, 0, 'none']);
-  function minutaGridData(kit, pm, imgOf) {
-    const { str } = kit;
-    return pm.map(({ m, opts }, i) => ({ m, i, opts: opts.map((o, k) => { const pr = minutaRows(o, str), src = optImage(o); return { o, k, ot: optTotals(o), img: src ? imgOf(src) || null : null, foods: pr.foods, steps: pr.steps, por: pr.por, cur: isCurOpt(A(), m, o) }; }) }));
+  function minutaGridData(kit, dt, pm, imgOf) {
+    const { str } = kit, DD = dayDiff(A(), dt);
+    return pm.map(({ m, opts }, i) => ({ m, i, ddm: ddOfMeal(DD, dt, m), opts: opts.map((o, k) => { const pr = ddApply(minutaRows(o, str), ddTest(DD, m, o)), src = optImage(o); return { o, k, ot: optTotals(o), img: src ? imgOf(src) || null : null, foods: pr.foods, steps: pr.steps, por: pr.por, cur: isCurOpt(A(), m, o) }; }) }));
   }
-  const MG = { MW: 92, GAP: 6 };
+  const MG = { GAP: 6 };
   // Tarjetas de la minuta: radio de las esquinas, espacio entre tarjetas, margen interior y grosor del borde (pt).
   const CARD = { R: 4, GAP: 6, PAD: 6, LW: 0.8 };
-  // Ancho de la franja de tiempos de comida: el del título (u hora) más largo, para dejar el resto a las opciones.
-  const mgMealW = (data, fs) => Math.round(Math.min(170, Math.max(52, Math.max(...data.map(({ m }) => Math.max(String(m.name || 'Comida 10').trim().length * (fs + 1.5) * 0.57, String(m.time || '').length * fs * 0.6))) + 14)));
+  // Columna de los tiempos de comida: cada comida toma solo el ancho de su nombre (pedido del usuario: antes todas tomaban el del
+  // nombre más largo). Lo que va después de un guion baja a otro renglón («Última comida del día» / «Pre entreno») y un renglón muy
+  // largo (más de MG_LINE letras «m») se reparte en renglones parejos. Mismos renglones y ancho en la vista previa y en el PDF.
+  const MG_LINE = 12.5;
+  const mgWrap = (t) => { const p = String(t || '').trim().replace(/\S{20}(?=\S)/g, '$& '), w = rbW(p, 1, true), n = Math.ceil(w / MG_LINE); if (n < 2) return p ? [p] : [];
+    for (let k = w / n; k < w; k += 0.25) { const ls = rbWrap(p, 1, k, 0, true); if (ls.length <= n) return ls; } return rbWrap(p, 1, MG_LINE, 0, true); };
+  const mgMealLines = (name) => String(name || '').trim().split(/\s+[-–—|·]\s+/).filter(Boolean).flatMap(mgWrap);
+  // Bajo la hora, lo que cambia frente a otro tipo de día (x: ddOfMeal): las fichas «+1 CER» y con qué se compara.
+  const ddF = (fs) => [Math.max(6.5, fs - 0.5), Math.max(6.5, fs - 1.5)];
+  const mgMealOne = ({ m, i, cont }, fs, x = null) => { const [cf, sf] = ddF(fs), dd = x && !cont ? [...x.chips.map((c) => rbW(c.t, cf, true) + 9), ...x.small.replace('comparado con', 'comparado_con').split(' ').map((t) => rbW(t, sf))] : [];
+    return Math.ceil(Math.max(44, ...mgMealLines(m.name || `Comida ${(i || 0) + 1}`).map((l) => rbW(l, fs + 1.5, true)), ...mgWrap(m.time).map((t) => rbW(t, fs, true)), rbW('(sigue)', fs, true), ...dd) + 18); };
+  // Anchos de todas las comidas de una minuta: las que difieren en menos de 10 pt comparten el mayor, para que queden alineadas.
+  const mgMealWs = (rows, fs, dd) => { const ws = rows.map((q) => mgMealOne(q, fs, dd(q))); const to = {}; let W = Infinity;
+    [...ws].sort((x, y) => y - x).forEach((w) => { if (w < W - 10) W = w; to[w] = W; }); return ws.map((w) => to[w]); };
+  const svgBox = (w, h, body) => ({ svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${h.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${h.toFixed(2)}" font-family="Roboto, Inter, sans-serif">${body}</svg>`, width: +w.toFixed(2) });
+  function ddMealPdf(x, w, fs) {
+    const [cf, sf] = ddF(fs), out = [], h = cf * 1.5, rows = []; let y = 4, rw = 0;
+    x.chips.forEach((c) => { const cw = rbW(c.t, cf, true) + 9; if (!rows.length || rw + 3 + cw > w) { rows.push([]); rw = -3; } rows[rows.length - 1].push([c, cw]); rw += 3 + cw; });
+    rows.forEach((r) => { let cx = (w - r.reduce((t, [, cw]) => t + cw, 0) - 3 * (r.length - 1)) / 2; r.forEach(([c, cw]) => { const g = pgGrp(c.id); out.push(pfB(cx, y, cw, h, g.col[1]), pfT(cx + cw / 2, pfMid(y, h, cf), c.t, cf, { a: 'middle', c: porTotInk(g) })); cx += cw + 3; }); y += h + 2.5; });
+    rbWrap(x.small, sf, w + 0.5).forEach((t) => { out.push(pfT(w / 2, pfMid(y, sf * 1.2, sf), t, sf, { a: 'middle', b: false, c: '#ffffff' })); y += sf * 1.2; });
+    return svgBox(w, y + 1, out.join(''));
+  }
+  // Un alimento que cambia de un tipo de día a otro: su fila, en un recuadro del color de su grupo (con el fondo de una celda, en el
+  // PDF quedaría debajo de la tarjeta). gw: ancho de la ficha más larga de la opción, para alinear los nombres con las demás filas.
+  function ddPdf(r, w, fs, gf, gw) {
+    const g = pgGrp(r.g.id), q = qtyKeep(r.q || '') || '—', f2 = Math.max(7, fs - 1), lh = fs * 1.17, l2 = f2 * 1.17, hc = gf + 3.6, tx = gw + 6, av = w - tx - 3 - fs * 0.7, nN = sbW(sbStr(r.n), fs, true) + 1;
+    const qN = Math.max(sbW(sbStr(q), fs, true), r.q2 ? sbW(sbStr(qtyKeep(r.q2)), f2, false) : 0) + 1, qw = nN + qN <= av ? qN : Math.min(qN, Math.max(av * 0.45, av - nN));
+    const nm = sbWrap(r.n, fs, av - qw, true), qt = sbWrap(q, fs, qw, true), q2 = r.q2 ? sbWrap(qtyKeep(r.q2), f2, qw) : [], h = Math.max(hc, nm.length * lh, qt.length * lh + q2.length * l2) + 3, out = [], T = (x, y, t, f, o) => out.push(pfT(x, y, t.replace(/\u00a0/g, ' '), f, o));
+    out.push(`<rect x="0.4" y="0.4" width="${(w - 0.8).toFixed(2)}" height="${(h - 0.8).toFixed(2)}" rx="3" fill="${ddSoft(g)}" stroke="${g.col[1]}" stroke-width="0.8"/>`);
+    const cw = mgChipW(r.g, gf), b0 = pfMid(1.5, hc, fs); out.push(`<rect x="1.5" y="1.5" width="${cw}" height="${hc.toFixed(2)}" rx="3" fill="${g.col[1]}"/>`); T(1.5 + cw / 2, pfMid(1.5, hc, gf), `${r.g.n ? `${r.g.n} ` : ''}${g.id}`, gf, { a: 'middle', c: g.col[3] || g.col[2] });
+    nm.forEach((t, j) => T(tx, b0 + j * lh, t, fs)); qt.forEach((t, j) => T(w - 2.5, b0 + j * lh, t, fs, { a: 'end', c: r.q ? '#111111' : '#999999' }));
+    q2.forEach((t, j) => T(w - 2.5, b0 + qt.length * lh + j * l2 - (fs - f2) * 0.4, t, f2, { a: 'end', b: false, c: '#444444' }));
+    return svgBox(w, h, out.join(''));
+  }
+  // «Este día: +1 CER comparado con Descanso…», a la derecha del título de la minuta: en los renglones que necesite.
+  function ddHeadPdf(a, dt) {
+    const D = dayDiff(a, dt); if (!D || !D.any) return null;
+    const F = 8.5, H = 13, max = Math.max(260, PDF_LAND_W - rbW(dt.name, 14, true) - 60), rows = [[]]; let x = 0;
+    const put = (w, sp, draw) => { if (x && x + sp + w > max) { rows.push([]); x = 0; } const r = rows[rows.length - 1]; if (x) x += sp; r.push([x, draw]); x += w; r.w = x; };
+    const txt = (t, b) => put(rbW(t, F, b), rbW(' ', F) + 0.3, (X, y) => pfT(X, pfMid(y, H, F), t, F, { b: !!b, c: '#222222' }));
+    txt('Este día:', true);
+    D.ids.forEach((id) => { const g = pgGrp(id), t = `${ddS(D.d[id])} ${id}`, w = rbW(t, F, true) + 9; put(w, 3.5, (X, y) => pfB(X, y, w, H, g.col[1]) + pfT(X + w / 2, pfMid(y, H, F), t, F, { a: 'middle', c: porTotInk(g) })); });
+    (D.ids.length ? ddTail(D) : `las mismas porciones que en ${D.ref.name}, repartidas distinto en las comidas.`).split(/\s+/).forEach((t) => txt(t));
+    const W = Math.max(...rows.map((r) => r.w)) + 1; return svgBox(W, rows.length * H + (rows.length - 1) * 2, rows.map((r, i) => r.map(([X, f]) => f(W - r.w + X, i * (H + 2))).join('')).join(''));
+  }
   // Imagen recortada para llenar w × h (como object-fit: cover), con las esquinas redondeadas que se indiquen
   // [arriba izq., arriba der., abajo der., abajo izq.]. Va como SVG: pdfmake no redondea imágenes.
   function mgImgSvg(src, w, h, rr) {
@@ -8402,6 +8492,7 @@
         const L = altLet(x, i), cy = y + H / 2, e = fs * 0.28;
         out.push(L === '✓' ? `<path d="M${(LW / 2 - e).toFixed(2)},${cy.toFixed(2)} L${(LW / 2 - e * 0.25).toFixed(2)},${(cy + e * 0.75).toFixed(2)} L${(LW / 2 + e * 1.1).toFixed(2)},${(cy - e * 0.75).toFixed(2)}" fill="none" stroke="${sc.band}" stroke-width="${(fs * 0.13).toFixed(2)}"/>` : pfT(LW / 2, pfMid(y, H, fs), L, fs, { a: 'middle', c: sc.band }));
         let ry = y + 1; ls.forEach((z) => { const t0 = ry + 1.2, g = z.f.g && pgGrp(z.f.g.id);
+          if (z.f.dd) out.push(`<rect x="${(LW + 1).toFixed(2)}" y="${(ry + 0.2).toFixed(2)}" width="${(w - LW - 2).toFixed(2)}" height="${(z.h - 0.4).toFixed(2)}" rx="3" fill="${ddSoft(g)}" stroke="${g.col[1]}" stroke-width="0.7"/>`);
           if (g) { const cw = mgChipW(z.f.g, gf); out.push(`<rect x="${(LW + P).toFixed(2)}" y="${t0.toFixed(2)}" width="${cw}" height="${hc.toFixed(2)}" rx="3" fill="${g.col[1]}"/>`, pfT(LW + P + cw / 2, pfMid(t0, hc, gf), `${z.f.g.n ? `${z.f.g.n} ` : ''}${g.id}`, gf, { a: 'middle', c: g.col[3] || g.col[2] })); }
           const b0 = pfMid(t0, hc, fs), T = (t, X, j, o, f = fs) => out.push(pfT(X, j, t.replace(/\u00a0/g, ' '), f, o));
           z.nm.forEach((t, j) => T(t, tx, b0 + j * lh, { b: false })); z.qt.forEach((t, j) => T(t, w - P, b0 + j * lh, { a: 'end', c: z.f.q ? '#111111' : '#999999' })); z.q2.forEach((t, j) => T(t, w - P, b0 + z.qt.length * lh + j * l2 - (fs - f2) * 0.4, { a: 'end', b: false, c: '#444444' }, f2));
@@ -8428,7 +8519,7 @@
       q2.forEach((t, j) => T(w - P, b0 + qt.length * lh + j * l2 - (fs - f2) * 0.4, t, f2, { a: 'end', b: false, c: '#444444' }));
       y = t0 + Math.max(hc, nm.length * lh, qt.length * lh + q2.length * l2) + fs * 0.09; });
     y += fs * 0.3;
-    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${y.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${y.toFixed(2)}" font-family="Roboto, Inter, sans-serif"><rect x="0.4" y="0.4" width="${(w - 0.8).toFixed(2)}" height="${(y - 0.8).toFixed(2)}" rx="3.6" fill="#ffffff" stroke="#9db4e6" stroke-width="0.8"/>${out.join('')}</svg>`, width: +w.toFixed(2), margin: [0, 3, 0, 3] };
+    return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${w.toFixed(2)}" height="${y.toFixed(2)}" viewBox="0 0 ${w.toFixed(2)} ${y.toFixed(2)}" font-family="Roboto, Inter, sans-serif"><rect x="0.4" y="0.4" width="${(w - 0.8).toFixed(2)}" height="${(y - 0.8).toFixed(2)}" rx="3.6" fill="${rows[0].dd ? ddSoft(pgGrp(rows[0].g.id)) : '#ffffff'}" stroke="${rows[0].dd ? pgGrp(rows[0].g.id).col[1] : '#9db4e6'}" stroke-width="0.8"/>${out.join('')}</svg>`, width: +w.toFixed(2), margin: [0, 3, 0, 3] };
   }
   const mgChip = (g, fs) => { const x = pgGrp(g.id), w = mgChipW(g, fs), h = fs + 3.6;
     return { width: w, stack: [{ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: 3, color: x.col[1] }] }, { text: `${g.n ? `${g.n}\u00a0` : ''}${x.id}`, bold: true, fontSize: fs, lineHeight: 1, color: x.col[3] || x.col[2], alignment: 'center', margin: [0, -h + 1.4, 0, 0] }] }; };
@@ -8442,11 +8533,11 @@
   // un rectángulo redondeado del alto de su fila (un canvas que no suma altura). Sin hs (la minuta no cabe en una hoja), las
   // tarjetas van con el fondo de la celda, en esquina recta.
   function pdfMinutaGrid(kit, dt, data, fs, imgH, mac = true, mode = 'top', hs = null, mk = false) {
-    const { str } = kit, sc = dayScheme(dt), MW = mgMealW(data, fs), AV = PDF_LAND_W - MW - 4 - 0.01, { R, GAP, PAD, LW } = CARD;
+    const { str } = kit, sc = dayScheme(dt), MWS = mgMealWs(data, fs, (q) => q.ddm), { R, GAP, PAD, LW } = CARD;
     const bg = (w, h, fill, line) => ({ canvas: [Object.assign({ type: 'rect', x: 0, y: 0, w, h: h - 0.2, r: R, color: fill }, line ? { lineColor: line, lineWidth: LW } : {})], margin: [0, 0, 0, -(h - 0.2)] });
     const mark = (id) => ({ id, canvas: [{ type: 'rect', x: 0, y: 0, w: 0, h: 0, color: '#ffffff' }] });
-    const rows = data.map(({ m, opts, cont, i: mi }, i) => {
-      const n = opts.length, ws = opts.map((d) => optW(d.steps)), cu = (AV - GAP * (n - 1)) / ws.reduce((t, x) => t + x, 0), H = hs && hs[i];
+    const rows = data.map(({ m, opts, cont, ddm, i: mi }, i) => {
+      const MW = MWS[i], AV = PDF_LAND_W - MW - 4 - 0.01, n = opts.length, ws = opts.map((d) => optW(d.steps)), cu = (AV - GAP * (n - 1)) / ws.reduce((t, x) => t + x, 0), H = hs && hs[i];
       const cells = opts.map((d, j) => {
         const cw = cu * ws[j], k = d.k, oc = d.cont, end = !d.r || d.r[1] >= mgUnits(d.o), dFoods = mgPart(d, d.r).foods;
         const fill = d.cur ? sc.soft2 : sc.soft, line = d.cur ? sc.c : sc.line;
@@ -8478,22 +8569,24 @@
           layout: { hLineWidth: (j, node) => (j === 0 || j === node.table.body.length || rows[j].plus ? 0 : 0.5), vLineWidth: () => 0, hLineColor: () => sc.line, paddingLeft: () => 1, paddingRight: () => 1, paddingTop: () => 1, paddingBottom: () => 1 } });
         if (d.steps && d.por) body.push(...stepsPdf(d.steps, sc, inner, fs, gf).slice(...(d.r || [])));
         else if (d.steps) d.steps.slice(...(d.r || [])).forEach((x) => { body.push({ text: stepHead(x), bold: true, color: sc.ink, fontSize: fs, alignment: 'left', margin: [0, 4, 0, 0] }); body.push(ftable(x.rows, 1)); });
-        else foodParts(dFoods).forEach((x, j) => body.push(x.alt ? altPdf(x.alt, inner, fs, gf) : ftable(x.rows, j ? 0 : 4)));
+        else foodParts(dFoods).forEach((x, j) => body.push(x.alt ? altPdf(x.alt, inner, fs, gf) : x.dd ? { ...ddPdf(x.dd, inner, fs, gf, gw), margin: [0, j ? 1.5 : 4, 0, 1.5] } : ftable(x.rows, j ? 0 : 4)));
         if (mac && end) body.push({ text: `${d.steps ? 'Referencia: ' : ''}${fmt(d.ot.kcal)} kcal · P ${fmt(d.ot.p, 1)} g · C ${fmt(d.ot.c, 1)} g · G ${fmt(d.ot.g, 1)} g`, fontSize: fs - 0.5, bold: true, color: sc.ink, alignment: 'center', margin: [0, 3, 0, 0] });
         if (d.o.notes && end) body.push({ text: [{ text: 'Notas: ', bold: true }, str(d.o.notes)], fontSize: fs - 0.5, color: '#333', margin: [0, 2, 0, 0] });
         st.push({ stack: body, margin: [PAD, img && !side ? 4 : 5, PAD, 5] });
         return H ? { stack: st } : { stack: st, fillColor: fill };
       });
-      const mealTxt = { margin: [4, 5, 4, 5], stack: [{ text: str(m.name).trim() || `Comida ${mi + 1}`, bold: true, color: '#fff', fontSize: fs + 1.5, alignment: 'center' }, ...[m.time && str(m.time), cont && '(sigue)'].filter(Boolean).map((t) => ({ text: t, bold: true, color: sc.light, fontSize: fs, alignment: 'center', margin: [0, 2, 0, 0] }))] };
+      const mealTxt = { margin: [4, 5, 4, 5], stack: [...mgMealLines(str(m.name).trim() || `Comida ${mi + 1}`).map((t) => ({ text: t, noWrap: true, bold: true, color: '#fff', fontSize: fs + 1.5, alignment: 'center' })),
+        ...[mgWrap(str(m.time)), cont ? ['(sigue)'] : []].flatMap((ls) => ls.map((t, j) => ({ text: t, noWrap: true, bold: true, color: sc.light, fontSize: fs, alignment: 'center', margin: [0, j ? 0 : 2, 0, 0] }))), ...(ddm && !cont ? [ddMealPdf(ddm, MW - 8, fs)] : [])] };
       const meal = H ? { stack: [bg(MW, H, sc.band), mealTxt] } : mk ? { stack: [mark(`mgm-${i}`), mealTxt], fillColor: sc.band } : { stack: [mealTxt], fillColor: sc.band };
       // Tarjetas con un espacio entre ellas: columnas [tarjeta, espacio, tarjeta…], sin líneas.
       const body = [];
       cells.forEach((c, k) => { if (k) body.push({ text: '' }); body.push(c); });
       const widths = []; cells.forEach((c, k) => { if (k) widths.push(GAP); widths.push(cu * ws[k]); });
       const opt = { table: { widths, body: [body] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } };
-      return [meal, opt];
+      return Object.assign([meal, opt], { mw: MW });
     });
-    const tbl = (body, x) => Object.assign({ lineHeight: 1.05, table: { widths: [MW, '*'], dontBreakRows: !mk, body }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (j) => (j ? 4 : 0), paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => MG.GAP } }, x);
+    // Cada comida es su propia tabla, porque la columna de su nombre tiene su propio ancho.
+    const tbl = (body, x) => (body.length > 1 ? { stack: body.map((q) => tbl([q])) } : Object.assign({ lineHeight: 1.05, table: { widths: [body[0].mw, '*'], dontBreakRows: !mk, body }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: (j) => (j ? 4 : 0), paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => MG.GAP } }, x));
     // Para medir (mk), cada fila va sola en su hoja, con una marca al comienzo y otra al final, y sin dontBreakRows (en una fila
     // que no se parte, pdfmake guarda posiciones relativas a la fila). El alto de una fila no depende de dónde quede.
     if (mk) return rows.flatMap((r, i) => [tbl([r], i ? { pageBreak: 'before' } : {}), mark(`mgm-e${i}`)]);
@@ -8560,11 +8653,11 @@
   });
   // Minuta de un solo tipo de día (la que descarga el cliente desde su portal).
   async function minutaPdfDef(a, dt, pm, imgOf) {
-    const kit = pdfKit(), name = a.q.nombre || 'Atleta', t = menuTargets(a, dt), tot = dayTotals(dt), data = minutaGridData(kit, pm, imgOf), mac = docMac(a);
-    const head = () => [
+    const kit = pdfKit(), name = a.q.nombre || 'Atleta', t = menuTargets(a, dt), tot = dayTotals(dt), data = minutaGridData(kit, dt, pm, imgOf), mac = docMac(a);
+    const head = () => ddHeadNode(a, dt, pm, [
       { columns: [{ width: '*', stack: [{ text: `Minuta · ${kit.str(dt.name)}`, style: 'eyebrow', color: dayScheme(dt).ink }, { text: name, style: 'h1', margin: [0, 2, 0, 0] }] },
         { width: 'auto', text: minutaHeadRight(a, dt, pm, mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : ''), style: 'meta', alignment: 'right', margin: [0, 10, 0, 0] }], columnGap: 12 },
-      landRule(2.5, dayScheme(dt).c, 5, 8), ...menuHowPdf(a, dt, pm)];
+      landRule(2.5, dayScheme(dt).c, 5, 8), ...menuHowPdf(a, dt, pm)], mac);
     const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : head().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
     return Object.assign(pdfDoc(kit, `Minuta ${dt.name} · ${name}`, `Minuta ${dt.name} · ${name}`, head().concat(pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs))), { pageOrientation: 'landscape' });
   }
@@ -8624,16 +8717,16 @@
       const dt = minDays[di];
       const pm = minutaMeals(dt), t = menuTargets(a, dt), tot = dayTotals(dt);
       const tgt = pm.length && mac ? `${tgtTxt(t)}\nMenú (opciones principales): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}` : '';
-      const hd = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt));
+      const hd = ddHeadNode(a, dt, pm, dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)), !!tgt);
       hd[0].columns[0].stack[1].id = `min-${dt.id}`; // destino del índice
       // Cada minuta ocupa su propia hoja horizontal (la primera comparte hoja con el título de la sección).
       if (di) { hd[0].pageBreak = 'before'; hd[0].pageOrientation = 'landscape'; }
       const dsc = dayScheme(dt); hd[0].columns[0].stack[0].color = dsc.ink; hd[1] = landRule(2.5, dsc.c, 5, 8);
       minutas.push(...hd, ...menuHowPdf(a, dt, pm));
       if (!pm.length) { minutas.push(empty('Este tipo de día aún no tiene opciones con alimentos en el Menú diario.')); continue; }
-      const data = minutaGridData(kit, pm, imgOf);
+      const data = minutaGridData(kit, dt, pm, imgOf);
       // Para medir, la hoja se arma igual que en el documento (la primera minuta lleva además el título de la sección).
-      const testHead = () => { const h = dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); h.push(...menuHowPdf(a, dt, pm)); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
+      const testHead = () => { const h = ddHeadNode(a, dt, pm, dayHead('Minuta ejemplo', dt.name, minutaHeadRight(a, dt, pm, tgt)), !!tgt); h[0].columns[0].stack[0].color = dsc.ink; h[1] = landRule(2.5, dsc.c, 5, 8); h.push(...menuHowPdf(a, dt, pm)); if (di) return h; const st = secTitle(num('min'), 'Minuta ejemplo', true); delete st.pageBreak; return [st].concat(h); };
       const F = await fitMinutaPage(kit, data, (f, h, md, hs, mk) => (mk ? pdfMinutaGrid(kit, dt, data, f, h, mac, md, null, true) : testHead().concat(pdfMinutaGrid(kit, dt, data, f, h, mac, md))));
       minutas.push(...pdfMinutaGrid(kit, dt, data, F.fs, F.ih, mac, F.mode, F.hs));
     }
