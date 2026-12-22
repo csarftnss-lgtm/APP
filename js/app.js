@@ -4863,60 +4863,60 @@
   }
   // Hoja A4 vertical: ancho y alto útiles (pt) y lo que ocupa el título del apartado en la primera.
   const PF = { W: 523.28, H: 754, TITLE: 38 };
-  // Tamaños que se prueban, de mayor a menor: [letra, alto del recuadro, separación]. La letra nunca baja de 7.
+  // Tamaños que se prueban, de mayor a menor: [letra, alto de la fila, separación]. La letra nunca baja de 7.
   const PF_LV = [[11, 20, 3.5], [10.5, 19, 3.5], [10, 18, 3], [9.5, 17, 3], [9, 16, 3], [9, 14.5, 2.5], [8.5, 13.5, 2.5], [8, 12.5, 2.5], [7.5, 11.5, 2.2], [7, 10.5, 2], [7, 10, 1.6]];
   const pfT = (x, y, t, fs, o = {}) => `<text x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" font-size="${+fs.toFixed(2)}" fill="${o.c || '#111111'}"${o.b === false ? '' : ' font-weight="bold"'}${o.a ? ` text-anchor="${o.a}"` : ''}>${esc(t)}</text>`;
   const pfB = (x, y, w, h, fill) => `<rect x="${+x.toFixed(2)}" y="${+y.toFixed(2)}" width="${+w.toFixed(2)}" height="${+h.toFixed(2)}" rx="${+Math.min(5, h * 0.27).toFixed(2)}" fill="${fill}"/>`;
   const pfSvg = (h, label, body) => `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${+h.toFixed(2)}" viewBox="0 0 ${PF.W} ${+h.toFixed(2)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(label)}">${body}</svg>`;
   const pfSep = (lv) => Math.min(13, lv[1] * 0.8); // espacio entre un plan y el siguiente
   const pfMid = (y, h, fs) => y + h / 2 + fs * 0.355; // línea base para que el texto quede centrado en su recuadro
-  // Plan de un tipo de día: { h, svg }. Todo va en recuadros redondeados con una separación (como la ficha «3 CBG» que pidió el
-  // usuario): los grupos arriba en su color pleno, las porciones en el tinte del grupo y, aparte, el total del día.
-  // Los textos de un mismo tipo miden siempre lo mismo en todos los planes (pedido del usuario: «Desayuno» y «Última comida del
-  // día» se veían de distinto tamaño). Sin Z devuelve los tamaños que necesita este plan: { nm: nombres, v: porciones, t: totales,
-  // h: siglas, k: kcal y macros, kt: su total, kh: sus títulos }; porPages toma el menor de cada uno y dibuja todos los planes con él (Z).
+  const pfL = (y, c = '#dcdfe4', w = 0.6) => `<line x1="0" y1="${y.toFixed(2)}" x2="${PF.W}" y2="${y.toFixed(2)}" stroke="${c}" stroke-width="${w}"/>`;
+  // Plan de un tipo de día: { h, svg }. Tabla limpia (pedido del usuario, opción A elegida tras una simulación): fondo blanco,
+  // líneas finas entre comidas y el color solo en las siglas y en la marca del tipo de día; un grupo sin porciones, un punto gris.
+  // Nombres, porciones, kcal, macros y el total del día llevan la misma letra: el total se distingue por la negrita, el fondo gris
+  // y la línea oscura de arriba, no por el tamaño. Sin Z devuelve los tamaños que necesita este plan: { s: nombres y números,
+  // h: siglas, kh: títulos de kcal y macros }; porPages toma el menor de cada uno y dibuja todos los planes con él (Z).
   function porPlanSvg(a, dt, [fs, H, G], Z = null) {
-    const d = porData(a, dt), sc = dayScheme(dt), n = d.gs.length, big = fs * 1.3, out = [], W = PF.W;
-    // Columnas: el tiempo de comida con su hora, un recuadro por grupo y, con docMac, kcal y macros.
-    const mw = d.mac ? [Math.max(28, fs * 3.1), ...Array(3).fill(Math.max(21, fs * 2.35))] : [], hr = Math.max(7, fs * 0.85), macW = mw.reduce((t, x) => t + x + G, 0);
-    const tw = Math.max(0, ...d.rows.map((r) => (r.time ? rbW(r.time, hr) + 6 : 0))), nameW = Math.max(rbW('Total del día', fs * 1.05, true), ...d.rows.map((r) => rbW(r.name, fs, true) + tw)) + 12;
-    const free = W - macW, gMax = 62, m0 = Math.max(84, Math.min(170, nameW, free - n * (24 + G))), gw = Math.min(gMax, (free - m0) / n - G), m = free - n * (gw + G);
-    const gx = (k) => m + G + k * (gw + G), mx = (k) => W - macW + G + mw.slice(0, k).reduce((t, x) => t + x + G, 0);
-    const fit = (t, f, w, b = true) => Math.min(f, f * (w - 1.4) / Math.max(1, rbW(t, f, b))); // achica un número solo si no cabe en su recuadro
-    const hf = Math.max(7, fs * 0.9), nMax = (r) => m - 11 - (r.time ? rbW(r.time, hr) + 5 : 0), least = (xs) => Math.min(...xs), mac4 = (x) => [x.kcal, x.p, x.g, x.c];
+    const d = porData(a, dt), n = d.gs.length, out = [], W = PF.W, R = H + G * 0.75, hf = Math.max(7, fs * 0.86), hr = hf, GR = '#5b616b';
+    // Columnas: el tiempo de comida con su hora, una por grupo y, con docMac, kcal y macros.
+    const mw = d.mac ? [Math.max(30, fs * 3.3), ...Array(3).fill(Math.max(22, fs * 2.5))] : [], macW = mw.reduce((t, x) => t + x, 0) + (d.mac ? 6 : 0);
+    const tw = Math.max(0, ...d.rows.map((r) => (r.time ? rbW(r.time, hr) + 8 : 0))), nameW = Math.max(rbW('Tiempo de comida', hf), ...d.rows.map((r) => rbW(r.name, fs, true) + tw)) + 12;
+    const free = W - macW, m0 = Math.max(84, Math.min(170, nameW, free - n * 25)), gw = Math.min(56, (free - m0) / n), m = free - n * gw;
+    const gx = (k) => m + (k + 0.5) * gw, mx = (k) => W - macW + 6 + mw.slice(0, k).reduce((t, x) => t + x, 0) + mw[k] / 2; // centro de cada columna
+    const fit = (t, f, w) => Math.min(f, f * (w - 1.4) / Math.max(1, rbW(t, f, true))), least = (xs) => Math.min(...xs); // achica un texto solo si no cabe en su columna
+    const nMax = (r) => m - 10 - (r.time ? tw : 0), mac4 = (x) => [x.kcal, x.p, x.g, x.c], MH = ['Kcal', 'P (g)', 'L (g)', 'C (g)'], all = [...d.rows.map((r) => r.x), d.tot];
     if (!Z) {
-      // Nombres: en una línea si basta con achicarlos un poco (todos); si no, letra completa y los largos en dos líneas.
+      // Nombres: en una línea si basta con achicarlos un poco (todos); si no, los largos en dos líneas.
       const one = least([fs, ...d.rows.map((r) => fs * nMax(r) / rbW(r.name, fs, true))]), word = least([fs, ...d.rows.flatMap((r) => r.name.split(/\s+/).map((x) => fs * nMax(r) / rbW(x, fs, true)))]);
-      return { nm: one >= Math.max(7, fs * 0.88) ? one : Math.min(word, Math.max(7, fs * 0.92)), h: least(d.gs.map((g) => fit(g.id, hf, gw))),
-        v: least([fs * 1.05, ...d.rows.flatMap((r) => d.gs.map((g) => fit(fPor(r.x.n[g.id] || 0) || '–', fs * 1.05, gw)))]), t: least(d.gs.map((g) => fit(fPor(d.tot.n[g.id]), big, gw - 2))),
-        ...(d.mac ? { k: least(d.rows.flatMap((r) => mac4(r.x).map((v, k) => fit(fmt(v), fs * 0.95, mw[k])))), kt: least(mac4(d.tot).map((v, k) => fit(fmt(v), fs * 1.05, mw[k] - 1.5))), kh: least(['Kcal', 'P (g)', 'L (g)', 'C (g)'].map((t, k) => fit(t, hf, mw[k]))) } : {}) };
+      return { h: least(d.gs.map((g) => fit(g.id, hf, gw - 2.8))), ...(d.mac ? { kh: least(MH.map((t, k) => fit(t, hf, mw[k]))) } : {}),
+        s: least([one >= Math.max(7, fs * 0.88) ? one : Math.min(word, Math.max(7, fs * 0.92)), ...all.flatMap((x) => d.gs.map((g) => fit(fPor(x.n[g.id] || 0) || '0', fs, gw))), ...(d.mac ? all.flatMap((x) => mac4(x).map((v, k) => fit(fmt(v), fs, mw[k]))) : [])]) };
     }
-    let y = 0;
+    const s = Z.s; let y = 0;
     // Título del tipo de día (y, a la derecha, las kcal y los macros)
-    const TT = Math.min(21, H * 1.2 + 4.5), tf = TT * 0.57;
-    out.push(pfB(0, y, W, TT, sc.soft2), pfB(6, y + TT * 0.24, 3.5, TT * 0.52, sc.c), pfT(15, pfMid(y, TT, tf), dt.name || 'Tipo de día', tf));
-    d.right.forEach((t, i) => out.push(pfT(W - 8, d.right.length > 1 ? y + TT / 2 - 1.3 + i * 8.2 : pfMid(y, TT, 7.5), t, 7.5, { a: 'end', b: false, c: '#333333' })));
-    y += TT + G + 1;
-    out.push(pfB(0, y, m, H, DOC.fill), pfT(7, pfMid(y, H, hf), 'Tiempo de comida', fit('Tiempo de comida', hf, m - 10), { c: DOC.th }));
-    d.gs.forEach((g, k) => out.push(pfB(gx(k), y, gw, H, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, H, Z.h), g.id, Z.h, { a: 'middle', c: porTotInk(g) })));
-    if (d.mac) ['Kcal', 'P (g)', 'L (g)', 'C (g)'].forEach((t, k) => { const f = Z.kh; out.push(pfB(mx(k), y, mw[k], H, DOC.fill), pfT(mx(k) + mw[k] / 2, pfMid(y, H, f), t, f, { a: 'middle', c: DOC.th })); });
-    y += H + G;
+    const TT = Math.max(d.right.length > 1 ? 17 : 0, Math.min(20, H * 1.1 + 3)), tf = Math.max(10, TT * 0.6);
+    out.push(pfB(0, y + TT * 0.2, 3.2, TT * 0.6, dayScheme(dt).c), pfT(9, pfMid(y, TT, tf), dt.name || 'Tipo de día', tf));
+    d.right.forEach((t, i) => out.push(pfT(W, d.right.length > 1 ? y + TT / 2 - 2.4 + i * 8.6 : pfMid(y, TT, 7.5), t, 7.5, { a: 'end', b: false, c: GR })));
+    y += TT + 1; out.push(pfL(y, POR_TINK, 0.9));
+    // Encabezado: las siglas en su color pleno
+    out.push(pfT(2, pfMid(y, R, hf), 'Tiempo de comida', fit('Tiempo de comida', hf, m - 6), { b: false, c: GR }));
+    const cw = Math.min(gw - 2, Math.max(23, rbW('CBG', Z.h, true) + 9)), ch = Math.min(R - 4, Z.h * 1.55);
+    d.gs.forEach((g, k) => out.push(pfB(gx(k) - cw / 2, y + (R - ch) / 2, cw, ch, g.col[1]), pfT(gx(k), pfMid(y, R, Z.h), g.id, Z.h, { a: 'middle', c: porTotInk(g) })));
+    if (d.mac) MH.forEach((t, k) => out.push(pfT(mx(k), pfMid(y, R, Z.kh), t, Z.kh, { a: 'middle', b: false, c: GR })));
+    y += R;
     d.rows.forEach((r) => {
+      out.push(pfL(y));
       // Un nombre que no cabe en una línea va en dos (la fila crece lo justo), con la misma letra que los demás: nunca se corta.
-      const nf = Z.nm, ls = rbW(r.name, nf, true) <= nMax(r) + 0.05 ? [r.name] : rbWrap(r.name, nf, nMax(r), 0, true), R = Math.max(H, ls.length > 1 ? ls.length * nf * 1.12 + 3 : 0);
-      out.push(pfB(0, y, m, R, '#f4f4f2'));
-      ls.forEach((t, i) => out.push(pfT(7, pfMid(y, R, nf) + (i - (ls.length - 1) / 2) * nf * 1.12, t, nf)));
-      if (r.time) out.push(pfT(m - 5, pfMid(y, R, hr), r.time, hr, { a: 'end', b: false, c: '#555555' }));
-      d.gs.forEach((g, k) => { const v = fPor(r.x.n[g.id] || 0), f = Z.v; out.push(pfB(gx(k), y, gw, R, v ? g.col[0] : '#f7f7f5'), pfT(gx(k) + gw / 2, pfMid(y, R, f), v || '–', f, { a: 'middle', c: v ? g.col[2] : '#b9b9b4', b: !!v })); });
-      if (d.mac) [r.x.kcal, r.x.p, r.x.g, r.x.c].forEach((v, k) => { const f = Z.k; out.push(pfB(mx(k), y, mw[k], R, '#f4f4f2'), pfT(mx(k) + mw[k] / 2, pfMid(y, R, f), fmt(v), f, { a: 'middle', b: !k })); });
-      y += R + G;
+      const ls = rbW(r.name, s, true) <= nMax(r) + 0.05 ? [r.name] : rbWrap(r.name, s, nMax(r), 0, true), HR = Math.max(R, ls.length > 1 ? ls.length * s * 1.12 + 4 : 0);
+      ls.forEach((t, i) => out.push(pfT(2, pfMid(y, HR, s) + (i - (ls.length - 1) / 2) * s * 1.12, t, s)));
+      if (r.time) out.push(pfT(m - 7, pfMid(y, HR, hr), r.time, hr, { a: 'end', b: false, c: '#6b717b' }));
+      d.gs.forEach((g, k) => { const v = r.x.n[g.id]; out.push(v ? pfT(gx(k), pfMid(y, HR, s), fPor(v), s, { a: 'middle', b: false }) : `<circle cx="${gx(k).toFixed(2)}" cy="${(y + HR / 2).toFixed(2)}" r="0.75" fill="#c6cad1"/>`); });
+      if (d.mac) mac4(r.x).forEach((v, k) => out.push(pfT(mx(k), pfMid(y, HR, s), fmt(v), s, { a: 'middle', b: false, c: '#444a54' })));
+      y += HR;
     });
-    // Total del día: una franja aparte (más separación, más alta, color pleno y número grande), para distinguirla de las comidas.
-    y += 3; const HT = H * 1.32;
-    out.push(pfB(0, y, m, HT, POR_TINK), pfT(7, pfMid(y, HT, Z.nm), 'Total del día', Z.nm, { c: '#ffffff' }));
-    d.gs.forEach((g, k) => { const v = fPor(d.tot.n[g.id]), f = Z.t; out.push(pfB(gx(k), y, gw, HT, g.col[1]), pfT(gx(k) + gw / 2, pfMid(y, HT, f), v, f, { a: 'middle', c: porTotInk(g) })); });
-    if (d.mac) [d.tot.kcal, d.tot.p, d.tot.g, d.tot.c].forEach((v, k) => { const f = Z.kt; out.push(pfB(mx(k), y, mw[k], HT, POR_TINK), pfT(mx(k) + mw[k] / 2, pfMid(y, HT, f), fmt(v), f, { a: 'middle', c: '#ffffff' })); });
-    y += HT;
+    out.push(`<rect x="0" y="${y.toFixed(2)}" width="${W}" height="${R.toFixed(2)}" fill="#f1f2f4"/>`, pfL(y, POR_TINK, 0.9), pfT(2, pfMid(y, R, s), 'Total del día', s));
+    d.gs.forEach((g, k) => out.push(pfT(gx(k), pfMid(y, R, s), fPor(d.tot.n[g.id]), s, { a: 'middle' })));
+    if (d.mac) mac4(d.tot).forEach((v, k) => out.push(pfT(mx(k), pfMid(y, R, s), fmt(v), s, { a: 'middle' })));
+    y += R;
     const ap = porAp(d), af = Math.max(7, Math.min(8.5, fs * 0.9));
     if (ap.length) { y += 4 + af; out.push(pfT(2, y, POR_AP, af));
       ap.forEach(([nm, t]) => { const nw = rbW(`${nm}: `, af, true) + 1; rbWrap(t, af, W - 4, nw).forEach((l, i) => { y += af * 1.25; if (!i) out.push(pfT(2, y, `${nm}:`, af)); out.push(pfT(2 + (i ? 0 : nw), y, l, af, { b: false, c: '#333333' })); }); });
