@@ -1688,20 +1688,27 @@
   // Todas las líneas (por pasos, las de todas las fuentes; con los reemplazos de cada alimento): para saber si hay algo que imprimir o si un alimento se usa.
   const optAllLines = (o) => (isSteps(o) ? o.steps.flatMap((st) => stepItems(st).flatMap((it) => it.foods || [])) : ((o && o.foods) || []).flatMap((l) => [l, ...altsOf(l)]));
   // Reemplazos de un alimento (pedido del usuario: antes los escribía en las notas y quedaban desactualizados al cambiar el menú):
-  // l.alts = [{ id, foodId, foodName, by?, cantidad?, cq? }] (campo opcional, sin migración). La persona come el alimento o uno
-  // de sus reemplazos, así que no suman al aporte ni a la Lista de compras. Su cantidad no se guarda: sale siempre del alimento
-  // principal, para tener el mismo aporte. by: qué se iguala (sin el campo, las calorías; 'p', 'c' o 'g'). En Población general, un
-  // reemplazo del mismo grupo lleva las mismas porciones. cantidad: texto propio del coach para la persona; cq: la cantidad
-  // calculada cuando lo escribió (si después cambia, se avisa).
+  // l.alts = [{ id, foodId, foodName, eq?, mano?, by?, cantidad?, cq? }] (campo opcional, sin migración). La persona come el alimento
+  // o uno de sus reemplazos, así que no suman al aporte ni a la Lista de compras. Su cantidad sale siempre del alimento principal.
+  // eq: qué se iguala ('por' = porciones, solo del mismo grupo; 'gr' = gramos; 'kcal', 'p', 'c' o 'g'). Sin eq: porciones en el
+  // mismo grupo (Población general) y, si no, by (dato anterior: 'p', 'c' o 'g') o las calorías. mano: cantidad escrita por el coach
+  // = { k: porciones del reemplazo, pm: porciones del principal en ese momento, a, b: sus alimentos }; sigue al principal en la
+  // misma proporción y deja de valer si cambia uno de los dos alimentos. cantidad: texto propio del coach para la persona; cq: la
+  // cantidad calculada cuando lo escribió (si después cambia, se avisa).
   const altsOf = (l) => (l && Array.isArray(l.alts) ? l.alts.filter(isPlain) : []);
-  const altBy = (al) => (['p', 'c', 'g'].includes(al.by) ? al.by : 'kcal');
-  // Reemplazo ya calculado: { al, f, y: línea con sus porciones, x: su aporte, same: mismo grupo, why: por qué no se pudo calcular }.
+  const altBy = (al, sg) => (['gr', 'kcal', 'p', 'c', 'g'].includes(al.eq) || (al.eq === 'por' && sg) ? al.eq : sg ? 'por' : ['p', 'c', 'g'].includes(al.by) ? al.by : 'kcal');
+  const altHand = (l, al) => { const h = al.mano; return isPlain(h) && num(h.k) > 0 && num(h.pm) > 0 && h.a === l.foodId && h.b === al.foodId ? h : null; };
+  // Reemplazo ya calculado: { al, f, y: línea con sus porciones, x: su aporte, by: qué se iguala ('hand' = a mano),
+  // same: mismo grupo, why: por qué no se pudo calcular }.
   function altCalc(l, al) {
-    const m = lineCalc(l), f = foodById(al.foodId), by = altBy(al), out = (k, why = '', same = false) => { const y = { foodId: al.foodId, foodName: al.foodName, porciones: k }; return { al, f, y, x: lineCalc(y), by, same, why }; };
+    const m = lineCalc(l), f = foodById(al.foodId), hand = altHand(l, al), same = !!(PGX() && f && m.f && f.grp && pgCode(f.grp) === pgCode(m.f.grp) && !(pgGrp(f.grp) || {}).own);
+    const by = hand ? 'hand' : altBy(al, same), out = (k, why = '') => { const y = { foodId: al.foodId, foodName: al.foodName, porciones: k }; return { al, f, y, x: lineCalc(y), by, same, why }; };
     if (!f) return out(null, 'food');
     if (!m.f) return out(null, 'main');
     const k0 = num(l.porciones); if (!(k0 > 0)) return out(null, 'qty');
-    if (PGX() && f.grp && pgCode(f.grp) === pgCode(m.f.grp) && !(pgGrp(f.grp) || {}).own) return out(k0, '', true);
+    if (hand) return out((num(hand.k) * k0) / num(hand.pm));
+    if (by === 'por') return out(k0);
+    if (by === 'gr') return m.gramos > 0 && f.gpp ? out(m.gramos / f.gpp) : out(null, 'gram');
     if (!(f[by] > 0) || !(m[by] > 0)) return out(null, 'macro');
     const k = m[by] / f[by];
     if (!f.gpp) return out(Math.max(0.5, Math.round(k * 2) / 2)); // por unidad: medias unidades
@@ -1709,13 +1716,24 @@
     const g = k * f.gpp, g5 = Math.round(g / 5) * 5;
     return out((Math.abs(g5 - g) <= g * 0.05 ? g5 : Math.max(1, Math.round(g))) / f.gpp);
   }
-  // Cantidad del reemplazo: la calculada (altAuto: «1 ¼ taza (50 g)») o, si el coach la escribió, su texto (altQty).
-  function altAuto(z) {
-    const t = z.f ? pgAuto(z.y) : ''; if (PGX() || !t) return t;
-    const x = pgLine(z.y); return x.gr != null && (/porci[oó]n/i.test(x.med) || /^[\d.,\s½¼¾⅓⅔⅛⅜⅝⅞]+(g|gr|ml)$/i.test(x.med)) ? `${fG(x.gr)} ${x.u}` : t; // «50 g», no «50 g (50 g)»
+  // Medida casera de un reemplazo, con fracciones que se puedan medir en la cocina: «0,6 taza» → «≈ ½ taza» (≈ si cambia más de un 2 %).
+  // Tazas, en ¼, ⅓, ½, ⅔ o ¾; cucharadas, rebanadas, galletas y lo que pasa de 2 unidades, en medias. Si ni así se acerca (< ⅕ de
+  // taza), quedan solo los gramos. Las botellas y las medidas en g o ml van exactas.
+  function altMed(y) {
+    const x = pgLine(y), s = x.f ? String(x.f.porcion || '').trim() : '', a = qtyAt(s, 0); if (!x.med || !a || Math.abs(x.k - 1) < 1e-6 || /botella/i.test(s) || /^\s*(g|gr|ml|cc)\b/i.test(s.slice(a.end))) return x.med;
+    const v = a.v * x.k, w = Math.floor(v), half = /cuchar|cda|cdta|reb|l[aá]mina|gallet/i.test(s) ? v >= 1 : v >= 2 && !/taza|vaso/i.test(s);
+    const c = (half ? [0, 1 / 2, 1] : [0, 1 / 4, 1 / 3, 1 / 2, 2 / 3, 3 / 4, 1]).map((q) => w + q).filter((q) => q > 0).reduce((m, q) => (Math.abs(q - v) < Math.abs(m - v) ? q : m)), d = Math.abs(c - v) / v;
+    return d > 0.26 ? (x.gr != null ? '' : x.med) : `${d > 0.02 ? '≈ ' : ''}${medScale(s, c / a.v)}`;
+  }
+  // Cantidad del reemplazo: la calculada (altAuto: «≈ ½ taza (40 g)») o, si el coach la escribió, su texto (altQty).
+  // raw = con la medida sin redondear, como se escribía antes (para no dar por cambiado un texto que ya existía).
+  function altAuto(z, raw = false) {
+    const x = pgLine(z.y), md = raw ? x.med : altMed(z.y), g = x.gr != null ? `${fG(x.gr)} ${x.u}` : ''; if (!z.f) return '';
+    if (!PGX() && g && (/porci[oó]n/i.test(md) || /^[\d.,\s½¼¾⅓⅔⅛⅜⅝⅞]+(g|gr|ml)$/i.test(md))) return g; // «50 g», no «50 g (50 g)»
+    return md && g ? `${md} (${g})` : md || g;
   }
   const altQty = (z) => String(z.al.cantidad || '').trim() || altAuto(z);
-  const altStale = (z) => !!String(z.al.cantidad || '').trim() && z.al.cq != null && z.al.cq !== altAuto(z);
+  const altStale = (z) => !!String(z.al.cantidad || '').trim() && z.al.cq != null && z.al.cq !== altAuto(z) && z.al.cq !== altAuto(z, true);
   const altName = (z) => String(z.f ? z.f.name : z.al.foodName || '').trim();
   const altPrint = (l) => altsOf(l).filter(lineHas).map((al) => altCalc(l, al)); // los que ve la persona
   const altHead = (n) => `Elige 1 de ${n}`;
@@ -1746,10 +1764,11 @@
   // Población general (pedido del usuario): cada alimento lleva sus porciones y su grupo (g) y su medida casera con los gramos;
   // si el coach escribió la «Cantidad indicada», va arriba y la medida con los gramos debajo (q2). por = porciones de cada grupo
   // en la opción (por pasos, con la fuente ★ de cada lista). En una fuente con varios alimentos, cada uno va en su fila («+ …»).
+  // Los reemplazos no llevan ficha de grupo ni porciones, solo su medida y sus gramos (pedido del usuario: «1,14 CER» no le sirve a la persona).
   // alts: filas de los reemplazos de ese alimento (se dibujan juntos en un bloque «Elige 1 de n»: altBlock y altPdf).
   function minutaRows(o, str = (x) => String(x == null ? '' : x)) {
     const pr = optPrint(o, str), F = (r) => ({ n: r[0], q: r[1], q2: '', g: null, plus: false });
-    const alts = (l) => { const pg = PGX(), v = altPrint(l).map((z) => { const q = str(altQty(z)).trim(), au = str(altAuto(z)).trim(), k = z.y.porciones; return { n: str(altName(z)), q, q2: pg && au && au !== q ? au : '', g: pg && z.f && pgGrp(z.f.grp) ? { id: pgCode(z.f.grp), n: k > 0 ? fPor(Math.round(k * 100) / 100) : '' } : null, plus: false }; }); return v.length ? { alts: v } : {}; };
+    const alts = (l) => { const pg = PGX(), v = altPrint(l).map((z) => { const q = str(altQty(z)).trim(), au = str(altAuto(z)).trim(); return { n: str(altName(z)), q, q2: pg && au && au !== q ? au : '', g: null, plus: false }; }); return v.length ? { alts: v } : {}; };
     const own = isSteps(o) ? [] : ((o && o.foods) || []).filter(lineHas);
     if (!PGX()) return { foods: pr.foods.map((q, i) => ({ ...F(q), ...alts(own[i]) })), steps: pr.steps && pr.steps.map((x) => ({ name: x.name, srcs: x.srcs, rows: x.srcs.map(F) })), por: null };
     const fl = (l, i) => { const f = foodById(l.foodId), k = num(l.porciones), q = str(pgQty(l)).trim(), au = f ? str(pgAuto(l)).trim() : '';
@@ -4291,29 +4310,32 @@
   }
   // Población general: alimento, cantidad en gramos, medida casera y porciones con su grupo; al pie, kcal · P · L · C.
   // Botón para agregar un reemplazo a un alimento, y las filas de sus reemplazos (tablas de alimentos de las dos poblaciones).
-  const altAddBtn = (op, li, name) => { const nm = esc(String(name || '').trim() || `el alimento ${li + 1}`); return `<button type="button" class="btn xs ghost alt-add" data-action="addAlt" data-p="${op}" data-i="${li}" title="Agregar un alimento que la persona puede comer en vez de ${nm}, con el mismo aporte" aria-label="Agregar un reemplazo para ${nm}">${ic('swap', 13)}<span>Reemplazo</span></button>`; };
+  const altAddBtn = (op, li, name) => { const nm = esc(String(name || '').trim() || `el alimento ${li + 1}`); return `<button type="button" class="btn xs ghost alt-add" data-action="addAlt" data-p="${op}" data-i="${li}" title="Agregar un alimento que la persona puede comer en vez de ${nm}" aria-label="Agregar un reemplazo para ${nm}">${ic('swap', 13)}<span>Reemplazo</span></button>`; };
   // Si la tabla es angosta, el botón queda solo con su ícono: esta línea, junto a «Agregar alimento», dice para qué es.
   const ALT_HINT = (lines) => (lines ? `<span class="alt-hint${PGX() ? ' pg' : ''} muted small">${ic('swap', 13)} agrega un reemplazo a ese alimento</span>` : '');
   const ALT_BY = () => [['kcal', 'Calorías'], ['p', 'Proteínas'], ...(PGX() ? [['g', 'Lípidos'], ['c', 'Carbohidratos']] : [['c', 'Carbohidratos'], ['g', 'Grasas']])];
   function altRows(l, op, li, fName, cols) {
     if (!Array.isArray(l.alts)) return '';
     const pg = PGX(), main = lineCalc(l), nm = esc(String(fName || '').trim() || 'el alimento'), KS = pg ? ['kcal', 'p', 'g', 'c'] : ['kcal', 'p', 'c', 'g'], ML = { kcal: 'Kcal', p: 'P', c: 'C', g: pg ? 'L' : 'G' };
-    const v = (t, cls = '') => `<span class="alt-v ${cls}">${t}</span>`;
     return l.alts.map((al, k) => {
       if (!isPlain(al)) return '';
       const z = altCalc(l, al), ap = `${op}.foods.${li}.alts.${k}`, an = altName(z), ok = z.y.porciones > 0, auto = altAuto(z), da = `data-p="${op}" data-i="${li}" data-k="${k}"`;
       const food = `<td class="pad0 c-food"><div class="alt-f"><span class="alt-o">o</span><input class="cell ${!z.f && an ? 'invalid' : ''}" data-food="${ap}" value="${esc(an)}" placeholder="Buscar el reemplazo…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Reemplazo de ${nm}"></div></td>`;
       const qty = `<label class="qty-field">${ic('edit', 13)}${pg ? '<small class="ind-l">Indicada:</small>' : ''}${I(`${ap}.cantidad`, { cls: 'qty-input', live: true, ph: auto || 'Se calcula sola', attrs: `aria-label="Cantidad indicada del reemplazo${an ? ` ${esc(an)}` : ''}" title="Se calcula sola y se imprime así. Si escribes otra, se imprime la tuya."` })}</label>`;
+      // Gramos, medida casera y porciones: se calculan solos y se pueden editar (los otros dos siguen en proporción: setAltHand).
+      const lk = 'title="Se calcula solo. Si lo cambias, lo demás sigue en la misma proporción. No suma al aporte."', x1 = pgLine(z.y), aN = an ? ` ${esc(an)}` : '', k2 = ok ? Math.round(z.y.porciones * 100) / 100 : '';
+      const cG = !z.f ? '' : z.f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${ap}" data-gpp="${z.f.gpp}" value="${ok ? r1(z.x.gramos) : ''}" placeholder="0" aria-label="${x1.u === 'ml' ? 'Mililitros' : 'Gramos'} del reemplazo${aN}" ${lk}>${pg ? `<span class="u">${x1.u}</span>` : ''}` : `<span class="${pg ? 'pgf-na ' : ''}muted" title="Este alimento no tiene porción en gramos">—</span>`;
+      const cM = !z.f ? '' : z.f.porcion ? `<input class="cell pgf-med-in" data-med="${ap}" data-base="${esc(z.f.porcion)}" value="${ok ? esc(altMed(z.y)) : ''}" placeholder="${esc(z.f.porcion)}" autocomplete="off" aria-label="Medida casera del reemplazo${aN}" ${lk}>${ok && Math.abs(z.y.porciones - 1) > 1e-3 ? `<small>1 porción = ${esc([z.f.porcion, z.f.gpp ? `${fG(z.f.gpp)} ${x1.u}` : ''].filter(Boolean).join(' · '))}</small>` : ''}` : '<span class="pgf-na muted small">Sin medida casera</span>';
+      const cP = z.f ? I(`${ap}.porciones`, { cls: 'cell', num: true, live: true, ph: '0', value: k2, attrs: `aria-label="Porciones del reemplazo${aN}" ${lk}` }) : '';
       const del = `<td class="nowrap no-print"><button type="button" class="btn xs ghost icon danger" data-action="delAlt" ${da} title="Quitar este reemplazo" aria-label="Quitar el reemplazo${an ? ` ${esc(an)}` : ''}">${ic('x', 13)}</button></td>`;
-      const row = pg ? `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="pad0 pgf-n">${ok && z.x.gramos != null ? `${v(fG(z.x.gramos), 'n')}<span class="u">${gU(z.f)}</span>` : ''}</td><td class="pad0 pgf-med">${ok ? v(esc(pgLine(z.y).med)) : ''}</td><td class="pad0 pgf-por">${ok ? v(fPor(Math.round(z.y.porciones * 100) / 100), 'n') : ''}${z.f ? gChip(z.f.grp) : ''}</td><td class="c-qty pgf-ind">${qty}</td>${del}</tr>`
-        : `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="porc">${z.f ? esc(z.f.porcion || (z.f.gpp ? `${z.f.gpp} ${gU(z.f)}` : '')) : ''}</td><td class="c-qty">${qty}</td><td class="pad0 c-n">${ok ? v(fPor(Math.round(z.y.porciones * 100) / 100), 'n') : ''}</td><td class="pad0 c-n">${ok && z.x.gramos != null ? v(fmt(z.x.gramos), 'n') : ''}</td>${KS.map((q) => `<td class="m">${ok ? fmt(z.x[q], q === 'kcal' ? 0 : 1) : ''}</td>`).join('')}${del}</tr>`;
-      const byN = ALT_BY().find(([b]) => b === z.by)[1].toLowerCase(), eq = z.same && KS.every((q) => Math.abs(z.x[q] - main[q]) < 0.05);
-      const why = { food: 'Elige un alimento de la base y la app calcula su cantidad.', main: `No se puede calcular: ${nm} no está en la base de alimentos.`, qty: `Anota la cantidad de ${nm} y la del reemplazo se calcula sola.`, macro: `No se puede igualar por ${byN}: uno de los dos no aporta. Elige otra forma de igualar.` }[z.why] || '';
-      const seg = z.same || !z.f || z.why === 'main' || z.why === 'qty' ? '' : `<span class="alt-by">Igualar por <span class="seg alt-seg" role="group" aria-label="Igualar por">${ALT_BY().map(([b, t]) => `<button type="button" class="${b === z.by ? 'active' : ''}" aria-pressed="${b === z.by}" data-action="altBy" ${da} data-v="${b}">${t}</button>`).join('')}</span></span>`;
-      const dif = ok && !eq ? `<span class="alt-dif">Frente a ${nm}: ${KS.map((q) => `<span>${ML[q]} ${diffTag(z.x[q] - main[q], q === 'kcal' ? 0 : 1, q === 'kcal' ? '' : ' g', nm)}</span>`).join('')}</span>` : '';
-      const same = z.same ? `<b class="alt-ok">${ic('check', 12)} Mismo grupo (${esc(pgCode(z.f.grp))}): mismas porciones${eq ? ', mismo aporte' : ''}</b>` : '';
+      const row = pg ? `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="pad0 pgf-n">${cG}</td><td class="pad0 pgf-med">${cM}</td><td class="pad0 pgf-por">${cP}${z.f ? gChip(z.f.grp) : ''}</td><td class="c-qty pgf-ind">${qty}</td>${del}</tr>`
+        : `<tr class="alt-row"><td class="c-mv no-print"></td>${food}<td class="porc">${z.f ? esc(z.f.porcion || (z.f.gpp ? `${z.f.gpp} ${gU(z.f)}` : '')) : ''}</td><td class="c-qty">${qty}</td><td class="pad0 c-n">${cP}</td><td class="pad0 c-n">${cG}</td>${KS.map((q) => `<td class="m">${ok ? fmt(z.x[q], q === 'kcal' ? 0 : 1) : ''}</td>`).join('')}${del}</tr>`;
+      const B = [...(z.same ? [['por', 'Porciones']] : []), ['gr', 'Gramos'], ...ALT_BY()], byN = ((B.find(([b]) => b === z.by) || [])[1] || '').toLowerCase(), eq = KS.every((q) => Math.abs(z.x[q] - main[q]) < 0.05);
+      const why = { food: 'Elige un alimento de la base y la app calcula su cantidad.', main: `No se puede calcular: ${nm} no está en la base de alimentos.`, qty: `Anota la cantidad de ${nm} y la del reemplazo se calcula sola.`, gram: 'No se puede igualar por gramos: uno de los dos no tiene porción en gramos. Elige otra forma o escribe la cantidad.', macro: `No se puede igualar por ${byN}: uno de los dos no aporta. Elige otra forma o escribe la cantidad.` }[z.why] || '';
+      const seg = !z.f || z.why === 'main' || z.why === 'qty' ? '' : `<span class="alt-by">Misma cantidad en <span class="seg alt-seg" role="group" aria-label="Misma cantidad en">${B.map(([b, t]) => `<button type="button" class="${b === z.by ? 'active' : ''}" aria-pressed="${b === z.by}" data-action="altBy" ${da} data-v="${b}">${t}</button>`).join('')}${z.by === 'hand' ? `<span class="alt-hand">${ic('edit', 11)} A mano</span>` : ''}</span></span>`;
+      const dif = !ok ? '' : eq ? `<b class="alt-ok">${ic('check', 12)} Mismo aporte que ${nm}</b>` : `<span class="alt-dif">Frente a ${nm}: ${KS.map((q) => `<span>${ML[q]} ${diffTag(z.x[q] - main[q], q === 'kcal' ? 0 : 1, q === 'kcal' ? '' : ' g', nm)}</span>`).join('')}</span>`;
       const stale = altStale(z) ? `<div class="alt-stale" role="status"><span>${ic('info', 13)} Cambió la cantidad: escribiste «${esc(String(al.cantidad).trim())}» y ahora corresponde <b>${esc(auto || '—')}</b>.</span><button type="button" class="btn xs" data-action="altAuto" ${da}>Usar ${esc(auto || 'la calculada')}</button><button type="button" class="btn xs ghost" data-action="altKeep" ${da}>Mantener mi texto</button></div>` : '';
-      return `${row}<tr class="alt-cmp no-print"><td colspan="${cols}"><div class="alt-c"><span class="alt-tag">${ic('swap', 12)} Reemplazo de ${nm}</span>${same}${why ? `<span class="muted">${why}</span>` : ''}${seg}${dif}${ok ? '<span class="muted">Se ajusta solo · no suma al aporte</span>' : ''}${stale}</div></td></tr>`;
+      return `${row}<tr class="alt-cmp no-print"><td colspan="${cols}"><div class="alt-c"><span class="alt-tag">${ic('swap', 12)} Reemplazo de ${nm}</span>${why ? `<span class="muted">${why}</span>` : ''}${seg}${dif}${ok ? `<span class="muted">${z.by === 'hand' ? `Si cambias ${nm}, sigue en proporción` : 'Se ajusta solo'} · no suma al aporte</span>` : ''}${stale}</div></td></tr>`;
     }).join('');
   }
   function pgFoodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
@@ -9800,7 +9822,7 @@
     },
     altBy(el) {
       const p = el.dataset.p, al = getP(`${p}.foods.${el.dataset.i}.alts.${el.dataset.k}`); if (!al) return;
-      if (el.dataset.v === 'kcal') delete al.by; else al.by = el.dataset.v; commit();
+      al.eq = el.dataset.v; delete al.by; delete al.mano; commit(); // también deja la cantidad escrita a mano
       refocus(`[data-action="altBy"][data-p="${p}"][data-i="${el.dataset.i}"][data-k="${el.dataset.k}"][data-v="${el.dataset.v}"]`);
     },
     altAuto(el) { const al = getP(`${el.dataset.p}.foods.${el.dataset.i}.alts.${el.dataset.k}`); if (al) { delete al.cantidad; delete al.cq; commit(); } },
@@ -10053,6 +10075,13 @@
     else setP(path, el.value);
   }
 
+  // Cantidad de un reemplazo escrita por el coach (gramos, medida o porciones): queda en al.mano. Vacía, vuelve a calcularse sola.
+  // Devuelve false si la ruta no es de un reemplazo.
+  function setAltHand(path, k) {
+    const r = path.match(/^(.+)\.alts\.(\d+)$/), l = r && getP(r[1]), al = l && l.alts && l.alts[+r[2]]; if (!al) return false;
+    const pm = num(l.porciones); if (k > 0 && pm > 0 && al.foodId) al.mano = { k: Math.round(k * 1e6) / 1e6, pm, a: l.foodId, b: al.foodId }; else delete al.mano;
+    return true;
+  }
   document.addEventListener('input', (ev) => {
     const el = ev.target;
     if (el.hasAttribute && el.hasAttribute('data-rp-search')) { filterRecipePick(el.value); return; }
@@ -10060,6 +10089,7 @@
     if (el.classList && el.classList.contains('ap-in')) { apSync(); return; }
     if (el.dataset.bind) {
       if (el.tagName === 'SELECT' || el.type === 'checkbox' || el.type === 'radio') return; // se maneja en change
+      if (/\.alts\.\d+\.porciones$/.test(el.dataset.bind) && setAltHand(el.dataset.bind.slice(0, -10), num(el.value))) { save(); scheduleRender(); return; }
       // Campos de una sola línea que se muestran en varias (nombre de la comida): sin saltos de línea.
       if (el.hasAttribute('data-oneline') && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
       const fr = foodRef(el.dataset.bind); // Base de alimentos: el cambio queda en la lista para deshacer
@@ -10091,12 +10121,14 @@
       setP(el.dataset.mg, g != null && tot ? Math.round((g / tot) * 100 * 10000) / 10000 : null); save(); scheduleRender();
     } else if (el.dataset.grams) {
       const g = num(el.value), gpp = parseFloat(el.dataset.gpp);
-      setP(`${el.dataset.grams}.porciones`, g != null && gpp ? Math.round((g / gpp) * 1000) / 1000 : null); save(); scheduleRender();
+      if (!setAltHand(el.dataset.grams, g != null && gpp ? g / gpp : null)) setP(`${el.dataset.grams}.porciones`, g != null && gpp ? Math.round((g / gpp) * 1000) / 1000 : null);
+      save(); scheduleRender();
     } else if (el.dataset.med) {
       // Medida casera escrita («¾ taza», «1,5»): las porciones son su número dividido por el de 1 porción («½ taza»).
-      const v = qtyAt(el.value.trim()), b = qtyAt(String(el.dataset.base || '').trim());
-      if (!el.value.trim()) { setP(`${el.dataset.med}.porciones`, null); save(); scheduleRender(); }
-      else if (v) { setP(`${el.dataset.med}.porciones`, Math.round((v.v / (b ? b.v : 1)) * 1000) / 1000); save(); scheduleRender(); }
+      const t = el.value.replace(/^[\s≈]+/, '').trim(), v = qtyAt(t), b = qtyAt(String(el.dataset.base || '').trim()), k = t ? v && v.v / (b ? b.v : 1) : null;
+      if (t && !v) return;
+      if (!setAltHand(el.dataset.med, k)) setP(`${el.dataset.med}.porciones`, k == null ? null : Math.round(k * 1000) / 1000);
+      save(); scheduleRender();
     }
   });
   // Envío del inicio de sesión (con una pausa breve tras varios intentos fallidos).
@@ -10156,6 +10188,12 @@
     }
   });
   document.addEventListener('focusin', (ev) => { const el = ev.target; if (el.dataset && el.dataset.food) ddOpen(el); });
+  // Al salir de la cantidad de un reemplazo se escribe como quedó (p. ej., vacía, vuelve la calculada). isConnected: solo si se
+  // salió de verdad, no si el campo se quitó al redibujar.
+  document.addEventListener('focusout', (ev) => {
+    const el = ev.target, d = (el && el.dataset) || {}; if (!/\.alts\.\d+(\.porciones)?$/.test(d.grams || d.med || d.bind || '')) return;
+    setTimeout(() => { if (el.isConnected && document.activeElement !== el) scheduleRender(); }, 150);
+  });
   // Al salir de un campo de la Base de alimentos, lo escrito ahí queda como un solo cambio (volver a entrar abre otro).
   document.addEventListener('focusout', (ev) => { if (UL && UL.el === ev.target) UL = null; });
   document.addEventListener('focusout', (ev) => {
