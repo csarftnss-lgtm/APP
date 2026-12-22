@@ -115,6 +115,7 @@
     scale: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8.2 10a5 5 0 0 1 7.6 0L13 12.4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    drop: '<path d="M12 3c3.500 4.200 6 7.300 6 10.700a6 6 0 0 1-12 0C6 10.300 8.500 7.200 12 3Z"/>',
     leaf: '<path d="M6 18C4 10 9 4 20 4c0 11-6 16-14 14Z"/><path d="M4 20c3-5 7-9 12-12"/>',
   };
   // Encabezado de recuadro: el ícono va en un cuadrito, antes del título.
@@ -242,7 +243,7 @@
   function newState() {
     return {
       v: 1,
-      foods: (window.SEED_FOODS || []).map(([name, porcion, gpp, kcal, p, c, g], i) => ({ id: 's' + i, name, porcion, gpp, kcal, p, c, g })),
+      foods: (window.SEED_FOODS || []).map(([name, porcion, gpp, kcal, p, c, g, uni], i) => ({ id: 's' + i, name, porcion, gpp, kcal, p, c, g, ...(uni ? { uni } : {}) })),
       athletes: [], activeId: null,
       recipes: [], // recetario del coach (Plan › Menú diario › Recetario): se comparte entre atletas
       foodsSeedN: (window.SEED_FOODS || []).length, // base inicial completa (ver addSeedFoods)
@@ -4188,6 +4189,7 @@
     </div>
     <div class="meals">${dt.meals.map((m, i) => mealCard(a, dt, di, m, i, t)).join('')}</div>
     <div class="row mt16 no-print"><button class="btn" data-action="addMeal">${ic('plus', 14)} Agregar comida</button></div>
+    ${aguaCard(dt, di)}
     <section class="card mt16">
       <div class="card-head">${chIc('edit')}<h3>Notas generales del día</h3><span class="sub">Hidratación, reemplazos, indicaciones de la etapa…</span></div>
       <div class="card-body">${TA(`dayTypes.${di}.notes`, { rows: 4, ph: 'Ej.: 2 vasos de agua antes de cada comida. Puedes acompañar con café o té sin azúcar…' })}</div>
@@ -7526,6 +7528,7 @@
     .ra{display:grid;grid-template-columns:auto minmax(min-content,1fr) fit-content(var(--raq,45%));column-gap:.5em;align-items:start;border:1px solid #9db4e6;border-radius:5px;background:#fff;padding:.3em .5em;text-align:left;font-weight:400;line-height:1.2;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ra.pg{grid-template-columns:auto auto minmax(min-content,1fr) fit-content(var(--raq,45%))}.ra-h{grid-column:1/-1;color:#2456b5;font-weight:700;font-size:.85em;padding-bottom:.1em}.ra-o{grid-column:2/-1;color:#2456b5;font-weight:700;font-size:.85em;line-height:1}.ra-c{width:.6em;height:.6em;margin-top:.38em;box-sizing:border-box;border:1px solid #2456b5;border-radius:50%}.ra-n,.ra-q,.ra-g{padding:.09em 0}.ra.pg .ra-n,.ra.pg .ra-q{padding-top:.16em}.ra.pg .ra-c{margin-top:.46em}.ra-q{text-align:right;font-weight:700;padding-left:.3em;overflow-wrap:break-word}.ra-q small{display:block;font-weight:400;color:#444}.ra-tr>td{padding:4px 0!important}
     .pm-step td{font-weight:700;font-size:11px;color:var(--pm-ink,#2456b5);padding-top:7px}
     .pm-cur{display:inline-block;margin:0 0 6px;padding:1px 7px;border-radius:4px;background:var(--pm-band,#1d1d1f);color:#fff;font-size:10.5px;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .agua-box{break-inside:avoid;margin:8px 0 4px}.agua-box svg{display:block;width:100%;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pf svg{display:block;width:100%;height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pf-plan,.pf-foot{break-inside:avoid}.pf-ttl small{display:block;font-size:10.67px;font-weight:700;color:#2456b5}.pf-ttl b{display:block;font-size:18.67px;margin:1px 0 8px}
     .pd-ex-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px}.ix-d{color:#111}.ix-d-intro{font-size:13.33px;line-height:1.3;margin:0 0 13.33px}.ix-d-step{display:grid;grid-template-columns:37px 1fr;gap:5px;align-items:start;border:1px solid #e1e1dc;padding:10.67px 13.33px;margin-bottom:9.33px;font-size:12.67px;line-height:1.3;break-inside:avoid}.ix-d-step.fill{background:#e9f0fc;border-color:#bcd0f2}.ix-d-step .n{font-size:21.33px;font-weight:700;color:#2f6bd8;line-height:1}.ix-d-ex{display:flex;justify-content:space-around;align-items:center;gap:13px;margin-top:10.67px;text-align:center}.ix-d-ex span{font-size:10px;color:#777;letter-spacing:.06em}.ix-d-meas{display:grid;grid-template-columns:repeat(4,1fr);gap:10.67px;margin-top:10.67px;text-align:center;font-size:11.33px}.ix-d-meas svg{display:block;margin:0 auto 4px}.ix-d-meas b{display:block}.ix-d-meas span{color:#555}.ix-d-own{margin:8px 0;break-inside:avoid;table-layout:fixed}.ix-d-g.ix-d-own td{padding-top:3px;padding-bottom:3px;vertical-align:top;line-height:15.28px}.ix-d-own .ix-d-kn{line-height:12.57px}.ix-d-g.ix-d-own td:nth-child(even){text-align:right;white-space:nowrap;color:#2b3b2f}.ix-d-own td:nth-child(3){border-left:.67px solid #e1e1dc}.ix-d-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18.67px;align-items:start;margin:8px 0;break-inside:avoid}.ix-d-g{width:100%;border-collapse:collapse;border:1px solid #e1e1dc;font-size:11.33px}.ix-d-g th{text-align:left;padding:4.67px 8px;border-bottom:1.6px solid;font-weight:400}.ix-d-g th .ix-d-chip{float:right;margin-top:5px}.ix-d-gt b{display:block;font-size:12.67px}.ix-d-gt small{font-size:10px}.ix-d-g td{padding:4.67px 8px;border-top:.67px solid #e1e1dc;border-bottom:0;text-align:left}.ix-d-g td:last-child{text-align:right;color:#2b3b2f;white-space:nowrap}.ix-d-g tr.ix-d-kh td{background:#f6f6f4;font-size:10px;color:#333;padding:3.33px 8px;text-align:left;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-g tr.ix-d-ft td{white-space:normal;font-size:9.33px;color:#555;line-height:1.3;text-align:left;padding:5.33px 8px}.ix-d-kb{display:inline-flex;align-items:flex-end;gap:1.33px;height:9.33px;margin-right:5.33px;vertical-align:-1px}.ix-d-kb i{width:3.47px;background:#c9c9c4;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-kb i:nth-child(1){height:4px}.ix-d-kb i:nth-child(2){height:6.67px}.ix-d-kb i:nth-child(3){height:9.33px}.ix-d-kb.l1 i:nth-child(-n+1),.ix-d-kb.l2 i:nth-child(-n+2),.ix-d-kb.l3 i{background:#333}.ix-d-mk{font-size:8.67px;font-weight:700;color:#555;margin-left:1px}.ix-d-kn{display:block;font-size:9.33px;color:#666}.ix-d-chip{display:inline-block;border-radius:999px;padding:2px 7px;font-size:10px;font-weight:700;line-height:1.2;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-rh{display:flex;justify-content:space-between;align-items:baseline;margin:13.33px 0 8px}.ix-d-rh b{font-size:16.67px;color:#2456b5}.ix-d-rh span{font-size:11.33px;color:#666}.ix-d-irow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10.67px;margin-bottom:10.67px;break-inside:avoid}.ix-d-card{border:1px solid #e1e1dc;background:#f6f6f4;padding:8px 9.33px}.ix-d-card .top{display:flex;justify-content:space-between;gap:6px;font-size:10px;color:#555}.ix-d-card .top b{font-size:9.33px;color:#2456b5;text-transform:uppercase;letter-spacing:.06em}.ix-d-card .nm{font-weight:700;font-size:12px;margin:4px 0 5.33px}.ix-d-card .ch{display:flex;flex-wrap:wrap;gap:4px}.ix-d-card .ix-d-chip{font-size:9.33px}.ix-d-sos{border:1.33px solid #f1d77a;background:#fff9e6;padding:10.67px 13.33px;margin-top:16px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ix-d-sh{color:#8a4b00;font-size:11.33px;margin-bottom:8px}.ix-d-sh b{font-size:16.67px}.ix-d-sc{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.ix-d-sc table{width:100%;border-collapse:collapse;font-size:11.33px}.ix-d-sc td{padding:5.33px 0;border-bottom:.67px solid #efd99a;text-align:left}.ix-d-sc td:last-child{text-align:right;color:#7a4a00}.ix-d-step,.ix-d-g th,.ix-d-card{-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-ex-t th,.pd-ex-t td{padding:4px 6px}.pd-ex-t th:nth-child(2),.pd-ex-t td:nth-child(2){text-align:right;white-space:nowrap}.pd-ex-t th:nth-child(3),.pd-ex-t td:nth-child(3){text-align:left}
     .pm-opt.is-cur{background:var(--pm-soft2,#eeeeec);border-width:2px;border-left-width:6px}.pm-legend{font-size:11px;color:#333;margin:-6px 0 12px}.pm-legend .pm-cur{margin:0 4px 0 0}
@@ -7670,7 +7673,7 @@
     return `<div class="pm-scheme" style="${schemeStyle(dayScheme(dt))}"><div class="pm-head"><div>${head ? `<div class="pm-eyebrow">${esc(head.eyebrow)}</div><h2 class="pd-h">${esc(head.title)}</h2>` : `<div class="pm-eyebrow">Minuta · ${esc(dt.name)}</div><h1>${esc(a.q.nombre || '')}</h1>`}</div>
       ${mac ? `<div class="pm-targets">${tgtTxt(t, true)}<br>Menú (opciones ★): ${fmt(tot.kcal)} kcal · P ${fmt(tot.p)} · C ${fmt(tot.c)} · G ${fmt(tot.g)}</div>` : ''}</div>
       ${PGX() ? menuHowHtml(a, pmeals) : anyCurOpt(a, pmeals) ? `<div class="pm-legend"><span class="pm-cur">${CUR_LABEL}</span> ${CUR_NOTE}</div>` : ''}
-      ${meals}${dt.notes ? `<div class="pm-notes pm-day"><b>Notas generales:</b><br>${esc(dt.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
+      ${meals}${aguaBox(dt, null, 523)}${dt.notes ? `<div class="pm-notes pm-day"><b>Notas generales:</b><br>${esc(dt.notes).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
   }
   // Minuta del tipo de día activo (botón del portal del cliente): también se descarga en PDF.
   async function printMenu() {
@@ -7913,6 +7916,88 @@
     const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
   }
+  // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
+  // Suma el agua de cada comida (la opción de la alimentación actual, como la Lista de compras; si no hay, la ★). En Población
+  // general, todo el grupo HD; en los atletas, el alimento «Agua». No tiene kcal: es la hidratación del día.
+  // dt.aguaMeta (litros) y dt.aguaMsg (cómo completarla): campos opcionales del tipo de día, sin migración.
+  const AGUA_MSG = 'con tu botella de agua, agua con gas o infusiones sin azúcar.', AGUA_BL = '#2f6bd8';
+  const aguaMl = (f) => { // ml de 1 porción (0 = no es agua)
+    const nm = String((f && f.name) || '').trim(), w = /^agua(?![\p{L}])/iu.test(nm); if (!f || !(f.grp ? pgCode(f.grp) === 'HD' : w && !(num(f.kcal) > 0))) return 0;
+    const t = String(f.porcion || ''), m = /([\d.,]+)\s*(ml|cc)\b/i.exec(t); return num(f.gpp) || (m ? num(m[1]) : /vaso|taza/i.test(t) ? 200 : 0);
+  };
+  const aguaDe = (o) => optLines(o).reduce((t, l) => { const f = foodById(l.foodId); return t + aguaMl(f) * (num(l.porciones) || 0); }, 0);
+  function aguaDia(dt) {
+    const it = [], dif = []; let otros = false;
+    minutaMeals(dt).forEach(({ m, opts }) => { const c = curOptOf(m), o = opts.includes(c) ? c : opts.includes(m.options[m.sel]) ? m.options[m.sel] : opts[0], v = aguaDe(o), name = String(m.name || '').trim() || `Comida ${dt.meals.indexOf(m) + 1}`;
+      if (opts.some((x) => Math.abs(aguaDe(x) - v) > 1)) dif.push(name);
+      if (v > 0) { it.push({ name, ml: v }); if (optLines(o).some((l) => { const f = foodById(l.foodId); return aguaMl(f) && !/^agua/i.test(f.name); })) otros = true; } });
+    let meta = num(dt.aguaMeta); if (!(meta > 0)) meta = null; else if (meta > 30) meta /= 1000; // si se anotó en ml
+    return { it, dif, otros, ml: it.reduce((t, x) => t + x.ml, 0), meta: meta && Math.round(meta * 1000) };
+  }
+  const aguaL = (ml) => { const v = Math.round(ml / 50) / 20; return `${fmt(v, Math.abs(v * 10 - Math.round(v * 10)) > 0.01 ? 2 : v % 1 ? 1 : 0)} ${v === 1 ? 'litro' : 'litros'}`; };
+  const aguaVasos = (d) => { const n = Math.round(d.ml / 20) / 10; return `${fmt(n, n % 1 ? 1 : 0)} ${n === 1 ? (d.otros ? 'vaso o taza' : 'vaso') : d.otros ? 'vasos o tazas' : 'vasos'} de 200 ml`; };
+  // Lo que se dice a la persona: [en negrita, lo demás]
+  function aguaTxt(dt, d) {
+    let msg = String(dt.aguaMsg || '').trim() || AGUA_MSG; if (!/[.!?…]$/.test(msg)) msg += '.';
+    const f = d.meta ? d.meta - d.ml : 0, one = aguaL(f) === '1 litro';
+    if (d.meta && !d.ml) return [`Toma ${aguaL(d.meta)} durante el día`, msg];
+    if (d.meta && f < 50) return ['Con tus comidas llegas a tu meta.', 'Si tienes sed, sigue tomando agua.'];
+    return d.meta ? [`Te ${one ? 'falta' : 'faltan'} ${f < 1000 && !one ? `${fmt(Math.round(f / 10) * 10)} ml` : aguaL(f)}.`, `${one ? 'Complétalo' : 'Complétalos'} durante el día ${msg}`] : ['Y durante el día, sigue tomando agua.', `Completa tu hidratación ${msg}`];
+  }
+  // El recuadro: un solo dibujo (medidas en pt) para la vista previa, el HTML y el PDF. En la hoja vertical (HTML), el mensaje va abajo.
+  function aguaSvg(dt, W = PDF_LAND_W) {
+    const d = aguaDia(dt); if (!d.ml && !d.meta) return null;
+    const out = [], low = W < 600, TAG = 78, BL = AGUA_BL, IN = '#2456b5', GR = '#4b5563', P = 11, drop = 'c3.6 4.3 6.3 7.700 6.300 11.200a6.300 6.300 0 0 1-12.600 0c0-3.500 2.700-6.900 6.300-11.200z';
+    const t = (x, y, v, fs, o = {}) => out.push(pfT(x, y, v, fs, Object.assign({ b: false }, o)));
+    const parts = aguaTxt(dt, d), wrap2 = (max) => { // negrita + texto corrido, cada trozo en su lugar
+      const L = [[]]; let x = 0; parts.forEach((v, k) => v.split(/\s+/).forEach((w) => { const ww = rbW(w, 9, !k), sp = x ? rbW(' ', 9) : 0; if (x && x + sp + ww > max) { L.push([]); x = 0; } const at = x ? x + sp : 0, c = L[L.length - 1], z = c[c.length - 1]; if (z && z.b === !k) z.v += ` ${w}`; else c.push({ x: at, v: w, b: !k }); x = at + ww; })); return L; };
+    // Izquierda: los vasos de cada comida y la suma
+    const cap = d.ml ? [`${aguaVasos(d)},`, 'con tus comidas'] : ['tu meta de agua', 'del día'], big = aguaL(d.ml || d.meta), totW = Math.max(rbW(big, 16, true), ...cap.map((c) => rbW(c, 7.5))) + 3;
+    const fit = (msgW, nr) => { const av = W - TAG - 2 * P - totW - (low ? 0 : msgW + 2 * P), n = d.it.length, per = Math.ceil(n / nr), sep = 15; if (!n || nr > n) return null;
+      for (const fs of [7.5, 7]) { const max = Math.min(88, av / per - sep); if (!d.it.every((x) => x.name.split(/\s+/).every((w) => rbW(w, fs) <= max))) continue;
+        const c = d.it.map((x) => { const n = Math.ceil(x.ml / 200 - 0.05), num = n > 3 ? `× ${fmt(x.ml / 200, x.ml % 200 ? 1 : 0)}` : '', gw = num ? 12.5 + rbW(num, 8, true) : n * 12 - 2.5, ls = rbWrap(x.name, fs, max); return { ml: x.ml, n, num, gw, ls, w: Math.max(gw, ...ls.map((l) => rbW(l, fs))) }; });
+        // columnas del mismo ancho en las dos filas
+        const cw = Array.from({ length: per }, (_, k) => Math.max(...c.filter((_, i) => i % per === k).map((x) => x.w))), tot = cw.reduce((q, x) => q + x + sep, 0);
+        if (c.every((x) => x.ls.length < 4) && tot <= av + 0.5) return { fs, c, sep, per, cw, tot, nr, hs: Array.from({ length: nr }, (_, k) => 15 + 8.6 * Math.max(...c.slice(k * per, k * per + per).map((x) => x.ls.length))) }; } return null; };
+    const F = fit(250, 1) || fit(205, 1) || fit(250, 2) || fit(205, 2) || fit(160, 3), midW = P + (F ? F.tot : d.ml ? 16 : 0) + totW + P, mx0 = low ? TAG : TAG + midW, mw = W - mx0 - 2 * P, L = wrap2(mw);
+    const lh = 8.6, RG = 5, cellH = F ? F.hs.reduce((q, x) => q + x, 0) + RG * (F.nr - 1) : 12, bar = d.meta && d.ml, msgH = L.length * 11.4 + (bar ? 20 : 0), H1 = Math.max(45, cellH + 12, low ? 0 : msgH + 13), H = low ? H1 + msgH + 13 : H1;
+    out.push(`<rect x="0.75" y="0.75" width="${W - 1.5}" height="${(H - 1.5).toFixed(2)}" rx="6" fill="#eef4fe"/>`, `<path d="M${TAG},0.75 H6.750 a6,6 0 0 0 -6,6 V${(H - 6.75).toFixed(2)} a6,6 0 0 0 6,6 H${TAG} Z" fill="${BL}"/>`);
+    out.push(`<path transform="translate(${TAG / 2 - 7.8},${(H / 2 - 16).toFixed(2)}) scale(0.65)" d="M12 2.600${drop}" fill="#ffffff"/>`); t(TAG / 2, H / 2 + 11.5, 'Agua del día', 9.5, { b: true, c: '#ffffff', a: 'middle' });
+    const glass = (x, y, f = 1) => { const h = 8.6 * Math.max(0.12, Math.min(1, f)), y1 = y + 11.2, top = y1 - h, k = (yy) => 1.15 * (yy - y) / 12; // más angosto abajo
+      out.push(`<path d="M${(x + 0.9 + k(top)).toFixed(2)},${top.toFixed(2)} H${(x + 8.6 - k(top)).toFixed(2)} L${(x + 7.5).toFixed(2)},${y1.toFixed(2)} H${(x + 2).toFixed(2)} Z" fill="#7fb0ee"/>`, `<path d="M${x + 0.5},${y.toFixed(2)} H${x + 9} L${x + 7.85},${(y + 11.7).toFixed(2)} H${x + 1.65} Z" fill="none" stroke="${BL}" stroke-width="0.9" stroke-linejoin="round"/>`); };
+    let x = TAG + P; const sym = (v, cx, cy) => t(cx, cy + 4, v, 12, { b: true, c: BL, a: 'middle' });
+    if (F) { let y = (H1 - cellH) / 2, i = 0;
+      F.hs.forEach((rh, ri) => { let cx = x;
+        F.c.slice(ri * F.per, ri * F.per + F.per).forEach((c, k) => { const w = F.cw[k]; let gx = cx + (w - c.gw) / 2;
+          if (c.num) { glass(gx, y); t(gx + 12.5, y + 9, c.num, 8, { b: true, c: IN }); } else for (let g = 0; g < c.n; g++, gx += 12) glass(gx, y, c.ml / 200 - g);
+          c.ls.forEach((l, q) => t(cx + w / 2, y + 15 + (q + 0.78) * lh, l, F.fs, { a: 'middle', c: GR })); cx += w;
+          if (++i < F.c.length) sym('+', cx + F.sep / 2, F.nr > 1 ? y + rh / 2 : H1 / 2); cx += F.sep; });
+        y += rh + RG; });
+      x += F.tot; sym('=', x - F.sep / 2, H1 / 2); }
+    else if (d.ml) { glass(x, H1 / 2 - 6); x += 16; }
+    t(x + 2, H1 / 2 - 3.5, big, 16, { b: true, c: IN }); cap.forEach((c, i) => t(x + 2, H1 / 2 + 6.5 + i * 8.8, c, 7.5, { c: GR }));
+    // Derecha (o abajo): la meta, su barra y cómo completarla
+    out.push(low ? `<line x1="${TAG}" y1="${H1.toFixed(2)}" x2="${W - 1}" y2="${H1.toFixed(2)}" stroke="#c5d8f8" stroke-width="0.8"/>` : `<line x1="${mx0.toFixed(2)}" y1="1" x2="${mx0.toFixed(2)}" y2="${(H - 1).toFixed(2)}" stroke="#c5d8f8" stroke-width="0.8"/>`);
+    let y = low ? H1 + 6.5 : (H - msgH) / 2; const X = mx0 + P;
+    if (bar) { const l = 'Tu meta: '; t(X, y + 8.2, l.trim(), 9, { c: '#15171b' }); t(X + rbW(l, 9), y + 8.2, `${aguaL(d.meta)} al día`, 9, { b: true, c: '#15171b' });
+      out.push(`<rect x="${X.toFixed(2)}" y="${(y + 12).toFixed(2)}" width="${mw.toFixed(2)}" height="4.6" rx="2.3" fill="#cfdffa"/>`, `<rect x="${X.toFixed(2)}" y="${(y + 12).toFixed(2)}" width="${(mw * Math.min(1, d.ml / d.meta)).toFixed(2)}" height="4.6" rx="2.3" fill="${BL}"/>`); y += 20; }
+    L.forEach((l, i) => l.forEach((z) => t(X + z.x, y + 8.8 + i * 11.4, z.v, 9, { b: z.b, c: '#15171b' })));
+    out.push(`<rect x="0.75" y="0.75" width="${W - 1.5}" height="${(H - 1.5).toFixed(2)}" rx="6" fill="none" stroke="${BL}" stroke-width="1.5"/>`);
+    return { h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H.toFixed(2)}" viewBox="0 0 ${W} ${H.toFixed(2)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(`Agua del día: ${d.ml ? `${aguaL(d.ml)} con tus comidas. ` : ''}${d.meta ? `Meta: ${aguaL(d.meta)}. ` : ''}${parts.join(' ')}`)}">${out.join('')}</svg>` };
+  }
+  const aguaBox = (dt, ed = null, W) => { const x = aguaSvg(dt, W); return x ? noteSpot(ed, ed ? `${ed.base}.aguaMsg` : '', 'Mensaje para completar el agua', `Menú diario › ${dt.name} › Agua del día`, x.svg, 'agua-box') : ''; };
+  // Recuadro del Menú diario (al final de cada tipo de día): la suma, la meta y el mensaje.
+  function aguaCard(dt, di) {
+    const d = aguaDia(dt), f = d.meta ? d.meta - d.ml : 0;
+    return `<section class="card mt16 agua-card">
+      <div class="card-head">${chIc('drop')}<h3>Agua del día</h3><span class="sub">Se suma sola con el agua de cada comida y se imprime al final de la minuta</span></div>
+      <div class="card-body"><div class="agua-g"><div class="agua-sum"><span class="label">Con las comidas</span><b>${d.ml ? aguaL(d.ml) : '—'}</b><span class="small muted">${d.ml ? `${aguaVasos(d)} en ${d.it.length} ${d.it.length === 1 ? 'comida' : 'comidas'}` : 'Agrega el alimento «Agua» a las comidas para sumarla.'}</span></div>
+        ${F('Meta del día (litros)', I(`dayTypes.${di}.aguaMeta`, { num: true, live: true, ph: 'Ej.: 3' }), d.meta ? (f >= 50 ? `Faltan ${aguaL(f)} para completar ${aguaL(d.meta)}.` : 'Con las comidas llega a la meta.') : 'Opcional. Con ella, el recuadro dice cuánto falta.')}
+        ${F('Mensaje para completar', I(`dayTypes.${di}.aguaMsg`, { ph: AGUA_MSG }), `Se imprime después de «${d.meta && d.ml ? 'Complétalos durante el día' : d.meta ? `Toma ${aguaL(d.meta)} durante el día` : 'Completa tu hidratación'}…». Vacío = el mensaje en gris.`)}</div>
+        ${d.dif.length ? `<div class="callout small mt12">En ${esc(d.dif.join(', '))}, las opciones llevan distinta cantidad de agua. Se cuenta la de la opción «actual» (o la ★ si no hay).</div>` : ''}</div>
+    </section>`;
+  }
+
   // Minuta horizontal en HTML para la vista previa: misma estructura que el PDF (fila por comida, columna por opción).
   // Nota que se imprime, editable en la vista previa de «Descargar planificación» (modo «Editar notas», T.docNotes).
   // ed: true en ese modo. path: dato donde se guarda (el mismo del Menú diario o la Distribución). Sin texto, en modo
@@ -7939,11 +8024,11 @@
           ${mac ? `<div class="mg-tot">${pr.steps ? 'Referencia: ' : ''}${fmt(ot.kcal)} kcal · P ${fmt(ot.p, 1)} g · C ${fmt(ot.c, 1)} g · G ${fmt(ot.g, 1)} g</div>` : ''}
           ${noteSpot(ed, ed ? `${ed.base}.meals.${dt.meals.indexOf(m)}.options.${m.options.indexOf(o)}.notes` : '', 'Notas de la opción', `Menú diario › ${String(m.name || '').trim() || `Comida ${i + 1}`} › Opción ${m.options.indexOf(o) + 1}`, o.notes ? `<b>Notas:</b> ${esc(o.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes')}</div>`;
       }).join('');
-      return `<div class="mg-row"><div class="mg-meal"><b>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}</b>${m.time ? `<span>${esc(m.time)}</span>` : ''}</div>
+      return `<div class="mg-row${i === pm.length - 1 ? ' mg-last' : ''}"><div class="mg-meal"><b>${esc(String(m.name || '').trim() || `Comida ${i + 1}`)}</b>${m.time ? `<span>${esc(m.time)}</span>` : ''}</div>
         <div class="mg-opts" style="grid-template-columns:${opts.map((o) => `minmax(0,${optW(isSteps(o))}fr)`).join(' ')}">${cells}</div></div>`;
     }).join('');
     const most = (f) => Math.max(0, ...pm.map(({ m }) => String(f(m) || '').trim().length));
-    return `<div class="mg-grid" style="${PGX() ? '--mw:69.33px;' : ''}--mc:${most((m) => m.name)};--mt:${most((m) => m.time)}">${rows}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
+    return `<div class="mg-grid" style="${PGX() ? '--mw:69.33px;' : ''}--mc:${most((m) => m.name)};--mt:${most((m) => m.time)}">${rows}${aguaBox(dt, ed)}</div>` + noteSpot(ed, ed ? `${ed.base}.notes` : '', 'Notas generales del día', `Menú diario › ${dt.name} › Notas generales del día`, dt.notes ? `<b>Notas generales:</b> ${esc(dt.notes).replace(/\n/g, '<br>')}` : '', 'mg-notes mg-day');
   }
   // Hojas A4 a 96 ppp con los márgenes del PDF (40 pt arriba, 46 pt abajo, 36 pt a los lados): vertical 794 × 1123 px y
   // horizontal 1123 × 794 px. Todas se ven a la misma escala (--ps): la que hace caber una hoja horizontal en el ancho
@@ -7973,9 +8058,9 @@
   // Lo que no cabe en una hoja pasa a otra igual, con los criterios del PDF: un título no queda solo al pie (PG_KEEP), una fila
   // de tabla no se parte y la tabla repite su encabezado, una etapa de la Planificación o un mes del calendario no se parten si
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
-  const PG_KEEP = '.pd-sec-title,.pm-head,.mg-how,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
+  const PG_KEEP = '.mg-last,.pd-sec-title,.pm-head,.mg-how,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
   const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec,.pf';
-  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-own,.ix-d-irow,.ix-d-sos';
+  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.agua-box,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-own,.ix-d-irow,.ix-d-sos';
   let pgTol = 1; // 1 px de la hoja, en la escala de la pantalla
   // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
   function pgRect(el) {
@@ -8275,7 +8360,11 @@
     // Para medir (mk), cada fila va sola en su hoja, con una marca al comienzo y otra al final, y sin dontBreakRows (en una fila
     // que no se parte, pdfmake guarda posiciones relativas a la fila). El alto de una fila no depende de dónde quede.
     if (mk) return rows.flatMap((r, i) => [tbl([r], i ? { pageBreak: 'before' } : {}), mark(`mgm-e${i}`)]);
-    const out = [tbl(rows)];
+    const ag = aguaSvg(dt), out = [];
+    if (ag) { // agua del día: en la misma hoja que la última comida; al elegir la letra (sin hs) se deja una holgura
+      const n = { svg: ag.svg, width: PDF_LAND_W, margin: [0, 0, 0, hs ? 0 : 3] }, last = rows.length - 1;
+      if (hs && hs[last] + ag.h < 480) { if (last) out.push(tbl(rows.slice(0, last))); out.push({ unbreakable: true, stack: [tbl(rows.slice(last)), n] }); } else out.push(tbl(rows), n);
+    } else out.push(tbl(rows));
     if (dt.notes) out.push({ text: [{ text: 'Notas generales: ', bold: true }, str(dt.notes)], fontSize: fs, color: '#333', margin: [0, 4, 0, 0] });
     return out;
   }
@@ -9684,9 +9773,9 @@
     editNote(el) {
       const path = el.dataset.p, label = el.dataset.l || 'Nota', where = el.dataset.w || ''; if (!path) return;
       const k = path.startsWith('distNotes.') ? path.slice(10) : null, cur = getP(path);
-      const val = cur != null ? String(cur) : k ? String(DIST_NOTES[k] || '') : '';
+      const val = cur != null ? String(cur) : k ? String(DIST_NOTES[k] || '') : /\.aguaMsg$/.test(path) ? AGUA_MSG : '';
       const obj = path.match(/^tracking\.config\.stages\.(\d+)\.objetivos\.(\d+)$/);
-      promptModal(`Editar · ${esc(label)}`, `<div class="muted small" style="margin-bottom:8px">Se guarda en <b>${esc(where)}</b>: el cambio también se ve ahí.${k ? ' Si la dejas vacía, este recuadro no se imprime.' : obj ? ' Si lo dejas vacío, el objetivo se quita de la etapa.' : ' Si la dejas vacía, no se imprime.'}</div>
+      promptModal(`Editar · ${esc(label)}`, `<div class="muted small" style="margin-bottom:8px">Se guarda en <b>${esc(where)}</b>: el cambio también se ve ahí.${k ? ' Si la dejas vacía, este recuadro no se imprime.' : obj ? ' Si lo dejas vacío, el objetivo se quita de la etapa.' : /\.aguaMsg$/.test(path) ? ' Si lo dejas vacío, va el mensaje de siempre.' : ' Si la dejas vacía, no se imprime.'}</div>
         <textarea class="textarea" id="m-note" rows="8" style="width:100%">${esc(val)}</textarea>`, () => {
         const v = $('#m-note').value.replace(/\s+$/, '');
         if (obj && !v.trim()) { // objetivo vacío: se quita de la lista (si es el único, queda en blanco como al crear la etapa)
@@ -10105,9 +10194,9 @@
     if (from >= seed.length) return;
     const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
     for (let i = from; i < seed.length; i++) {
-      const [name, porcion, gpp, kcal, p, c, g] = seed[i], id = 's' + i;
+      const [name, porcion, gpp, kcal, p, c, g, uni] = seed[i], id = 's' + i;
       if (s.foods.some((f) => f.id === id || key(f.name) === key(name))) continue;
-      s.foods.push({ id, name, porcion, gpp, kcal, p, c, g });
+      s.foods.push({ id, name, porcion, gpp, kcal, p, c, g, ...(uni ? { uni } : {}) });
     }
     s.foodsSeedN = seed.length;
   }

@@ -156,7 +156,9 @@ window.SEED_FOODS = [
   // (Zuko Go! Light), descrita como libre de calorías: revisar con la etiqueta.
   ["Naranja", "1 unidad regular", 120, 56.4, 1.1, 14.1, 0.1],
   ["Mandarinas", "2 unidades chicas", 180, 95.4, 1.5, 24, 0.6],
-  ["Go light", "1 vaso (preparado)", 200, 0, 0, 0, 0]
+  ["Go light", "1 vaso (preparado)", 200, 0, 0, 0, 0],
+  // Hidratación (pedido del usuario): se suma en «Agua del día» de la minuta. El último dato es la unidad de la porción (ml).
+  ["Agua", "1 vaso", 200, 0, 0, 0, 0, "ml"]
 ];
 
 // Tablas de intercambio de porciones (Plan › Menú diario › Intercambio de porciones). Referencia rápida, no cálculo exacto:
