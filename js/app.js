@@ -4490,8 +4490,10 @@
       const ls = optLines(o).filter(lineHas); if (!ls.length) { empty.push(`${g.name} (${dt.name})`); return; }
       ls.forEach((l) => {
         const x = lineCalc(l), key = shopKey(l, x.f); if (!key) return;
-        let it = items.get(key);
-        if (!it) { it = { key, name: x.f ? x.f.name : String(l.foodName).trim(), f: x.f, groups: [], grams: 0, por: 0, noQty: false, by: new Map() }; items.set(key, it); g.items.push(it); }
+        const rw = x.f && !shopUnit(x.f) ? shopRaw(x.f) : null, mk = rw ? `crudo ${normName(rw.name)}` : key; // dos arroces cocidos de la base son la misma compra
+        let it = items.get(mk);
+        if (!it) { it = { key, keys: [], name: x.f ? x.f.name : String(l.foodName).trim(), f: x.f, groups: [], grams: 0, por: 0, noQty: false, by: new Map() }; items.set(mk, it); g.items.push(it); }
+        if (!it.keys.includes(key)) it.keys.push(key);
         if (!it.groups.includes(g)) it.groups.push(g);
         const por = num(l.porciones) ?? 0; if (!por) it.noQty = true;
         it.grams += (x.gramos || 0) * n; it.por += por * n;
@@ -4500,20 +4502,81 @@
     })));
     const c = (k) => { const v = a.compras && a.compras[k]; return v || {}; };
     // Quitados de la lista por el coach (a.compras[clave].fuera): siguen en el Menú diario, pero no se compran ni se imprimen.
-    const out = (it) => c(it.key).fuera === true, all = [...items.values()], list = all.filter((it) => !out(it)), removed = all.filter(out);
+    const has = (k) => ['marca', 'formato', 'lugar'].some((f) => String(c(k)[f] || '').trim()), all = [...items.values()];
+    all.forEach((it) => { it.key = it.keys.find(has) || it.keys[0]; }); // juntos, se usa la marca del que la tenga
+    const out = (it) => it.keys.every((k) => c(k).fuera === true), list = all.filter((it) => !out(it)), removed = all.filter(out);
     groups.forEach((g) => { g.items = g.items.filter((it) => !out(it)); });
     const full = (it) => { const v = c(it.key); return ['marca', 'formato', 'lugar'].every((f) => String(v[f] || '').trim()); };
     return { wp, cnt, dts, groups: groups.filter((g) => g.items.length), list, removed, missing, empty, full, c };
   }
-  // Total semanal: gramos (y kg) si el alimento tiene gramos por porción en la base; si no, porciones; sin alimento de la
-  // base, sin dato.
-  function shopQty(it, raw = false) {
-    if (it.f && it.f.gpp) return { main: it.grams ? `${fmt(Math.round(it.grams))} ${gU(it.f)}` : '—', sub: it.grams >= 1000 ? `≈ ${fmt(it.grams / 1000, 1)} ${gU(it.f) === 'ml' ? 'L' : 'kg'}` : '' };
-    if (it.f) return { main: it.por ? `${fmt(it.por, it.por % 1 ? 1 : 0)} × ${(raw ? String : esc)(it.f.porcion || 'porción')}` : '—', sub: '' };
-    return { main: '—', sub: 'No está en la base de alimentos' };
+  // Total semanal, como se compra (pedido del usuario; texto sin HTML: quien lo dibuja lo escapa):
+  // · Por unidad: el huevo (también las claras), lo que en la base va por unidad sin gramos (barritas, tortillas…) y lo envasado
+  //   (yogur, latas, botellas): «5 unidades» y debajo «semanales · 5 × 1 unidad». Una fracción se compra entera (2,5 → 3).
+  // · En crudo: arroz, fideos, papa, legumbres, carnes… que en el menú van cocidos (shopRaw): los gramos en crudo y, bajo el
+  //   producto, cuánto es ya cocido.
+  // · Lo demás, en gramos o ml (y ≈ kg o L); con las unidades aproximadas si cada una pesa 40 g o más (frutas, verduras, pan).
+  const SHOP_CNT = /^(unidad|huevo|clara|barra|barrita|lata|sachet|paquete|envase|botella|cajita|hamburguesa|galleton)(e?s)?\b/;
+  const SHOP_PACK = /yogh?ur|leche|milo|notshake|notmilk|barr(a|ita)|twenty|snack|compota|hamb|alfajor|galleton|tortilla|rapidita|fajita|\bpita\b|vienesa|salchicha|jalea|flan|postre/;
+  const EGG_G = 50, WHITE_G = 40; // huevo y clara, en g (los de la biblioteca de Población general: 1 huevo = 50 g, 3 claras = 120 g)
+  // Rendimiento al cocinar: [nombre (sin mayúsculas ni tildes), crudo por 1 g cocido, ¿también sin decir «cocido»?]. Arroz × 2,8,
+  // integral × 3, fideos × 2,5, cuscús × 3,2, quinoa × 3, legumbres × 2,8 (140 g cocidas = 50 g crudas, en el material del coach);
+  // la papa cuenta la cáscara; carnes y pescados pierden agua (50 g crudos ≈ 40 g cocidos). Valores aproximados.
+  const SHOP_RAW = [[/^arroz integral/, 1 / 3, 1], [/^arroz/, 1 / 2.8, 1], [/^(fideo|tallarin|spaghetti|espagueti|macarron|corbat|pasta(?! de (tomate|mani)))/, 1 / 2.5, 1], [/^cus ?cus/, 1 / 3.2, 1], [/^quinoa/, 1 / 3, 1], [/^mote/, 1 / 2.5, 1],
+    [/^poroto(s)? verde/, 1.1], [/^(lenteja|poroto|garbanzo|haba|arveja)/, 1 / 2.8], [/^(papa|camote)/, 1.15], [/^(espinaca|acelga)/, 1.6], [/^champi/, 1.5], [/^betarraga/, 1.2], [/^zanahoria/, 1.15], [/^choclo/, 1],
+    [/^(zapallo|berenjena|brocoli|coliflor|esparrago|repollito|alcachofa)/, 1.1],
+    [/pollo|pavo|vacuno|carne|asiento|posta|filete|churrasco|cerdo|cordero|merluza|reineta|corvina|congrio|salmon|jurel|pescado|higado|lengua|rinon|sesos|contre|corazon/, 1.25]];
+  // { k: crudo por 1 g cocido, name: nombre sin «cocido» } o null si se compra tal como va en el menú.
+  function shopRaw(f) {
+    if (!f || !f.gpp || gU(f) === 'ml') return null;
+    const n = normName(f.name); if (/crud|jamon|enlatad|\blata\b|envase|precocid/.test(n)) return null;
+    if (/^pure de papa/.test(n)) return { k: 0.9, name: 'Papa (para el puré)' };
+    const ck = /cocid|hervid/.test(n), w = SHOP_RAW.find(([re]) => re.test(n)); if (!w) return null;
+    if (!ck && !(w[2] && num(f.kcal) > 0 && f.kcal / f.gpp < 2 && !/\bcon\b/.test(n))) return null; // seco: más de 3 kcal por g
+    const name = String(f.name).replace(/\s*\(\s*(todo\s+)?(cocid|hervid)[oa]s?\s*\)(\s*\d+$)?/gi, '').replace(/\s*\b(cocid|hervid)[oa]s?\b/gi, '').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').replace(/\s{2,}/g, ' ').trim();
+    return { k: w[1], name: name || f.name };
   }
-  const shopBy = (it) => [...it.by.values()].map((b) => { const v = it.f && it.f.gpp ? `${fmt(Math.round(b.grams))} ${gU(it.f)}` : `${fmt(b.por, b.por % 1 ? 1 : 0)} porc.`;
+  // Unidades de 1 porción: { q: cuántas, w: palabra } («1/2 barra» → 0,5 barra) o null.
+  function shopUnit(f) {
+    const n = normName(f.name), med = String(f.porcion || '').trim(), a = med ? qtyAt(med, 0) : null, w = a ? normName(med.slice(a.end)).replace(/^de /, '') : '', m = SHOP_CNT.exec(w);
+    if (/^claras?\b/.test(n)) return m && m[1] === 'clara' ? { q: a.v, w: 'clara' } : f.gpp ? { q: f.gpp / WHITE_G, w: 'clara', g: true } : m ? { q: a.v, w: 'clara' } : null;
+    if (/^huevos?\b/.test(n) && !/codorniz/.test(n)) return m ? { q: a.v, w: 'unidad' } : f.gpp ? { q: f.gpp / EGG_G, w: 'unidad', g: true } : null;
+    if (!m || /fosforo/.test(w)) return null;
+    return !f.gpp || m[1] !== 'unidad' || SHOP_PACK.test(n) ? { q: a.v, w: m[1] === 'galleton' ? 'galletón' : m[1] } : null;
+  }
+  const shopFr = (v) => { const d = v * 5; return Math.abs(d - Math.round(d)) < 1e-6 && Math.round(d) % 5 ? fmt(v, 1) : fmtQ(v); }; // quintos en decimales (botellas): «2,8», no «2 ¾»
+  const shopPl = (v, w) => `${shopFr(v)} ${v >= 2 ? ({ unidad: 'unidades', 'galletón': 'galletones' })[w] || `${w}s` : w}`;
+  const shopN = (v) => fmt(v, v % 1 ? (Math.abs(v * 10 - Math.round(v * 10)) < 1e-9 ? 1 : 2) : 0);
+  function shopQty(it) {
+    const f = it.f, R = { name: it.name, main: '—', sub: '', note: '', day: (b) => `${shopN(b.por)} porc.` };
+    if (!f) return Object.assign(R, { sub: 'No está en la base de alimentos' });
+    const kg = (g, u) => (g >= 1000 ? `≈ ${fmt(g / 1000, 1)} ${u === 'ml' ? 'L' : 'kg'}` : ''), un = shopUnit(f), raw = un ? null : shopRaw(f);
+    if (un) {
+      const q = un.q * it.por, buy = Math.ceil(q - 1e-6); R.day = (b) => shopPl(un.q * b.por, un.w); if (!it.por) return R;
+      R.main = shopPl(buy, un.w); R.sub = `semanales${un.g ? ` · ${fmt(Math.round(it.grams))} g` : it.por % 1 ? '' : ` · ${shopN(it.por)} × ${medScale(f.porcion, 1)}`}${buy - q > 1e-6 ? ` (se ${q > 1 ? 'usan' : 'usa'} ${shopFr(q)})` : ''}`;
+      if (buy === 1) R.sub = R.sub.replace('semanales', 'semanal');
+      if (un.w === 'clara') R.note = `De ${buy} ${buy === 1 ? 'huevo' : 'huevos'}, o ≈ ${fmt(Math.round(q * WHITE_G))} g si es envasada`;
+      return R;
+    }
+    if (raw) {
+      R.name = raw.name; R.raw = raw.k; R.day = (b) => `${fmt(Math.round(b.grams * raw.k))} g`; if (!it.grams) return R;
+      const g = Math.ceil(it.grams * raw.k / 10 - 1e-6) * 10; R.main = `${fmt(g)} g`; R.sub = `en crudo${g >= 1000 ? ` · ${kg(g)}` : ''}`; R.note = `En el menú: ${fmt(Math.round(it.grams))} g ya ${/^Papa \(para/.test(raw.name) ? 'preparados' : 'cocidos'}`;
+      return R;
+    }
+    if (f.gpp) {
+      const u = /^(leche|bebida|gatorade|powerade|go light|jugo)/.test(normName(f.name)) && !/polvo|condensad/.test(normName(f.name)) ? 'ml' : gU(f); R.day = (b) => `${fmt(Math.round(b.grams))} ${u}`; if (!it.grams) return R;
+      const med = String(f.porcion || '').trim(), a = med ? qtyAt(med, 0) : null, w = a ? normName(med.slice(a.end)).replace(/^de /, '') : '';
+      const cnt = a && a.v > 0 && (/^(rebanada|lamina)/.test(w) || (/^unidad/.test(w) && f.gpp / a.v >= 40)) ? `≈ ${medScale(med.replace(/\s*\(.*$/, ''), Math.max(1, Math.round(a.v * it.por)) / a.v)}` : '';
+      R.main = `${fmt(Math.round(it.grams))} ${u}`; R.sub = [kg(it.grams, u), cnt].filter(Boolean).join(' · '); return R;
+    }
+    if (!it.por) return R;
+    const med = String(f.porcion || '').trim(), ok = med && qtyAt(med, 0); R.day = (b) => (ok ? medScale(med, b.por) : `${shopN(b.por)} porc.`);
+    R.main = ok ? medScale(med, it.por) : `${shopN(it.por)} × ${med || 'porción'}`; if (ok) R.sub = `semanales · ${shopN(it.por)} × ${medScale(med, 1)}`;
+    return R;
+  }
+  const shopBy = (it, q) => [...it.by.values()].map((b) => { const v = esc(q.day(b));
     return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
+  const SHOP_NOTE = 'Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.';
+  const shopNote = (d) => SHOP_NOTE + (d.list.some((it) => shopQty(it).raw) ? ' «En crudo»: lo que en el menú va cocido (arroz, fideos, papa, carnes…) se compra crudo; el peso es aproximado.' : '');
   const shopWeekTxt = (d, raw = false) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${raw ? dt.name : esc(dt.name)}`).join(' y ');
   const SHOP_STORES = ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus', 'Feria'];
   // Hoja para imprimir: por tiempo de comida, con casilla, producto, marca, total semanal, formato y lugar (lo que falta
@@ -4524,13 +4587,13 @@
     const gRow = (icn, name, extra = '') => `<tr class="shop-g"><td colspan="6"><span class="shs-gi">${ic(icn, 13)}</span>${name}${extra}</td></tr>`;
     const rows = d && d.groups.length ? d.groups.map((g) => gRow(g.icon, esc(g.name), ` <span class="shs-gn">· ${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span>`)
       + g.items.map((it) => { const v = d.c(it.key), q = shopQty(it);
-        return `<tr><td><span class="shop-box"></span></td><td>${esc(it.name)}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${q.main}</b>${q.sub ? `<div class="shs-also">${q.sub}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
+        return `<tr><td><span class="shop-box"></span></td><td>${esc(q.name)}${q.note ? `<div class="shs-also">${esc(q.note)}</div>` : ''}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${esc(q.main)}</b>${q.sub ? `<div class="shs-also">${esc(q.sub)}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
       + gRow('plus', 'Otros') + blank(4, true) : blank(22);
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="shop-hi">${ic(icn, 11)}</span>${l}</th>`;
     return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">${inDoc ? 'Lista de compras' : 'Lista de compras · semanal'}</div><h2 class="pd-h">${inDoc ? 'Compra semanal' : esc(a.q.nombre || 'Atleta')}</h2></div>
       <div class="pm-targets">Semana del ________ al ________${d && d.dts.length ? `<br>Para 7 días: ${shopWeekTxt(d)}` : ''}</div></div>
       <table class="shop-t"><thead><tr><th></th><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'r')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead><tbody>${rows}</tbody></table>
-      ${d && d.groups.length ? '<div class="shop-note">Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.</div>' : ''}</div>`;
+      ${d && d.groups.length ? `<div class="shop-note">${shopNote(d)}</div>` : ''}</div>`;
   }
   function viewShop(a) {
     const d = shopData(a), printBtn = `<button class="btn sm primary" data-action="printShop">${ic('print', 14)} ${MODE === 'sync' ? 'Descargar para imprimir' : 'Imprimir'}</button>`;
@@ -4554,14 +4617,15 @@
     const fld = (it, f, icn, l, ph, list) => `<label class="shop-f"><span class="shop-li">${ic(icn, 13)}${l}</span>${I(`compras.${it.key}.${f}`, { cls: 'input shop-in', ph, attrs: `list="${list}" autocomplete="off" aria-label="${l} de ${esc(it.name)}"` })}</label>`;
     const row = (it) => { const q = shopQty(it), done = d.full(it);
       return `<tr class="shop-row${done ? ' is-full' : ''}" data-shop="${it.key}">
-        <td class="shop-prod"><div class="shop-pn"><span class="shop-ok" title="Completo: marca, formato y lugar" aria-hidden="true">${ic('check', 11)}</span><b>${esc(it.name)}</b></div>
+        <td class="shop-prod"><div class="shop-pn"><span class="shop-ok" title="Completo: marca, formato y lugar" aria-hidden="true">${ic('check', 11)}</span><b>${esc(q.name)}</b></div>
+          ${q.note ? `<div class="shop-also">${esc(q.note)}</div>` : ''}
           ${it.groups.length > 1 ? `<div class="shop-also">${ic('link', 11)} El total incluye ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}
           ${it.noQty ? '<div class="shop-also warn">Falta la cantidad (porciones) en alguna comida</div>' : ''}</td>
         <td>${fld(it, 'marca', 'tag', 'Marca', 'Marca', 'shop-marcas')}</td>
-        <td class="shop-qty"><span class="shop-li">${ic('scale', 13)}Total semanal</span><b>${q.main}</b>${q.sub ? `<small>${q.sub}</small>` : ''}<div class="shop-dd">${shopBy(it)}</div></td>
+        <td class="shop-qty"><span class="shop-li">${ic('scale', 13)}Total semanal</span><b>${esc(q.main)}</b>${q.sub ? `<small>${esc(q.sub)}</small>` : ''}<div class="shop-dd">${shopBy(it, q)}</div></td>
         <td>${fld(it, 'formato', 'box', 'Formato comercial', 'Ej.: bolsa de 1 kg × 2', 'shop-formatos')}</td>
         <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}</td>
-        <td class="shop-act"><button type="button" class="btn xs ghost icon danger" data-action="shopDel" data-k="${it.key}" title="Quitar de la lista (el Menú diario no cambia)" aria-label="Quitar ${esc(it.name)} de la lista">${ic('trash', 14)}</button></td></tr>`; };
+        <td class="shop-act"><button type="button" class="btn xs ghost icon danger" data-action="shopDel" data-k="${it.key}" data-ks="${it.keys.join(' ')}" title="Quitar de la lista (el Menú diario no cambia)" aria-label="Quitar ${esc(it.name)} de la lista">${ic('trash', 14)}</button></td></tr>`; };
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="th-ic">${ic(icn, 13)}</span>${l}</th>`;
     const groups = d.groups.map((g) => `<section class="shop-grp">
       <div class="shop-gh"><span class="shop-gi" aria-hidden="true">${ic(g.icon, 18)}</span><h4>${esc(g.name)}</h4><span class="small muted">${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span><span class="spacer"></span>
@@ -4574,13 +4638,13 @@
         <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="compras">${ic('eye', 14)} Ver en la vista previa</a>
         <span class="small muted">${on ? 'Va después de las minutas y la Fibra diaria, y antes del Intercambio de porciones, como en el Menú diario.' : 'Este atleta no la recibe en el documento.'}</span></div>`; })()}
       <div class="mt16">${days}</div>
-      <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
+      <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. El total va <b>como se compra</b>: por unidad (huevos, barritas, yogures, latas) y <b>en crudo</b> lo que en el menú va cocido (arroz, fideos, papa, legumbres, carnes). Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
       ${notes}
       ${d.groups.length ? `<div class="shop-groups mt16">${groups}</div>` : `<div class="callout small mt16">${d.removed.length ? 'Todos los productos se quitaron de la lista.' : 'Aún no hay alimentos en las opciones de alimentación actual del Menú diario.'}</div>`}
       ${d.removed.length ? `<section class="shop-out mt16" aria-label="Productos quitados de la lista">
         <div class="shop-out-h"><span class="shop-out-ic" aria-hidden="true">${ic('eyeOff', 15)}</span><b>Quitados de la lista</b><span class="small muted">${d.removed.length} · siguen en el Menú diario, pero no se compran ni se imprimen</span></div>
         <div class="shop-out-list">${d.removed.map((it) => `<div class="shop-out-i" data-shop-out="${it.key}"><span class="shop-out-n"><b>${esc(it.name)}</b><span class="small muted">${esc(it.groups[0].name)}</span></span>
-          <button type="button" class="btn xs ghost" data-action="shopRestore" data-k="${it.key}" aria-label="Volver a agregar ${esc(it.name)} a la lista">${ic('plus', 13)} Volver a agregar</button></div>`).join('')}</div></section>` : ''}
+          <button type="button" class="btn xs ghost" data-action="shopRestore" data-k="${it.key}" data-ks="${it.keys.join(' ')}" aria-label="Volver a agregar ${esc(it.name)} a la lista">${ic('plus', 13)} Volver a agregar</button></div>`).join('')}</div></section>` : ''}
       ${lists}
       ${T.shopPrev ? `<div class="shop-prev mt16"><div class="mn-paper">${shopSheet(a)}</div></div>` : ''}
     </div></section>`;
@@ -7581,7 +7645,7 @@
     .pd-cal-m td.on{font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}.pd-cal-m td i{font-style:normal;font-size:7.5px;font-weight:700;margin-left:2px}
     .shop-t{font-size:11.5px;table-layout:fixed;width:100%}.shop-t th,.shop-t td{text-align:left;border-bottom:1px solid #cfcfcb;padding:4px 7px;height:26px;vertical-align:middle;overflow-wrap:anywhere}
     .shop-t th{height:auto;padding:6px 7px;background:${DOC.fill};color:${DOC.th};font-weight:600;white-space:nowrap}.shop-t .r{text-align:right}
-    .shop-t th:nth-child(1),.shop-t td:nth-child(1){width:24px;padding-right:0}.shop-t th:nth-child(2){width:27%}.shop-t th:nth-child(3){width:17%}.shop-t th:nth-child(4){width:15%}.shop-t th:nth-child(5){width:20%}
+    .shop-t th:nth-child(1),.shop-t td:nth-child(1){width:24px;padding-right:0}.shop-t th:nth-child(2){width:27%}.shop-t th:nth-child(3){width:14%}.shop-t th:nth-child(4){width:20%}.shop-t th:nth-child(5){width:18%}
     .shop-hi{display:inline-block;vertical-align:-1px;margin-right:4px;color:${DOC.acc}}.shop-hi svg{display:block}
     .shop-g td{height:auto;padding:12px 7px 5px;border-bottom:1.5px solid ${DOC.acc};font-weight:700;font-size:12.5px;color:#111;break-after:avoid;page-break-after:avoid}
     .shs-gi{display:inline-block;vertical-align:-2px;margin-right:6px;color:${DOC.acc}}.shs-gi svg{display:block}.shs-gn{font-weight:400;color:#777;font-size:11px}
@@ -8508,7 +8572,7 @@
     // siguiente, se repite. «Otros» va entero (título y sus 4 filas), para que no pase una fila en blanco suelta.
     const sd = shopData(a), sIc = (n, sz = 9, col = DOC.acc) => ({ svg: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`, width: sz });
     const sBox = () => ({ svg: '<svg width="8" height="8" viewBox="0 0 8 8"><rect x="0.5" y="0.5" width="7" height="7" rx="1.3" fill="none" stroke="#8a8a86" stroke-width="0.9"/></svg>', width: 8, margin: [0, 1, 0, 0] }); // un nodo por celda: pdfmake guarda la posición en el nodo
-    const sW = [9, '*', 78, 62, 92, 64];
+    const sW = [9, '*', 68, 90, 84, 64];
     const sTh = (icn, t) => ({ columns: [sIc(icn, 8), { text: t, width: 'auto' }], columnGap: 3, style: 'th', fillColor: '#f3f3f3' });
     const sGroup = (icn, name, n) => [{ colSpan: 6, columns: [sIc(icn, 10), { text: [{ text: name, bold: true, fontSize: 10, color: '#111' }].concat(n != null ? [{ text: `  · ${n} ${n === 1 ? 'producto' : 'productos'}`, fontSize: 8, color: '#777' }] : []), width: '*' }], columnGap: 6, margin: [0, 7, 0, 1] }, {}, {}, {}, {}, {}];
     const sBlank = () => [sBox(), { text: ' ', margin: [0, 4, 0, 4] }, '', '', '', ''];
@@ -8516,13 +8580,13 @@
     const sTable = (body, keep) => ({ table: { headerRows: 1, keepWithHeaderRows: keep, dontBreakRows: true, widths: sW, body }, layout: sLay(true), fontSize: 8.5 });
     const sTables = [{ table: { widths: sW, body: [[{ text: '', style: 'th', fillColor: '#f3f3f3' }, th('Producto'), sTh('tag', 'Marca'), th('Total semanal', 'right'), sTh('box', 'Formato comercial'), sTh('store', 'Lugar')]] }, layout: Object.assign({}, lines, { hLineWidth: () => 0 }), fontSize: 8.5 }];
     if (sd && sd.groups.length) {
-      sd.groups.forEach((g) => sTables.push(sTable([sGroup(g.icon, str(g.name), g.items.length)].concat(g.items.map((it) => { const v = sd.c(it.key), q = shopQty(it, true);
-        return [sBox(), { stack: [{ text: str(it.name) }].concat(it.groups.length > 1 ? [{ text: `También en ${it.groups.slice(1).map((x) => str(x.name)).join(', ')}`, fontSize: 7, color: '#777' }] : []) },
+      sd.groups.forEach((g) => sTables.push(sTable([sGroup(g.icon, str(g.name), g.items.length)].concat(g.items.map((it) => { const v = sd.c(it.key), q = shopQty(it);
+        return [sBox(), { stack: [{ text: str(q.name) }].concat(q.note ? [{ text: q.note, fontSize: 7, color: '#777' }] : [], it.groups.length > 1 ? [{ text: `También en ${it.groups.slice(1).map((x) => str(x.name)).join(', ')}`, fontSize: 7, color: '#777' }] : []) },
           str(v.marca), { stack: [{ text: q.main, bold: true, noWrap: true }].concat(q.sub ? [{ text: q.sub, fontSize: 7, color: '#777' }] : []), alignment: 'right' }, str(v.formato), str(v.lugar)]; })), 1)));
       sTables.push(sTable([sGroup('plus', 'Otros', null)].concat([0, 1, 2, 3].map(sBlank)), 4));
     } else sTables.push({ table: { dontBreakRows: true, widths: sW, body: Array.from({ length: 22 }, sBlank) }, layout: sLay(false), fontSize: 8.5 });
     const compras = dayHead('Lista de compras', 'Compra semanal', `Semana del ________ al ________${sd && sd.dts.length ? `\nPara 7 días: ${shopWeekTxt(sd, true)}` : ''}`).concat(sTables)
-      .concat(sd && sd.groups.length ? [{ text: 'Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.', fontSize: 7.5, color: '#666', margin: [0, 8, 0, 0] }] : []);
+      .concat(sd && sd.groups.length ? [{ text: shopNote(sd), fontSize: 7.5, color: '#666', margin: [0, 8, 0, 0] }] : []);
 
     // 4 · Distribución de las comidas
     const dist = [];
@@ -9167,13 +9231,12 @@
       const a = A(), k = el.dataset.k, tr = el.closest('.shop-row'), name = (tr && tr.querySelector('.shop-pn b') && tr.querySelector('.shop-pn b').textContent) || 'El producto';
       const near = tr && (tr.nextElementSibling || tr.previousElementSibling), nk = near && near.dataset.shop;
       if (!isPlain(a.compras)) a.compras = {};
-      if (!isPlain(a.compras[k])) a.compras[k] = {};
-      a.compras[k].fuera = true; commit();
+      (el.dataset.ks || k).split(' ').forEach((x) => { if (!isPlain(a.compras[x])) a.compras[x] = {}; a.compras[x].fuera = true; }); commit();
       const f = nk && document.querySelector(`[data-action="shopDel"][data-k="${CSS.escape(nk)}"]`); if (f) f.focus({ preventScroll: true });
       toast(`«${name}» se quitó de la lista. El Menú diario no cambia; puedes volver a agregarlo abajo.`);
     },
     shopRestore(el) {
-      const a = A(), k = el.dataset.k, v = a.compras && a.compras[k]; if (v) delete v.fuera; commit();
+      const a = A(), k = el.dataset.k; (el.dataset.ks || k).split(' ').forEach((x) => { const v = a.compras && a.compras[x]; if (v) delete v.fuera; }); commit();
       const tr = document.querySelector(`.shop-row[data-shop="${CSS.escape(k)}"]`);
       if (tr) { tr.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); tr.classList.add('mv-flash'); const b = tr.querySelector('[data-action="shopDel"]'); if (b) b.focus({ preventScroll: true }); }
     },
