@@ -7796,7 +7796,7 @@
     const cooked = P.items.filter((x) => x.h === 'c'), wash = P.items.filter((x) => x.h === 'l'), nc = P.bat.length, papa = (x) => /papa/i.test(x.name), hd = P.bat.map((b) => `${nc > 2 ? WK3[b.d] : WEEK[b.d]}${b.n ? ' noche' : ''}`);
     d.sec('p1', true, (y) => d.pdays(P, y));
     d.sec('p2', true, (y) => d.ptab(['En crudo', ...hd], cooked.map((x) => [x.name, ...prepBatchQty(x, x.per)]), y, Math.min(150, 340 / nc)), 'pn2');
-    d.sec('p3', true, (y) => d.ptab(['En cada pote, ya cocido', ...hd], P.pots.map((p) => [{ dt: p.dt, mn: p.mn, t: p.mine.map(({ it, l, x }) => { const q = prepPotQty(l, x); return `${it.name}${q ? ` *${q.replace(/\*/g, '')}*` : ''}`; }).join(' + ') }, ...p.n.map((n) => (n ? `${n} ${n === 1 ? 'pote' : 'potes'}` : ''))]), y, Math.min(118, 300 / nc)), 'pn3');
+    d.sec('p3', true, (y) => d.ptab(['En cada pote, ya cocido', ...hd], P.pots.map((p) => [{ dt: p.dt, mn: p.mn, t: p.mine.map(({ it, l, x }) => { const q = prepPotQty(l, x); return `${it.name}${q ? ` *${qtyKeep(q.replace(/\*/g, ''))}*` : ''}`; }).join(' + ') }, ...p.n.map((n) => (n ? `${n} ${n === 1 ? 'pote' : 'potes'}` : ''))]), y, Math.min(118, 300 / nc)), 'pn3');
     const same = [...(wash.length ? [['Deja lavado y seco', ucF(joinY(wash.map((x) => lcF(x.name))))]] : []), ...P.fresh.map((g) => [g.mn, ucF(joinY(g.ns.map(lcF)))])];
     if (same.length) d.sec('p4', true, (y) => d.rows(same, 0, y - 5, d.W, 150, { p: 5 }));
     const wp = P.pots.filter((p) => p.mine.some(({ it }) => papa(it))).length, no = [...wash.map((x) => x.name), ...(wp ? ['papa cocida'] : [])];
@@ -7896,7 +7896,7 @@
   const eduG = (x, y, s, z = 1) => `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${z})" fill="none" stroke="#1f4fa6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</g>`;
   // Ancho real de un trozo (la negrita del PDF, Roboto Medium, casi no es más ancha): para poner uno tras otro sin huecos.
   const EDU_CW = { '«': 47, '»': 47, '¿': 47, '?': 47, '¡': 25, '!': 26, '…': 68, ';': 22, "'": 17, '"': 32, '*': 43, '%': 73, '›': 30 };
-  const eduW = (t, fs, b) => rbW(t, fs) * (b ? 1.008 : 1) + [...String(t)].reduce((w, c) => w + (EDU_CW[c] ? EDU_CW[c] - 60 : 0), 0) / 100 * fs;
+  const eduW = (t, fs, b) => rbW(String(t).replace(/\u00a0/g, ' '), fs) * (b ? 1.008 : 1) + [...String(t)].reduce((w, c) => w + (EDU_CW[c] ? EDU_CW[c] - 60 : 0), 0) / 100 * fs;
   // Arma los bloques de una hoja con W px de ancho: [{ h, s }] (encabezado y partes). edit: con las zonas que se tocan.
   // P: el Meal prep de la persona (prepUse). Unas filas ya armadas (en vez del nombre de un campo) no se editan.
   function eduBlocks(k, W, edit, P) {
@@ -7912,7 +7912,7 @@
       const words = []; let glue = false;
       par.split(/(\*[^*]+\*)/).forEach((seg) => { const bold = b || /^\*[^*]+\*$/.test(seg), t = /^\*[^*]+\*$/.test(seg) ? seg.slice(1, -1) : seg;
         t.split(/( +)/).forEach((p) => { if (!p) return; if (/^ +$/.test(p)) { glue = false; return; } sbWrap(p, fs, max, bold).forEach((q, i) => { if (glue && !i) words[words.length - 1].push([q, bold]); else words.push([[q, bold]]); }); glue = true; }); });
-      const wW = (w) => w.reduce((t, [q, bb]) => t + rbW(q, fs, bb), 0), lines = [[]]; let x = 0;
+      const wW = (w) => w.reduce((t, [q, bb]) => t + rbW(q.replace(/\u00a0/g, ' '), fs, bb), 0), lines = [[]]; let x = 0;
       words.forEach((w) => { const ww = wW(w), sp = rbW(' ', fs); let cur = lines[lines.length - 1]; if (cur.length && x + sp + ww > max) { lines.push([]); cur = lines[lines.length - 1]; x = 0; }
         w.forEach(([q, bb], i) => { const lead = !i && cur.length ? ' ' : '', last = cur[cur.length - 1]; if (last && last[1] === bb) last[0] += lead + q; else cur.push([lead + q, bb]); }); x += (x ? sp : 0) + ww; });
       return lines; });
