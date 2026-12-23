@@ -4013,70 +4013,91 @@
   }
   // Comida de ejemplo de un tiempo de comida (Distribución): la opción del Menú diario que se trajo (m.ej = id de la opción)
   // o, mientras no se elija, la principal (★).
+  // (si se eliminó la que se trajo, queda la 2.ª comida, m.ej2; abajo).
   function exIndex(m) {
-    const k = m.ej ? m.options.findIndex((o) => o.id === m.ej) : -1;
-    return k >= 0 ? k : clamp(m.sel || 0, 0, Math.max(0, m.options.length - 1));
+    const at = (id) => (id ? m.options.findIndex((o) => o.id === id) : -1), k = at(m.ej), j = k < 0 ? at(m.ej2) : k;
+    return j >= 0 ? j : clamp(m.sel || 0, 0, Math.max(0, m.options.length - 1));
   }
   const exOpt = (m) => m.options[exIndex(m)] || null;
+  // Segunda comida de ejemplo (m.ej2 = id de la opción; opcional): la persona elige una de las dos. En el total del día cuenta la 1.ª.
+  const exOpt2 = (m) => { const o = m.ej2 ? m.options.find((x) => x.id === m.ej2) : null; return o && o !== exOpt(m) ? o : null; };
+  const exAll = (m) => [exOpt(m), exOpt2(m)].filter(Boolean);
+  const EX_ONE = 'Elige una de las dos', EX_FOOT = 'cuenta la primera comida de cada tiempo';
+  // Alimento con su cantidad en una línea: «Avena (½ taza, 35 g)», sin paréntesis dentro de otro y con el número pegado a su unidad.
+  const foodQ = (n, q) => (q ? `${n} (${qtyKeep(String(q).replace(/ \(([^()]+)\)$/, ', $1'))})` : n);
   const optFoods = (o) => optLines(o).filter((l) => l.foodId || String(l.foodName || '').trim())
     .map((l) => { const x = lineCalc(l), n = x.f ? x.f.name : String(l.foodName || ''), q = lineQty(l).trim(), al = isSteps(o) ? [] : altPrint(l);
       if (!al.length) return [n, q];
-      const t = (a, b) => (b ? `${a} (${b.replace(/ \(([^()]+)\)$/, ', $1')})` : a); // con reemplazos: «Avena (45 g) o Cereal (1 ¼ taza, 50 g)»
-      return [[t(n, q), ...al.map((z) => t(altName(z), altQty(z)))].join(' o '), '']; });
+      return [[foodQ(n, q), ...al.map((z) => foodQ(altName(z), altQty(z)))].join(' o '), '']; }); // con reemplazos: «Avena (45 g) o Cereal (1 ¼ taza, 50 g)»
+  // Distribución impresa: ¿la tabla de un tipo de día mide más que una hoja? (con dos comidas por tiempo puede pasar). Entonces
+  // se corta entre comidas: parte en su propia hoja (salvo el primer día) y sigue en la siguiente, igual en la vista previa y el PDF.
+  // Alto estimado con los anchos de Roboto (medidas del PDF, en pt).
+  function distTall(dt) {
+    const ln = (t, fs, w, b) => String(t || '').trim().split('\n').reduce((s, x) => s + sbWrap(x, fs, w, b).length, 0) * fs * 1.35; // el PDF usa 1,35 veces la letra
+    const h = dt.meals.reduce((s, m) => { const es = exAll(m), one = (o) => (String(o.title || '').trim() ? ln(o.title, 8.5, 180, true) : 0) + (optFoods(o).length ? 1 + ln(optFoods(o).map(([n, q]) => foodQ(n, q)).join(' · '), 7.5, 180) : 0);
+      return s + 8.5 + Math.max(es.reduce((x, o) => x + one(o), 0) + (es.length > 1 ? 28 : 0), ln(m.indic, 8.5, 170), ln(m.name || 'Comida', 8.5, 84, true)); }, 0);
+    return h > 610;
+  }
   const optMacros = (o) => { const t = optTotals(o); return `${fmt(t.kcal)} kcal · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.g)} g`; };
   // Total del día de ejemplo: suma de la comida de ejemplo de cada tiempo de comida.
-  function exTotals(dt) {
+  // sec: con la 2.ª comida en los tiempos que la tienen.
+  function exTotals(dt, sec) {
     const t = { kcal: 0, p: 0, c: 0, g: 0 };
-    dt.meals.forEach((m) => { const x = optTotals(exOpt(m)); t.kcal += x.kcal; t.p += x.p; t.c += x.c; t.g += x.g; });
+    dt.meals.forEach((m) => { const x = optTotals((sec && exOpt2(m)) || exOpt(m)); t.kcal += x.kcal; t.p += x.p; t.c += x.c; t.g += x.g; });
     return t;
   }
-  // Ventana para traer a un tiempo de comida una de sus opciones del Menú diario.
+  // Ventana para traer a un tiempo de comida una o dos de sus opciones del Menú diario. T.exSel = ids elegidos, en orden.
   function examplePicker(dt, mi) {
-    const m = dt.meals[mi], cur = exIndex(m), tm = m.name || `Comida ${mi + 1}`;
+    const m = dt.meals[mi], sel = T.exSel || [], tm = m.name || `Comida ${mi + 1}`;
     const rows = m.options.map((o, k) => {
-      const foods = optFoods(o), title = String(o.title || '').trim() || `Opción ${k + 1}`;
-      return `<button type="button" class="ex-opt${k === cur ? ' on' : ''}" data-action="setExample" data-i="${mi}" data-k="${k}" aria-pressed="${k === cur}">
+      const foods = optFoods(o), title = String(o.title || '').trim() || `Opción ${k + 1}`, n = sel.indexOf(o.id);
+      return `<button type="button" class="ex-opt${n >= 0 ? ' on' : ''}" data-action="exToggle" data-i="${mi}" data-id="${o.id}" aria-pressed="${n >= 0}">
+        <span class="ex-n" aria-hidden="true">${n >= 0 ? n + 1 : ''}</span>
         <span class="ex-thumb">${o.image ? `<img src="${imgSrc(o.image)}" alt="" loading="lazy">` : ic('image', 18)}</span>
-        <span class="ex-body"><span class="ex-title">${esc(title)} ${k === (m.sel || 0) ? '<span class="pill gold">★ Principal</span>' : ''}${k === cur ? '<span class="pill ok">En el ejemplo</span>' : ''}</span>
+        <span class="ex-body"><span class="ex-title">${esc(title)} ${k === (m.sel || 0) ? '<span class="pill gold">★ Principal</span>' : ''}${n >= 0 ? `<span class="pill ok">${n + 1}.ª comida</span>` : ''}</span>
           <span class="ex-sub">Opción ${k + 1} · ${foods.length ? optMacros(o) : 'sin alimentos todavía'}</span>
-          ${foods.length ? `<span class="ex-foods">${foods.map(([n, c]) => esc(c ? `${n} (${c})` : n)).join(' · ')}</span>` : ''}</span>
+          ${foods.length ? `<span class="ex-foods">${foods.map(([a, c]) => esc(foodQ(a, c))).join(' · ')}</span>` : ''}</span>
       </button>`;
     }).join('');
-    return `<div class="modal-head"><h3>Traer comida · ${esc(tm)}</h3></div>
-      <div class="modal-body"><div class="muted small" style="margin-bottom:10px">Elige cuál de las opciones de «${esc(tm)}» del Menú diario se muestra como ejemplo del día. No cambia el menú ni su opción principal (★).</div>
-        <div class="ex-list">${rows || '<div class="muted">Este tiempo de comida aún no tiene opciones en el Menú diario.</div>'}</div></div>
-      <div class="modal-foot"><button class="btn ghost" data-action="openMealInMenu" data-id="${m.id}">${ic('menu', 14)} Crear o editar opciones en el Menú diario</button><span class="spacer"></span><button class="btn" data-action="closeModal">Cerrar</button></div>`;
+    return `<div class="modal-head"><h3>Elegir comidas · ${esc(tm)}</h3></div>
+      <div class="modal-body"><div class="muted small" style="margin-bottom:10px">Toca <b>una o dos</b> opciones de «${esc(tm)}». Con dos, la persona elige cuál come. La 1.ª es la que suma en el total del día. No cambia el menú ni su opción principal (★).</div>
+        <div class="ex-list">${rows || '<div class="muted">Este tiempo de comida aún no tiene opciones en el Menú diario.</div>'}</div>
+        ${m.options.length === 1 ? '<div class="muted small mt12">Solo hay una opción: para mostrar dos comidas, crea otra en el Menú diario.</div>' : ''}</div>
+      <div class="modal-foot"><button class="btn ghost" data-action="openMealInMenu" data-id="${m.id}">${ic('menu', 14)} Crear o editar opciones en el Menú diario</button><span class="spacer"></span><button class="btn" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="exApply" data-i="${mi}">${sel.length === 2 ? 'Usar las 2 comidas' : 'Usar esta comida'}</button></div>`;
   }
   function viewDist() {
     const a = A(), dt = activeDay(a), di = a.dayTypes.indexOf(dt), t = menuTargets(a, dt);
     // Lista de tiempos de comida (los mismos del Menú diario): comida de ejemplo traída del menú, hora e indicaciones para el atleta.
-    const mealImg = (m) => { const o = exOpt(m); return (o && o.image) || null; };
     const n = dt.meals.length, ex = exTotals(dt);
     const items = dt.meals.map((m, i) => {
-      const base = `dayTypes.${di}.meals.${i}`, img = mealImg(m), nm = esc(m.name || `Comida ${i + 1}`);
+      const base = `dayTypes.${di}.meals.${i}`, nm = esc(m.name || `Comida ${i + 1}`);
       // «Traer nombre del menú»: copia al nombre la descripción que tiene la opción principal (★) en el Menú diario.
       // Tiempo de comida (m.name: Desayuno, Almuerzo…) y nombre de la comida (descripción de la opción ★ del Menú diario), enlazados.
-      const si = exIndex(m), eo = m.options[si], dish = (eo && eo.title) || '', foods = optFoods(eo), nOpt = m.options.length;
+      const eos = exAll(m), two = eos.length > 1, nOpt = m.options.length;
+      const exCard = (eo, k) => { const si = m.options.indexOf(eo), dish = eo.title || '', foods = optFoods(eo), a1 = optTotals(eos[0]), a2 = optTotals(eo);
+        return `<div class="${two ? 'dm-two-c' : 'dm-one'}"><label class="dm-lab" for="dm-dish-${i}-${k}">${two ? `<span class="ex-n on">${k + 1}</span>` : 'Comida de ejemplo '}<span class="muted">${two ? '' : '· '}${two ? 'Opción' : 'opción'} ${si + 1} de ${nOpt} del Menú diario${si === (m.sel || 0) ? ' (★ principal)' : ''}</span></label>
+            <div class="dm-name-wrap dm-dish" data-v="${esc(dish)}"><textarea class="input" id="dm-dish-${i}-${k}" rows="1" data-bind="${base}.options.${si}.title" data-live data-oneline placeholder="Ej.: Avena con yogur, plátano y pan con huevo" aria-label="Nombre de la comida de ejemplo ${i + 1}${two ? `, ${k + 1}.ª` : ''}">${esc(dish)}</textarea></div>
+            ${two ? cardImg(eo) : ''}<div class="dm-ex">${foods.length ? `<ul class="dm-ex-foods">${foods.map(([fn, c]) => `<li><span>${esc(fn)}</span>${c ? `<b>${esc(c)}</b>` : ''}</li>`).join('')}</ul><div class="dm-ex-tot">${optMacros(eo)}</div>`
+                : '<div class="muted small">Esta opción aún no tiene alimentos en el Menú diario.</div>'}
+              ${two ? `<div class="dm-two-f">${k ? `<span class="small muted">Frente a la 1.ª: ${diffTag(a2.kcal - a1.kcal, 0, ' kcal', 'la 1.ª')}${['p', 'c', 'g'].map((q, z) => ` · ${['P', 'C', 'G'][z]} ${((d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + fmt(Math.abs(d)))(Math.round(a2[q] - a1[q]))}\u00a0g`).join('')}</span><span class="spacer"></span><button type="button" class="btn xs" data-action="exSwap" data-i="${i}" title="Pasa a ser la 1.ª, la que suma en el total del día">Usar como 1.ª</button><button type="button" class="btn xs ghost icon danger" data-action="exDrop" data-i="${i}" title="Quitar esta comida del ejemplo" aria-label="Quitar la 2.ª comida">${ic('trash', 13)}</button>` : '<span class="small muted">Suma en el total del día</span>'}</div>` : ''}</div></div>`; };
+      const img = (eos[0] && eos[0].image) || null, anyImg = two && eos.some((o) => o.image);
+      // Con dos comidas, cada imagen va en la ficha de su comida (así se sabe de cuál es) y las indicaciones usan todo el ancho.
+      const cardImg = (o) => (!anyImg ? '' : `<button type="button" class="dm-img${o.image ? ' has' : ''}" data-action="openMealInMenu" data-id="${m.id}" title="${o.image ? 'Ver esta comida en el Menú diario' : 'Agregar la imagen en el Menú diario'}">${o.image ? `<img src="${imgSrc(o.image)}" alt="Imagen de ${esc(o.title || nm)}" loading="lazy">` : `<span class="dm-ph">${ic('image', 20)}<span>Sin imagen</span><span class="small">Se agrega en el Menú diario</span></span>`}</button>`);
       // El nombre ocupa todo el ancho del recuadro y crece hacia abajo si es largo, para que siempre se lea completo.
-      return `<article class="card dm-item" data-meal-id="${m.id}">
+      return `<article class="card dm-item${two ? ' is-two' : ''}" data-meal-id="${m.id}">
         <div class="dm-name"><span class="meal-idx">${pad(i + 1)}</span>
           <div class="dm-names">
             <label class="dm-lab" for="dm-tm-${i}">Tiempo de comida</label>
             <div class="dm-name-wrap" data-v="${esc(m.name || '')}"><textarea class="input" id="dm-tm-${i}" rows="1" data-bind="${base}.name" data-live data-oneline placeholder="Ej.: Desayuno" aria-label="Tiempo de comida ${i + 1}">${esc(m.name || '')}</textarea></div>
-            ${nOpt ? `<label class="dm-lab" for="dm-dish-${i}">Comida de ejemplo <span class="muted">· opción ${si + 1} de ${nOpt} del Menú diario${si === (m.sel || 0) ? ' (★ principal)' : ''}</span></label>
-            <div class="dm-name-wrap dm-dish" data-v="${esc(dish)}"><textarea class="input" id="dm-dish-${i}" rows="1" data-bind="${base}.options.${si}.title" data-live data-oneline placeholder="Ej.: Avena con yogur, plátano y pan con huevo" aria-label="Nombre de la comida de ejemplo ${i + 1}">${esc(dish)}</textarea></div>
-            <div class="dm-ex">
-              ${foods.length ? `<ul class="dm-ex-foods">${foods.map(([fn, c]) => `<li><span>${esc(fn)}</span>${c ? `<b>${esc(c)}</b>` : ''}</li>`).join('')}</ul><div class="dm-ex-tot">${optMacros(eo)}</div>`
-                : '<div class="muted small">Esta opción aún no tiene alimentos en el Menú diario.</div>'}
-              <button type="button" class="btn sm" data-action="pickExample" data-i="${i}">${ic('menu', 14)} Traer comida del menú${nOpt > 1 ? ` <span class="muted">· ${nOpt} opciones</span>` : ''}</button>
-            </div>` : `<div class="dm-ex"><div class="muted small">Sin opciones en el Menú diario.</div><button type="button" class="btn sm" data-action="openMealInMenu" data-id="${m.id}">${ic('menu', 14)} Crear la comida en el Menú diario</button></div>`}
+            ${nOpt ? `${two ? `<div class="dm-lab dm-two-h">Comidas de ejemplo <span class="muted">· la persona elige una de las dos</span></div><div class="dm-two">${exCard(eos[0], 0)}<div class="dm-two-o"><span>o</span></div>${exCard(eos[1], 1)}</div>` : exCard(eos[0], 0)}
+            <div class="dm-ex-b"><button type="button" class="btn sm" data-action="pickExample" data-i="${i}">${ic('menu', 14)} ${two ? 'Cambiar las comidas' : 'Traer comida del menú'}${nOpt > 1 ? ` <span class="muted">· ${nOpt} opciones</span>` : ''}</button>${!two && nOpt > 1 ? `<button type="button" class="btn sm" data-action="pickExample" data-i="${i}" data-add="1">${ic('plus', 14)} Agregar una 2.ª comida</button>` : ''}</div>` : `<div class="dm-ex"><div class="muted small">Sin opciones en el Menú diario.</div><button type="button" class="btn sm" data-action="openMealInMenu" data-id="${m.id}">${ic('menu', 14)} Crear la comida en el Menú diario</button></div>`}
           </div></div>
-        <div class="dm-left">
+        ${two ? '' : `<div class="dm-left">
           <button type="button" class="dm-img${img ? ' has' : ''}" data-action="openMealInMenu" data-id="${m.id}" title="${img ? 'Ver esta comida en el Menú diario' : 'Agregar la imagen en el Menú diario'}">
             ${img ? `<img src="${imgSrc(img)}" alt="Imagen de ${nm}" loading="lazy">` : `<span class="dm-ph">${ic('image', 22)}<span>Sin imagen</span><span class="small">Se agrega en el Menú diario</span></span>`}
             <span class="dm-link">${ic('menu', 13)} ${img ? 'Ver en el menú' : 'Ir al menú'}</span>
           </button>
-        </div>
+        </div>`}
         <div class="dm-right">
           <div class="dm-top">
             <div class="field dm-time"><label for="dm-time-${i}">Hora</label>${I(`${base}.time`, { ph: '00:00', attrs: `id="dm-time-${i}" autocomplete="off"` })}</div>
@@ -4102,8 +4123,9 @@
     ${menuStageNote(a) ? `<div class="ms-note-row">${menuStageNote(a)}</div>` : ''}
     ${t.ok ? `<div class="dm-sticky" role="group" aria-label="Calorías y macros del día · ${esc(dt.name)}">${targetTiles(t, t.peso, ex, 'Ejemplo')}</div>` : (reqMissing(a, dt, menuStageOf(a)) || '<div class="callout">Faltan los requerimientos de la etapa para ver las calorías y los macros del día.</div>')}
     ${t.ok ? '' : `<div class="callout small" style="margin-bottom:12px"><b>Día de ejemplo:</b> ${fmt(ex.kcal)} kcal · P ${fmt(ex.p)} g · C ${fmt(ex.c)} g · G ${fmt(ex.g)} g</div>`}
+    ${dt.meals.some((m) => exOpt2(m)) ? ((x, k) => `<div class="callout info small dm-two-t"><b>${k === 1 ? '1 tiempo de comida tiene' : `${k} tiempos de comida tienen`} dos comidas para elegir.</b> Arriba suma la 1.ª de cada uno. Si elige siempre la 2.ª: <b>${fmt(x.kcal)} kcal</b> · P ${fmt(x.p)} g · C ${fmt(x.c)} g · G ${fmt(x.g)} g ${diffTag(x.kcal - ex.kcal, 0, ' kcal', 'con la 1.ª')}</div>`)(exTotals(dt, true), dt.meals.filter((m) => exOpt2(m)).length) : ''}
     <div class="dm-head">
-      <div><h3>Distribución de comidas diarias · ${esc(dt.name)}</h3><div class="sub">${n} ${n === 1 ? 'tiempo de comida' : 'tiempos de comida'} · son los mismos del Menú diario: lo que cambies aquí (nombre, hora, orden) cambia también allá. En cada uno puedes traer la comida del menú que quieras mostrar como ejemplo del día.</div></div>
+      <div><h3>Distribución de comidas diarias · ${esc(dt.name)}</h3><div class="sub">${n} ${n === 1 ? 'tiempo de comida' : 'tiempos de comida'} · son los mismos del Menú diario: lo que cambies aquí (nombre, hora, orden) cambia también allá. En cada uno puedes traer una o dos comidas del menú como ejemplo del día.</div></div>
       <span class="spacer"></span>
       <button class="btn primary sm" data-action="addMeal">${ic('plus', 14)} Agregar comida</button>
     </div>
@@ -8202,7 +8224,7 @@
     .pd-qa-i{margin:0 0 10px}.pd-qa-q{font-size:12px;font-weight:700;margin:0 0 3px;break-after:avoid}.pd-qa-i p{margin:0 0 5px;font-size:11.5px;line-height:1.45}.pd-qa-i .pd-info{margin-top:4px}
     .pd-sub{font-size:13px;margin:0 0 6px}.pd-goals{margin:0;padding-left:22px;font-size:12px}.pd-goals li{margin-bottom:6px;padding-left:2px}
     .pd-empty{font-size:11.5px;color:#666;font-style:italic;margin:0 0 6px}.pd-mute{color:#999}
-    .pd-dist{table-layout:fixed}.pd-dist th,.pd-dist td{text-align:left;vertical-align:top;padding:5px 6px;overflow-wrap:anywhere}.pd-dist th:first-child{width:30px}.pd-dist th:nth-child(2){width:17%}.pd-dist th:nth-child(3){width:52px}.pd-dist th:nth-child(4){width:36%}.pd-ex{font-size:10.5px;color:#444;margin-top:2px}.pd-dist td:first-child{color:#666}.pd-dist td:nth-child(3){white-space:nowrap}
+    .pd-dist{table-layout:fixed}.pd-dist th,.pd-dist td{text-align:left;vertical-align:top;padding:5px 6px;overflow-wrap:anywhere}.pd-dist th:first-child{width:30px}.pd-dist th:nth-child(2){width:17%}.pd-dist th:nth-child(3){width:52px}.pd-dist th:nth-child(4){width:36%}.pd-ex{font-size:10.5px;color:#444;margin-top:2px}.pd-ex1{font-size:10.5px;font-weight:700;color:${DOC.accInk};margin-bottom:3px}.pd-ex-o{display:flex;align-items:center;gap:6px;font-size:10.5px;font-weight:700;color:${DOC.accInk};margin:4px 0}.pd-ex-o::before,.pd-ex-o::after{content:"";flex:1;border-top:1px solid #d9dce1}.pd-dist td:first-child{color:#666}.pd-dist td:nth-child(3){white-space:nowrap}
     .pd-note{font-size:11.5px;color:#222;border:1px solid #e1e1dc;background:#f6f6f4;border-radius:4px;padding:8px 10px;margin-top:8px;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-scroll{overflow-x:auto}.pd-wk{min-width:600px;font-size:10px}.pd-wk th,.pd-wk td{padding:3px 4px}.pd-wk th{vertical-align:bottom}.pd-wk td{white-space:nowrap}.pd-wk th:nth-child(3),.pd-wk td:nth-child(3){text-align:left}
     .pd-pill{display:inline-block;padding:1px 7px;border-radius:99px;font-size:10px;font-weight:700;background:#eee;color:#555;-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -8503,14 +8525,15 @@
     // 4 · Distribución de comidas: horario e indicaciones de cada comida, por tipo de día
     const dist = a.dayTypes.map((dt) => {
       const t = menuTargets(a, dt);
-      return `<div class="pd-day"><div class="pm-head"><div><div class="pm-eyebrow">Distribución de comidas</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
+      return `<div class="pd-day${distTall(dt) ? ' pd-flow' : ''}"><div class="pm-head"><div><div class="pm-eyebrow">Distribución de comidas</div><h2 class="pd-h">${esc(dt.name)}</h2></div>
         ${t.ok && mac ? `<div class="pm-targets">Objetivo del día: <b>${fmt(t.kcal)} kcal</b><br>Proteínas ${fmt(t.p)} g · Carbohidratos ${fmt(t.c)} g · Grasas ${fmt(t.g)} g</div>` : ''}</div>
         ${dt.meals.length ? `<table class="pd-dist"><thead><tr><th>#</th><th>Tiempo de comida</th><th>Hora</th><th>Comida de ejemplo</th><th>Indicaciones</th></tr></thead><tbody>
-          ${dt.meals.map((m, i) => { const eo = exOpt(m), ef = optFoods(eo), et = String((eo && eo.title) || '').trim();
-            return `<tr><td>${pad(i + 1)}</td><td><b>${esc(m.name || `Comida ${i + 1}`)}</b></td><td>${esc(m.time || '—')}</td><td>${et || ef.length ? `${et ? `<b>${esc(et)}</b>` : ''}${ef.length ? `<div class="pd-ex">${ef.map(([fn, c]) => esc(c ? `${fn} (${c})` : fn)).join(' · ')}</div>` : ''}` : '<span class="pd-mute">—</span>'}</td><td>${edNotes ? noteSpot(true, `dayTypes.${a.dayTypes.indexOf(dt)}.meals.${i}.indic`, 'Indicaciones', `Distribución › ${dt.name} › ${String(m.name || '').trim() || `Comida ${i + 1}`}`, String(m.indic || '').trim() ? nl(String(m.indic).trim()) : '') : String(m.indic || '').trim() ? nl(String(m.indic).trim()) : '<span class="pd-mute">—</span>'}</td></tr>`; }).join('')}
+          ${dt.meals.map((m, i) => { const es = exAll(m), one = (eo) => { const ef = optFoods(eo), et = String(eo.title || '').trim(); return et || ef.length ? `${et ? `<b>${esc(et)}</b>` : ''}${ef.length ? `<div class="pd-ex">${ef.map(([fn, c]) => esc(foodQ(fn, c))).join(' · ')}</div>` : ''}` : ''; }, xs = es.map(one).filter(Boolean);
+            return `<tr><td>${pad(i + 1)}</td><td><b>${esc(m.name || `Comida ${i + 1}`)}</b></td><td>${esc(m.time || '—')}</td><td>${xs.length > 1 ? `<div class="pd-ex1">${EX_ONE}</div>${xs.join('<div class="pd-ex-o"><span>o</span></div>')}` : xs[0] || '<span class="pd-mute">—</span>'}</td><td>${edNotes ? noteSpot(true, `dayTypes.${a.dayTypes.indexOf(dt)}.meals.${i}.indic`, 'Indicaciones', `Distribución › ${dt.name} › ${String(m.name || '').trim() || `Comida ${i + 1}`}`, String(m.indic || '').trim() ? nl(String(m.indic).trim()) : '') : String(m.indic || '').trim() ? nl(String(m.indic).trim()) : '<span class="pd-mute">—</span>'}</td></tr>`; }).join('')}
         </tbody></table>
-        ${mac ? `<p class="pd-foot">Día de ejemplo: <b>${optMacros({ foods: dt.meals.flatMap((m) => optLines(exOpt(m))) })}</b></p>` : ''}` : '<p class="pd-empty">Este tipo de día aún no tiene comidas.</p>'}</div>`;
-    }).join('');
+        ${mac ? `<p class="pd-foot">Día de ejemplo: <b>${optMacros({ foods: dt.meals.flatMap((m) => optLines(exOpt(m))) })}</b>${dt.meals.some((m) => exOpt2(m)) ? ` (${EX_FOOT})` : ''}</p>` : ''}` : '<p class="pd-empty">Este tipo de día aún no tiene comidas.</p>'}</div>`;
+    });
+    const distPages = dist.reduce((ps, h, i) => { if (!i || distTall(a.dayTypes[i])) ps.push([h]); else ps[ps.length - 1].push(h); return ps; }, []); if (!distPages.length) distPages.push([]);
     const noteOf = (k) => String((a.distNotes && a.distNotes[k] != null) ? a.distNotes[k] : DIST_NOTES[k]).trim();
     const notes = [['org', 'Cómo organizarte'], ['tip', 'Tip']].filter(([k]) => noteOf(k) || edNotes)
       .map(([k, l]) => noteSpot(edNotes, `distNotes.${k}`, l, `Distribución › recuadro «${l}»`, noteOf(k) ? `<b>${l}.</b> ${nl(noteOf(k))}` : '', 'pd-note')).join('');
@@ -8571,7 +8594,7 @@
         + part('fibra', 'Fibra diaria', sheet('fibra', sec(N('fibra'), 'Fibra diaria', fibraHtml, false)))
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
-        + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
+        + part('dist', 'Distribución de las comidas', distPages.map((x, i) => { const h = x.join('') + (i === distPages.length - 1 ? notes : ''); return frame(i ? h : sec(N('dist'), 'Distribución de las comidas', h, false)); }).join(''))
         // Educación: una sola portada (con las guías que se imprimen) y cada guía con su casilla y su número («8.1»).
         + (subs.edu.length ? `<div class="mn-part" data-part="edu">${frame(eduWrap(eduCover(eduDocOn(a), { mode: 'n' }).svg))}</div>` : '')
         + EDU_K.map((k) => { const i = eduDocOn(a).indexOf(k); return part(`edu:${k}`, `Educación · ${EDU[k].title}`, eduPages(a, k).map((p, j) => frame((j ? '' : `<div class="pd-sec-title"><span>${i < 0 ? '–' : `${N('edu')}.${i + 1}`}</span>${EDU[k].title}</div>`) + eduWrap(p.svg))).join('')); }).join('')
@@ -8579,7 +8602,7 @@
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
-    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
+    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist.join('') + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => (x.key === 'edu' ? eduDocHtml(a, x.n) : sec(x.n, x.title, html[x.key], true, x.key))).join('');
   }
   // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
@@ -8770,7 +8793,7 @@
   // caben enteros en una hoja (PG_WHOLE) y en una grilla (meses de a tres) se corta al comienzo de una fila.
   const PG_KEEP = '.mg-last,.pd-sec-title,.pm-head,.mg-how,.pd-stage-h,.mg-step,tr.shop-g,tr.shop-kw,.pd-toc-h,.pd-toc-note,.pd-qa-t,.pd-qa-q,.ix-d-rh';
   const PG_SPLIT = '.pg-body,.pd-sec,.mg-fit,.mg-grid,.pd-day,.pd-scroll,.pd-cal,.pd-stage,.pd-goals,.pd-toc,.pd-toc ol,.pd-qa,.pd-qa-i,.ix-d,.ix-d-rec,.pf';
-  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet),.mg-row,.agua-box,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-own,.ix-d-irow,.ix-d-sos';
+  const PG_WHOLE = '.pd-stage:not(.pd-flow),.pd-day:not(.shop-sheet):not(.pd-flow),.mg-row,.agua-box,.pd-ex-cols,.pd-cal-m,.pm-head,.pd-qa-i:not(.pd-flow),.ix-d-step,.ix-d-pair,.ix-d-own,.ix-d-irow,.ix-d-sos';
   let pgTol = 1, pgPs = 1; // holgura (1 px de la hoja; en las minutas, 0) y escala de la hoja en la pantalla
   // Caja de un elemento; una fila de la minuta (.mg-row) no tiene caja propia (display: contents): se miden sus hijos.
   function pgRect(el) {
@@ -9295,15 +9318,15 @@
       .concat(sd && sd.groups.length ? [{ text: shopNote(sd), fontSize: 7.5, color: '#666', margin: [0, 8, 0, 0] }] : []);
 
     // 4 · Distribución de las comidas
-    const dist = [];
-    a.dayTypes.forEach((dt) => {
-      const t = menuTargets(a, dt);
-      dist.push({ unbreakable: dt.meals.length <= 12, margin: [0, 0, 0, 16], stack: dayHead('Distribución de comidas', dt.name, t.ok && mac ? `Objetivo del día: ${fmt(t.kcal)} kcal\nProteínas ${fmt(t.p)} g · Carbohidratos ${fmt(t.c)} g · Grasas ${fmt(t.g)} g` : '').concat(dt.meals.length
-        ? [{ table: { headerRows: 1, widths: [16, 84, 30, 180, '*'], body: [[th('#'), th('Tiempo de comida'), th('Hora'), th('Comida de ejemplo'), th('Indicaciones')]].concat(dt.meals.map((m, i) => { const eo = exOpt(m), ef = optFoods(eo), et = str(eo && eo.title).trim();
+    const dist = [], exOr = () => ({ columns: [{ width: '*', canvas: [{ type: 'line', x1: 0, y1: 5, x2: 80, y2: 5, lineWidth: 0.6, lineColor: '#d9dce1' }] }, { width: 12, text: 'o', bold: true, fontSize: 7.5, color: DOC.accInk, alignment: 'center' }, { width: '*', canvas: [{ type: 'line', x1: 0, y1: 5, x2: 80, y2: 5, lineWidth: 0.6, lineColor: '#d9dce1' }] }], margin: [0, 2.5, 0, 2.5] });
+    a.dayTypes.forEach((dt, di) => {
+      const t = menuTargets(a, dt), tall = distTall(dt);
+      dist.push({ unbreakable: !tall, ...(tall && di ? { pageBreak: 'before' } : {}), margin: [0, 0, 0, 16], stack: dayHead('Distribución de comidas', dt.name, t.ok && mac ? `Objetivo del día: ${fmt(t.kcal)} kcal\nProteínas ${fmt(t.p)} g · Carbohidratos ${fmt(t.c)} g · Grasas ${fmt(t.g)} g` : '').concat(dt.meals.length
+        ? [{ table: { headerRows: 1, dontBreakRows: true, widths: [16, 84, 30, 180, '*'], body: [[th('#'), th('Tiempo de comida'), th('Hora'), th('Comida de ejemplo'), th('Indicaciones')]].concat(dt.meals.map((m, i) => { const one = (eo) => { const ef = optFoods(eo), et = str(eo.title).trim(); return [].concat(et ? [{ text: et, bold: true }] : [], ef.length ? [{ text: ef.map(([fn, c]) => foodQ(fn, c)).join(' · '), fontSize: 7.5, color: '#444', margin: [0, 1, 0, 0] }] : []); }, xs = exAll(m).map(one).filter((x) => x.length);
             return [{ text: pad(i + 1), color: '#666' }, { text: str(m.name) || `Comida ${i + 1}`, bold: true }, str(m.time) || '—',
-              et || ef.length ? { stack: [].concat(et ? [{ text: et, bold: true }] : [], ef.length ? [{ text: ef.map(([fn, c]) => (c ? `${fn} (${c})` : fn)).join(' · '), fontSize: 7.5, color: '#444', margin: [0, 1, 0, 0] }] : []) } : { text: '—', color: '#999' },
+              xs.length > 1 ? { stack: [{ text: EX_ONE, bold: true, fontSize: 7.5, color: DOC.accInk, margin: [0, 0, 0, 2] }, ...xs[0], exOr(), ...xs[1]] } : xs.length ? { stack: xs[0] } : { text: '—', color: '#999' },
               str(m.indic).trim() ? str(m.indic).trim() : { text: '—', color: '#999' }]; })) }, layout: Object.assign({}, lines, { paddingTop: () => 4, paddingBottom: () => 4 }), fontSize: 8.5 }]
-          .concat(mac ? [{ text: [{ text: 'Día de ejemplo: ' }, { text: optMacros({ foods: dt.meals.flatMap((m) => optLines(exOpt(m))) }), bold: true }], fontSize: 8, color: '#444', margin: [0, 5, 0, 0] }] : [])
+          .concat(mac ? [{ text: [{ text: 'Día de ejemplo: ' }, { text: optMacros({ foods: dt.meals.flatMap((m) => optLines(exOpt(m))) }), bold: true }, dt.meals.some((m) => exOpt2(m)) ? ` (${EX_FOOT})` : ''], fontSize: 8, color: '#444', margin: [0, 5, 0, 0] }] : [])
         : [empty('Este tipo de día aún no tiene comidas.')]) });
     });
     const noteOf = (k) => str((a.distNotes && a.distNotes[k] != null) ? a.distNotes[k] : DIST_NOTES[k]).trim();
@@ -9987,7 +10010,7 @@
         const a = A(); const n = $('#m-name').value.trim() || 'Nuevo día'; const from = a.dayTypes.find((d) => d.id === $('#m-copy').value);
         const dt = from ? Object.assign(clone(from), { id: uid(), name: n }) : newDayType(n, '', 0, trainMeals());
         dt.color = DAY_COLORS[a.dayTypes.length % DAY_COLORS.length];
-        if (from) dt.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej); m.id = uid(); m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; });
+        if (from) dt.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej), e2 = m.ej2 ? m.options.findIndex((o) => o.id === m.ej2) : -1; m.id = uid(); m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; if (e2 >= 0) m.ej2 = m.options[e2].id; else delete m.ej2; });
         a.dayTypes.push(dt); a.activeDay = dt.id; closeModal(); commit();
       }, 'Crear');
     },
@@ -10001,7 +10024,7 @@
     dupDayType(el) {
       const a = A(); const src = a.dayTypes.find((d) => d.id === el.dataset.id); const c = clone(src);
       c.id = uid(); c.name = src.name + ' (copia)'; c.color = DAY_COLORS[a.dayTypes.length % DAY_COLORS.length];
-      c.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej); m.id = uid(); delete m.listo; m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; });
+      c.meals.forEach((m) => { const ei = m.options.findIndex((o) => o.id === m.ej), e2 = m.ej2 ? m.options.findIndex((o) => o.id === m.ej2) : -1; m.id = uid(); delete m.listo; m.options.forEach((o) => { o.id = uid(); }); m.ej = ei >= 0 ? m.options[ei].id : null; if (e2 >= 0) m.ej2 = m.options[e2].id; else delete m.ej2; });
       a.dayTypes.push(c); a.activeDay = c.id; commit();
     },
     delDayType(el) {
@@ -10024,11 +10047,16 @@
       m.name = t; commit(); toast(`Nombre traído del menú: «${t}».`);
     },
     // Desde la imagen de una comida en «Distribución»: abre esa comida en el Menú diario (ahí se agrega o cambia la imagen).
-    pickExample(el) { openModal(examplePicker(activeDay(A()), +el.dataset.i), null, true); },
-    setExample(el) {
-      const m = activeDay(A()).meals[+el.dataset.i], o = m && m.options[+el.dataset.k]; if (!o) return;
-      m.ej = o.id; closeModal(); commit();
+    pickExample(el) { const dt = activeDay(A()), m = dt.meals[+el.dataset.i]; T.exSel = exAll(m).map((o) => o.id); openModal(examplePicker(dt, +el.dataset.i), null, true); },
+    // Tocar una opción la agrega o la quita; con dos elegidas, una tercera ocupa el lugar de la 2.ª. Siempre queda al menos una.
+    exToggle(el) {
+      const id = el.dataset.id, s = (T.exSel || []).slice(), k = s.indexOf(id), y = $('#modal-root .modal-body')?.scrollTop || 0;
+      if (k >= 0) { if (s.length === 1) { toast('Deja al menos una comida elegida.'); return; } s.splice(k, 1); } else if (s.length < 2) s.push(id); else s[1] = id;
+      T.exSel = s; openModal(examplePicker(activeDay(A()), +el.dataset.i), null, true); const bd = $('#modal-root .modal-body'); if (bd) bd.scrollTop = y; $(`#modal-root [data-id="${id}"]`)?.focus({ preventScroll: true });
     },
+    exApply(el) { const m = activeDay(A()).meals[+el.dataset.i], s = T.exSel || []; if (m && s.length) { m.ej = s[0]; if (s[1]) m.ej2 = s[1]; else delete m.ej2; } T.exSel = null; closeModal(); commit(); },
+    exSwap(el) { const m = activeDay(A()).meals[+el.dataset.i], [x, y] = exAll(m); if (!y) return; m.ej = y.id; m.ej2 = x.id; commit(); },
+    exDrop(el) { delete activeDay(A()).meals[+el.dataset.i].ej2; commit(); },
     openMealInMenu(el) {
       const id = el.dataset.id; closeModal(); collapsed.delete(id); saveCollapsed(); go('plan/menu');
       setTimeout(() => document.getElementById('meal-' + id)?.scrollIntoView({ block: 'start' }), 60);

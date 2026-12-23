@@ -3354,3 +3354,31 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 @media (max-width: 640px) { .cw-r { grid-template-columns: minmax(0, 1fr); } }
 @container educ (max-width: 900px) { .edu-col { max-width: 794px; width: 100%; margin: 0 auto; } }
 @media (pointer: coarse) { .pr-i .select { height: 40px; font-size: 16px; } .pr-days .dow { min-height: 44px; } }
+
+/* Distribución: dos comidas de ejemplo en un tiempo de comida (la persona elige una) */
+.ex-n { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--border-2); font-size: 13px; font-weight: 700; }
+.ex-opt .ex-n { align-self: center; }
+.ex-opt.on .ex-n, .ex-n.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dm-names { container: dmn / inline-size; }
+.dm-two { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; }
+.dm-one { display: grid; gap: 4px; margin-top: 6px; min-width: 0; }
+.dm-two-h { margin-top: 6px; }
+.dm-two-c { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; min-width: 0; }
+.dm-two-c > .dm-name-wrap { flex: none; }
+.dm-two-c .dm-lab { display: flex; align-items: center; gap: 8px; }
+.dm-two-c .dm-ex { flex: 1; grid-template-rows: auto auto 1fr; margin-top: 2px; }
+.dm-two-c .dm-ex-foods { grid-template-columns: minmax(0, 1fr); }
+.dm-two-c .dm-img { aspect-ratio: auto; height: 150px; }
+.dm-two-c .dm-ph { padding-bottom: 8px; }
+.dm-two-f { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; align-self: end; min-height: 32px; padding-top: 8px; border-top: 1px solid var(--border); }
+.dm-two-o { display: grid; place-items: center; }
+.dm-two-o span { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--surface-3); font-weight: 700; font-size: 14px; }
+.dm-ex-b { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dm-two-t { margin: 12px 0 0; }
+.dm-item.is-two { grid-template-columns: minmax(0, 1fr); grid-template-areas: "name" "right"; }
+.dm-item.is-two .dm-ind .textarea { min-height: 76px; }
+@media (min-width: 1600px) { .dm-item.is-two { grid-template-columns: minmax(0, 1.9fr) minmax(320px, 1fr); grid-template-areas: "name right"; } }
+@container dmn (max-width: 560px) { .dm-two { grid-template-columns: minmax(0, 1fr); gap: 8px; } }
+.pg .pd-ex1, .pg .pd-ex-o { font-size: 10px; }
+.pg .pd-ex1 { margin-bottom: 2.67px; }
+.pg .pd-ex-o { margin: 3.33px 0; }
