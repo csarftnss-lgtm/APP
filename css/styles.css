@@ -3328,3 +3328,29 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .edu-pop p { margin: 6px 0 10px; }
 .edu-pop-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .edu-pop-b .spacer { flex: 1; }
+
+/* Avisos de la opción actual (Lista de compras, Meal prep y total del día) y panel del Meal prep de la persona */
+.cw-h { margin-bottom: 4px; }
+.cw-r { display: grid; grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 9px 0; border-top: 1px solid rgb(var(--warn-rgb) / .25); }
+.cw-r:first-of-type { margin-top: 8px; }
+.cw-n { display: grid; gap: 2px; font-size: 13.5px; }
+.cw-dt { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-2); }
+.cw-dt i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.cw-o { display: flex; flex-wrap: wrap; gap: 8px; }
+.cw .btn { height: auto; min-height: 34px; white-space: normal; text-align: left; }
+.cw .btn.on { border-color: var(--accent); }
+.cw .btn small { margin-left: 5px; color: var(--text-2); font-weight: 400; }
+.cw-v { line-height: 1.6; }
+.cw-f { padding-top: 9px; border-top: 1px solid rgb(var(--warn-rgb) / .25); }
+.cw-l { margin: 8px 0 12px; padding: 9px 12px; border-radius: 10px; background: rgb(var(--warn-rgb) / .1); font-size: 13px; line-height: 1.5; }
+.edu-col { display: grid; gap: 14px; }
+.edu-col .edu-note { position: static; }
+.pr-h { margin: 14px 0 7px; font-weight: 600; font-size: 13.5px; }
+.pr-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.pr-days .dow { width: auto; height: auto; min-width: 0; padding: 6px 0; display: grid; gap: 1px; justify-items: center; }
+.pr-days .dow i { font-style: normal; font-size: 10.5px; }
+.pr-i, .pr-s { display: grid; grid-template-columns: minmax(0, 1fr) 138px; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.35; }
+.pr-i .select { height: 32px; padding-top: 0; padding-bottom: 0; font-size: 12.5px; }
+@media (max-width: 640px) { .cw-r { grid-template-columns: minmax(0, 1fr); } }
+@container educ (max-width: 900px) { .edu-col { max-width: 794px; width: 100%; margin: 0 auto; } }
+@media (pointer: coarse) { .pr-i .select { height: 40px; font-size: 16px; } .pr-days .dow { min-height: 44px; } }
