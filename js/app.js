@@ -117,6 +117,7 @@
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     drop: '<path d="M12 3c3.500 4.200 6 7.300 6 10.700a6 6 0 0 1-12 0C6 10.300 8.500 7.200 12 3Z"/>',
     leaf: '<path d="M6 18C4 10 9 4 20 4c0 11-6 16-14 14Z"/><path d="M4 20c3-5 7-9 12-12"/>',
+    grad: '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 3 9 3 12 0v-5M22 9v6"/>',
   };
   // Encabezado de recuadro: el ícono va en un cuadrito, antes del título.
   const chIc = (n) => `<span class="ch-ic" aria-hidden="true">${ic(n, 16)}</span>`;
@@ -534,7 +535,7 @@
   const FB_CFG = { apiKey: 'AIzaSyDRh4aF9wwwuswhQ0-DdTMkc-MSAW1VgbI', authDomain: 'prepcoach-71ed5.firebaseapp.com', projectId: 'prepcoach-71ed5', storageBucket: 'prepcoach-71ed5.firebasestorage.app', messagingSenderId: '386762054420', appId: '1:386762054420:web:6f153d5b760668227dc001' };
   const FB_SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
   const FB_CHUNK = 900000, FB_SCHUNK = 400000, FB_REF = 'pcimg:';
-  const FB_NAV_UI = ['menuView', 'trackTab', 'panelStage', 'panelAll', 'chartMetric'];
+  const FB_NAV_UI = ['menuView', 'trackTab', 'panelStage', 'panelAll', 'chartMetric', 'eduView'];
   const FB = { st: null, ap: null, au: null, fs: null, app: null, auth: null, db: null, loading: null, watching: false, user: null,
     status: 'off', err: '', unsub: null, base: {}, bh: {}, baseOk: false, remote: {}, parts: {}, dec: {}, live: false, off: false,
     busy: false, again: false, timer: null, due: 0, retry: null, imgs: new Map(), imgOf: new Map(), upImgs: new Set(),
@@ -2666,6 +2667,7 @@
     // (por ejemplo, al elegir un valor en una tabla que se movió hacia el lado).
     const view = curRoute + '|' + (r0 === 'pg' ? 'pg|' + (S.pg.activeId || '') + '|' + ((A() && A().ui && A().ui.trackTab) || '') : A() ? A().id + '|' + A().ui.trackTab : '');
     if (T.wdDay && T.wdDay.v !== view) T.wdDay = null;
+    if (!/(^|\/)plan\/edu$/.test(curRoute)) { T.eduEdit = false; if (EDP) eduPopClose(); } else if (EDP && view !== lastView) eduPopClose();
     if (T.qUndo && (!Q_ROUTES.includes(curRoute) || !qCtx().o || qCtx().o.id !== T.qUndo.aid)) T.qUndo = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
@@ -2929,7 +2931,7 @@
   // Avance del Plan en su tarjeta del resumen (atleta o Población general): kcal de cada tipo de día frente a su menú.
   function planProgress(a, r) {
     const pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
-    const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
+    const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['edu', 'Educación'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
     return { pStatus, pChips };
   }
   // Avance del Seguimiento en su tarjeta del resumen (atleta o Población general; portal: fila del portal del cliente, solo atletas).
@@ -3549,7 +3551,7 @@
   const CLIENT_SEG_TABS = SEG_TABS.filter(([k]) => k !== 'config');
   const PLAN_NAV = [
     // «Distribución de comidas» (ruta plan/dist) va dentro del Menú diario: es una de sus vistas (subítem y pestaña).
-    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['minuta', 'Minuta', 'down']]],
+    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['edu', 'Educación', 'grad'], ['minuta', 'Minuta', 'down']]],
     ['Recursos', [['alimentos', 'Base de alimentos', 'db']]],
   ];
   const SEG_ICONS = { panel: 'chart', diario: 'edit', semanal: 'clip', guia: 'menu', config: 'target', acceso: 'user' };
@@ -3560,6 +3562,7 @@
     ['req', 'Requerimientos', 'calc', 'Calculadora: gasto energético, objetivo y macros de cada tipo de día.'],
     ['planif', 'Planificación', 'target', 'Configuración del proceso: etapas con fechas, requerimientos, metas, objetivos y gráficos.'],
     ['menu', 'Menú diario', 'menu', 'Calendario de alimentación, comidas de cada tipo de día y su distribución.'],
+    ['edu', 'Educación', 'grad', 'Guías para imprimir: meal prep, etiquetado nutricional y qué alimentos elegir.'],
     ['minuta', 'Descargar planificación', 'down', 'Vista previa y descarga del documento en PDF.'],
   ];
   function nextStepCard(tab) {
@@ -3583,10 +3586,10 @@
   // Metas del día en el documento.
   const tgtTxt = (t, html) => (t.ok ? `Objetivo: ${html ? '<b>' : ''}${fmt(t.kcal)} kcal${html ? '</b>' : ''} · P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.g)} g` : 'Objetivo: faltan los requerimientos de la etapa');
   function viewPlan(tab) {
-    const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, minuta: viewMinuta, alimentos: viewFoods };
+    const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, edu: viewEdu, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'leer' && PGX() ? HOW_READ : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
+    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab === 'edu' ? EDU[eduKey(a)].title : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'leer' && PGX() ? HOW_READ : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
@@ -3670,6 +3673,9 @@
         return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${PGX() ? view('porciones', 'layers', 'Plan de alimentación') + view('leer', 'info', HOW_READ) : ''}${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
           + view('fibra', 'leaf', 'Fibra diaria') + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
+      }
+      if (k === 'edu' && tab === 'edu') {
+        return `<div class="sb-sub" role="group" aria-label="Guías de Educación">${EDU_K.map((v) => { const on = v === eduKey(a); return `<button class="sb-subitem edu-si ${on ? 'active' : ''}" data-action="eduView" data-v="${v}" ${on ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic({ prep: 'clock', etq: 'list', eleg: 'cart' }[v], 13)}</span><span class="sb-text">${EDU[v].title}</span></button>`; }).join('')}</div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -7695,6 +7701,267 @@
     <div class="hint mt8">Fibra: gramos de 1 porción. Sin marca, el dato es de alimentos medidos en Chile, de la etiqueta de un producto chileno o anotado por ti. ≈ es una estimación, ? falta el dato y ! conviene revisarlo; toca la marca para ver de dónde sale. ${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
 
+  // ---------------- Educación (Plan › Educación): guías imprimibles y editables ----------------
+  // Pedido del usuario, aprobado tras una simulación: Meal prep, Cómo leer el etiquetado nutricional y Qué alimentos elegir, para
+  // atletas y Población general. En el documento van detrás de una sola portada «Educación» (clave «edu»; cada hoja, «edu:<k>»).
+  // Cada hoja es un dibujo SVG de 698 px de ancho (como tutPage y fibSvg) que usan la pestaña, la vista previa, el HTML y el PDF.
+  // Textos: los de fábrica están en EDU[k].v; el coach los cambia tocándolos en la hoja («Editar la hoja»). Solo se guarda lo
+  // cambiado, por campo: S.edu[k][campo] para todos los atletas y S.pg.edu[k][campo] para Población general (campos nuevos y
+  // opcionales, sin migración). Un campo es un texto o una lista de filas, y cada fila, sus partes: ['Lunes', 'Pollo + arroz'].
+  // La nota «Para ti» es de cada persona: a.eduNota[k]. En los textos, *así* queda en negrita.
+  const EDU = {
+    prep: { title: 'Meal prep', sum: 'Cocina una vez y come bien varios días',
+      v: { lead: 'Cocina 2 veces y come bien de lunes a viernes', sub: 'Las cantidades están en tu menú: aquí ves cómo organizarte.',
+        h1: 'Elige 2 días para cocinar', dias: [['Dom', 'Cocino', '1'], ['Lun', 'Listo', ''], ['Mar', 'Listo', ''], ['Mié', 'Listo', ''], ['Mié noche', 'Cocino', '1'], ['Jue', 'Listo', ''], ['Vie', 'Listo', '']],
+        h2: 'Cocina una cosa de cada columna', c1t: 'Proteína', c1: [['Pollo al horno'], ['Carne molida'], ['Huevos duros'], ['Lentejas o porotos']], c2t: 'Carbohidrato', c2: [['Arroz'], ['Papas al horno'], ['Fideos'], ['Quinoa o mote']], c3t: 'Verduras', c3: [['Brócoli'], ['Zapallo italiano'], ['Zanahoria'], ['Lechuga ya lavada']],
+        h3: 'Combina y no te aburras', comb: [['Lunes', 'Pollo + arroz + brócoli'], ['Martes', 'Pollo + papas + lechuga'], ['Miércoles', 'Lentejas + arroz + zanahoria']],
+        h4: 'Guarda bien', guarda: [['Refrigerador', '3 días', 'Pollo, carne, arroz, legumbres'], ['Congelador', '2 a 3 meses', 'Pollo, carne, arroz, legumbres'], ['No congeles', 'Pierden textura', 'Lechuga, huevo duro, papa cocida']],
+        h5: '¿Qué hago si…?', si: [['Recién cociné', 'Guárdalo en el refrigerador antes de 2 horas, en potes bajos.'], ['Voy a recalentar', 'Caliéntalo entero hasta que salga vapor, una sola vez.'], ['Está congelado', 'Pásalo al refrigerador la noche anterior.'], ['Huele o se ve raro', 'No lo pruebes: bótalo.']] },
+      m: { dias: ['Día', ['Día', 'Qué haces'], 9], c1t: 'Título de la columna', c2t: 'Título de la columna', c3t: 'Título de la columna', c1: ['Alimento', ['Alimento'], 10], c2: ['Alimento', ['Alimento'], 10], c3: ['Alimento', ['Alimento'], 10],
+        comb: ['Combinación', ['Día', 'Comida'], 10], guarda: ['Recuadro', ['Dónde', 'Cuánto', 'Qué alimentos'], 6], si: ['Situación', ['Si…', 'Qué hacer'], 10] },
+      draw(d) {
+        d.sec('h1', ['dias'], (y) => d.days('dias', y));
+        d.sec('h2', ['c1', 'c2', 'c3'], (y) => d.cols([['c1t', 'c1'], ['c2t', 'c2'], ['c3t', 'c3']], y));
+        d.sec('h3', ['comb'], (y) => d.framed(y, (yy) => d.rows('comb', 14, yy, d.W - 28, 96)));
+        d.sec('h4', ['guarda'], (y) => d.store('guarda', y));
+        d.sec('h5', ['si'], (y) => d.rows('si', 0, y - 5, d.W, 186));
+      } },
+    etq: { title: 'Cómo leer el etiquetado nutricional', sum: 'Compara dos productos en segundos',
+      v: { lead: 'Sellos, 100 g e ingredientes', sub: 'Míralos siempre en este orden.',
+        h1: 'Cuenta los sellos', n1: 'Mientras menos, mejor', sellos: [['0 sellos', 'Elígelo'], ['1 sello', 'Compáralo con otro'], ['2 o más', 'Déjalo para ocasiones']],
+        h2: 'Compara con la columna de 100 g', por: 'Porción: 1 pote (150 g)', tabla: [['Energía (kcal)', '62', '93'], ['Proteínas (g)', '8,0', '12,0'], ['Grasa total (g)', '1,2', '1,8'], ['H. de C. disp. (g)', '4,8', '7,2'], ['Azúcares totales (g)', '4,5', '6,8'], ['Sodio (mg)', '55', '83']],
+        lee: [['100 g', 'Sirve para *comparar* dos productos iguales: yogur con yogur, pan con pan.'], ['1 porción', 'Sirve para saber *cuánto comes tú*. Si comes 2 porciones, multiplica por 2.'], ['Entre dos parecidos, elige', 'el que tenga menos azúcar, sodio y grasa saturada, y más proteína o fibra.']],
+        h3: 'Lee los 3 primeros ingredientes', n3: 'El primero es el que más tiene', ingr: [['Pan integral', '*Harina integral*, agua, levadura, sal…'], ['Se ve integral, pero no tanto', '*Harina de trigo*, agua, *azúcar*, salvado…']], azu: '*El azúcar también se llama:* jarabe de maíz, sacarosa, dextrosa, miel o jugo concentrado.',
+        h4: 'Que el envase no te confunda', env: [['«Light»', 'Tiene menos de algo que el original. Mira de qué.'], ['«Sin azúcar añadida»', 'Puede tener azúcar propia. Mira «Azúcares totales».'], ['«Alto en proteína»', 'Compara los gramos de proteína en 100 g.'], ['«Natural» o «casero»', 'No dice nada de su calidad. Vuelve al paso 1.']] },
+      m: { n1: 'Texto a la derecha', n3: 'Texto a la derecha', por: 'Porción del ejemplo', azu: 'Texto', sellos: ['Regla', ['Cuántos sellos', 'Qué hacer'], 5], tabla: ['Fila de la etiqueta', ['Nutriente', 'En 100 g', 'En 1 porción'], 10], lee: ['Recuadro', ['Título', 'Texto'], 5], ingr: ['Ejemplo', ['Título', 'Ingredientes'], 6], env: ['Mensaje del envase', ['Dice…', 'Qué mirar'], 10] },
+      draw(d) {
+        d.sec('h1', ['sellos'], (y) => d.stamps('sellos', y), 'n1');
+        d.sec('h2', ['tabla', 'lee'], (y) => d.label('por', 'tabla', 'lee', y));
+        d.sec('h3', ['ingr', 'azu'], (y) => { const e = d.boxes('ingr', y, 2, ['#1d6b42', '#9a5a12'], ['#a9d6bd', '#efc9a0']); return d.para('azu', e + (e > y ? 9 : 0)); }, 'n3');
+        d.sec('h4', ['env'], (y) => d.rows('env', 0, y - 5, d.W, 186));
+      } },
+    eleg: { title: 'Qué alimentos elegir', sum: 'En casa, en el supermercado y afuera',
+      v: { lead: 'No hay alimentos prohibidos: cambia la frecuencia', sub: 'Arma tu compra con la primera columna.',
+        h1: '¿Cada cuánto?', t1: 'Casi siempre', t2: 'A veces', t3: 'Ocasiones', cada: [['Pan y cereales', 'Marraqueta, pan integral, avena, arroz, papas', 'Pan de molde, cereal con 1 sello', 'Galletas, queques, papas fritas'], ['Proteínas', 'Pollo, pescado, huevo, legumbres, vacuno magro', 'Atún en aceite, jamón', 'Vienesas, longaniza, nuggets'], ['Lácteos', 'Leche descremada, yogur sin azúcar, quesillo', 'Queso gauda, yogur con azúcar', 'Leche condensada, postres'], ['Frutas y verduras', 'Todas las de la feria, frescas o congeladas', 'Fruta en conserva, jugo natural', 'Jugo en polvo, néctar'], ['Grasas', 'Palta, aceite de oliva, nueces, maní sin sal', 'Mayonesa, mantequilla', 'Crema, frituras'], ['Para tomar', 'Agua, té e infusiones sin azúcar', 'Bebida zero, café con leche', 'Bebida con azúcar, alcohol']],
+        h2: 'Cambios fáciles', cam: [['Bebida con azúcar', 'Agua con gas y limón'], ['Galletas', 'Fruta y un puñado de maní'], ['Pan con cecina', 'Pan con huevo o palta'], ['Papas fritas', 'Papas al horno'], ['Yogur con azúcar', 'Yogur natural con fruta'], ['Cereal azucarado', 'Avena con plátano']],
+        h3: 'Si comes afuera', fuera: [['Restaurante o casino', 'Carne a la plancha + ensalada + arroz o papas'], ['Sándwich', 'Churrasco o ave con tomate y palta, sin mayonesa'], ['Asado', 'Carne magra + ensaladas + 1 pan o papas']],
+        h4: 'Si dudas, pregúntate', preg: [['¿Tiene 0 o 1 sello?'], ['¿Reconozco sus ingredientes?'], ['¿Está en mi menú o reemplaza algo de él?']], regla: '*2 o 3 sí:* va. *0 o 1 sí:* busca otra opción.' },
+      m: { t1: 'Título de la columna', t2: 'Título de la columna', t3: 'Título de la columna', regla: 'Texto', cada: ['Fila', ['Grupo', 'Casi siempre', 'A veces', 'Ocasiones'], 12], cam: ['Cambio', ['En vez de…', 'Elige…'], 16], fuera: ['Recuadro', ['Dónde', 'Qué pedir'], 9], preg: ['Pregunta', ['Pregunta'], 6] },
+      draw(d) {
+        d.sec('h1', ['cada'], (y) => d.freq('cada', ['t1', 't2', 't3'], y));
+        d.sec('h2', ['cam'], (y) => d.swaps('cam', y - 5));
+        d.sec('h3', ['fuera'], (y) => d.boxes('fuera', y, 3, ['#1f4fa6'], ['#d9dce1']));
+        d.sec('h4', ['preg', 'regla'], (y) => { const e = d.boxes('preg', y, 3, ['#15171c'], ['#bcd0f4'], '#eef3fc'); return d.para('regla', e + (e > y ? 9 : 0)); });
+      } },
+  };
+  const EDU_K = Object.keys(EDU);
+  const eduDocOn = (a) => EDU_K.filter((k) => docOn(a, `edu:${k}`));
+  const eduBase = () => (PGX() ? S.pg : S);
+  const eduOwn = (k) => { const b = eduBase().edu; return isPlain(b) && isPlain(b[k]) ? b[k] : {}; }; // lo que cambió el coach
+  const eduVal = (k, f) => { const o = eduOwn(k)[f], v = EDU[k].v[f]; return Array.isArray(v) ? (Array.isArray(o) ? o.filter(Array.isArray) : v) : typeof o === 'string' ? o : v; };
+  function eduPut(k, f, val) {
+    const b = eduBase(); if (!isPlain(b.edu)) b.edu = {}; if (!isPlain(b.edu[k])) b.edu[k] = {};
+    if (JSON.stringify(val) === JSON.stringify(EDU[k].v[f])) delete b.edu[k][f]; else b.edu[k][f] = val; // igual a la de fábrica: no se guarda
+  }
+  const eduNota = (a, k) => eduTxt((isPlain(a.eduNota) && a.eduNota[k]) || '').trim();
+  const EDU_IC = { // dibujos de 40 × 40 (portada) y de los recuadros de «Guarda bien»
+    prep: '<path d="M7 17h26v12a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5z" fill="#dbe7fb"/><path d="M3 20h4M33 20h4M5 17h30M15 11c-2-2 2-3 0-6M21 11c-2-2 2-3 0-6M27 11c-2-2 2-3 0-6"/>',
+    etq: '<rect x="8" y="4" width="24" height="32" rx="3" fill="#dbe7fb"/><path d="M13 11h14M13 17h14M13 23h9M13 29h14"/>',
+    eleg: '<path d="M20 12c-3-4-13-3-13 7 0 8 6 16 10 16 2 0 2-1 3-1s1 1 3 1c4 0 10-8 10-16 0-10-10-11-13-7z" fill="#dbe7fb"/><path d="M20 12c0-4 2-7 5-8M14 22l4 4 8-8"/>',
+    guarda: ['<rect x="5" y="2" width="24" height="38" rx="3" fill="#dbe7fb"/><path d="M5 15h24M10 7v4M10 20v7M9 40v2M25 40v2"/>', '<path d="M17 5v34M2 13.5l30 17M32 13.5l-30 17M12 8l5 4 5-4M12 36l5-4 5 4"/>', '<g stroke="#9a5a12"><circle cx="17" cy="22" r="14" fill="#fdf0df"/><path d="M8 31L26 13"/></g>'],
+  };
+  const eduG = (x, y, s, z = 1) => `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${z})" fill="none" stroke="#1f4fa6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</g>`;
+  // Ancho real de un trozo (la negrita del PDF, Roboto Medium, casi no es más ancha): para poner uno tras otro sin huecos.
+  const EDU_CW = { '«': 47, '»': 47, '¿': 47, '?': 47, '¡': 25, '!': 26, '…': 68, ';': 22, "'": 17, '"': 32, '*': 43, '%': 73, '›': 30 };
+  const eduW = (t, fs, b) => rbW(t, fs) * (b ? 1.008 : 1) + [...String(t)].reduce((w, c) => w + (EDU_CW[c] ? EDU_CW[c] - 60 : 0), 0) / 100 * fs;
+  // Arma los bloques de una hoja con W px de ancho: [{ h, s }] (encabezado y partes). edit: con las zonas que se tocan.
+  function eduBlocks(k, W, edit) {
+    const out = [], TX = '#15171c', MU = '#5b606b', BL = '#1f4fa6', RL = '#e4e6ea', FS = 14, LH = 18.5, f2 = (v) => +v.toFixed(2), val = (f) => eduVal(k, f), M = EDU[k].m;
+    let o = [], n = 0;
+    const txt = (s) => sbStr(eduTxt(s)).replace(/\s+$/, ''), blank = (r) => !r.some((x) => txt(x).trim());
+    const L = (f) => { const v = val(f); return Array.isArray(v) ? v.map((r, i) => [r.map((x) => String(x == null ? '' : x)), i]).filter(([r]) => edit || !blank(r.slice(0, M[f][1].length))) : txt(v).trim() ? [v] : []; };
+    const line = (x1, y1, x2, y2, c = RL, w = 1) => o.push(`<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="${c}" stroke-width="${w}"/>`);
+    const box = (x, y, w, h, fill = '#ffffff', st = '', r = 9) => o.push(`<rect x="${f2(x + (st ? 0.6 : 0))}" y="${f2(y + (st ? 0.6 : 0))}" width="${f2(w - (st ? 1.2 : 0))}" height="${f2(h - (st ? 1.2 : 0))}" rx="${r}" fill="${fill}"${st ? ` stroke="${st}" stroke-width="1.2"` : ''}/>`);
+    const arrow = (x, y) => o.push(`<path d="M${f2(x)} ${f2(y)}h12M${f2(x + 8)} ${f2(y - 4.5)}l4.500 4.500l-4.500 4.500" fill="none" stroke="${DOC.acc}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
+    // Renglones de un texto: cada uno, trozos [texto, negrita]. Se corta entre palabras; *así* va en negrita.
+    const wrap = (s, fs, max, b) => txt(s).split('\n').flatMap((par) => {
+      const words = []; let glue = false;
+      par.split(/(\*[^*]+\*)/).forEach((seg) => { const bold = b || /^\*[^*]+\*$/.test(seg), t = /^\*[^*]+\*$/.test(seg) ? seg.slice(1, -1) : seg;
+        t.split(/( +)/).forEach((p) => { if (!p) return; if (/^ +$/.test(p)) { glue = false; return; } sbWrap(p, fs, max, bold).forEach((q, i) => { if (glue && !i) words[words.length - 1].push([q, bold]); else words.push([[q, bold]]); }); glue = true; }); });
+      const wW = (w) => w.reduce((t, [q, bb]) => t + rbW(q, fs, bb), 0), lines = [[]]; let x = 0;
+      words.forEach((w) => { const ww = wW(w), sp = rbW(' ', fs); let cur = lines[lines.length - 1]; if (cur.length && x + sp + ww > max) { lines.push([]); cur = lines[lines.length - 1]; x = 0; }
+        w.forEach(([q, bb], i) => { const lead = !i && cur.length ? ' ' : '', last = cur[cur.length - 1]; if (last && last[1] === bb) last[0] += lead + q; else cur.push([lead + q, bb]); }); x += (x ? sp : 0) + ww; });
+      return lines; });
+    const hOf = (s, fs, max, b, lh = fs * LH / FS) => wrap(s, fs, max, b).length * lh;
+    // Dibuja un texto desde y (arriba) y devuelve su alto. a: 'middle' o 'end' (x es ese punto).
+    const put = (x, y, max, s, fs = FS, q = {}) => { const lh = q.lh || fs * LH / FS, ls = wrap(s, fs, max, !!q.b);
+      ls.forEach((ps, i) => { const by = y + i * lh + lh / 2 + fs * 0.355, tw = ps.reduce((t, [v, b]) => t + eduW(v, fs, b), 0); let cx = q.a === 'middle' && ps.length > 1 ? x - tw / 2 : q.a === 'end' && ps.length > 1 ? x - tw : x;
+        ps.forEach(([v, b]) => { const lead = /^ /.test(v) ? rbW(' ', fs) : 0; if (v.trim()) o.push(pfT(cx + lead, by, v.trim().replace(/\u00a0/g, ' '), fs, { b: !!b, c: q.c || TX, a: ps.length > 1 ? '' : q.a })); cx += eduW(v, fs, b); }); });
+      return ls.length * lh; };
+    const hit = (x, y, w, h, f, i, l) => { if (edit) o.push(`<g class="edu-hit" data-action="eduEdit" data-f="${f}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(l)}"><rect x="${f2(x - 3)}" y="${f2(y)}" width="${f2(w + 6)}" height="${f2(h)}" rx="4"/></g>`); };
+    const lab = (f, r) => `Editar: ${txt((r || []).filter(Boolean).slice(0, 2).join(', ')).replace(/\*/g, '') || (Array.isArray(M[f]) ? M[f][0] : M[f] || 'texto')}`;
+    // Texto suelto de la hoja (título, subtítulo…). En la edición, uno vacío deja su lugar para volver a escribirlo.
+    const one = (f, x, y, w, fs, q = {}) => { const s = String(val(f)), e = !txt(s).trim(); if (e && !edit) return 0; const h = put(x, y, w, e ? '+ Agregar texto' : s, fs, e ? { ...q, b: 0, c: DOC.acc } : q), tw = Math.min(w, Math.max(60, ...wrap(e ? '+ Agregar texto' : s, fs, w, q.b).map((ps) => ps.reduce((t, [v, b]) => t + rbW(v, fs, b), 0)))); hit(q.a === 'end' ? x - tw : q.a === 'middle' ? x - tw / 2 : x, y, tw, h, f, '', lab(f, [s])); return h; };
+    const more = (f, x, y) => { if (!edit || val(f).length >= M[f][2]) return 0; put(x, y + 3, 120, '+ Agregar', 13, { b: 1, c: DOC.acc }); hit(x, y + 2, 66, 20, f, '+', `Agregar: ${M[f][0]}`); return 26; };
+    const d = { W,
+      sec(hf, fs, fn, side) {
+        if (!edit && !fs.some((f) => L(f).length)) return; // una parte sin contenido no se imprime y las demás se renumeran
+        o = []; n++; const by = 14; o.push(`<circle cx="13" cy="${by}" r="13" fill="${TX}"/>`); put(13, by - 10, 30, String(n), 14, { b: 1, c: '#ffffff', a: 'middle', lh: 20 });
+        const sw = side && txt(val(side)).trim() ? Math.min(W * 0.4, rbW(txt(val(side)), 13)) + 12 : side && edit ? 110 : 0, h = Math.max(28, one(hf, 36, 3, W - 36 - sw, 18, { b: 1, lh: 22 }) + 6);
+        if (side) one(side, W, 5, W * 0.42, 13, { c: MU, a: 'end' });
+        out.push({ h: fn(h + 8), s: o.join('') });
+      },
+      para(f, y) { return y + one(f, 0, y, W, FS, { c: '#3b404a' }); },
+      framed(y, fn) { const at = o.length, e = fn(y + 2) + 2; const keep = o.splice(at); box(0, y, W, e - y, '#ffffff', '#d9dce1'); o.push(...keep); return e; },
+      // Filas «clave → texto» con línea fina entre ellas.
+      rows(f, x, y, w, kw, q = {}) { let first = true; const g = kw + 30;
+        L(f).forEach(([r, i]) => { const h = Math.max(hOf(r[0], FS, kw - 6, !q.lite), hOf(r[1] || '', FS, w - g, !!q.lite || !!q.cols)) + 2 * (q.p || 7); if (!first) line(x, y, x + w, y); first = false;
+          put(x, y + (q.p || 7), kw - 6, r[0], FS, { b: !q.lite, c: q.lite ? MU : TX }); arrow(x + kw + 3, y + (q.p || 7) + LH / 2); put(x + g, y + (q.p || 7), w - g, r[1] || '', FS, { b: !!q.lite || !!q.cols, c: q.cols ? q.cols[Math.min(i, q.cols.length - 1)] : TX }); hit(x, y + 2, w, h - 4, f, i, lab(f, r)); y += h; });
+        return y + more(f, x, y); },
+      days(f, y) { const ds = L(f), nx = edit && ds.length < M[f][2] ? 1 : 0, g = 7, cw = (W - g * (ds.length + nx - 1)) / Math.max(1, ds.length + nx), P = [['#2f6bd6', '#eef3fc'], ['#c96f16', '#fdf0df'], ['#2b8a57', '#e6f4ec']]; let c = -1;
+        const fit = (s, fs, b) => Math.max(8, Math.min(fs, fs * (cw - 8) / Math.max(1, rbW(txt(s), fs, b))));
+        ds.forEach(([r, i], j) => { const x = j * (cw + g), on = r[2] === '1'; if (on) c++; const p = c < 0 ? ['', '#f1f2f4'] : P[c % 3]; box(x, y, cw, 48, on ? p[0] : p[1], '', 8); const z = fit(r[0], 14.5, 1), z2 = fit(r[1], 13);
+          put(x + cw / 2, y + 6, 999, r[0], z, { b: 1, a: 'middle', lh: 19, c: on ? '#ffffff' : TX }); put(x + cw / 2, y + 24, 999, r[1], z2, { a: 'middle', lh: 17, c: on ? '#ffffff' : '#3b404a' }); hit(x + 3, y, cw - 6, 48, f, i, lab(f, r)); });
+        if (nx) { const x = ds.length * (cw + g); put(x + cw / 2, y + 14, cw, '+ Día', 13, { b: 1, c: DOC.acc, a: 'middle' }); hit(x + 3, y, cw - 6, 48, f, '+', 'Agregar: Día'); } return y + 48; },
+      cols(cs, y) { const use = cs.filter(([, f]) => L(f).length || edit), g = 10, cw = (W - g * (use.length - 1)) / Math.max(1, use.length), hh = Math.max(...use.map(([t]) => hOf(val(t), FS, cw - 24, 1))) + 13;
+        const hs = use.map(([, f]) => L(f).reduce((t, [r]) => t + hOf(r[0], FS, cw - 24) + 8, 0) + (edit && val(f).length < M[f][2] ? 26 : 0)), H = hh + Math.max(...hs) + 8;
+        use.forEach(([t, f], j) => { const x = j * (cw + g); box(x, y, cw, H, '#ffffff', '#d9dce1'); o.push(`<path d="M${f2(x + 1.2)} ${f2(y + hh)}V${f2(y + 9.6)}a8.4 8.4 0 0 1 8.4-8.4H${f2(x + cw - 9.6)}a8.4 8.4 0 0 1 8.4 8.4V${f2(y + hh)}z" fill="#eef3fc"/>`); one(t, x + 12, y + 6.5, cw - 24, FS, { b: 1, c: BL });
+          let yy = y + hh + 4; L(f).forEach(([r, i], q) => { const h = hOf(r[0], FS, cw - 24) + 8; if (q) line(x + 12, yy, x + cw - 12, yy, '#eceef1'); put(x + 12, yy + 4, cw - 24, r[0]); hit(x + 12, yy + 2, cw - 24, h - 4, f, i, lab(f, r)); yy += h; }); more(f, x + 12, yy); });
+        return y + H; },
+      // Recuadros en columnas: título de color y texto. fill: recuadros de una sola frase, en negrita.
+      boxes(f, y, nc, tc, bc, fill = '') { const bs = L(f), g = 10, c = edit ? nc : Math.min(nc, Math.max(1, bs.length)), cw = (W - g * (c - 1)) / c;
+        for (let q = 0; q < bs.length; q += c) { const rw = bs.slice(q, q + c), hs = rw.map(([r]) => (r[0] ? hOf(r[0], FS, cw - 26 - (f === 'ingr' ? 18 : 0), 1) : 0) + (r[1] ? hOf(r[1], FS, cw - 26) + 1 : 0) + 20), H = Math.max(40, ...hs);
+          rw.forEach(([r, i], j) => { const x = j * (cw + g), z = Math.min(i, tc.length - 1); box(x, y, cw, H, fill || '#ffffff', bc[Math.min(i, bc.length - 1)]); const ck = f === 'ingr' && !i && r[0] ? 18 : 0; if (ck) o.push(`<path d="M${f2(x + 13)} ${f2(y + 19.5)}l4 4 8-9" fill="none" stroke="${tc[z]}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`); const h = r[0] ? put(x + 13 + ck, y + 10, cw - 26 - ck, r[0], FS, { b: 1, c: tc[z] }) : 0; if (r[1]) put(x + 13, y + 11 + h, cw - 26, r[1]); hit(x + 7, y + 4, cw - 14, H - 8, f, i, lab(f, r)); }); y += H + (q + c < bs.length ? g : 0); }
+        return y + more(f, 0, y + 2); },
+      store(f, y) { const bs = L(f), g = 10, c = edit ? 3 : Math.min(3, Math.max(1, bs.length)), cw = (W - g * (c - 1)) / c;
+        for (let q = 0; q < bs.length; q += c) { const rw = bs.slice(q, q + c), tx = (i) => (EDU_IC.guarda[i] ? 58 : 13), hs = rw.map(([r, i]) => { const w = cw - tx(i) - 10; return hOf(r[0], 13.5, w) + hOf(r[1], 16.5, w, 1, 21) + hOf(r[2] || '', 13, w) + 20; }), H = Math.max(64, ...hs);
+          rw.forEach(([r, i], j) => { const x = j * (cw + g), px = tx(i), w = cw - px - 10; box(x, y, cw, H, '#ffffff', '#d9dce1'); if (EDU_IC.guarda[i]) o.push(eduG(x + 13, y + H / 2 - 22, EDU_IC.guarda[i])); let yy = y + (H - hs[j]) / 2 + 10; yy += put(x + px, yy, w, r[0], 13.5, { c: MU }); yy += put(x + px, yy, w, r[1], 16.5, { b: 1, lh: 21 }); put(x + px, yy, w, r[2] || '', 13); hit(x + 7, y + 4, cw - 14, H - 8, f, i, lab(f, r)); }); y += H + (q + c < bs.length ? g : 0); }
+        return y + more(f, 0, y + 2); },
+      // Los 4 sellos «ALTO EN» (fijos) y, a la derecha, qué hacer según cuántos tiene.
+      stamps(f, y) { const rw = 250, z = 88, g = (W - rw - 26 - 4 * z) / 3, y1 = d.rows(f, W - rw, y - 4, rw, 72, { cols: ['#1d6b42', '#9a5a12', '#a3243b'], p: 5.5 }), H = Math.max(z, y1 - y), t0 = y + (Math.min(H, 110) - z) / 2;
+        [['CALORÍAS'], ['AZÚCARES'], ['SODIO'], ['GRASAS', 'SATURADAS']].forEach((ls, i) => { const w2 = ls.length > 1; o.push(`<g transform="translate(${f2(i * (z + g))} ${f2(t0)}) scale(${z / 80})"><path d="M24 2h32l22 22v32L56 78H24L2 56V24z" fill="#111111"/><path d="M25.500 5.500h29l20 20v29l-20 20h-29l-20-20v-29z" fill="none" stroke="#ffffff" stroke-width="1.600"/>${[['ALTO EN', w2 ? 30 : 36, 11.5], ...ls.map((l, q) => [l, (w2 ? 43 : 51) + q * 12, l.length > 8 ? 10 : 11.5])].map(([l, yy, fs]) => pfT(40, yy, l, fs, { c: '#ffffff', a: 'middle' })).join('')}</g>`); });
+        return y + H; },
+      // Etiqueta de ejemplo y, a la derecha, para qué sirve cada columna.
+      label(pf, f, bf, y) { const w = 330, v1 = w - 118, v2 = w - 12, at = o.length; let yy = y + 8; yy += put(12, yy, w - 24, 'Información nutricional', FS, { b: 1 }); yy += one(pf, 12, yy, w - 24, 13) + 7; const top = yy; yy += 5; const hd = yy; yy += 27;
+        const rs = L(f).map(([r, i]) => { const h = Math.max(26, hOf(r[0], 13, v1 - 78) + 8), q = [r, i, yy, h]; yy += h; return q; }); let e = yy; const mr = more(f, 12, yy + 2); e += mr ? mr + 2 : 0;
+        const keep = o.splice(at); o.push(`<rect x="0.8" y="${f2(y + 0.8)}" width="${w - 1.6}" height="${f2(e - y - 1.6)}" fill="#ffffff" stroke="${TX}" stroke-width="1.6"/><rect x="${v1 - 62}" y="${f2(hd)}" width="72" height="${f2(yy - hd - 1.6)}" fill="#e6eefc"/><rect x="0.8" y="${f2(top)}" width="${w - 1.6}" height="5" fill="${TX}"/>`); o.push(...keep);
+        put(v1, hd + 4.5, 80, '100 g', 13, { b: 1, a: 'end' }); put(v2, hd + 4.5, 90, '1 porción', 13, { b: 1, a: 'end' });
+        rs.forEach(([r, i, ry, h]) => { line(1.6, ry, w - 1.6, ry); put(12, ry + 4, v1 - 78, r[0], 13); put(v1, ry + 4, 62, r[1] || '', 13, { b: 1, a: 'end' }); put(v2, ry + 4, 62, r[2] || '', 13, { a: 'end' }); hit(8, ry + 2, w - 16, h - 4, f, i, lab(f, r)); });
+        const x = w + 18, bw = W - x; let by = y; L(bf).forEach(([r, i], j) => { if (j) by += 9; const h = (r[0] ? hOf(r[0], FS, bw - 26, 1) : 0) + (r[1] ? hOf(r[1], FS, bw - 26) : 0) + 20; box(x, by, bw, h, j ? '#ffffff' : '#eef3fc', j ? '#d9dce1' : '#bcd0f4'); const hh = r[0] ? put(x + 13, by + 10, bw - 26, r[0], FS, { b: 1 }) : 0; if (r[1]) put(x + 13, by + 10 + hh, bw - 26, r[1]); hit(x + 7, by + 4, bw - 14, h - 8, bf, i, lab(bf, r)); by += h; });
+        by += more(bf, x, by + 2); return Math.max(e, by); },
+      // Tabla por frecuencia: verde, amarillo y rojo suave.
+      freq(f, hs, y) { const kw = 116, g = 4, cw = (W - kw - 3 * g) / 3, C = [['#e6f4ec', '#1d6b42'], ['#fdf3d8', '#7d5200'], ['#fbe8eb', '#a3243b']], X = (j) => kw + g + j * (cw + g), hh = Math.max(...hs.map((t) => hOf(val(t), 14.5, cw - 20, 1))) + 14;
+        hs.forEach((t, j) => { o.push(`<rect x="${f2(X(j))}" y="${f2(y)}" width="${f2(cw)}" height="${f2(hh)}" fill="${C[j][0]}"/>`); one(t, X(j) + 10, y + 7, cw - 20, 14.5, { b: 1, c: C[j][1] }); }); y += hh;
+        L(f).forEach(([r, i], q) => { const h = Math.max(hOf(r[0], 13.5, kw - 8, 1), ...[1, 2, 3].map((j) => hOf(r[j] || '', 13.5, cw - 18))) + 13; if (q) line(0, y, W, y); const mid = (s, w, b) => y + (h - hOf(s, 13.5, w, b)) / 2; put(0, mid(r[0], kw - 8, 1), kw - 8, r[0], 13.5, { b: 1 }); [1, 2, 3].forEach((j) => put(X(j - 1) + 10, mid(r[j] || '', cw - 18), cw - 18, r[j] || '', 13.5)); hit(0, y + 3, W - 3, h - 6, f, i, lab(f, r)); y += h; });
+        return y + more(f, 0, y + 2); },
+      swaps(f, y) { const rs = L(f), g = 26, cw = (W - g) / 2, kw = 128, mx = cw - kw - 30; let e = y;
+        for (let q = 0; q < rs.length; q += 2) { const pr = rs.slice(q, q + 2), h = Math.max(...pr.map(([r]) => Math.max(hOf(r[0], FS, kw - 6), hOf(r[1] || '', FS, mx, 1)))) + 13; pr.forEach(([r, i], j) => { const x = j * (cw + g); if (q) line(x, e, x + cw, e); put(x, e + 6.5, kw - 6, r[0], FS, { c: MU }); arrow(x + kw + 3, e + 6.5 + LH / 2); put(x + kw + 30, e + 6.5, mx, r[1] || '', FS, { b: 1 }); hit(x + 3, e + 2, cw - 6, h - 4, f, i, lab(f, r)); }); e += h; }
+        return e + more(f, 0, e); },
+    };
+    o = []; let y = one('lead', 0, 0, W, 23, { b: 1, lh: 28 }); y += one('sub', 0, y + (y ? 1 : 0), W, 14.5, { c: MU }); if (y) out.push({ h: y - 3, s: o.join('') });
+    const top = out.length; EDU[k].draw(d);
+    if (top && out.length > 1) { const [p, q] = out.splice(0, 2); out.unshift({ h: p.h + 17 + q.h, s: `${p.s}<g transform="translate(0 ${f2(p.h + 17)})">${q.s}</g>` }); } // el título no queda solo en una hoja
+    return out;
+  }
+  // Alto útil de una hoja en px de 698 de ancho: la primera lleva además el título del apartado.
+  const EDU_H = [948, 996];
+  // Hojas de una guía: [{ h, svg }]. Si los textos del coach no caben, la letra baja hasta un 18 %; si aun así no caben, sigue
+  // en otra hoja (cada parte va entera). La nota «Para ti» va al pie de la última.
+  function eduPages(a, k, edit = false) {
+    const nota = edit ? '' : eduNota(a, k), GAP = 17, tot = (bs) => bs.reduce((t, b) => t + b.h, 0) + GAP * Math.max(0, bs.length - 1);
+    const noteOf = (W) => { if (!nota) return null; const ls = nota.split(/\n+/).flatMap((p, i) => sbWrap((i ? '' : 'Para ti: ') + p, 14, W - 32, true)), h = ls.length * 18.5 + 20;
+      return { h, s: `<rect x="0.6" y="0.6" width="${(W - 1.2).toFixed(2)}" height="${(h - 1.2).toFixed(2)}" rx="9" fill="#f3f7fe" stroke="#bcd0f4" stroke-width="1.2"/>${ls.map((l, i) => { const by = 10 + i * 18.5 + 14.2, t = l.replace(/\u00a0/g, ' '); return !i && /^Para ti:/.test(t) ? pfT(14, by, 'Para ti:', 14, {}) + pfT(14 + eduW('Para ti: ', 14, true), by, t.slice(8).trim(), 14, { b: false }) : pfT(14, by, t, 14, { b: false }); }).join('')}` }; };
+    let z = 1, W = TUT_W, bs = eduBlocks(k, W, edit), nt = noteOf(W), pages = [bs];
+    const fits = () => (tot(bs) + (nt ? nt.h + GAP : 0)) * z <= EDU_H[0], set = (v) => { z = v; W = TUT_W / z; bs = eduBlocks(k, W, edit); nt = noteOf(W); };
+    if (!edit) {
+      for (const v of [0.97, 0.94, 0.91, 0.88, 0.85, 0.82]) { if (fits()) break; set(v); }
+      if (!fits()) {
+        for (const v of [0.94, 0.85, 0.75, 0.65, 0.55, 0.45, 0.35]) { set(v); if (Math.max(...bs.map((b) => b.h)) * z <= EDU_H[0]) break; }
+        pages = [[]]; bs.forEach((b) => { const p = pages[pages.length - 1]; if (p.length && tot(p.concat(b)) * z > EDU_H[pages.length > 1 ? 1 : 0]) pages.push([b]); else p.push(b); });
+        if (nt && (tot(pages[pages.length - 1]) + nt.h + GAP) * z > EDU_H[pages.length > 1 ? 1 : 0]) pages.push([]);
+      } else pages = [bs];
+    }
+    return pages.map((p, i) => { let y = 0; const last = i === pages.length - 1, body = p.map((b) => { const s = `<g transform="translate(0 ${y.toFixed(2)})">${b.s}</g>`; y += b.h + GAP; return s; }).join('');
+      let H = Math.max(20, y - GAP + 2), s = body; if (last && nt) { const ny = Math.max(p.length ? y : 0, EDU_H[i ? 1 : 0] / z - nt.h); s += `<g transform="translate(0 ${ny.toFixed(2)})">${nt.s}</g>`; H = ny + nt.h; }
+      const say = `${EDU[k].title}. ${s.replace(/<\/text>/g, ' ').replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim()}`;
+      return { h: H * z, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${(H * z * PF.W / TUT_W).toFixed(2)}" viewBox="0 0 ${W.toFixed(2)} ${H.toFixed(2)}" font-family="Roboto, Inter, sans-serif" ${edit ? 'role="group"' : 'role="img"'} aria-label="${esc(edit ? `Editar ${EDU[k].title}` : say)}">${s}</svg>` }; });
+  }
+  // Portada: solo nombra las guías que se imprimen, con su número de hoja (en la vista previa lo pone paginatePreview; en el
+  // PDF, pdfmake). mode '' = sin número de hoja (HTML).
+  function eduCover(ks, { mode = '', pdf = false } = {}) {
+    const H = 950, X = 24, // no llena la hoja: en el PDF, los números van después del dibujo y tienen que caber en ella
+      R = TUT_W - 24, rh = 92, o = [], refs = [], y0 = Math.round((H - (250 + ks.length * rh)) / 2);
+    o.push(`<rect x="${X}" y="${y0}" width="92" height="9" fill="${DOC.acc}"/>`, pfT(X - 3, y0 + 102, 'Educación', 68, { c: '#15171c' }), pfT(X, y0 + 146, 'Guías cortas para organizarte, comprar y elegir mejor.', 19, { b: false, c: '#5b606b' }));
+    ks.forEach((k, i) => { const y = y0 + 190 + i * rh; o.push(`<line x1="${X}" y1="${y}" x2="${R}" y2="${y}" stroke="#d9dce1"/>`); if (mode) o.push(`<g data-action="docJump" data-k="edu:${k}" class="tut-ref"><rect x="${X}" y="${y + 2}" width="${R - X}" height="${rh - 4}" fill="#ffffff"/>`);
+      o.push(eduG(X, y + 23, EDU_IC[k], 1.15), pfT(X + 66, y + 42, EDU[k].title, 21, { c: '#15171c' }), pfT(X + 66, y + 65, EDU[k].sum, 14.5, { b: false, c: '#5b606b' }));
+      if (mode) { const nx = R - 20, hx = nx - rbW('hoja ', 15) - 2, by = y + 52; if (!pdf) o.push(pfT(hx, by, 'hoja', 15, { b: false, c: DOC.accInk }), `<text class="tut-n" data-k="edu:${k}" x="${nx}" y="${by}" font-size="15" fill="${DOC.accInk}"></text>`); o.push('</g>'); refs.push({ k, hx, nx, by }); } });
+    return { h: H, refs, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${(H * PF.W / TUT_W).toFixed(2)}" viewBox="0 0 ${TUT_W} ${H}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(`Portada: Educación. ${ks.map((k) => EDU[k].title).join('. ')}.`)}">${o.join('')}</svg>` };
+  }
+  const eduWrap = (svg) => `<div class="pf edu-d"><div class="pf-plan">${svg}</div></div>`;
+  // PDF: la portada con sus números de hoja y cada guía con su título («8.1»). secTitle es el del documento.
+  function eduPdfNodes(a, n, secTitle) {
+    const K = PF.W / TUT_W, ks = eduDocOn(a), c = eduCover(ks, { mode: 'n', pdf: true }), h = c.h * K, at = (x, by, node) => Object.assign({ fontSize: 15 * K, lineHeight: 1, color: DOC.accInk, relativePosition: { x: x * K, y: (by - 15 * 0.93) * K - h } }, node);
+    return [{ text: ' ', id: 'sec-edu', fontSize: 1, lineHeight: 1, pageBreak: 'before', pageOrientation: 'portrait' }, { svg: c.svg, width: PF.W, height: h }]
+      .concat(c.refs.flatMap((r) => [at(r.hx, r.by, { text: 'hoja', linkToDestination: `edu-${r.k}` }), at(r.nx, r.by, { pageReference: `edu-${r.k}`, linkToDestination: `edu-${r.k}` })]))
+      .concat(ks.flatMap((k, i) => [Object.assign(secTitle(`${n}.${i + 1}`, EDU[k].title, true, `edu-${k}`), { pageOrientation: 'portrait' }), ...eduPages(a, k).map((p, j) => ({ svg: p.svg, width: PF.W, height: p.h * K, ...(j ? { pageBreak: 'before' } : {}) }))]));
+  }
+  // Pestaña: la hoja tal como se imprime, «Editar la hoja» (se toca un texto y se cambia ahí mismo) y la nota de la persona.
+  const eduKey = (a) => (EDU_K.includes(a.ui.eduView) ? a.ui.eduView : EDU_K[0]);
+  function viewEdu() {
+    const a = A(), k = eduKey(a), on = docOn(a, `edu:${k}`), ed = !!T.eduEdit, own = Object.keys(eduOwn(k)).length > 0, pg = PGX(), name = (pg ? pgName(a) : a.q.nombre) || (pg ? 'esta persona' : 'este atleta');
+    const pages = eduPages(a, k, ed), real = ed ? eduPages(a, k).length : pages.length;
+    return `<div class="daytype-head no-print">${EDU_K.map((x) => `<div class="seg"><button class="${x === k ? 'active' : ''}" data-action="eduView" data-v="${x}" ${x === k ? 'aria-current="true"' : ''}>${EDU[x].title}</button></div>`).join('')}</div>
+    <div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="edu:${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="edu:${k}">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? 'Va detrás de la portada «Educación».' : `${pg ? 'Esta persona' : 'Este atleta'} no la recibe en el documento.`}</span></div>
+    <section class="card mt16 edu-card"><div class="card-body edu-cq">
+      <div class="edu-bar no-print"><button type="button" class="btn sm primary" data-action="eduMode" aria-pressed="${ed}">${ic(ed ? 'check' : 'edit', 14)} ${ed ? 'Listo' : 'Editar la hoja'}</button>
+        ${own ? `<button type="button" class="btn sm" data-action="eduReset">${ic('undo', 14)} Volver al original</button>` : ''}
+        <span class="small muted">${ed ? 'Toca un texto para cambiarlo. ' : ''}Lo que cambies aquí vale para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.</span></div>
+      ${real > 1 ? `<div class="callout warn small edu-long"><b>Ahora ocupa ${real} hojas.</b> Acorta o quita textos si la quieres en una sola.</div>` : ''}
+      <div class="edu-g"><div class="edu-sheets${ed ? ' is-ed' : ''}">${pages.map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}</div>
+        <div class="edu-note no-print"><label for="edu-nota"><b>Nota para ${esc(name)}</b></label><p class="small muted">Solo sale en su hoja, abajo, en «Para ti». Vacía, no se imprime.</p>${TA(`eduNota.${k}`, { rows: 4, attrs: 'id="edu-nota" data-live maxlength="600"', ph: 'Ej.: deja listo el almuerzo del jueves la noche anterior.' })}</div></div></div></section>`;
+  }
+  // Recuadro para editar un texto o una fila, junto a lo que se tocó. Se cierra con Guardar, Cancelar o Esc.
+  let EDP = null; // { k, f, i, was }: qué se edita y cómo estaba
+  function eduPopClose(back) { const p = $('#edu-pop'), e = EDP; EDP = null; if (p) p.remove(); if (back && e) document.querySelector(`.edu-hit[data-f="${e.f}"][data-i="${e.i}"]`)?.focus({ preventScroll: true }); }
+  function eduPop(el) {
+    const a = A(), k = eduKey(a), f = el.dataset.f, i = el.dataset.i, v = EDU[k].v[f]; if (v === undefined) return; eduPopClose();
+    const list = Array.isArray(v), m = EDU[k].m[f], add = i === '+', cur = eduVal(k, f), row = list ? (add ? m[1].map(() => '') : cur[+i]) : [cur]; if (!row) return;
+    EDP = { k, f, i, was: JSON.stringify(cur) };
+    const labs = list ? m[1] : [m || (f === 'lead' ? 'Título de la hoja' : f === 'sub' ? 'Bajada' : 'Título de la parte')], p = document.createElement('div'); p.id = 'edu-pop'; p.className = 'edu-pop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Editar');
+    p.innerHTML = `<b class="edu-pop-t">${list ? `${esc(m[0])}${add ? ' · agregar' : ''}` : esc(labs[0])}</b>
+      ${labs.map((l, j) => `<label class="edu-f">${list && labs.length > 1 ? `<span>${esc(l)}</span>` : ''}<textarea class="textarea" rows="${String(row[j] || '').length > 44 ? 3 : 1}" maxlength="400" aria-label="${esc(l)}">${esc(row[j] || '')}</textarea></label>`).join('')}
+      ${f === 'dias' ? `<label class="chip"><input type="checkbox" id="edu-cook" ${row[2] === '1' ? 'checked' : ''}><span class="box"></span>Ese día se cocina</label>` : ''}
+      <p class="small muted">Escribe *entre asteriscos* lo que va en negrita.</p>
+      <div class="edu-pop-b"><button type="button" class="btn sm primary" data-action="eduSave">Guardar</button><button type="button" class="btn sm" data-action="eduCancel">Cancelar</button><span class="spacer"></span>
+        ${list && !add ? `${cur.length > 1 ? `<button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="-1" ${+i ? '' : 'disabled'} aria-label="Mover antes" title="Mover antes">${ic('chevL', 14)}</button><button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="1" ${+i < cur.length - 1 ? '' : 'disabled'} aria-label="Mover después" title="Mover después">${ic('chevR', 14)}</button>` : ''}<button type="button" class="btn sm danger" data-action="eduDel">Quitar</button>` : ''}</div>`;
+    document.body.appendChild(p);
+    const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, vw = document.documentElement.clientWidth, up = r.bottom + 8 + h > innerHeight && r.top - h - 8 > 70;
+    p.style.left = `${Math.max(8, Math.min(vw - w - 8, r.left)) + scrollX}px`; p.style.top = `${(up ? r.top - h - 8 : r.bottom + 8) + scrollY}px`;
+    const t = p.querySelector('textarea'); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); if (!up) p.scrollIntoView({ block: 'nearest' });
+  }
+  // Guarda lo del recuadro. fn(lista) cambia la lista; si en otro equipo cambió mientras tanto, no la pisa.
+  function eduCommit(fn, msg) {
+    const e = EDP; if (!e) return; if (JSON.stringify(eduVal(e.k, e.f)) !== e.was) { eduPopClose(); render(); toast('Ese texto cambió en otro equipo. Tócalo de nuevo para editarlo.'); return; }
+    const v = fn(JSON.parse(e.was)); if (v === null) { eduPopClose(true); return; } eduPut(e.k, e.f, v); eduPopClose(); commit(); document.querySelector(`.edu-hit[data-f="${e.f}"][data-i="${e.i}"]`)?.focus({ preventScroll: true }); if (msg) toast(msg);
+  }
+  // Lo que la letra del PDF no trae (emojis, algunos símbolos) saldría como un cuadrado: se cambia o se quita al dibujar.
+  const EDU_CH = { '→': '›', '⇒': '›', '➜': '›', '✓': '', '✔': '', '★': '*', '☆': '*', '−': '-', '‑': '-' };
+  const eduTxt = (s) => String(s == null ? '' : s).replace(/[→⇒➜✓✔★☆−‑]/g, (c) => EDU_CH[c]).replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]/gu, (c) => (/[©®™]/.test(c) ? c : ''));
+  const eduRead = () => [...document.querySelectorAll('#edu-pop textarea')].map((t) => t.value.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim());
+  // Fila que queda con lo escrito (null si está en blanco); en los días, la 3.ª parte dice si se cocina.
+  function eduRow(f) { const r = eduRead(); return r.some(Boolean) ? (f === 'dias' ? [...r, $('#edu-cook')?.checked ? '1' : ''] : r) : null; }
+  function eduSaveNow() {
+    if (!EDP) return; const { f, i } = EDP;
+    eduCommit((v) => { if (!Array.isArray(v)) { const t = eduRead()[0]; return t === v ? null : t; }
+      const r = eduRow(f); if (i === '+') return r ? v.concat([r]) : null; if (!r) return v.filter((_, j) => j !== +i); if (JSON.stringify(r) === JSON.stringify(v[+i])) return null; v[+i] = r; return v; });
+  }
+  // Antes de pasar a otro texto o de tocar «Listo» se guarda lo que quedó abierto, para no perderlo.
+  function eduSaveOpen() { if (EDP) eduSaveNow(); return true; }
+  // HTML para imprimir (respaldo): la portada y cada guía en su hoja.
+  const eduDocHtml = (a, n) => `<section class="pd-sec pd-break" id="pd-sec-edu">${eduWrap(eduCover(eduDocOn(a)).svg)}</section>` + eduDocOn(a).map((k, i) => `<section class="pd-sec pd-break" id="pd-edu-${k}"><div class="pd-sec-title"><b class="pd-sn">${n}.${i + 1}</b>${EDU[k].title}<a class="pd-back" href="#pd-indice">Volver al índice</a></div>${eduPages(a, k).map((p, j) => `<div class="${j ? 'pd-break' : ''}">${eduWrap(p.svg)}</div>`).join('')}</section>`).join('');
+
   // ---------------- Minuta: vista previa y descarga ----------------
   // Pestaña propia bajo «Menú diario»: muestra tal cual lo que saldrá en el archivo o la impresión del tipo de día elegido.
   function viewMinuta() {
@@ -7702,7 +7969,7 @@
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
     const partIc = (k) => { if (/^(min|por):/.test(k)) { const dt = a.dayTypes.find((x) => x.id === k.slice(4)); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
-      return `<span class="mn-chip-ic">${ic({ planif: 'target', cal: 'cal', leer: 'info', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+      return `<span class="mn-chip-ic">${ic(/^edu:/.test(k) ? 'grad' : { planif: 'target', cal: 'cal', leer: 'info', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
       if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
@@ -7785,6 +8052,7 @@
     .pd-cover h1{font-size:26px}.pd-meta{text-align:right;font-size:11px;color:#333}
     .pd-sec{margin-top:22px}.pd-break{break-before:page}
     .pd-sec-title{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:700;background:#f1f1ef;border-left:4px solid #2f6bd8;padding:7px 10px;margin-bottom:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .pd-sec-title .pd-sn{color:#2456b5}
     .pd-sec-title span{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#2f6bd8;color:#fff;font-size:11px;letter-spacing:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
     .pd-day{margin-bottom:22px}.pd-h{font-size:19px}
     .pd-kv{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.pd-kv div{flex:1 1 150px;border:1px solid #ddd;border-radius:4px;padding:7px 10px}.pd-kv div:first-child{flex-basis:100%}
@@ -8040,7 +8308,7 @@
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -8049,7 +8317,7 @@
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'leer' && !PGX() ? [] : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.map((x) => [`edu:${x}`, `Educación · ${EDU[x].title}`]) : k === 'leer' && !PGX() ? [] : [[k, l]]));
   }
   // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
   const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
@@ -8057,7 +8325,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'edu' ? eduDocOn(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     if (sheets) MG_DW = [];
@@ -8125,9 +8393,9 @@
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
     const secs = docSecs(a), num = (k) => (secs.find((x) => x.key === k) || {}).n;
     // Índice: los apartados que se imprimen y, dentro de la minuta, cada tipo de día.
-    const subs = { min: docMinDays(a), por: docPorDays(a) }, subL = { min: 'Minuta', por: 'Plan de alimentación' };
-    const tocItems = secs.flatMap((x) => [{ k: subs[x.key] ? `${x.key}:${(subs[x.key][0] || {}).id}` : x.key, id: `pd-sec-${x.key}`, n: x.n, label: x.title }]
-      .concat((subs[x.key] || []).map((dt) => ({ k: `${x.key}:${dt.id}`, id: `pd-${x.key}-${dt.id}`, sub: true, label: `${subL[x.key]} · ${dt.name}` }))));
+    const subs = { min: docMinDays(a), por: docPorDays(a), edu: eduDocOn(a).map((k) => ({ id: k, name: EDU[k].title })) }, subL = { min: 'Minuta', por: 'Plan de alimentación' };
+    const tocItems = secs.flatMap((x) => [{ k: subs[x.key] && x.key !== 'edu' ? `${x.key}:${(subs[x.key][0] || {}).id}` : x.key, id: `pd-sec-${x.key}`, n: x.n, label: x.title }]
+      .concat((subs[x.key] || []).map((dt) => ({ k: `${x.key}:${dt.id}`, id: `pd-${x.key}-${dt.id}`, sub: true, label: subL[x.key] ? `${subL[x.key]} · ${dt.name}` : dt.name }))));
     const tocHtml = (link) => `<nav class="pd-toc" id="pd-indice" aria-label="Índice"><h2 class="pd-toc-h">Índice</h2><p class="pd-toc-note">${sheets ? 'En el PDF, cada línea lleva el número de su hoja y te lleva a ella. Al pie de cada hoja, «Volver al índice» te trae de vuelta aquí.' : 'Toca un apartado para ir a él; «Volver al índice» te trae de vuelta aquí.'}</p>
       <ol>${tocItems.map((e) => `<li${e.sub ? ' class="sub"' : ''}>${link(e, `${e.sub ? '' : `<span class="pd-toc-n">${e.n}</span>`}<span>${esc(e.label)}</span>`)}</li>`).join('')}</ol></nav>`;
     if (sheets) {
@@ -8163,12 +8431,15 @@
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', sheet('dist', sec(N('dist'), 'Distribución de las comidas', dist + notes, false)))
+        // Educación: una sola portada (con las guías que se imprimen) y cada guía con su casilla y su número («8.1»).
+        + (subs.edu.length ? `<div class="mn-part" data-part="edu">${frame(eduWrap(eduCover(eduDocOn(a), { mode: 'n' }).svg))}</div>` : '')
+        + EDU_K.map((k) => { const i = eduDocOn(a).indexOf(k); return part(`edu:${k}`, `Educación · ${EDU[k].title}`, eduPages(a, k).map((p, j) => frame((j ? '' : `<div class="pd-sec-title"><span>${i < 0 ? '–' : `${N('edu')}.${i + 1}`}</span>${EDU[k].title}</div>`) + eduWrap(p.svg))).join('')); }).join('')
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
     const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist + notes, seg };
-    return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => sec(x.n, x.title, html[x.key], true, x.key)).join('');
+    return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => (x.key === 'edu' ? eduDocHtml(a, x.n) : sec(x.n, x.title, html[x.key], true, x.key))).join('');
   }
   // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
   // Suma el agua de cada comida (la opción de la alimentación actual, como la Lista de compras; si no hay, la ★). En Población
@@ -8916,7 +9187,7 @@
     // Primera hoja: portada e índice. Cada línea del índice lleva a su apartado (y, en la minuta, a cada tipo de día),
     // con el número de hoja; al pie de cada hoja, «Volver al índice» regresa aquí.
     const toc = secs.flatMap((x) => [{ id: `sec-${x.key}`, n: x.n, label: x.title }]
-      .concat(x.key === 'min' ? minDays.map((dt) => ({ id: `min-${dt.id}`, sub: true, label: `Minuta · ${dt.name}` })) : x.key === 'por' ? docPorDays(a).map((dt) => ({ id: `por-${dt.id}`, sub: true, label: `Plan de alimentación · ${dt.name}` })) : []));
+      .concat(x.key === 'min' ? minDays.map((dt) => ({ id: `min-${dt.id}`, sub: true, label: `Minuta · ${dt.name}` })) : x.key === 'por' ? docPorDays(a).map((dt) => ({ id: `por-${dt.id}`, sub: true, label: `Plan de alimentación · ${dt.name}` })) : x.key === 'edu' ? eduDocOn(a).map((k) => ({ id: `edu-${k}`, sub: true, label: EDU[k].title })) : []));
     const tocNodes = [
       { text: 'Índice', id: 'indice', style: 'h2', margin: [0, 26, 0, 3] },
       { text: 'Toca un apartado para ir a él. Al pie de cada hoja, «Volver al índice» te trae de vuelta aquí.', fontSize: 8.5, color: '#666', margin: [0, 0, 0, 10] },
@@ -8930,7 +9201,7 @@
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
     const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, fibra: fibPdfNodes(a), compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
-    secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
+    secs.forEach((x) => { if (x.key === 'edu') { content.push(...eduPdfNodes(a, x.n, secTitle)); return; } const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
   // Genera un PDF y lo entrega. Si no se puede generar (sin conexión o generador bloqueado), entrega la versión HTML con fallback().
@@ -9511,6 +9782,15 @@
 
     setDay(el) { A().activeDay = el.dataset.id; A().ui.menuView = 'dia'; commit(); },
     menuView(el) { const v = el.dataset.v; T.recEdit = null; A().ui.menuView = MENU_VIEWS.includes(v) ? v : 'dia'; save(); go('plan/menu'); },
+    // Educación: guía que se ve, modo edición y recuadro de edición.
+    eduView(el) { A().ui.eduView = EDU_K.includes(el.dataset.v) ? el.dataset.v : EDU_K[0]; eduPopClose(); save(); if (curRoute === (PGX() ? 'pg/plan/edu' : 'plan/edu')) render(); else go('plan/edu'); },
+    eduMode() { if (T.eduEdit && !eduSaveOpen()) return; T.eduEdit = !T.eduEdit; render(); document.querySelector('[data-action="eduMode"]')?.focus({ preventScroll: true }); },
+    eduEdit(el) { const { f, i } = el.dataset; if (EDP && EDP.f === f && EDP.i === i) return; if (!eduSaveOpen()) return; const t = document.querySelector(`.edu-hit[data-f="${f}"][data-i="${i}"]`); if (t) eduPop(t); },
+    eduSave() { eduSaveNow(); },
+    eduCancel() { eduPopClose(true); },
+    eduDel() { const i = EDP && +EDP.i; eduCommit((v) => v.filter((_, j) => j !== i), 'Quitado de la hoja.'); },
+    eduMove(el) { const d = +el.dataset.d, i = EDP && +EDP.i; const j = i + d; eduCommit((v) => { const row = eduRow(EDP.f); if (row) v[i] = row; [v[i], v[j]] = [v[j], v[i]]; return v; }); const t = document.querySelector(`.edu-hit[data-f="${el.dataset.f}"][data-i="${j}"]`); if (t) eduPop(t); },
+    eduReset() { const k = eduKey(A()); confirmModal('Volver al original', `Se quitarán tus cambios en «${EDU[k].title}» para ${PGX() ? 'todas las personas de Población general' : 'todos los atletas'} y volverán los textos originales. Las notas «Para ti» no cambian.`, () => { const b = eduBase(); if (isPlain(b.edu)) delete b.edu[k]; closeModal(); eduPopClose(); commit(); toast('Volvieron los textos originales.'); }, 'Volver al original'); },
     // Distribución de comidas (ruta plan/dist), dentro del Menú diario; distDay elige su tipo de día sin salir de ella.
     goDist() { T.recEdit = null; go('plan/dist'); },
     distDay(el) { A().activeDay = el.dataset.id; commit(); },
@@ -10543,6 +10823,8 @@
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && $('#modal-root').innerHTML) closeModal();
+    else if (ev.key === 'Escape' && EDP) eduPopClose(true);
+    else if (ev.key === 'Enter' && EDP && !ev.shiftKey && !ev.isComposing && ev.target.closest?.('#edu-pop') && ev.target.tagName === 'TEXTAREA') { ev.preventDefault(); eduSaveNow(); }
     else if (ev.key === 'Escape' && document.body.classList.contains('drawer-open')) closeDrawer();
     if (ev.key === 'Enter' && $('#modal-root .modal') && ev.target.tagName === 'INPUT') { ev.preventDefault(); if (!ev.target.hasAttribute('data-ap-search')) actions.modalOk(); }
     else if (ev.key === 'Enter' && ev.target.hasAttribute && ev.target.hasAttribute('data-oneline')) { ev.preventDefault(); ev.target.blur(); }
@@ -10550,7 +10832,7 @@
     else if (ev.key === 'Enter' && ev.target.dataset?.bind?.startsWith('#foodDraft.')) { ev.preventDefault(); actions.saveFood(); }
     else if (ev.key === 'Enter' && ev.target.dataset?.bind?.startsWith('#ppNew.')) { ev.preventDefault(); actions.ppAddMeal(); }
     // Enter o espacio sobre una nota editable de la vista previa la abre (igual que tocarla).
-    else if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList?.contains('nt-edit') && actions[ev.target.dataset.action]) { ev.preventDefault(); actions[ev.target.dataset.action](ev.target); }
+    else if ((ev.key === 'Enter' || ev.key === ' ') && (ev.target.classList?.contains('nt-edit') || ev.target.classList?.contains('edu-hit')) && actions[ev.target.dataset.action]) { ev.preventDefault(); actions[ev.target.dataset.action](ev.target); }
   });
 
   $('#file-input').addEventListener('change', async (ev) => {
