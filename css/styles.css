@@ -654,7 +654,7 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 /* Base de alimentos: ficha «Nuevo alimento» y resaltado del alimento recién guardado */
 .food-form { margin-bottom: 14px; border-color: rgb(var(--accent-rgb) / .35); }
 .food-form .sec-num { display: inline-flex; align-items: center; padding: 3px 5px; }
-.ff-grid { display: grid; gap: 12px 14px; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) repeat(5, minmax(0, 1fr)); }
+.ff-grid { display: grid; align-items: end; gap: 12px 14px; grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.5fr) repeat(6, minmax(0, 1fr)); }
 .ff-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 16px; }
 @media (max-width: 1100px) { .ff-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ff-name, .ff-porcion { grid-column: span 2; } }
 @media (max-width: 560px) {
@@ -685,7 +685,7 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
   .fh-t { grid-column: 1 / -1; }
   .go-b { margin-left: 0; width: 100%; } .go-b .btn { flex: 1; }
 }
-.ff-grid.ff-pg { grid-template-columns: minmax(0, 2fr) minmax(0, 1.7fr) minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, .7fr) repeat(4, minmax(0, .9fr)); }
+.ff-grid.ff-pg { grid-template-columns: minmax(0, 2fr) minmax(0, 1.7fr) minmax(0, 1.3fr) minmax(0, .8fr) minmax(0, .7fr) repeat(5, minmax(0, .9fr)); }
 @media (max-width: 1100px) { .ff-grid.ff-pg { grid-template-columns: repeat(4, minmax(0, 1fr)); } .ff-pg .ff-grp { grid-column: span 2; } }
 @media (max-width: 560px) { .ff-grid.ff-pg { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ff-pg .ff-grp { grid-column: 1 / -1; } }
 /* Base de alimentos de Población general: filtro por grupo (porciones de intercambio) y columnas de grupo y unidad */
@@ -710,19 +710,19 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 .fgt-up:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .fgt .table-wrap { border: 0; border-radius: 0; margin: 0; }
 .food-pg { table-layout: fixed; width: 100%; min-width: 1240px; }
-.food-pg.has-k { min-width: 1258px; }
+.food-pg.has-k { min-width: 1330px; }
 .fgt .food-pg td { min-width: 0 !important; }
 .fgt .food-pg th { position: static; background: color-mix(in srgb, var(--gb) 24%, var(--surface)); color: var(--text); }
 .fgt .food-pg tbody td.computed { background: none; }
 .fgt .food-pg tbody tr:nth-child(even):not(.food-new) > td { background: color-mix(in srgb, var(--gb) 7%, var(--surface)); }
 .fc-grp { width: 76px; } .fc-med { width: 170px; } .fc-por { width: 70px; } .fc-uni { width: 66px; } .fc-ex { width: 84px; } .fc-k { width: 118px; }
-.fc-mk { width: 104px; } .fc-n { width: 68px; } .fc-m { width: 62px; } .fc-kc { width: 66px; } .fc-x { width: 44px; }
+.fc-mk { width: 104px; } .fc-n { width: 68px; } .fc-m { width: 62px; } .fc-fi { width: 88px; } .fc-kc { width: 66px; } .fc-x { width: 44px; }
 /* Con menos ancho (p. ej., 1440 px con el panel lateral abierto), columnas más juntas: la tabla cabe entera, sin desplazarla de lado */
 .fgt .table-wrap { container: fgt / inline-size; }
-@container fgt (min-width: 900px) and (max-width: 1257px) {
-  .food-pg, .food-pg.has-k { min-width: 1024px; }
+@container fgt (min-width: 900px) and (max-width: 1329px) {
+  .food-pg, .food-pg.has-k { min-width: 1080px; }
   .fc-grp { width: 68px; } .fc-med { width: 148px; } .fc-por { width: 58px; } .fc-uni { width: 58px; } .fc-ex { width: 74px; } .fc-k { width: 106px; }
-  .fc-mk { width: 92px; } .fc-n { width: 58px; } .fc-m { width: 50px; } .fc-kc { width: 48px; } .fc-x { width: 38px; }
+  .fc-mk { width: 92px; } .fc-n { width: 58px; } .fc-m { width: 48px; } .fc-fi { width: 78px; } .fc-kc { width: 48px; } .fc-x { width: 38px; }
   .food-pg th, .food-pg td:not(.pad0) { padding-inline: 6px; }
   .food-pg .cell, .food-pg td.computed { padding-inline: 6px; font-size: 13px; }
   .food-pg th { font-size: 11.5px; }
@@ -731,7 +731,7 @@ tr.selected .eq-radio { border: 4.5px solid var(--accent); }
 html:has(.fgt) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe-area-inset-top, 0px) + 58px); }
 @media (max-width: 900px) { .fgt-n { display: none; } }
 @media (max-width: 760px) {
-  .food-pg, .food-pg.has-k { min-width: 1400px; } .fc-med { width: 190px; } .fc-n, .fc-m { width: 74px; }
+  .food-pg, .food-pg.has-k { min-width: 1480px; } .fc-med { width: 190px; } .fc-n, .fc-m { width: 74px; }
   .fgt-h { flex-wrap: wrap; gap: 5px 8px; padding: 7px 10px; }
   .fgt-h h3 { flex: 1; min-width: 0; font-size: 14px; line-height: 1.2; }
   .fgt-h > .fgt-ap { order: 4; gap: 4px; margin-left: 0; font-size: 11.5px; } .fgt-ap span { padding: 1px 6px; }
@@ -2386,10 +2386,42 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .opt-cur-tag { color: var(--ok); background: rgb(var(--ok-rgb) / .14); }
 .cur-pill { display: inline-block; margin: 0 0 10px; padding: 3px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; color: var(--ok); background: rgb(var(--ok-rgb) / .14); border: 1px solid rgb(var(--ok-rgb) / .35); }
 
-/* Plan › Menú diario › Fibra diaria (hoja en blanco por ahora) */
-.fib-empty { display: grid; justify-items: center; gap: 6px; padding: 40px 16px 44px; text-align: center; color: var(--text-2); }
-.fib-empty > svg { color: var(--muted); margin-bottom: 4px; }
-.fib-empty .small { max-width: 520px; }
+/* Fibra en la Base de alimentos: el valor y su marca (≈ estimada, ? sin dato, ! por revisar) */
+.fi-c { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.fi-c .cell { flex: 1; min-width: 46px; padding-inline: 4px; text-align: right; }
+.fi-c.nd .cell { border: 1px dashed var(--warn); border-radius: 7px; }
+.fi-m { flex: none; width: 22px; display: grid; }
+.fi-mk { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 1px solid transparent; border-radius: 6px; font: 700 12.5px/1 var(--font); font-style: normal; }
+.fi-mk.ap { background: var(--accent-soft); color: var(--accent-text); }
+.fi-mk.nd { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.fi-mk.rv { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+button.fi-mk { cursor: pointer; }
+button.fi-mk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.fg-chip .fi-mk { width: 18px; height: 18px; margin: -2px 0; font-size: 11.5px; }
+.fi-pop { position: fixed; z-index: 60; width: min(320px, calc(100vw - 16px)); padding: 12px 14px; border: 1px solid var(--border-2); border-radius: 12px; background: var(--surface); box-shadow: 0 10px 30px rgb(0 0 0 / .35); font-size: 13.5px; line-height: 1.4; }
+.fi-pop b { display: flex; align-items: center; gap: 8px; }
+.fi-pop p { margin: 6px 0 0; color: var(--text-2); }
+.fi-pop .btn { margin-top: 10px; }
+/* Menú diario › Fibra diaria: a la izquierda, la fibra del menú de cada tipo de día; a la derecha, la hoja de la persona */
+.fib-cq { container: fib / inline-size; }
+.fib-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@container fib (max-width: 900px) { .fib-g { grid-template-columns: minmax(0, 1fr); } }
+.fib-days { display: grid; gap: 14px; }
+.fib-day { padding: 16px 18px; border: 1px solid var(--border); border-radius: 14px; }
+.fib-day h4 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 15.5px; }
+.fib-day h4 .sw { flex: none; width: 12px; height: 12px; border-radius: 4px; }
+.fib-day h4 .pill { margin-left: auto; }
+.fib-big { margin: 6px 0 0; font-size: 28px; font-weight: 700; letter-spacing: -.01em; }
+.fib-big small { margin-left: 6px; font-size: 13.5px; font-weight: 500; letter-spacing: 0; color: var(--text-2); }
+.fib-l { list-style: none; margin: 10px 0 0; padding: 0; font-size: 14px; }
+.fib-l li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.fib-l li > span { min-width: 0; }
+.fib-l li > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fib-l li > b i { font-style: normal; color: var(--accent-text); }
+.fib-l li > b.nd { color: var(--warn); }
+.fib-day .callout { margin: 12px 0 0; }
+.fib-day .callout .btn { margin-top: 8px; }
+.fib-g .tut-sheet { width: 100%; }
 /* Plan › Menú diario › Intercambio de porciones */
 .ex-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; padding: 4px 18px 0; }
 .ex-t td, .ex-t th { padding: 7px 10px; }

@@ -233,7 +233,7 @@
       req: { nacimiento: '', edad: '', sexo: '', peso: '', altura: '', grasa: '', factor: 1.55, ecuacion: 'mifflin', tmbManual: null, objetivo: 'deficit', pctDef: 0.5, pctVol: 0.3, volUnit: 'mes', pctMant: 0, kcalKg: 7700, pasos: null, sumarPasos: false },
       dayTypes: dts, activeDay: dts[0].id,
       tracking: { config: { inicio: mondayOf(todayISO()), semanas: 11, pesoInicial: null, etapa: 'Pérdida de grasa', obj1: -1, cambio: 5, obj2: -0.5, tol: 0.25, metaPasos: 10000, reqsSeeded: true, signedObj: true, weeksByDate: true, rangos: true, gainNivel: true, kcal7700: true, peakName: true, pwPorDia: true, stages: defaultStages(mondayOf(todayISO())) }, weeks: {}, daily: {} },
-      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'porciones' y 'leer' (Plan de alimentación y Cómo leer el menú ejemplo, solo Población general), 'fibra' (hoja de fibra diaria, por ahora en blanco), 'compras' (lista de compras), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
+      ui: { trackTab: 'panel', panelWeek: null, panelStage: null, panelAll: false, chartOff: [], chartMetric: 'abd', menuView: 'dia', docOff: [] }, // docOff: apartados que no se imprimen en «Descargar planificación» // menuView: 'dia' (comidas del tipo de día), 'porciones' y 'leer' (Plan de alimentación y Cómo leer el menú ejemplo, solo Población general), 'fibra' (fibra del menú en puntos y su guía), 'compras' (lista de compras), 'intercambio' (tablas de intercambio de porciones), 'resumen' (kcal y macros de cada tipo de día y de cada comida) o 'recetas' (recetario) // panelStage: id de la etapa que se consulta en el panel (null = la vigente) // panelAll: el panel muestra todo el proceso // chartOff: series ocultas en el gráfico del peso del panel (y en su PDF)
       calendar: {}, // calendario de alimentación: { 'aaaa-mm-dd': id del tipo de día }
       portal: newPortal(),
     };
@@ -256,7 +256,7 @@
   // =====================================================================
   const DB = 'prepcoach', STORE = 'kv', LS_KEY = 'prepcoach-state';
   let S = null;
-  const T = { foodQ: '', foodGrp: '', foodK: '', foodHist: false, ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
+  const T = { foodQ: '', foodGrp: '', foodK: '', foodFi: '', foodHist: false, ppNew: { name: '', time: '' }, foodSort: 'name', foodDraft: null, foodSaved: null, linking: {}, claims: {}, conflicts: {}, names: {}, preview: false }; // estado transitorio (no persistido)
 
   function idb() {
     return new Promise((res, rej) => {
@@ -746,6 +746,7 @@
       Object.keys(S).forEach((k) => { if (k !== 'athletes' && k !== 'activeId' && !(k in obj)) delete S[k]; });
       Object.assign(S, obj);
       if (isPlain(S.pg)) pgSeedFoods(S); // biblioteca de porciones (si la nube trae datos de la versión anterior)
+      fibFill(S); // fibra de cada alimento (igual)
       if (isPlain(S.pg) && pgAct) S.pg.activeId = pgAct;
       // Cada equipo conserva lo que mira en el Plan de cada usuario de Población general (tipo de día, vista del menú…).
       if (isPlain(S.pg) && Array.isArray(S.pg.clients)) S.pg.clients.forEach((c) => {
@@ -3713,7 +3714,7 @@
       ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día')
         + tab('leer', 'info', HOW_READ, 'Tutorial para que la persona aprenda a leer su menú') : ''}
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
-      ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Hoja de fibra diaria (por ahora en blanco)') : ''}
+      ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Puntos de fibra de cada tipo de día y la guía para la persona') : ''}
       ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
       ${withRec ? tab('intercambio', 'swap', 'Intercambio de porciones', 'Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro') : ''}
       ${withRec ? tab('resumen', 'calc', 'Resumen', 'Kcal y macros de cada tipo de día, lo que aporta cada comida y las calorías de la semana')
@@ -4874,9 +4875,99 @@
         <p class="pd-foot">Cada fila es 1 porción y equivale a cualquier otra de esta tabla: por ejemplo, ${esc(exExample(g))}.</p></div>`; }).join('');
   }
   // ---------------- Fibra diaria (Plan › Menú diario › Fibra diaria) ----------------
-  // Hoja nueva, por ahora en blanco (pedido del usuario: su contenido se definirá más adelante). Va después del último tipo
-  // de día y antes de la Lista de compras, y es un apartado del documento (clave «fibra»): sale con su título en una hoja.
-  const viewFiber = (a) => blankSheet(a, 'fibra', 'leaf', 'Fibra diaria', 'Va después de las minutas y antes de la Lista de compras, como en el Menú diario.');
+  // Guía con puntos para la persona (pedido del usuario: muy fácil de entender y con alimentos que se comen en Chile; aprobada tras
+  // varias simulaciones). 1 punto (una hoja) ≈ 3 g de fibra; la meta es 10 puntos ≈ 30 g y desde 8 (≈ 25 g, el mínimo de la OMS) ya va
+  // bien. Los puntos de cada tipo de día salen del menú con la fibra de la Base de alimentos (fibDia). Es un solo dibujo (fibSvg,
+  // 698 px de ancho, como tutPage) para la pestaña, la vista previa, el HTML y el PDF. Va después de las minutas (clave «fibra»).
+  const FIB_G = 3, FIB_META = 10;
+  // Fibra de un tipo de día: la opción de la alimentación actual de cada comida o, si no hay, la ★ (como el agua del día).
+  // { g, pts, it: [{ name, q, fi, ap }] de mayor a menor, nd: alimentos sin dato, sq: alimentos sin cantidad }
+  function fibDia(dt) {
+    const by = new Map(), sq = new Set();
+    minutaMeals(dt).forEach(({ m, opts }) => optLines(optDelDia(m, opts)).forEach((l) => {
+      const f = foodById(l.foodId), name = String((f && f.name) || l.foodName || '').trim(), por = num(l.porciones) || 0; if (!name) return;
+      if (f && fiVal(f) === 0) return;
+      if (!(por > 0)) { sq.add(name); return; }
+      const k = f ? f.id : `n_${name.toLowerCase()}`, x = by.get(k) || { f, name, por: 0 }; x.por += por; by.set(k, x);
+    }));
+    const it = [], nd = [];
+    by.forEach(({ f, name, por }) => { const v = f ? fiVal(f) : null, q = !f ? '' : PGX() ? pgAuto({ foodId: f.id, porciones: por }) : f.gpp ? `${fmt(f.gpp * por)} ${gU(f)}` : por === 1 ? f.porcion : `${fmt(por, por % 1 ? 1 : 0)} × ${f.porcion || 'porción'}`;
+      if (v == null) nd.push({ name, q }); else it.push({ name, q, fi: v * por, ap: fiSt(f) === '~' }); });
+    it.sort((x, y) => y.fi - x.fi); const g = it.reduce((t, x) => t + x.fi, 0);
+    return { g, pts: Math.round(g / FIB_G), it, nd, sq: [...sq] };
+  }
+  // Tipos de día de la hoja: los que tienen menú y cuya minuta se imprime (si no se imprime ninguna, todos).
+  const fibDays = (a) => { const L = a.dayTypes.filter((dt) => minutaMeals(dt).length), on = L.filter((dt) => docOn(a, `min:${dt.id}`)); return on.length ? on : L; };
+  // Alimentos de la guía, con cantidades de casa: [nombre, medida]. Sus puntos salen de los mismos datos (FOOD_FIBER).
+  const FIB_FOODS = {
+    3: [['Lentejas', '¾ taza'], ['Porotos', '¾ taza'], ['Garbanzos', '¾ taza'], ['Porotos granados', '¾ taza']],
+    2: [['Frutillas', '1 taza'], ['Choclo', '1 taza'], ['Alcachofa', '1 grande'], ['Pera con cáscara', '1 mediana']],
+    1: [['Manzana con cáscara', '1 unidad'], ['Naranja', '1 unidad'], ['Plátano', '1 unidad'], ['Kiwi', '2 chicos'], ['Zapallo', '1 trozo'], ['Acelga cocida', '½ taza'], ['Brócoli o coliflor', '1 taza'],
+      ['Papa cocida', '1 unidad'], ['Ensalada de lechuga y tomate', '1 plato'], ['Pan integral', '2 rebanadas'], ['Avena', '½ taza'], ['Almendras', '1 puñado'], ['Chía', '1 cucharada'], ['Palta', '½ chica']],
+  };
+  const FIB_SUM = [['Desayuno', 'Avena con', '1 plátano', 2], ['Almuerzo', 'Lentejas con', 'ensalada', 4], ['Once', 'Pan integral', 'y 1 naranja', 2], ['Cena', 'Pescado, papa', 'y brócoli', 2]];
+  const FIB_QA = (pg) => [['Me faltan puntos', 'Cambia jugo por fruta entera (+1) o arroz por legumbres (+3).'], ['Entreno en menos de 3 horas', 'Come algo de 0 o 1 punto, como marraqueta o plátano.'],
+    ...(pg ? [] : [['Compito o tengo pesaje', 'Sigue lo que te indiqué. No bajes la fibra por tu cuenta.']]), ['Hoy como poca fibra', 'Sube 1 punto por semana y toma más agua.'], ['Se me hincha el estómago', 'Baja 1 punto esta semana. Si sigue, avísame.']];
+  const fibLeft = (p) => (p >= FIB_META ? '¡Listo!' : FIB_META - p === 1 ? 'Te falta 1' : `Te faltan ${FIB_META - p}`);
+  function fibSvg(a) {
+    const o = [], W = TUT_W, G = '#2f9e62', GI = '#1c6b40', GF = '#e8f5ed', GL = '#cfe5d8', RL = '#edf1ee', TX = '#15171b', MU = '#5b606b', f2 = (v) => +v.toFixed(2);
+    const t = (x, y, txt, fs, q = {}) => o.push(pfT(x, y, txt, fs, { b: !!q.b, c: q.c || TX, a: q.a }));
+    const line = (x1, y1, x2, y2, c, w = 1) => o.push(`<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="${c}" stroke-width="${w}"/>`);
+    const box = (x, y, w, h, r, fill, st = '') => o.push(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(h)}" rx="${r}" fill="${fill}"${st ? ` stroke="${st}" stroke-width="1.5"` : ''}/>`);
+    const leaf = (x, y, s, on = true) => o.push(`<g transform="translate(${f2(x)} ${f2(y)}) scale(${f2(s / 24)})"><path d="M20 3.5C11 3.5 4.5 7.5 4.5 14.5c0 3 2 5 5 5C16.5 19.5 20 12 20 3.5z" fill="${on ? G : '#ffffff'}" stroke="${on ? G : '#a9b2ad'}" stroke-width="1.6"${on ? '' : ' stroke-dasharray="2.5 2"'}/><path d="M4 21c2-5 5.5-8.5 10-11" fill="none" stroke="${on ? '#ffffff' : '#a9b2ad'}" stroke-width="1.5" stroke-linecap="round"/></g>`);
+    const leaves = (x, y, s, n, tot = n) => { for (let i = 0; i < tot; i++) leaf(x + i * s, y, s, i < n); };
+    const head = (y, k, txt) => { o.push(`<circle cx="14" cy="${y + 14}" r="14" fill="${TX}"/>`); t(14, y + 19.4, String(k), 15, { b: 1, c: '#ffffff', a: 'middle' }); t(39, y + 20.8, txt, 19, { b: 1 }); };
+    const fit = (txt, fs, max) => { let s = String(txt), z = Math.max(fs * 0.85, Math.min(fs, fs * max / rbW(s, fs, true))); if (rbW(s, z, true) > max) { while (s.length > 2 && rbW(`${s}…`, z, true) > max) s = s.slice(0, -1).trim(); s += '…'; } return [s, z]; };
+    // Tarjeta de alimentos con su cantidad de hojas; cols columnas.
+    const card = (x, y, w, p, cols = 1) => { const L = FIB_FOODS[p], n = Math.ceil(L.length / cols), h = 31 + n * 25, cw = w / cols;
+      box(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 10, '#ffffff', GL); o.push(`<path d="M${f2(x + 1.5)} ${y + 30}V${y + 10.75}a9.25 9.25 0 0 1 9.25-9.25H${f2(x + w - 10.75)}a9.25 9.25 0 0 1 9.25 9.25V${y + 30}z" fill="${GF}"/>`);
+      t(x + 14, y + 21, `${p} ${p === 1 ? 'punto' : 'puntos'}`, 15.5, { b: 1, c: GI }); leaves(x + w - 13 - p * 20, y + 5.5, 20, p);
+      L.forEach(([nm, md], i) => { const cx = x + Math.floor(i / n) * cw, ry = y + 31 + (i % n) * 25; if (i % n) line(cx + 1.5, ry, cx + cw - 1.5, ry, RL); t(cx + 14, ry + 17.4, nm, 14, { b: 1 }); t(cx + cw - 14, ry + 17.4, md, 14, { c: MU, a: 'end' }); });
+      if (cols > 1) line(x + cw, y + 31, x + cw, y + h - 1.5, RL); return h; };
+    const days = fibDays(a).slice(0, 8).map((dt) => ({ dt, p: fibDia(dt).pts })), n = days.length, pg = PGX(); let y = 0;
+    head(y, 1, `Junta ${FIB_META} puntos de fibra al día`); t(W, y + 19.5, 'Cada hoja es 1 punto', 13.5, { c: MU, a: 'end' }); y += 36;
+    const nr = n > 4 ? Math.ceil(n / 2) : n, rh = Math.min(30, 100 / Math.max(1, nr)), bh = Math.max(92, 32 + rh * nr + 6); box(0, y, W, bh, 12, GF);
+    const cy = y + bh / 2; t(20, cy + 6, String(FIB_META), 50, { b: 1, c: GI }); t(20 + rbW(String(FIB_META), 50, true) + 10, cy + 6, 'puntos', 20, { b: 1, c: GI }); t(20, cy + 32, 'Desde 8 ya vas bien.', 13.5, { c: '#3c4a42' });
+    if (n > 4) { // con muchos tipos de día, dos columnas y el número en vez de las 10 hojas, para que la letra no quede chica
+      const cw2 = (W - 230) / 2, y0 = y + (bh - 26 - rh * nr) / 2 + 26; t(210, y0 - 8, 'Con tu menú ya juntas:', 13.5, { c: '#3c4a42' });
+      days.forEach(({ dt, p }, i) => { const x = 210 + Math.floor(i / nr) * cw2, my = y0 + (i % nr) * rh + rh / 2, [nm, z] = fit(dt.name, 13.5, cw2 - 100); o.push(`<rect x="${f2(x)}" y="${f2(my - 8)}" width="5" height="16" fill="${dcol(dt.color)}"/>`);
+        t(x + 13, my + 4.7, nm, z, { b: 1 }); leaf(x + cw2 - 78, my - 9, 18); t(x + cw2 - 56, my + 4.7, `${p} de ${FIB_META}`, 13.5, { b: 1, c: p >= FIB_META ? GI : '#9a5a12' }); });
+    } else if (n) {
+      const y0 = y + (bh - 26 - rh * n) / 2 + 26, ls = Math.min(22, rh - 4), fs = Math.min(14.5, rh * 0.62 + 1); t(210, y0 - 8, 'Con tu menú ya juntas:', 13.5, { c: '#3c4a42' });
+      days.forEach(({ dt, p }, i) => { const ry = y0 + i * rh, my = ry + rh / 2, [nm, z] = fit(dt.name, fs, 112); if (i) line(210, ry, W - 20, ry, GL); o.push(`<rect x="210" y="${f2(my - ls * 0.42)}" width="5" height="${f2(ls * 0.84)}" fill="${dcol(dt.color)}"/>`);
+        t(224, my + z * 0.35, nm, z, { b: 1 }); leaves(344, my - ls / 2, ls, Math.min(p, FIB_META), FIB_META); t(W - 20, my + fs * 0.35, fibLeft(p), fs, { b: 1, c: p >= FIB_META ? GI : '#9a5a12', a: 'end' }); });
+    } else { leaves(210, cy - 28, 26, FIB_META); t(212, cy + 22, 'Suma los puntos de lo que comes en el día.', 14.5, { c: '#3c4a42' }); }
+    y += bh + 14; head(y, 2, 'Elige alimentos y suma'); y += 36;
+    const cw = (W - 12) / 2; card(0, y, cw, 3); y += card(cw + 12, y, cw, 2) + 9; y += card(0, y, W, 1, 2) + 8;
+    box(0, y, W, 31, 9, '#f4f4f3'); t(13, y + 20.4, 'Casi no suman:', 14, { b: 1 }); t(13 + rbW('Casi no suman:', 14, true) + 6, y + 20.4, 'arroz blanco, sandía, jugos, carnes, huevo y lácteos.', 14); y += 31 + 14;
+    head(y, 3, `Un día que llega a ${FIB_META}`); y += 36;
+    const tw = 84, sw = (W - tw - 4 * 24) / 4, sh = 94; FIB_SUM.forEach(([m, l1, l2, p], i) => { const x = i * (sw + 24), c = x + sw / 2; box(x + 0.75, y + 0.75, sw - 1.5, sh - 1.5, 10, '#ffffff', GL); t(c, y + 21, m, 14, { b: 1, c: GI, a: 'middle' }); t(c, y + 40, l1, 14, { a: 'middle' }); t(c, y + 57.5, l2, 14, { a: 'middle' }); leaves(c - p * 19 / 2, y + 67, 19, p); t(x + sw + 12, y + sh / 2 + 6, i < 3 ? '+' : '=', 18, { b: 1, c: MU, a: 'middle' }); });
+    box(W - tw, y, tw, sh, 10, GI); t(W - tw / 2, y + 47, String(FIB_META), 27, { b: 1, c: '#ffffff', a: 'middle' }); t(W - tw / 2, y + 67, 'puntos', 14, { c: '#ffffff', a: 'middle' }); y += sh + 14;
+    head(y, 4, '¿Qué hago si…?'); y += 31;
+    FIB_QA(pg).forEach(([q, r]) => { t(0, y + 20, q, 14, { b: 1 }); o.push(`<path d="M244 ${y + 15.5}h12M252 ${y + 11}l4.5 4.5l-4.5 4.5" fill="none" stroke="${DOC.acc}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`); t(270, y + 20, r, 14); y += 31; line(0, y, W, y, '#e4e6e8'); });
+    const say = `Junta ${FIB_META} puntos de fibra al día; cada hoja es 1 punto y desde 8 ya vas bien. ${days.map(({ dt, p }) => `Con tu menú, ${dt.name}: ${p} ${p === 1 ? 'punto' : 'puntos'}.`).join(' ')} ${[3, 2, 1].map((p) => `${p} ${p === 1 ? 'punto' : 'puntos'}: ${FIB_FOODS[p].map((x) => `${x[0]}, ${x[1]}`).join('; ')}.`).join(' ')} Casi no suman: arroz blanco, sandía, jugos, carnes, huevo y lácteos. ${FIB_QA(pg).map((x) => `${x[0]}: ${x[1]}`).join(' ')}`;
+    const H = y + 2; return { h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${f2(H * PF.W / W)}" viewBox="0 0 ${W} ${f2(H)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${o.join('')}</svg>` };
+  }
+  const fibHtml = (a) => `<div class="pf"><div class="pf-plan">${fibSvg(a).svg}</div></div>`;
+  const fibPdfNodes = (a) => { const p = fibSvg(a); return [{ svg: p.svg, width: PF.W, height: p.h * PF.W / TUT_W }]; };
+  // Pestaña: lo que suma el menú de cada tipo de día (para el coach) y la hoja que recibe la persona.
+  function viewFiber(a) {
+    const on = docOn(a, 'fibra'), L = a.dayTypes.filter((dt) => minutaMeals(dt).length), who = PGX() ? 'Esta persona' : 'Este atleta', g1 = (v) => fmt(v, 1);
+    const names = (xs) => xs.map((x) => `«${esc(x)}»`).join(', ');
+    const day = (dt) => { const d = fibDia(dt), big = d.it.filter((x) => x.fi >= 0.5), low = d.it.filter((x) => x.fi < 0.5), left = FIB_META - d.pts;
+      return `<div class="fib-day"><h4><span class="sw" style="background:${dcol(dt.color)}"></span>${esc(dt.name)}<span class="pill ${left > 0 ? 'warn' : 'ok'}">${left > 0 ? `${left === 1 ? 'Falta 1 punto' : `Faltan ${left} puntos`}` : 'Llega a la meta'}</span></h4>
+        <p class="fib-big">${d.pts} ${d.pts === 1 ? 'punto' : 'puntos'}<small>${g1(d.g)} g de fibra · meta ${FIB_META} puntos (${FIB_G * FIB_META} g)</small></p>
+        ${d.it.length || d.nd.length ? `<ul class="fib-l">${big.map((x) => `<li><span>${esc(x.name)} <span class="muted small">${esc(x.q)}</span></span><b>${x.ap ? '<i title="Estimada">≈</i> ' : ''}${g1(x.fi)} g</b></li>`).join('')}${low.length ? `<li><span class="muted small">Lo demás: ${low.map((x) => esc(x.name)).join(', ')}</span><b>${g1(low.reduce((t, x) => t + x.fi, 0))} g</b></li>` : ''}${d.nd.map((x) => `<li><span>${esc(x.name)} <span class="muted small">${esc(x.q)}</span></span><b class="nd">Sin dato</b></li>`).join('')}</ul>` : '<p class="small muted mt8">Su menú no tiene alimentos con fibra.</p>'}
+        ${d.nd.length ? `<div class="callout warn small"><b>Falta la fibra de ${names(d.nd.map((x) => x.name))}.</b> No se suma, así que los puntos pueden ser más.<br><button type="button" class="btn xs" data-action="fibGo">${ic('edit', 12)} Anotarla en la Base de alimentos</button></div>` : ''}
+        ${d.sq.length ? `<div class="callout small">Sin porciones en el menú, no se suma: ${names(d.sq)}.</div>` : ''}</div>`; };
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="fibra" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="fibra">${ic('eye', 14)} Ver en la vista previa</a>
+      <span class="small muted">${on ? 'Va después de las minutas y antes de la Lista de compras, como en el Menú diario.' : `${who} no la recibe en el documento.`}</span></div>
+    <section class="card mt16 fib-card"><div class="card-head">${chIc('leaf')}<h3>Fibra diaria</h3><span class="sub">Puntos del menú y la hoja para la persona</span></div>
+      <div class="card-body fib-cq"><div class="fib-g"><div class="fib-days">${L.length ? L.map(day).join('') : '<div class="callout">Cuando el menú tenga alimentos, aquí verás cuánta fibra suma cada tipo de día. Mientras tanto, la hoja sale con la guía, sin los puntos del menú.</div>'}
+        <p class="hint">Se suma la opción de la alimentación actual de cada comida o, si no hay, la ★. 1 punto son unos 3 g de fibra. ≈ es un valor estimado.</p></div>
+        <div class="tut-sheet"><div class="tut-in">${fibSvg(a).svg}</div></div></div></div></section>`;
+  }
   // ---------------- Cómo leer el menú ejemplo (Población general › Plan › Menú diario) ----------------
   // Tutorial para que la persona aprenda a leer su menú (pedido del usuario, aprobado tras una simulación): 2 hojas y 6 pasos, de
   // arriba hacia abajo, con flechas y pocas palabras. Es un ejemplo fijo, igual para todos. Va después del Plan de alimentación
@@ -5042,16 +5133,6 @@
     ['pointerup', 'pointercancel'].forEach((v) => cv.addEventListener(v, () => { p0 = null; }));
     cv.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-20, 0], ArrowRight: [20, 0], ArrowUp: [0, -20], ArrowDown: [0, 20] }[e.key]; if (!d) return; e.preventDefault(); x += d[0]; y += d[1]; draw(); });
     draw(); URL.revokeObjectURL(url);
-  }
-  // Pestaña de una hoja del documento que aún no tiene contenido: su casilla, «Ver en la vista previa» y el aviso.
-  function blankSheet(a, k, icn, title, where) {
-    const on = docOn(a, k), who = PGX() ? 'esta persona' : 'este atleta';
-    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
-      <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="${k}">${ic('eye', 14)} Ver en la vista previa</a>
-      <span class="small muted">${on ? where : `${who[0].toUpperCase()}${who.slice(1)} no la recibe en el documento.`}</span></div>
-    <section class="card mt16 fib-card"><div class="card-head">${chIc(icn)}<h3>${title}</h3><span class="sub">Hoja en blanco por ahora</span></div>
-      <div class="card-body"><div class="fib-empty">${ic(icn, 28)}<b>Esta hoja aún no tiene contenido</b><span class="small muted">Cuando se agregue, aparecerá aquí y en su hoja del documento. Mientras tanto, en «Descargar planificación» sale una hoja con el título «${title}»${on ? '' : ` (para ${who} está desmarcada)`}.</span></div></div>
-    </section>`;
   }
   function viewExchange(a) {
     if (PGX()) return viewExchangePG(a);
@@ -7485,6 +7566,40 @@
   }
 
   // ---------------- Base de alimentos ----------------
+  // Fibra de 1 porción de cada alimento (las dos bases; pedido del usuario, aprobado tras una simulación): f.fi = gramos (null = sin
+  // dato) y f.fiS = de dónde sale: C, E, X, S, 0, ? y ! (ver FOOD_FIBER en js/foods.js) o 'm' = anotada por el coach. Marcas en la
+  // tabla: ≈ estimada (X y S), ? sin dato, ! por revisar. Al escribir un valor, la marca se quita.
+  const FI_MK = { '~': ['ap', '≈', 'Estimada'], '?': ['nd', '?', 'Sin dato'], '!': ['rv', '!', 'Revisar'] };
+  const FI_SRC = { C: 'Medida en Chile', E: 'Etiqueta de un producto vendido en Chile', X: 'Estimada con datos chilenos', S: 'Estimada con un alimento similar', 0: 'Sin fibra', m: 'Anotada por ti', '?': 'Sin dato', '!': 'Por revisar' };
+  const fiVal = (f) => (f && f.fi != null && isFinite(f.fi) ? +f.fi : null);
+  const fiSt = (f) => (fiVal(f) == null ? '?' : f.fiS === 'X' || f.fiS === 'S' ? '~' : f.fiS === '!' ? '!' : '');
+  const fiLib = (f) => { const D = window.FOOD_FIBER || {}; return ((PGX() ? D.pg : D.ath) || {})[f.id]; };
+  // De dónde sale el dato: [título, detalle].
+  function fiTxt(f) {
+    const e = fiLib(f), k = fiVal(f) == null ? '?' : f.fiS || 'm', ref = Array.isArray(e) ? String(((window.FOOD_FIBER || {}).ref || [])[e[2]] || '').replace(/\bU\. de Chile/g, 'Universidad de Chile').replace(/\bUSDA\b/g, 'tabla de Estados Unidos (USDA)') : '';
+    if (k === '?') return [FI_SRC['?'], `${Array.isArray(e) && e[1] === '?' && ref ? `${ref}. ` : ''}Mientras falte, no suma en «Fibra diaria». Si tienes el envase o tu receta, anota los gramos de 1 porción.`];
+    if (k === '!') return [FI_SRC['!'], Array.isArray(e) && e[1] === '!' ? ref : `Este alimento tiene otro nombre u otra medida que en la biblioteca: confirma que la fibra siga siendo esa.${ref ? ` Dato original: ${ref}.` : ''}`];
+    return [FI_SRC[k] || FI_SRC.m, k === 'm' || k === '0' ? '' : `${ref}.`];
+  }
+  const fiMark = (f) => { const m = FI_MK[fiSt(f)]; return m ? `<button type="button" class="fi-mk ${m[0]}" data-action="fiInfo" data-id="${esc(f.id)}" aria-label="Fibra ${m[2].toLowerCase()}: ver de dónde sale" title="${m[2]}: ver de dónde sale">${m[1]}</button>` : ''; };
+  const fiCell = (f, path) => `<td class="pad0 f-fi"><div class="fi-c${fiSt(f) === '?' ? ' nd' : ''}">${I(path, { cls: 'cell', num: true, ph: '—', attrs: `aria-label="Fibra de ${esc(f.name)} (g por porción)" title="${esc(fiTxt(f).filter(Boolean).join(': '))}"` })}<span class="fi-m">${fiMark(f)}</span></div></td>`;
+  // Al escribir la fibra: pasa a ser «anotada por ti» (o «sin dato» si se borra) y la marca de la fila se actualiza sin redibujar.
+  function fiSync(el, f) {
+    f.fiS = fiVal(f) == null ? '?' : 'm'; const c = el.closest('.fi-c'); if (!c) return;
+    c.classList.toggle('nd', fiSt(f) === '?'); c.querySelector('.fi-m').innerHTML = fiMark(f); el.title = fiTxt(f).filter(Boolean).join(': '); fiPopClose();
+  }
+  // Recuadro con la fuente, junto a la marca. Se cierra al tocar fuera, con Esc, al desplazar o al redibujar.
+  function fiPopClose() { const p = $('#fi-pop'); if (!p) return; p.remove(); document.querySelectorAll('[data-action="fiInfo"][aria-expanded]').forEach((b) => b.removeAttribute('aria-expanded')); }
+  function fiPop(btn, f) {
+    const [t, d] = fiTxt(f), st = fiSt(f), p = document.createElement('div'); p.id = 'fi-pop'; p.className = 'fi-pop'; p.setAttribute('role', 'status');
+    p.innerHTML = `<b><i class="fi-mk ${FI_MK[st][0]}">${FI_MK[st][1]}</i> ${esc(t)}</b><p>${esc(d)}</p>${st === '?' ? '' : `<button type="button" class="btn xs" data-action="fiOk" data-id="${esc(f.id)}">${ic('check', 12)} Dar por buena</button>`}`;
+    document.body.appendChild(p); btn.setAttribute('aria-expanded', 'true');
+    const r = btn.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, vw = document.documentElement.clientWidth;
+    p.style.left = `${Math.max(8, Math.min(vw - w - 8, r.right - w))}px`; p.style.top = `${r.bottom + 6 + h > innerHeight && r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6}px`;
+  }
+  document.addEventListener('pointerdown', (ev) => { if (!ev.target.closest?.('#fi-pop, [data-action="fiInfo"]')) fiPopClose(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fiPopClose(); });
+  document.addEventListener('scroll', () => fiPopClose(), { capture: true, passive: true });
   function viewFoods() {
     const q = T.foodQ.trim().toLowerCase();
     const L = FOODS(), FP = FOODS_P(), pg = PGX();
@@ -7493,7 +7608,8 @@
     // Filtro por potasio (manual UDD): solo frutas y verduras; se ofrece con «Todos» o con un grupo de frutas o verduras.
     const isKG = (f) => IX_KG.includes(pgCode(f.grp)), kOn = pg && (!fg || IX_KG.includes(fg)), fk = kOn ? T.foodK || '' : '';
     const inK = (f) => !fk || (isKG(f) && (fk === '-' ? !ixKOf(f) : ixKOf(f) === fk));
-    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f) && inK(f));
+    const fq = T.foodFi || '', inFi = (f) => !fq || fiSt(f) === fq; // filtro por la fibra: estimada, sin dato o por revisar
+    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f) && inK(f) && inFi(f));
     if (!pg) list.sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
     const c = (i, k, n = true) => `<td class="pad0 f-n">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
     // Ficha del alimento nuevo: no entra en la base hasta pulsar «Guardar alimento».
@@ -7514,6 +7630,7 @@
             ${pg ? ff('g', 'Lípidos (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' }) : ''}
             ${ff('c', 'Carbohidratos (g)', { num: true, ph: dg ? fmt(dg.c, 1) : '0' })}
             ${pg ? '' : ff('g', 'Grasa total (g)', { num: true, ph: dg ? fmt(dg.g, 1) : '0' })}
+            ${ff('fi', 'Fibra (g)', { num: true, ph: 'Sin dato' })}
           </div>
           <div class="ff-foot">
             <span class="hint">${pg ? 'Si dejas las kcal y los macros vacíos, se usan los de 1 porción del grupo (en AP cada alimento lleva los suyos: anótalos). Sin porción se mide por unidad.' : 'Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.'}</span>
@@ -7530,7 +7647,7 @@
       ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>
       <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>
       ${!isKG(f) ? '' : `<td class="pad0 f-k">${SEL(`${FP}.${i}.pot`, [['', '—'], ['b', 'Baja'], ['m', 'Moderada'], ['a', 'Alta']], { cls: 'cell', attrs: `aria-label="Potasio por porción de ${esc(f.name)}"` })}</td>`}
-      <td class="pad0 f-mk"><div class="f-mk2">${SEL(`${FP}.${i}.fib`, [['', '—'], ['f', 'f'], ['ff', 'ff']], { cls: 'cell', attrs: `aria-label="Fibra de ${esc(f.name)}: f = 2 a 3 g por porción, ff = más de 3 g" title="f = 2 a 3 g de fibra por porción · ff = más de 3 g"` })}${SEL(`${FP}.${i}.sod`, [['', '—'], ['1', '$']], { cls: 'cell', num: true, attrs: `aria-label="Sodio de ${esc(f.name)}: $ = alto en sodio" title="$ = alto en sodio (400 mg o más por 100 g)"` })}</div></td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}
+      <td class="pad0 f-mk"><div class="f-mk2">${SEL(`${FP}.${i}.fib`, [['', '—'], ['f', 'f'], ['ff', 'ff']], { cls: 'cell', attrs: `aria-label="Fibra de ${esc(f.name)}: f = 2 a 3 g por porción, ff = más de 3 g" title="f = 2 a 3 g de fibra por porción · ff = más de 3 g"` })}${SEL(`${FP}.${i}.sod`, [['', '—'], ['1', '$']], { cls: 'cell', num: true, attrs: `aria-label="Sodio de ${esc(f.name)}: $ = alto en sodio" title="$ = alto en sodio (400 mg o más por 100 g)"` })}</div></td>` : ''}${c(i, 'kcal')}${c(i, 'p')}${pg ? `${c(i, 'g')}${c(i, 'c')}` : `${c(i, 'c')}${c(i, 'g')}`}${fiCell(f, `${FP}.${i}.fi`)}
       <td class="num computed">${fmt((f.p || 0) * 4 + (f.c || 0) * 4 + (f.g || 0) * 9)}</td>
       <td><button class="btn xs ghost icon danger" data-action="delFood" data-id="${f.id}" title="Eliminar">${ic('trash', 13)}</button></td></tr>`;
     // Población general: una tabla por grupo, separada y con su color (pedido del usuario; opción A de una simulación). El título
@@ -7540,10 +7657,10 @@
       const rs = list.filter(([f]) => (g ? pgCode(f.grp) === g.id : !pgGrp(f.grp))); if (!rs.length) return '';
       const k = !!g && IX_KG.includes(g.id), c = (g && g.col) || [], wh = c[3] === '#ffffff', n = `${rs.length} ${rs.length === 1 ? 'alimento' : 'alimentos'}`;
       const ap = !g ? '' : g.own ? '<span>Cada alimento suma su propio aporte</span>' : `<span>1 porción = ${fmt(g.kcal)} kcal</span>${[['P', g.p], ['L', g.g], ['C', g.c]].map(([l, v]) => `<span>${l} ${fG(v)} g</span>`).join('')}`;
-      const cols = ['', 'grp', 'med', 'por', 'uni', 'ex', ...(k ? ['k'] : []), 'mk', 'n', 'm', 'm', 'm', 'kc', 'x'];
+      const cols = ['', 'grp', 'med', 'por', 'uni', 'ex', ...(k ? ['k'] : []), 'mk', 'n', 'm', 'm', 'm', 'fi', 'kc', 'x'];
       return `<section class="fgt${g ? '' : ' fgt-0'}${wh ? ' wh' : ''}"${g ? ` style="--gb:${c[1] || '#999'}"` : ''} aria-label="${g ? esc(`${g.id} · ${g.name}`) : 'Sin grupo'}">
         <div class="fgt-h">${g ? `<span class="fgt-s">${g.id}</span>` : ''}<h3>${g ? esc(g.name) : 'Sin grupo'}</h3><span class="fgt-n">${n}</span>${ap ? `<span class="fgt-ap">${ap}</span>` : ''}<button type="button" class="fgt-up" data-action="foodTop" title="Volver a los filtros" aria-label="Volver a los filtros">${ic('arrowUp', 14)}</button></div>
-        <div class="table-wrap"><table class="t food-table food-pg${k ? ' has-k' : ''}"><colgroup>${cols.map((x) => `<col${x ? ` class="fc-${x}"` : ''}>`).join('')}</colgroup><thead><tr><th>Alimento</th><th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th>${k ? '<th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th>' : ''}<th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th><th class="num">Kcal</th><th class="num" title="Proteínas (g)">P (g)</th><th class="num" title="Lípidos (g)">L (g)</th><th class="num" title="Carbohidratos (g)">C (g)</th><th class="num" title="4·P + 4·C + 9·L">Kcal calc.</th><th></th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div>
+        <div class="table-wrap"><table class="t food-table food-pg${k ? ' has-k' : ''}"><colgroup>${cols.map((x) => `<col${x ? ` class="fc-${x}"` : ''}>`).join('')}</colgroup><thead><tr><th>Alimento</th><th>Grupo</th><th>Medida casera</th><th class="num">Porción</th><th>Unidad</th><th title="Dónde sale en la pestaña Intercambio de porciones">Pestaña</th>${k ? '<th title="Potasio por porción (manual UDD): frutas baja &lt; 150, moderada 150–300, alta ≥ 300 mg; verduras &lt; 200, 200–350, ≥ 350 mg">Potasio</th>' : ''}<th title="f = 2 a 3 g de fibra por porción · ff = más de 3 g · $ = alto en sodio (400 mg o más por 100 g)">Fibra · sodio</th><th class="num">Kcal</th><th class="num" title="Proteínas (g)">P (g)</th><th class="num" title="Lípidos (g)">L (g)</th><th class="num" title="Carbohidratos (g)">C (g)</th><th class="num" title="Fibra dietética de 1 porción (g). ≈ estimada · ? sin dato · ! por revisar">Fibra (g)</th><th class="num" title="4·P + 4·C + 9·L">Kcal calc.</th><th></th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div>
       </section>`;
     }).join('');
     const nG = (id) => L.filter((f) => (id === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === id)).length;
@@ -7560,6 +7677,9 @@
             <span class="go-b"><button class="btn xs primary" data-action="foodGrpBack" data-id="${esc(f.id)}">Volver a ${g.id}</button><button class="btn xs ghost" data-action="foodGrpKeep" data-id="${esc(f.id)}">Dejarlo en ${c || 'Sin grupo'}</button></span></li>`; }).join('')}</ul>
       </div>`;
     const kChips = !kOn || !kL.length ? '' : `<div class="chips fg-chips fk-chips" role="group" aria-label="Filtrar frutas y verduras por potasio"><span class="small muted">Potasio (frutas y verduras):</span>${kChip('', 'Todos', kL.length)}${['b', 'm', 'a'].map((k) => kChip(k, `${ixKBars(k)} ${IX_KL[k].replace(' en potasio', '')}`, nK(k))).join('')}${nK('-') ? kChip('-', 'Sin clasificar', nK('-')) : ''}</div>`;
+    const fiL = L.filter((f) => inG(f) && inK(f)), nFi = (k) => fiL.filter((f) => fiSt(f) === k).length;
+    const fiChip = (v, label, n) => `<button type="button" class="chip fg-chip ${fq === v ? 'on' : ''}" data-action="foodFi" data-v="${v}" aria-pressed="${fq === v}">${label} <span class="fg-n">${n}</span></button>`;
+    const fiChips = !fiL.length || (!fq && !fiL.some(fiSt)) ? '' : `<div class="chips fg-chips fk-chips" role="group" aria-label="Filtrar por el dato de fibra"><span class="small muted">Fibra:</span>${fiChip('', 'Todos', fiL.length)}${Object.keys(FI_MK).filter((k) => fq === k || nFi(k)).map((k) => fiChip(k, `<i class="fi-mk ${FI_MK[k][0]}">${FI_MK[k][1]}</i> ${FI_MK[k][2]}`, nFi(k))).join('')}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
       <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
@@ -7569,10 +7689,10 @@
     </div>
     ${offBox}<div class="food-hist-w">${foodHistHtml()}</div>${draft}
     ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo (en AP, altos en proteína, los de cada producto). «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) y salen en la pestaña. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
-    ${chips}${kChips}
-    ${!L.length ? '' : pg ? pgTables() || '<div class="callout plain muted center">Ningún alimento coincide con la búsqueda.</div>' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
-    <tbody>${list.map(row).join('') || '<tr><td colspan="9" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>'}</tbody></table></div>`}
-    <div class="hint mt8">${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
+    ${chips}${kChips}${fiChips}
+    ${!L.length ? '' : pg ? pgTables() || '<div class="callout plain muted center">Ningún alimento coincide con la búsqueda.</div>' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="Fibra dietética de 1 porción (g). ≈ estimada · ? sin dato · ! por revisar">Fibra (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
+    <tbody>${list.map(row).join('') || '<tr><td colspan="10" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>'}</tbody></table></div>`}
+    <div class="hint mt8">Fibra: gramos de 1 porción. Sin marca, el dato es de alimentos medidos en Chile, de la etiqueta de un producto chileno o anotado por ti. ≈ es una estimación, ? falta el dato y ! conviene revisarlo; toca la marca para ver de dónde sale. ${pg ? 'Los alimentos sin porción se miden por unidad (su medida casera). Al cambiar el grupo de un alimento con los valores de su grupo, pasa a los del grupo nuevo. Para cambios de producto, edita aquí y el menú se recalcula.' : 'Los alimentos sin “g por porción” se miden por unidad. Para cambios de producto, edita aquí y el menú se recalcula.'}</div>`;
   }
 
   // ---------------- Minuta: vista previa y descarga ----------------
@@ -7999,8 +8119,7 @@
       : '<p class="pd-empty">Aún no hay registros de seguimiento.</p>';
     // Nota para el coach (no se imprime): en la vista previa va bajo la hoja, fuera de ella, para no ocupar lugar en la página.
     const segNote = any ? `<p class="pg-aside pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : '';
-    // Fibra diaria: hoja en blanco por ahora (solo su título).
-    const fibraHtml = '';
+    const fibraHtml = fibHtml(a);
     const sec = (n, title, html, brk = true, key = '') => `<section class="pd-sec${brk ? ' pd-break' : ''}"${key ? ` id="pd-sec-${key}"` : ''}><div class="pd-sec-title"><span>${n}</span>${title}${key ? '<a class="pd-back" href="#pd-indice">Volver al índice</a>' : ''}</div>${html}</section>`;
     const cover = `<header class="pd-cover"><div><div class="pm-eyebrow">Planificación nutricional</div><h1>${esc(a.q.nombre || 'Atleta')}</h1></div>
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
@@ -8061,9 +8180,11 @@
     const t = String(f.porcion || ''), m = /([\d.,]+)\s*(ml|cc)\b/i.exec(t); return num(f.gpp) || (m ? num(m[1]) : /vaso|taza/i.test(t) ? 200 : 0);
   };
   const aguaDe = (o) => optLines(o).reduce((t, l) => { const f = foodById(l.foodId); return t + aguaMl(f) * (num(l.porciones) || 0); }, 0);
+  // La opción que cuenta para el día: la de la alimentación actual o, si no hay (o está vacía), la ★.
+  const optDelDia = (m, opts) => { const c = curOptOf(m); return opts.includes(c) ? c : opts.includes(m.options[m.sel]) ? m.options[m.sel] : opts[0]; };
   function aguaDia(dt) {
     const it = [], dif = []; let otros = false;
-    minutaMeals(dt).forEach(({ m, opts }) => { const c = curOptOf(m), o = opts.includes(c) ? c : opts.includes(m.options[m.sel]) ? m.options[m.sel] : opts[0], v = aguaDe(o), name = String(m.name || '').trim() || `Comida ${dt.meals.indexOf(m) + 1}`;
+    minutaMeals(dt).forEach(({ m, opts }) => { const o = optDelDia(m, opts), v = aguaDe(o), name = String(m.name || '').trim() || `Comida ${dt.meals.indexOf(m) + 1}`;
       if (opts.some((x) => Math.abs(aguaDe(x) - v) > 1)) dif.push(name);
       if (v > 0) { it.push({ name, ml: v }); if (optLines(o).some((l) => { const f = foodById(l.foodId); return aguaMl(f) && !/^agua/i.test(f.name); })) otros = true; } });
     let meta = num(dt.aguaMeta); if (!(meta > 0)) meta = null; else if (meta > 30) meta /= 1000; // si se anotó en ml
@@ -8808,8 +8929,7 @@
     // Plan de alimentación (Población general): 3 tipos de día por hoja vertical; la primera comparte hoja con el título.
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
-    // Fibra diaria: hoja en blanco por ahora (solo el título del apartado).
-    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, fibra: [], compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, fibra: fibPdfNodes(a), compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -10142,7 +10262,7 @@
 
     addFood() {
       // Abre la ficha «Nuevo alimento» sobre la tabla; el alimento entra en la base solo al pulsar «Guardar alimento».
-      if (!T.foodDraft) { T.foodDraft = { name: '', porcion: '', gpp: null, kcal: null, p: null, c: null, g: null, grp: PGX() && pgGrp(T.foodGrp) ? T.foodGrp : '', uni: '' }; render(); }
+      if (!T.foodDraft) { T.foodDraft = { name: '', porcion: '', gpp: null, kcal: null, p: null, c: null, g: null, fi: null, grp: PGX() && pgGrp(T.foodGrp) ? T.foodGrp : '', uni: '' }; render(); }
       setTimeout(() => { const el = $('#ff-name'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0);
     },
     cancelFood() { T.foodDraft = null; render(); },
@@ -10154,6 +10274,12 @@
       el.querySelector('.fg-chip.on')?.focus({ preventScroll: true });
     },
     foodK(el) { T.foodK = el.dataset.v || ''; render(); },
+    foodFi(el) { T.foodFi = el.dataset.v || ''; render(); },
+    fiInfo(el) { const open = el.hasAttribute('aria-expanded'), f = FOODS().find((x) => x.id === el.dataset.id); fiPopClose(); if (f && !open) fiPop(el, f); },
+    // «Dar por buena»: el valor queda como anotado por el coach y pierde la marca.
+    fiOk(el) { const f = FOODS().find((x) => x.id === el.dataset.id); fiPopClose(); if (!f || fiVal(f) == null) return; const before = ucp(f); f.fiS = 'm'; undoPush(undoEditOf(undoBase(), f, before)); commit(); },
+    // Desde «Fibra diaria»: la Base de alimentos con solo los que no tienen el dato.
+    fibGo() { T.foodFi = '?'; T.foodQ = ''; T.foodGrp = ''; T.foodK = ''; go('plan/alimentos'); },
     // Deshacer: el último cambio de esta base (en este equipo) o uno de la lista «Últimos cambios».
     foodUndo() { const b = undoBase(), e = [...UNDO].reverse().find((x) => x.b === b); if (e) undoRun(e); else toast('No hay cambios para deshacer en esta base.'); },
     foodUndoOne(el) { const e = UNDO.find((x) => `${x.t}-${x.id}` === el.dataset.k); if (e) undoRun(e); },
@@ -10186,7 +10312,7 @@
       const bad = (msg) => { toast(msg); const el = $('#ff-name'); el?.classList.add('invalid'); el?.focus(); };
       if (!name) return bad('Escribe el nombre del alimento para guardarlo.');
       if (FOODS().some((x) => x.name.trim().toLowerCase() === name.toLowerCase())) return bad(`Ya existe «${name}» en la base. Usa otro nombre o edita el existente.`);
-      const f = { id: uid(), name, porcion: String(d.porcion || '').trim(), gpp: d.gpp ?? null, kcal: d.kcal ?? 0, p: d.p ?? 0, c: d.c ?? 0, g: d.g ?? 0 };
+      const f = { id: uid(), name, porcion: String(d.porcion || '').trim(), gpp: d.gpp ?? null, kcal: d.kcal ?? 0, p: d.p ?? 0, c: d.c ?? 0, g: d.g ?? 0, fi: d.fi ?? null, fiS: d.fi == null ? '?' : 'm' };
       // Población general: su grupo y la unidad de la porción; sin kcal ni macros anotados, los de 1 porción del grupo.
       const gr = PGX() ? pgGrp(d.grp) : null;
       if (gr && gr.own && !(num(d.kcal) > 0)) { toast(`En ${gr.id} cada alimento suma su propio aporte: anota sus kcal y macros.`); const el = $('#ff-kcal'); el?.classList.add('invalid'); el?.focus(); return; }
@@ -10251,7 +10377,7 @@
       // Campos de una sola línea que se muestran en varias (nombre de la comida): sin saltos de línea.
       if (el.hasAttribute('data-oneline') && /[\r\n]/.test(el.value)) el.value = el.value.replace(/\s*[\r\n]+\s*/g, ' ');
       const fr = foodRef(el.dataset.bind); // Base de alimentos: el cambio queda en la lista para deshacer
-      if (fr) undoTyping(el, fr, () => readBound(el)); else readBound(el);
+      if (fr) undoTyping(el, fr, () => { readBound(el); if (/\.fi$/.test(el.dataset.bind)) fiSync(el, fr.f); }); else readBound(el);
       // Texto propio de un reemplazo: se recuerda la cantidad calculada en ese momento, para avisar si después cambia.
       const am = el.dataset.bind.match(/^(.+)\.alts\.(\d+)\.cantidad$/);
       if (am) { const l = getP(am[1]), al = l && l.alts && l.alts[+am[2]]; if (al) { if (String(al.cantidad || '').trim()) al.cq = altAuto(altCalc(l, al)); else { delete al.cantidad; delete al.cq; } } }
@@ -10458,6 +10584,26 @@
       s.foods.push({ id, name, porcion, gpp, kcal, p, c, g, ...(uni ? { uni } : {}) });
     }
     s.foodsSeedN = seed.length;
+  }
+  // Fibra de cada alimento (window.FOOD_FIBER, js/foods.js) en las dos bases: solo se pone donde el dato nunca ha estado (f.fi
+  // undefined; si el coach lo borra queda en null y no vuelve), así que no hace falta una bandera. Si el coach cambió los gramos de la
+  // porción, la fibra va en proporción; si cambió el nombre (o la medida de un alimento que va por unidad), queda «por revisar». Es
+  // determinista: dos equipos que la ponen a la vez llegan a lo mismo.
+  function fibFill(s) {
+    const D = window.FOOD_FIBER; if (!isPlain(D)) return;
+    const key = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+    const run = (foods, map, lib) => (Array.isArray(foods) ? foods : []).forEach((f) => {
+      if (!isPlain(f) || f.fi !== undefined) return;
+      const e = (map || {})[f.id], o = lib(f.id); if (e === undefined || !o) return;
+      let [q, src] = Array.isArray(e) ? e : [0, '0']; const [name, gpp, med] = o, g = num(f.gpp);
+      if (q && gpp > 0 && g > 0 && g !== gpp) { q = q * g / gpp; q = +q.toFixed(q < 1 ? 2 : 1); }
+      if (q != null && (key(f.name) !== key(name) || (q && !(gpp > 0 && g > 0) && (key(f.porcion) !== key(med) || (g || 0) !== (gpp || 0))))) src = '!';
+      f.fi = q; f.fiS = src;
+    });
+    const seed = window.SEED_FOODS || [], pg = new Map();
+    PG_GROUPS().forEach((gr) => gr.items.forEach((x) => { if (x[5] !== 'X' || !pg.has(x[0])) pg.set(x[0], [x[1], x[2], x[3]]); }));
+    run(s.foods, D.ath, (id) => { const x = /^s\d+$/.test(id) && seed[+id.slice(1)]; return x ? [x[0], x[2], x[1]] : null; });
+    run(isPlain(s.pg) && s.pg.foods, D.pg, (id) => pg.get(id));
   }
   // Biblioteca de porciones de intercambio de Población general (js/foods.js › PG_EXCHANGE2): se agrega a su base de alimentos
   // (s.pg.foods) cada alimento con su grupo (grp), su porción en g o ml (gpp; uni: 'ml'), su medida casera (porcion), las kcal y
@@ -10682,7 +10828,7 @@
     UL.e = undoEditOf(UL.b, fr.f, UL.before); if (UL.e) UNDO.push(UL.e); undoSave(); undoRefresh();
   }
   const U_LBL = (pg) => ({ name: 'nombre', grp: 'grupo', porcion: pg ? 'medida casera' : 'porción', gpp: pg ? 'porción' : 'g por porción', uni: 'unidad', ex: 'pestaña',
-    pot: 'potasio', fib: 'fibra', sod: 'sodio', potN: 'nota de potasio', kcal: 'kcal', p: 'proteína', c: 'carbohidratos', g: pg ? 'lípidos' : 'grasa', grpKeep: 'aviso de grupo' });
+    pot: 'potasio', fib: 'fibra', sod: 'sodio', potN: 'nota de potasio', kcal: 'kcal', p: 'proteína', c: 'carbohidratos', g: pg ? 'lípidos' : 'grasa', fi: 'fibra (g)', grpKeep: 'aviso de grupo' });
   function undoVal(k, v) {
     if (v == null || v === '') return k === 'uni' ? 'g' : '—';
     if (k === 'ex') return (EX_TAB.find((x) => x[0] === v) || [, v])[1];
@@ -10699,6 +10845,8 @@
     const L = U_LBL(e.b === 'pg'), ks = undoKeys(e), mac = ['kcal', 'p', 'c', 'g'];
     if (ks.includes('grp')) return `Grupo de ${nm}: ${undoVal('grp', e.from.grp)} → ${undoVal('grp', e.to.grp)}${ks.some((k) => mac.includes(k)) ? ' (con sus kcal y macros)' : ''}`;
     if (ks.length === 1 && ks[0] === 'grpKeep') return `${nm} se dejó en ${undoVal('grp', e.to.grpKeep)}`;
+    if (ks.length === 1 && ks[0] === 'fiS') return `Fibra de ${nm}: se dio por buena`;
+    if (ks.includes('fiS')) ks.splice(ks.indexOf('fiS'), 1);
     if (ks.includes('name')) return `Nombre: ${undoVal('name', e.from.name)} → ${undoVal('name', e.to.name)}`;
     const shown = ks.slice(0, 2).map((k) => `${L[k] || k} ${undoVal(k, e.from[k])} → ${undoVal(k, e.to[k])}`).join(' · ');
     return `${nm}: ${shown}${ks.length > 2 ? ` y ${ks.length - 2} más` : ''}`;
@@ -10718,7 +10866,7 @@
       L.splice(i, 1);
     } else if (e.kind === 'del') {
       if (f) return `«${f.name}» ya está en la base.`;
-      L.splice(Math.min(Math.max(+e.i || 0, 0), L.length), 0, ucp(e.from));
+      L.splice(Math.min(Math.max(+e.i || 0, 0), L.length), 0, ucp(e.from)); fibFill(S);
     }
     return '';
   }
@@ -10783,6 +10931,7 @@
     // Base de alimentos y recetario de Población general (campos nuevos): aparte de los de los atletas; la base parte vacía.
     if (!Array.isArray(s.pg.foods)) s.pg.foods = [];
     pgSeedFoods(s); // biblioteca de porciones de intercambio (una sola vez)
+    fibFill(s); // fibra de los alimentos de las dos bases que aún no tienen el dato
     if (!Array.isArray(s.pg.recipes)) s.pg.recipes = [];
     if (s.pg.activeId && !s.pg.clients.some((c) => c && c.id === s.pg.activeId)) s.pg.activeId = null; // usuario elegido en Población general
     if (!s.athletes.find((a) => a.id === s.activeId)) s.activeId = s.athletes[0]?.id || null;
