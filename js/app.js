@@ -3562,7 +3562,7 @@
     ['req', 'Requerimientos', 'calc', 'Calculadora: gasto energético, objetivo y macros de cada tipo de día.'],
     ['planif', 'Planificación', 'target', 'Configuración del proceso: etapas con fechas, requerimientos, metas, objetivos y gráficos.'],
     ['menu', 'Menú diario', 'menu', 'Calendario de alimentación, comidas de cada tipo de día y su distribución.'],
-    ['edu', 'Educación', 'grad', 'Guías para imprimir: meal prep, etiquetado nutricional y qué alimentos elegir.'],
+    ['edu', 'Educación', 'grad', 'Guías para imprimir: meal prep, etiquetado nutricional, qué alimentos elegir y comidas libres.'],
     ['minuta', 'Descargar planificación', 'down', 'Vista previa y descarga del documento en PDF.'],
   ];
   function nextStepCard(tab) {
@@ -3675,7 +3675,7 @@
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
       if (k === 'edu' && tab === 'edu') {
-        return `<div class="sb-sub" role="group" aria-label="Guías de Educación">${EDU_K.map((v) => { const on = v === eduKey(a); return `<button class="sb-subitem edu-si ${on ? 'active' : ''}" data-action="eduView" data-v="${v}" ${on ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic({ prep: 'clock', etq: 'list', eleg: 'cart' }[v], 13)}</span><span class="sb-text">${EDU[v].title}</span></button>`; }).join('')}</div>`;
+        return `<div class="sb-sub" role="group" aria-label="Guías de Educación">${EDU_K.map((v) => { const on = v === eduKey(a); return `<button class="sb-subitem edu-si ${on ? 'active' : ''}" data-action="eduView" data-v="${v}" ${on ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic({ prep: 'clock', etq: 'list', eleg: 'cart', libre: 'menu' }[v], 13)}</span><span class="sb-text">${EDU[v].tab || EDU[v].title}</span></button>`; }).join('')}</div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -7843,7 +7843,7 @@
   });
 
   // ---------------- Educación (Plan › Educación): guías imprimibles y editables ----------------
-  // Pedido del usuario, aprobado tras una simulación: Meal prep, Cómo leer el etiquetado nutricional y Qué alimentos elegir, para
+  // Pedido del usuario, aprobado tras una simulación: Meal prep, Cómo leer el etiquetado nutricional, Qué alimentos elegir y Comidas libres, para
   // atletas y Población general. En el documento van detrás de una sola portada «Educación» (clave «edu»; cada hoja, «edu:<k>»).
   // Cada hoja es un dibujo SVG de 698 px de ancho (como tutPage y fibSvg) que usan la pestaña, la vista previa, el HTML y el PDF.
   // Textos: los de fábrica están en EDU[k].v; el coach los cambia tocándolos en la hoja («Editar la hoja»). Solo se guarda lo
@@ -7898,7 +7898,23 @@
         d.sec('h3', ['fuera'], (y) => d.boxes('fuera', y, 3, ['#1f4fa6'], ['#d9dce1']));
         d.sec('h4', ['preg', 'regla'], (y) => { const e = d.boxes('preg', y, 3, ['#15171c'], ['#bcd0f4'], '#eef3fc'); return d.para('regla', e + (e > y ? 9 : 0)); });
       } },
+    libre: { title: 'Cómo tomar mejores decisiones en las comidas libres', tab: 'Comidas libres', sum: 'Disfrutarlas y seguir en tu plan',
+      v: { lead: 'Disfruta tu comida libre y sigue en tu plan', sub: 'Es parte del plan: no hay que ganársela ni compensarla.',
+        h1: 'Una comida no cambia tu semana', w1: 'El resultado lo hacen *todas las demás*.',
+        h2: 'Antes, durante y después', c1t: 'Antes', c1: [['Elige el día y qué vas a comer'], ['Come normal ese día, sin saltarte comidas'], ['¿Mucha hambre? Come una fruta antes']], c2t: 'Durante', c2: [['Come en la mesa y en un plato'], ['Come lento y conversa'], ['Para cuando quedes bien, aunque sobre']], c3t: 'Después', c3: [['Vuelve a tu plan en la comida siguiente'], ['No ayunes ni hagas ejercicio extra'], ['Sin culpa: estaba en el plan']],
+        h3: 'Arma tu comida libre', n3: 'Tu plato y solo 1 extra', plato: 'El plato que más te gusta', ext: [['Papas fritas'], ['Bebida con azúcar'], ['Postre'], ['Trago']],
+        h4: 'Si se te antoja…', ant: [['Completo', '1 completo y bebida zero'], ['Hamburguesa', '1 simple, sin agrandar'], ['Pizza', '2 o 3 trozos y ensalada'], ['Sushi', '1 o 2 rolls sin freír'], ['Empanada', '1 de pino al horno y ensalada'], ['Comida china', 'Chapsui y arroz blanco'], ['Asado', '1 choripán, carne y ensaladas'], ['Cumpleaños', 'Torta o picoteo, no los dos']],
+        h5: '¿Qué hago si…?', si: [['Comí más de la cuenta', 'Sigue con tu próxima comida, igual que siempre. No la saltes.'], ['Al otro día peso más', 'Casi todo es agua y comida, no grasa. Baja en unos días.'], ['Quiero tomar alcohol', 'Que ese sea tu extra. Come antes y toma un vaso de agua por cada trago.'], ['Me invitan otro día', 'Cambia de día tu comida libre: no sumes otra.'], ['Compito o tengo pesaje', 'Esa semana, pregúntame antes.', 'ath'], ['Siento que pierdo el control', 'Conversémoslo: lo vemos juntos, sin juicios.']] },
+      m: { w1: 'Texto', n3: 'Texto a la derecha', plato: 'Plato', c1t: 'Título de la columna', c2t: 'Título de la columna', c3t: 'Título de la columna', c1: ['Consejo', ['Consejo'], 6], c2: ['Consejo', ['Consejo'], 6], c3: ['Consejo', ['Consejo'], 6], ext: ['Extra', ['Extra'], 5], ant: ['Antojo', ['Si se te antoja…', 'Pide…'], 16], si: ['Situación', ['Si…', 'Qué hacer'], 10] },
+      draw(d) {
+        d.sec('h1', true, (y) => d.week('w1', y));
+        d.sec('h2', ['c1', 'c2', 'c3'], (y) => d.cols([['c1t', 'c1'], ['c2t', 'c2'], ['c3t', 'c3']], y));
+        d.sec('h3', ['ext'], (y) => d.plate('plato', 'ext', y), 'n3');
+        d.sec('h4', ['ant'], (y) => d.swaps('ant', y - 5));
+        d.sec('h5', ['si'], (y) => d.rows('si', 0, y - 5, d.W, 186));
+      } },
   };
+  const eduHid = (r) => r[2] === 'ath' && PGX(); // fila solo para atletas
   const EDU_K = Object.keys(EDU);
   const eduDocOn = (a) => EDU_K.filter((k) => docOn(a, `edu:${k}`));
   const eduBase = () => (PGX() ? S.pg : S);
@@ -7913,6 +7929,9 @@
     prep: '<path d="M7 17h26v12a5 5 0 0 1-5 5H12a5 5 0 0 1-5-5z" fill="#dbe7fb"/><path d="M3 20h4M33 20h4M5 17h30M15 11c-2-2 2-3 0-6M21 11c-2-2 2-3 0-6M27 11c-2-2 2-3 0-6"/>',
     etq: '<rect x="8" y="4" width="24" height="32" rx="3" fill="#dbe7fb"/><path d="M13 11h14M13 17h14M13 23h9M13 29h14"/>',
     eleg: '<path d="M20 12c-3-4-13-3-13 7 0 8 6 16 10 16 2 0 2-1 3-1s1 1 3 1c4 0 10-8 10-16 0-10-10-11-13-7z" fill="#dbe7fb"/><path d="M20 12c0-4 2-7 5-8M14 22l4 4 8-8"/>',
+    libre: '<circle cx="20" cy="21" r="10" fill="#dbe7fb"/><circle cx="20" cy="21" r="4.500"/><path d="M4 7v7c0 4 4 4 4 0V7M6 17v17M34 7c-4 3-4 12 0 13V7zM34 20v14"/>',
+    plato: '<circle cx="26" cy="22" r="18" fill="#dbe7fb"/><circle cx="26" cy="22" r="11" fill="#ffffff"/><path d="M26 28c-7-5-7-10-3.500-10 2 0 3.500 2 3.500 2s1.500-2 3.500-2c3.500 0 3.500 5-3.500 10z" fill="#1f4fa6"/>',
+    ext: ['<path d="M9 17l3 20h16l3-20z" fill="#dbe7fb"/><path d="M12 17V8h4v9M16 17V4h4v13M20 17V7h4v10M24 17V5h4v12"/>', '<path d="M10 11h20l-3 26H13z" fill="#dbe7fb"/><path d="M12 19h16M20 11l3-8h5"/>', '<path d="M4 23l26-11c4 2 6 6 6 11z" fill="#dbe7fb"/><path d="M4 23v13h32V23M4 29.500h32"/><circle cx="29" cy="8" r="3.500"/>', '<path d="M8 11h18v26H8z" fill="#dbe7fb"/><path d="M26 17h4c5 0 5 13 0 13h-4M14 18v12M20 18v12M8 11c-3-5 4-8 6-5 2-4 9-3 9 1 4-1 5 3 3 4"/>'],
     guarda: ['<rect x="5" y="2" width="24" height="38" rx="3" fill="#dbe7fb"/><path d="M5 15h24M10 7v4M10 20v7M9 40v2M25 40v2"/>', '<path d="M17 5v34M2 13.5l30 17M32 13.5l-30 17M12 8l5 4 5-4M12 36l5-4 5 4"/>', '<g stroke="#9a5a12"><circle cx="17" cy="22" r="14" fill="#fdf0df"/><path d="M8 31L26 13"/></g>'],
   };
   const eduG = (x, y, s, z = 1) => `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${z})" fill="none" stroke="#1f4fa6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</g>`;
@@ -7921,11 +7940,11 @@
   const eduW = (t, fs, b) => rbW(String(t).replace(/\u00a0/g, ' '), fs) * (b ? 1.008 : 1) + [...String(t)].reduce((w, c) => w + (EDU_CW[c] ? EDU_CW[c] - 60 : 0), 0) / 100 * fs;
   // Arma los bloques de una hoja con W px de ancho: [{ h, s }] (encabezado y partes). edit: con las zonas que se tocan.
   // P: el Meal prep de la persona (prepUse). Unas filas ya armadas (en vez del nombre de un campo) no se editan.
-  function eduBlocks(k, W, edit, P) {
+  function eduBlocks(k, W, edit, P, Q) {
     const out = [], TX = '#15171c', MU = '#5b606b', BL = '#1f4fa6', RL = '#e4e6ea', FS = 14, LH = 18.5, f2 = (v) => +v.toFixed(2), val = (f) => eduVal(k, f), M = EDU[k].m;
     let o = [], n = 0;
     const txt = (s) => sbStr(eduTxt(s)).replace(/\s+$/, ''), blank = (r) => !r.some((x) => txt(x).trim());
-    const L = (f) => { if (Array.isArray(f)) return f.map((r) => [r, -1]); const v = val(f); return Array.isArray(v) ? v.map((r, i) => [r.map((x) => String(x == null ? '' : x)), i]).filter(([r]) => edit || !blank(r.slice(0, M[f][1].length))) : txt(v).trim() ? [v] : []; };
+    const L = (f) => { if (Array.isArray(f)) return f.map((r) => [r, -1]); const v = val(f); return Array.isArray(v) ? v.map((r, i) => [r.map((x) => String(x == null ? '' : x)), i]).filter(([r]) => !eduHid(r) && (edit || !blank(r.slice(0, M[f][1].length)))) : txt(v).trim() ? [v] : []; };
     const line = (x1, y1, x2, y2, c = RL, w = 1) => o.push(`<line x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}" stroke="${c}" stroke-width="${w}"/>`);
     const box = (x, y, w, h, fill = '#ffffff', st = '', r = 9) => o.push(`<rect x="${f2(x + (st ? 0.6 : 0))}" y="${f2(y + (st ? 0.6 : 0))}" width="${f2(w - (st ? 1.2 : 0))}" height="${f2(h - (st ? 1.2 : 0))}" rx="${r}" fill="${fill}"${st ? ` stroke="${st}" stroke-width="1.2"` : ''}/>`);
     const arrow = (x, y) => o.push(`<path d="M${f2(x)} ${f2(y)}h12M${f2(x + 8)} ${f2(y - 4.5)}l4.500 4.500l-4.500 4.500" fill="none" stroke="${DOC.acc}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`);
@@ -7984,6 +8003,16 @@
         const keep = o.splice(at); box(0, y0, W, y - y0, '#ffffff', '#d9dce1'); for (let j = 0; j < nc; j++) { const end = j === nc - 1, x = X(j), e = f2(x + cw - (end ? 1.2 : 0)), [c1, c2] = PREP_C[j % 4], a1 = f2(y0 + 1.2), m = f2(y0 + 30), b1 = f2(y - 1.2);
           o.push(end ? `<path d="M${f2(x)} ${a1}H${f2(e - 8.4)}a8.4 8.4 0 0 1 8.4 8.4V${m}H${f2(x)}z" fill="${c1}"/><path d="M${f2(x)} ${m}H${e}V${f2(b1 - 8.4)}a8.4 8.4 0 0 1 -8.4 8.4H${f2(x)}z" fill="${c2}"/>` : `<path d="M${f2(x)} ${a1}H${e}V${m}H${f2(x)}z" fill="${c1}"/><path d="M${f2(x)} ${m}H${e}V${b1}H${f2(x)}z" fill="${c2}"/>`); } o.push(...keep);
         return y; },
+      // Comidas libres: la semana de la persona (cada comida, una ficha) con sus comidas libres marcadas.
+      week(f, y) { const cw = 45, g = 5, ch = Math.max(...Q.n) > 6 ? 13 : 16, vg = 4, mx = Math.max(...Q.n), gw = 7 * cw + 6 * g, H = 20 + mx * (ch + vg) - vg, tot = Q.n.reduce((t, v) => t + v, 0), k1 = Q.dias.length;
+        Q.n.forEach((n, j) => { const x = j * (cw + g), fr = Q.dias.includes(j) ? Q.at[j] : -1; put(x + cw / 2, y - 1, 99, WK3[j], 13, { b: fr >= 0, a: 'middle', lh: 18, c: fr >= 0 ? '#a85708' : MU }); for (let i = 0; i < n; i++) { const yy = y + 20 + i * (ch + vg); box(x, yy, cw, ch, i === fr ? '#c96f16' : '#cfe0fa', '', 4); if (i === fr) put(x + cw / 2, yy, 99, 'Libre', 11, { b: 1, a: 'middle', lh: ch, c: '#ffffff' }); } });
+        const x = gw + 26, w = W - x, at = o.length; let yy = put(x, 0, w, `${k1} de ${tot}`, 30, { b: 1, lh: 36 }); yy += put(x, yy, w, k1 === 1 ? 'comidas de tu semana es libre.' : 'comidas de tu semana son libres.', FS, { b: 1 }) + 3; yy += one(f, x, yy, w, FS); const keep = o.splice(at), dy = Math.max(0, (H - yy) / 2); o.push(`<g transform="translate(0 ${f2(y + dy)})">${keep.join('')}</g>`);
+        return y + Math.max(H, yy); },
+      // Tu plato + 1 extra (los dibujos son los de fábrica; un extra agregado va sin dibujo).
+      plate(pf, f, y) { const pw = 206, bs = L(f), nx = edit && val(f).length < M[f][2] ? 1 : 0, n = bs.length + nx, ew = 26, g = 20, x0 = pw + ew, cw = (W - x0 - g * (n - 1)) / Math.max(1, n), H = Math.max(86, ...bs.map(([r]) => 58 + hOf(r[0], 13, cw - 10, 1)));
+        box(0, y, pw, H, '#eef3fc', '#bcd0f4'); o.push(eduG(12, y + H / 2 - 22, EDU_IC.plato)); const ph = hOf(val(pf), FS + 1, pw - 76, 1); one(pf, 66, y + (H - ph) / 2, pw - 76, FS + 1, { b: 1 }); if (n) put(pw + ew / 2, y + H / 2 - 13, 99, '+', 22, { b: 1, a: 'middle', lh: 26, c: BL });
+        bs.forEach(([r, i], j) => { const x = x0 + j * (cw + g); box(x, y, cw, H, '#ffffff', '#d9dce1'); const ic0 = EDU[k].v[f].findIndex((v) => v[0] === r[0]), ic1 = ic0 >= 0 ? ic0 : i < 4 ? i : -1; if (EDU_IC.ext[ic1]) o.push(eduG(x + cw / 2 - 20, y + 8, EDU_IC.ext[ic1])); const h = hOf(r[0], 13, cw - 10, 1); put(x + cw / 2, y + 50 + (H - 54 - h) / 2, cw - 10, r[0], 13, { b: 1, a: 'middle' }); hit(x + 5, y + 4, cw - 10, H - 8, f, i, lab(f, r)); if (j < n - 1) put(x + cw + g / 2, y + H / 2 - 9, 99, 'o', 14, { b: 1, a: 'middle', lh: 18, c: BL }); });
+        if (nx) { const x = x0 + bs.length * (cw + g); put(x + cw / 2, y + H / 2 - 9, 99, '+ Extra', 13, { b: 1, a: 'middle', c: DOC.acc }); hit(x, y + 4, cw, H - 8, f, '+', 'Agregar: Extra'); } return y + H; },
       cols(cs, y) { const use = cs.filter(([, f]) => L(f).length || edit), g = 10, cw = (W - g * (use.length - 1)) / Math.max(1, use.length), hh = Math.max(...use.map(([t]) => hOf(val(t), FS, cw - 24, 1))) + 13;
         const hs = use.map(([, f]) => L(f).reduce((t, [r]) => t + hOf(r[0], FS, cw - 24) + 8, 0) + (edit && val(f).length < M[f][2] ? 26 : 0)), H = hh + Math.max(...hs) + 8;
         use.forEach(([t, f], j) => { const x = j * (cw + g); box(x, y, cw, H, '#ffffff', '#d9dce1'); o.push(`<path d="M${f2(x + 1.2)} ${f2(y + hh)}V${f2(y + 9.6)}a8.4 8.4 0 0 1 8.4-8.4H${f2(x + cw - 9.6)}a8.4 8.4 0 0 1 8.4 8.4V${f2(y + hh)}z" fill="#eef3fc"/>`); one(t, x + 12, y + 6.5, cw - 24, FS, { b: 1, c: BL });
@@ -8033,8 +8062,8 @@
     const nota = edit ? '' : eduNota(a, k), tot = (bs) => bs.reduce((t, b) => t + b.h, 0) + GAP * Math.max(0, bs.length - 1);
     const noteOf = (W) => { if (!nota) return null; const ls = nota.split(/\n+/).flatMap((p, i) => sbWrap((i ? '' : 'Para ti: ') + p, 14, W - 32, true)), h = ls.length * 18.5 + 20;
       return { h, s: `<rect x="0.6" y="0.6" width="${(W - 1.2).toFixed(2)}" height="${(h - 1.2).toFixed(2)}" rx="9" fill="#f3f7fe" stroke="#bcd0f4" stroke-width="1.2"/>${ls.map((l, i) => { const by = 10 + i * 18.5 + 14.2, t = l.replace(/\u00a0/g, ' '); return !i && /^Para ti:/.test(t) ? pfT(14, by, 'Para ti:', 14, {}) + pfT(14 + eduW('Para ti: ', 14, true), by, t.slice(8).trim(), 14, { b: false }) : pfT(14, by, t, 14, { b: false }); }).join('')}` }; };
-    let z = 1, W = TUT_W, P = k === 'prep' ? prepUse(a) : null, GAP = P ? 13 : 17, bs = eduBlocks(k, W, edit, P), nt = noteOf(W), pages = [bs];
-    const fits = () => (tot(bs) + (nt ? nt.h + GAP : 0)) * z <= EDU_H[0], set = (v) => { z = v; W = TUT_W / z; bs = eduBlocks(k, W, edit, P); nt = noteOf(W); };
+    let z = 1, W = TUT_W, P = k === 'prep' ? prepUse(a) : null, Q = k === 'libre' ? libreWeek(a) : null, GAP = P ? 13 : 17, bs = eduBlocks(k, W, edit, P, Q), nt = noteOf(W), pages = [bs];
+    const fits = () => (tot(bs) + (nt ? nt.h + GAP : 0)) * z <= EDU_H[0], set = (v) => { z = v; W = TUT_W / z; bs = eduBlocks(k, W, edit, P, Q); nt = noteOf(W); };
     if (!edit) {
       for (const v of [0.97, 0.94, 0.91, 0.88, 0.85, 0.82]) { if (fits()) break; set(v); }
       if (!fits()) {
@@ -8068,11 +8097,24 @@
       .concat(ks.flatMap((k, i) => [Object.assign(secTitle(`${n}.${i + 1}`, EDU[k].title, true, `edu-${k}`), { pageOrientation: 'portrait' }), ...eduPages(a, k).map((p, j) => ({ svg: p.svg, width: PF.W, height: p.h * K, ...(j ? { pageBreak: 'before' } : {}) }))]));
   }
   // Pestaña: la hoja tal como se imprime, «Editar la hoja» (se toca un texto y se cambia ahí mismo) y la nota de la persona.
+  // Comidas libres de la persona: a.libre.dias = días de la semana (0 = lunes) con una comida libre; por defecto, el sábado.
+  const libreDias = (a) => { const v = isPlain(a.libre) && Array.isArray(a.libre.dias) ? a.libre.dias.filter((d) => d >= 0 && d < 7) : []; return v.length ? v : [5]; };
+  function libreWeek(a) {
+    const wp = weekPlan(a), ds = DOW_L.map((_, d) => (wp && wp.days[d] && wp.days[d].meals.length ? wp.days[d].meals : null));
+    return { dias: libreDias(a), n: ds.map((m) => (m ? m.length : 5)), at: ds.map((m) => { if (!m) return 2; const i = m.findIndex((x) => /almuerzo/i.test(x.name || '')); return i >= 0 ? i : Math.floor(m.length / 2); }) };
+  }
+  function librePanel(a) {
+    const v = libreDias(a), cs = currentStage(a), tp = cs && cs.s.tipo, w = tp && (isPeak(cs.s) || tp === 'Preparación competencia');
+    return `<div class="edu-note pr-side no-print"><b>Datos de ${esc((PGX() ? pgName(a) : a.q.nombre) || (PGX() ? 'esta persona' : 'este atleta'))}</b><p class="small muted">Lo de aquí es solo de esta persona.</p>
+      <div class="pr-h">Días con comida libre</div><div class="dow-pick pr-days">${DOW_L.map((l, d) => `<button type="button" class="dow${v.includes(d) ? ' on' : ''}" data-action="libreDay" data-d="${d}" aria-pressed="${v.includes(d)}" aria-label="${WEEK[d]}"><span>${l}</span><i>${v.includes(d) ? 'Libre' : '–'}</i></button>`).join('')}</div>
+      <p class="small muted" style="margin-bottom:0">Una comida libre por cada día marcado. El total de la semana sale de las comidas de su Menú diario.</p>
+      ${w ? `<div class="callout warn small mt12"><b>Está en «${esc(tp)}».</b> Revisa si le corresponde una comida libre. Si no, desmarca «Se imprime».</div>` : ''}</div>`;
+  }
   const eduKey = (a) => (EDU_K.includes(a.ui.eduView) ? a.ui.eduView : EDU_K[0]);
   function viewEdu() {
     const a = A(), k = eduKey(a), on = docOn(a, `edu:${k}`), ed = !!T.eduEdit, own = Object.keys(eduOwn(k)).length > 0, pg = PGX(), name = (pg ? pgName(a) : a.q.nombre) || (pg ? 'esta persona' : 'este atleta');
     const PP = k === 'prep' ? prepData(a) : null, ALL = !!PP && PP.pots.length > 0, pages = eduPages(a, k, ed), real = ed ? eduPages(a, k).length : pages.length;
-    return `<div class="daytype-head no-print">${EDU_K.map((x) => `<div class="seg"><button class="${x === k ? 'active' : ''}" data-action="eduView" data-v="${x}" ${x === k ? 'aria-current="true"' : ''}>${EDU[x].title}</button></div>`).join('')}</div>
+    return `<div class="daytype-head no-print">${EDU_K.map((x) => `<div class="seg"><button class="${x === k ? 'active' : ''}" data-action="eduView" data-v="${x}" ${x === k ? 'aria-current="true"' : ''}>${EDU[x].tab || EDU[x].title}</button></div>`).join('')}</div>
     <div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="edu:${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
       <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="edu:${k}">${ic('eye', 14)} Ver en la vista previa</a>
       <span class="small muted">${on ? 'Va detrás de la portada «Educación».' : `${pg ? 'Esta persona' : 'Este atleta'} no la recibe en el documento.`}</span></div>
@@ -8083,7 +8125,7 @@
         <span class="small muted">${ed ? 'Toca un texto para cambiarlo. ' : ''}${ALL ? `Los alimentos, las cantidades y los días son de ${esc(name)}. Los títulos y consejos valen para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.` : `Lo que cambies aquí vale para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.`}</span></div>
       ${real > 1 ? `<div class="callout warn small edu-long"><b>Ahora ocupa ${real} hojas.</b> ${ALL ? 'Su opción actual tiene muchos alimentos o comidas: se imprimen todas.' : 'Acorta o quita textos si la quieres en una sola.'}</div>` : ''}
       <div class="edu-g"><div class="edu-sheets${ed ? ' is-ed' : ''}">${pages.map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}</div>
-        <div class="edu-col">${PP && PP.items.length ? prepPanel(a, PP) : ''}<div class="edu-note no-print"><label for="edu-nota"><b>Nota para ${esc(name)}</b></label><p class="small muted">Solo sale en su hoja, abajo, en «Para ti». Vacía, no se imprime.</p>${TA(`eduNota.${k}`, { rows: 4, attrs: 'id="edu-nota" data-live maxlength="600"', ph: 'Ej.: deja listo el almuerzo del jueves la noche anterior.' })}</div></div></div></div></section>`;
+        <div class="edu-col">${PP && PP.items.length ? prepPanel(a, PP) : ''}${k === 'libre' ? librePanel(a) : ''}<div class="edu-note no-print"><label for="edu-nota"><b>Nota para ${esc(name)}</b></label><p class="small muted">Solo sale en su hoja, abajo, en «Para ti». Vacía, no se imprime.</p>${TA(`eduNota.${k}`, { rows: 4, attrs: 'id="edu-nota" data-live maxlength="600"', ph: k === 'libre' ? 'Ej.: tu comida libre es el almuerzo familiar del sábado.' : 'Ej.: deja listo el almuerzo del jueves la noche anterior.' })}</div></div></div></div></section>`;
   }
   // Recuadro para editar un texto o una fila, junto a lo que se tocó. Se cierra con Guardar, Cancelar o Esc.
   let EDP = null; // { k, f, i, was }: qué se edita y cómo estaba
@@ -8114,7 +8156,7 @@
   const eduTxt = (s) => String(s == null ? '' : s).replace(/[→⇒➜✓✔★☆−‑]/g, (c) => EDU_CH[c]).replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u{1f1e6}-\u{1f1ff}\u{1f3fb}-\u{1f3ff}]/gu, (c) => (/[©®™]/.test(c) ? c : ''));
   const eduRead = () => [...document.querySelectorAll('#edu-pop textarea')].map((t) => t.value.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim());
   // Fila que queda con lo escrito (null si está en blanco); en los días, la 3.ª parte dice si se cocina.
-  function eduRow(f) { const r = eduRead(); return r.some(Boolean) ? (f === 'dias' ? [...r, $('#edu-cook')?.checked ? '1' : ''] : r) : null; }
+  function eduRow(f) { const r = eduRead(); return r.some(Boolean) ? (f === 'dias' ? [...r, $('#edu-cook')?.checked ? '1' : ''] : +EDP.i >= 0 ? r.concat((eduVal(EDP.k, f)[+EDP.i] || []).slice(r.length)) : r) : null; } // conserva la marca de la fila (p. ej. «ath»)
   function eduSaveNow() {
     if (!EDP) return; const { f, i } = EDP;
     eduCommit((v) => { if (!Array.isArray(v)) { const t = eduRead()[0]; return t === v ? null : t; }
@@ -9953,7 +9995,7 @@
     eduSave() { eduSaveNow(); },
     eduCancel() { eduPopClose(true); },
     eduDel() { const i = EDP && +EDP.i; eduCommit((v) => v.filter((_, j) => j !== i), 'Quitado de la hoja.'); },
-    eduMove(el) { const d = +el.dataset.d, i = EDP && +EDP.i; const j = i + d; eduCommit((v) => { const row = eduRow(EDP.f); if (row) v[i] = row; [v[i], v[j]] = [v[j], v[i]]; return v; }); const t = document.querySelector(`.edu-hit[data-f="${el.dataset.f}"][data-i="${j}"]`); if (t) eduPop(t); },
+    eduMove(el) { const d = +el.dataset.d, i = EDP && +EDP.i; let j = i + d; const L = EDP ? eduVal(EDP.k, EDP.f) : []; while (L[j] && eduHid(L[j])) j += d; if (!L[j]) return; eduCommit((v) => { const row = eduRow(EDP.f); if (row) v[i] = row; [v[i], v[j]] = [v[j], v[i]]; return v; }); const t = document.querySelector(`.edu-hit[data-f="${el.dataset.f}"][data-i="${j}"]`); if (t) eduPop(t); },
     eduReset() { const k = eduKey(A()); confirmModal('Volver al original', `Se quitarán tus cambios en «${EDU[k].title}» para ${PGX() ? 'todas las personas de Población general' : 'todos los atletas'} y volverán los textos originales. Las notas «Para ti» no cambian.`, () => { const b = eduBase(); if (isPlain(b.edu)) delete b.edu[k]; closeModal(); eduPopClose(); commit(); toast('Volvieron los textos originales.'); }, 'Volver al original'); },
     // Distribución de comidas (ruta plan/dist), dentro del Menú diario; distDay elige su tipo de día sin salir de ella.
     goDist() { T.recEdit = null; go('plan/dist'); },
@@ -9977,6 +10019,7 @@
     curOkAll() { curCheck(A(), true).un.forEach((x) => { x.m.actOk = true; }); commit(); },
     curStar(el) { const m = curMeal(el), i = m ? m.options.indexOf(curOptOf(m)) : -1; if (i < 0) return; m.sel = i; commit(); },
     // Meal prep: un día pasa de «no cocina» a «de día» y «de noche».
+    libreDay(el) { const a = A(), d = +el.dataset.d, v = libreDias(a), n = v.includes(d) ? v.filter((x) => x !== d) : v.concat(d).sort(); if (!n.length) { toast('Deja al menos un día. Si no le corresponde, desmarca «Se imprime».'); return; } a.libre = { ...(isPlain(a.libre) ? a.libre : {}), dias: n }; commit(); refocus(`[data-action="libreDay"][data-d="${d}"]`); },
     prepDay(el) {
       const a = A(), v = prepDias(a), d = +el.dataset.d; v[d] = (v[d] + 1) % 3;
       if (!v.some(Boolean)) { toast('Deja al menos un día para cocinar.'); return; } if (v.filter(Boolean).length > PREP_MAX) { toast(`Hasta ${PREP_MAX} días para cocinar.`); return; }
