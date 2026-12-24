@@ -1726,7 +1726,8 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .pg .shop-t .shop-g td { box-sizing: border-box; height: 38.24px; padding: 13.33px 5.33px 6.93px; font-size: 13.33px; line-height: 16px; box-shadow: inset 0 -1.6px #2f6bd8; }
 .pg .shs-gn { font-size: 10.67px; }
 .pg .shs-also { font-size: 9.33px; line-height: 12.58px; margin-top: 0; }
-.pg .shop-note { font-size: 10px; margin-top: 10.67px; }
+.pg .shop-note { font-size: 10px; line-height: 13.48px; margin-top: 8.4px; }
+.pg .shop-tip { margin: 0 0 8px; font-size: 11.33px; line-height: 15.27px; }
 .mn-land { --mg-fs: 9; --mg-ih: 64; --mg-gf: max(6.5, var(--mg-fs) - 1.5); --mg-lh: 1.2305; /* gf: letra de las fichas de grupo; lh: interlineado de la minuta en el PDF (1,05 × 1,172 de Roboto) */ font-size: calc(var(--mg-fs) * 1.333px); line-height: 1.25; }
 .pg.mn-land .pm-head { align-items: flex-start; margin-bottom: 9.6px; padding-bottom: 5px; border-bottom: 3.33px solid var(--pm-c, #111); }
 .pg.mn-land .pm-targets { margin-top: 8px; }
