@@ -1771,8 +1771,6 @@ label.btn.file-pick { display: inline-flex; align-items: center; }
 .mn-land .mg-ft td.mg-miss { color: #999; }
 .mn-land .mg-ft tr:last-child td { padding-bottom: 1.33px; border-bottom: 0; }
 .mg-opt .mg-tot { text-align: center; }
-.mg-step { margin-top: 5.33px; line-height: var(--mg-lh); text-align: left; font-weight: 700; color: var(--pm-ink, #2456b5); font-size: calc(var(--mg-fs) * 1.333px); }
-.mn-land .mg-step + table.mg-ft { margin-top: 1.33px; }
 .mg-opt .mg-notes { text-align: left; }
 /* Población general: porciones y grupo de cada alimento (primera columna) y las porciones de la opción bajo su nombre. */
 .mn-paper.mn-land .mg-por { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.67px 4px; margin: 4px 0 0; font-size: calc(var(--mg-gf) * 1.3333px); line-height: 1.172; color: #444; }
