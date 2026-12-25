@@ -2954,7 +2954,13 @@
     return { sStatus, sChips };
   }
   // Competencias en el resumen (atleta o Población general). Por ahora el apartado está vacío: sin avance ni accesos.
-  const compCard = (href, disabled) => launchCard({ n: '03', icon: 'trophy', color: 'var(--vz-5)', title: 'Competencias', href, desc: 'Preparación nutricional para las competencias de esta persona.', status: '<span class="pill">Vacío por ahora</span>', cta: 'Abrir competencias', disabled });
+  // Estado de la tarjeta: en Población general, el próximo evento (o el último, si ya pasaron todos).
+  function compStatus(c) {
+    const xs = cpList(c || {}).filter(isPlain); if (!xs.length) return `<span class="pill">${c ? 'Sin eventos' : 'Vacío por ahora'}</span>`;
+    const f = xs.filter((e) => e.fecha).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)), e = f.find((q) => (q.fin || q.fecha) >= todayISO()) || f[f.length - 1] || xs[0];
+    return `<span class="pill">${esc(e.nombre || 'Evento sin nombre')}${e.fecha ? ` · ${fmtDate(e.fecha)}` : ''}</span><div class="small muted" style="margin-top:6px">${cpWhen(e)}${xs.length > 1 ? ` · ${xs.length} eventos` : ''}</div>`;
+  }
+  const compCard = (href, disabled, c) => launchCard({ n: '03', icon: 'trophy', color: 'var(--vz-5)', title: 'Competencias', href, desc: c ? 'Eventos de resistencia: qué ajustar, metas y línea de tiempo con los días previos.' : 'Preparación nutricional para las competencias de esta persona.', status: compStatus(c), cta: 'Abrir competencias', disabled });
   function launchGrid(a) {
     const dis = !a;
     let qStatus = '', pStatus = '', sStatus = '', qChips = '', pChips = '', sChips = '';
@@ -2997,7 +3003,7 @@
     <div class="launch-grid">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/pg/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario' })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/pg/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos de Población general.', status: pStatus, chips: pChips, cta: 'Abrir planificación' })}
-      ${compCard('#/pg/comp')}
+      ${compCard('#/pg/comp', false, c)}
       ${launchCard({ n: '04', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/pg/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento' })}
     </div>`;
   }
@@ -3577,8 +3583,8 @@
   ];
   function nextStepCard(tab) {
     const i = PLAN_FLOW.findIndex(([k]) => k === (tab === 'dist' ? 'menu' : tab)); if (i < 0) return ''; // la Distribución es parte del Menú diario
-    const nx = PLAN_FLOW[i + 1] || [null, 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.'];
-    const href = nx[0] ? `#/plan/${nx[0]}` : '#/seg';
+    const nx = PLAN_FLOW[i + 1] || (PGX() ? [null, 'Competencias', 'trophy', 'Eventos: qué ajustar, metas y línea de tiempo.'] : [null, 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.']);
+    const href = nx[0] ? `#/plan/${nx[0]}` : PGX() ? '#/pg/comp' : '#/seg';
     return `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente apartado: ${esc(nx[1])}">
         <span class="ns-ic">${ic(nx[2], 22)}</span>
         <span class="ns-text"><span class="ns-eyebrow">${nx[0] ? `Siguiente apartado · ${i + 2} de ${PLAN_FLOW.length}` : 'Siguiente etapa del proceso'}</span><b>${esc(nx[1])}</b><span class="small muted">${esc(nx[3])}</span></span>
@@ -3633,11 +3639,295 @@
         <span class="ns-go">${ic(last ? 'chevL' : 'arrowR', 20)}</span>
       </button>`;
   }
-  // ---- Competencias (entre el Plan y el Seguimiento, en los atletas y en Población general) ----
-  // Por ahora está vacío y no guarda datos; al final, la tarjeta lleva al Seguimiento.
+  // ---- Competencias de resistencia (Población general) ----
+  // c.comp = [{ id, nombre, fecha, fin, hora, tipo, min, pes, pesDia, lim, aju, prods[], nota, m: {…}, lt: { sig, peso, dias: [{ id, d, menu: { meals, nota }, ind[] }] } }]
+  // (campo opcional, sin migración). aju y m guardan solo lo que cambia el coach: lo demás sale del evento y la duración. lt es la línea de tiempo generada: se edita entera.
+  const CP_AJ = { carga: 'Carga de carbohidratos', fibra: 'Baja en fibra', hidra: 'Hidratación', sodio: 'Electrolitos / sodio', caf: 'Cafeína', nit: 'Nitrato (betarraga)', bic: 'Bicarbonato' };
+  const CP_TY = {
+    larga: { n: 'Resistencia larga (más de 90 min)', d: 'Maratón, fondo, triatlón, cicletada larga.', ic: 'trophy', aj: ['carga', 'fibra', 'hidra', 'sodio'], est: 180, arma: 'carga de carbohidratos 2 días (10–12 g/kg) y baja en fibra · comida previa 1–4 g/kg · en carrera 30–90 g/h según la duración, líquido y sodio · recuperación con llegada estimada.',
+      why: { carga: 'Pasados los 90 min, las reservas de glucógeno se agotan. Se parte con ellas llenas.', fibra: 'Menos residuo y menos molestias durante la carrera.', hidra: 'Horas de sudor: conviene llevar un plan por hora.', sodio: 'Reemplaza parte de lo que se pierde al sudar y baja el riesgo de hiponatremia.' } },
+    corta: { n: 'Prueba corta (menos de 90 min)', d: '10K, pruebas de pista, sprint, crono corta.', ic: 'clock', aj: ['hidra'], est: 45, arma: 'llenado de glucógeno el día previo (6–12 g/kg) · comida previa 1–4 g/kg · durante, según la duración (nada, enjuague o hasta 30 g/h) · recuperación.',
+      why: { hidra: 'Basta con partir bien hidratado y tomar según la sed.' } },
+    peso: { n: 'Categoría de peso (con pesaje)', d: 'Combate, halterofilia, remo ligero: pesaje y recuperación.', ic: 'scale', aj: ['fibra', 'hidra', 'sodio'], est: 10, arma: 'control del peso antes del pesaje y baja en fibra 2 días · después del pesaje, rehidratación con sales y recarga de carbohidratos · colación previa · entre combates · recuperación.',
+      why: { fibra: 'Baja el contenido del intestino y el peso, sin deshidratar.', hidra: 'Después del pesaje, lo primero es recuperar el líquido.', sodio: 'Las sales ayudan a retener el líquido que se toma después del pesaje.' } },
+    torneo: { n: 'Torneo de día completo', d: 'Varios partidos, combates o series el mismo día.', ic: 'layers', aj: ['fibra', 'hidra'], est: 60, arma: 'llenado el día previo · comida previa 1–4 g/kg · entre esfuerzos 1–1,2 g/kg por hora · lista para el cooler · hidratación continua · recuperación.',
+      why: { fibra: 'Se come varias veces entre esfuerzos: lo liviano cae mejor.', hidra: 'El día es largo: tomar en cada pausa, no solo al final.' } },
+    varios: { n: 'Evento de varios días', d: 'Trekking de 1 a 2 días, carrera por etapas, campeonato largo.', ic: 'cal', aj: ['carga', 'hidra', 'sodio'], est: 360, arma: 'carga de carbohidratos 2 días · por jornada 30–50 g/h, líquido y sodio · recuperación nocturna entre días · recuperación final.',
+      why: { carga: 'La primera jornada parte con las reservas llenas.', hidra: 'Lo que falte un día se arrastra al siguiente.', sodio: 'Muchas horas sudando, varios días seguidos.' } } };
+  // Por qué va o qué cuidar cuando el coach agrega un ajuste que no viene sugerido.
+  const CP_XT = { carga: 'Dos días a 10–12 g/kg. Ayuda sobre todo en esfuerzos de más de 90 min.', fibra: 'Útil si suele tener molestias digestivas al competir.', hidra: 'Plan de líquido por hora.', sodio: 'Útil con calor, mucho sudor o varias horas de esfuerzo.', caf: '3–6 mg/kg, unos 60 min antes. Solo si ya la usa y la probó entrenando.', nit: 'Al menos 370 mg al día, mejor desde 3 días antes. El efecto varía entre personas.', bic: '0,3 g/kg, 1 a 3 h antes, junto a una comida. Puede dar molestias digestivas: solo si ya lo probó.' };
+  // Productos: g de carbohidratos, mg de sodio y mg de cafeína por unidad (null = hay que copiarlo de la etiqueta).
+  const CP_CAT = { gel: 'Geles', gom: 'Gomitas y masticables', iso: 'Bebidas isotónicas listas', ele: 'Electrolitos en polvo o tableta', cap: 'Cápsulas de sal', erg: 'Ergogénicos' };
+  const CP_PR = [['gel', 'Power Honey', '1 sobre', 30, null, 0], ['gel', 'Power Honey arándano con cafeína', '1 sobre', 30, null, null], ['gel', 'Winkler con cafeína', '1 sobre de 30 g', 23.4, null, 40], ['gel', 'GU Energy Gel', '1 sobre de 32 g', 22, 60, null], ['gel', 'GU Roctane', '1 sobre de 32 g', 21, 125, null], ['gel', 'Maurten Gel 100', '1 sobre de 40 g', 25, null, 0], ['gel', 'Maurten Gel 100 Caf 100', '1 sobre de 40 g', 25, null, 100], ['gel', 'Maurten Gel 160', '1 sobre de 65 g', 40, null, 0],
+    ['gom', 'Dulce de membrillo', '1 trozo de 40 g', 25, 0, 0], ['gom', 'Plátano', '½ unidad', 15, 0, 0], ['gom', 'Gomitas energéticas', '1 porción', null, null, null],
+    ['iso', 'Gatorade', '500 ml', 30, 265, 0], ['iso', 'Powerade', '500 ml', 24.5, 250, 0], ['iso', 'Maurten Drink Mix 160', '500 ml', 40, null, 0], ['iso', 'Maurten Drink Mix 320', '500 ml', 80, null, 0],
+    ['ele', 'Nuun Sport', '1 tableta en 500 ml', 4, 300, 0], ['ele', 'Sales de rehidratación oral', '1 sobre', null, null, 0], ['cap', 'SaltStick Caps', '1 cápsula', 0, 215, 0],
+    ['erg', 'Cafeína en cápsula', '1 cápsula', 0, 0, null], ['erg', 'Beet It Sport Nitrate 400', '1 shot de 70 ml', 16, 90, 0], ['erg', 'Bicarbonato de sodio', 'según la dosis', 0, null, 0]];
+  const CP_MAX = 12;
+  const cpDur = (m) => { const h = Math.floor(m / 60), r = Math.round(m % 60); return h ? `${h} h${r ? ` ${r} min` : ''}` : `${r} min`; };
+  const cpClock = (t) => { const v = ((Math.round(t) % 1440) + 1440) % 1440; return `${pad(Math.floor(v / 60))}:${pad(v % 60)}`; };
+  const cpQ = (n) => fmt(n, n % 1 ? (n * 2 % 1 ? 2 : 1) : 0), cpD = (n) => fmt(n, n % 1 ? 1 : 0);
+  const cpR = (n) => Math.max(0, Math.round(n * 2) / 2);
+  const cpList = (a) => (Array.isArray(a.comp) ? a.comp : []);
+  const cpTy = (e) => CP_TY[e.tipo] || CP_TY.larga;
+  const cpOn = (e, k) => (Array.isArray(e.aju) ? e.aju : cpTy(e).aj).includes(k);
+  function cpPeso(a) { const l = a.tracking ? lastWeight(a) : null, q = num(a.q && a.q.peso); return l ? { v: l.v, src: `Último pesaje, ${fmtDate(l.d, true)}` } : q != null ? { v: q, src: 'Del cuestionario' } : { v: null, src: '' }; }
+  // Lo que la app sugiere para cada meta, según el evento, la duración y los ajustes.
+  function cpSug(e, m) {
+    const y = e.tipo, c = cpOn(e, 'carga');
+    return { carga: c ? 10 : y === 'peso' ? 0 : y === 'corta' && m < 60 ? 6 : 7, pre: y === 'peso' ? 1 : 2,
+      gh: y === 'corta' ? (m < 60 ? 0 : 30) : y === 'varios' ? 40 : y === 'larga' ? (m <= 150 ? 45 : m > 360 ? 50 : 60) : 0, ml: y === 'corta' ? 400 : 600, na: 600, rec: 1 };
+  }
+  function cpCalc(a, e) {
+    const y = cpTy(e), dm = num(e.min) > 0 ? num(e.min) : null, m = dm || y.est, pp = cpPeso(a), peso = num((e.m || {}).peso) ?? pp.v, sg = cpSug(e, m), mm = isPlain(e.m) ? e.m : {};
+    const v = Object.fromEntries(Object.keys(sg).map((k) => [k, num(mm[k]) ?? sg[k]]));
+    const days = e.tipo === 'varios' && e.fecha && e.fin ? Math.max(1, Math.min(30, daysBetween(e.fecha, e.fin) + 1)) : 1, start = hhmm(e.hora), multi = e.tipo === 'torneo' || e.tipo === 'peso';
+    const o = { y, m, dm, pp, peso, sg, v, days, start, multi, pausa: 2, dias: v.carga > 0 ? (cpOn(e, 'carga') ? 2 : 1) : 0, bebe: cpOn(e, 'hidra'), sal: cpOn(e, 'sodio') };
+    // Pesaje: horas entre el pesaje y la partida.
+    if (e.tipo === 'peso') { const w = hhmm(e.pes); o.wgap = w != null && start != null ? (start - w + (e.pesDia === 'antes' ? 1440 : 0)) / 60 : null; o.w = w; }
+    o.prh = e.tipo === 'peso' ? 1 : 3;
+    o.nah = o.sal ? v.na * v.ml / 1000 : 0;
+    if (peso) o.tgt = { carga: { c: v.carga * peso, p: 1.6 * peso, g: peso }, pre: { c: v.pre * peso, p: 0.2 * peso, g: 0.15 * peso }, entre: { c: v.rec * peso * o.pausa, p: 0.1 * peso * o.pausa, g: 0.1 * peso }, rec: { c: v.rec * peso, p: 0.3 * peso, g: 0.2 * peso } };
+    return o;
+  }
+  // Porciones para llegar a los carbohidratos de cada momento, con grupos bajos en fibra y en grasa.
+  function cpPropose(k, t) {
+    const r = {}, add = (id, n) => { if (n > 0) r[id] = n; }, sum = (q) => Object.entries(r).reduce((s, [id, n]) => s + n * pgGrp(id)[q], 0);
+    if (k === 'carga') { add('FRT', t.c > 450 ? 4 : 3); add('LBG', 2); add('VG', 1); add('AC', 3); add('INT', t.c > 450 ? 3 : 1); add('AZ', Math.round(t.c * 0.1 / 5)); }
+    else if (k === 'pre') { add('FRT', t.c >= 60 ? 1 : 0); add('AZ', Math.round(t.c * 0.13 / 5)); }
+    else if (k === 'entre') { add('INT', Math.max(1, Math.floor(t.c * 0.25 / 30))); add('FRT', t.c >= 90 ? 2 : 1); }
+    else if (t.c >= 50) add('FRT', 1);
+    if (k === 'rec') { add('VG', 1); add('AC', 1); }
+    const cbg = k === 'pre' || k === 'entre' ? 0.5 : 1; add('CER', cpR((t.c - sum('c') - 1) / 30)); add('CBG', Math.max(cbg, cpR((t.p - sum('p')) / 11)));
+    // Ajuste fino con azúcares (5 g) si las medias porciones de cereal no alcanzan.
+    const f = Math.round((t.c - sum('c')) / 5); if (f > 0) add('AZ', (r.AZ || 0) + f); else if (f < 0 && r.CER >= 0.5) { r.CER -= 0.5; if (!r.CER) delete r.CER; const g = Math.round((t.c - sum('c')) / 5); if (g > 0) add('AZ', (r.AZ || 0) + g); }
+    return r;
+  }
+  const cpSum = (por) => Object.entries(por).reduce((s, [id, n]) => { const g = pgGrp(id); if (g) ['kcal', 'p', 'c', 'g'].forEach((q) => { s[q] += n * g[q]; }); return s; }, { kcal: 0, p: 0, c: 0, g: 0 });
+  const cpProds = (e) => (Array.isArray(e.prods) ? e.prods : []).filter(isPlain);
+  // Reparte los productos en todo el esfuerzo: bebida hasta el líquido de la hora, el resto en geles y gomitas, y el sodio que falta en tabletas o cápsulas.
+  const CP_GEN = { id: 'gen', t: 'gel', n: 'Gel de carbohidratos', u: '1 sobre', c: 25, na: null, caf: 0 };
+  const cpMl = (x) => (x && x.t === 'iso' ? num((/(\d+)\s*ml/.exec(x.u || '') || [])[1]) || 500 : 0);
+  function cpShare(e, o) {
+    const hrs = o.m / 60, xs = cpProds(e), by = (t) => xs.filter((x) => x.t === t), out = [], G = o.v.gh * hrs, ML = o.v.ml * hrs; let c = 0, na = 0, ml = 0;
+    const put = (x, n) => { if (!(n > 0)) return; out.push({ x, n }); c += n * (num(x.c) || 0); na += n * (num(x.na) || 0); };
+    let cafL = Math.max(0, (cpOn(e, 'caf') ? 3 : 6) * (o.peso || 60)); // tope de cafeína del día: 6 mg/kg
+    const iso = by('iso').filter((x) => num(x.c) > 0), sol = [...by('gel'), ...by('gom')].filter((x) => num(x.c) > 0).sort((p, q) => (num(q.caf) || 0) - (num(p.caf) || 0));
+    iso.forEach((x) => { const u = cpMl(x), n = G ? Math.floor(Math.min(ML / u, G * (sol.length ? 0.5 : 1) / num(x.c)) / iso.length * 2 + 0.01) / 2 : 0; put(x, n); ml += n * u; });
+    const use = sol.length ? sol : G - c < 0.1 * G ? [] : [CP_GEN]; let left = Math.max(0, G - c);
+    if (G) use.forEach((x, i) => { let n = Math.round(left / (use.length - i) / num(x.c)); if (num(x.caf) > 0) { n = Math.min(n, Math.floor(cafL / num(x.caf))); cafL -= n * num(x.caf); } put(x, n); left = Math.max(0, left - n * num(x.c)); });
+    if (G && left > 0.1 * G && left > 15 && use[0] !== CP_GEN) put(CP_GEN, Math.round(left / 25)); // solo había productos con cafeína y ya se llegó al tope
+    const need = () => Math.max(0, o.nah * hrs - na);
+    by('ele').forEach((x) => { put(x, num(x.na) > 0 ? Math.min(Math.round(Math.max(0, ML - ml) / 500), Math.round(need() / num(x.na))) : 0); });
+    by('cap').forEach((x) => { put(x, num(x.na) > 0 ? Math.round(need() / num(x.na)) : 0); });
+    // Geles y gomitas desde el minuto 30, repartidos hasta 15 min antes de llegar; los que traen cafeína, a la mitad (tarda cerca de 1 h en hacer efecto).
+    const all = out.filter(({ x }) => x.t === 'gel' || x.t === 'gom').flatMap(({ x, n }) => Array.from({ length: Math.round(n) }, () => x)), wc = all.filter((x) => num(x.caf) > 0), nc = all.filter((x) => !(num(x.caf) > 0)), k = Math.min(nc.length, Math.floor(all.length / 2)), seq = [...nc.slice(0, k), ...wc, ...nc.slice(k)], a0 = Math.min(30, o.m / 3), gap = seq.length > 1 ? Math.min(60, (o.m - 15 - a0) / (seq.length - 1)) : 0;
+    return { out, c, na, hrs, ml, times: seq.map((x, i) => ({ x, t: Math.round((a0 + i * gap) / 5) * 5 })) };
+  }
+  const CP_REF = [
+    ['Vitale y Getzin, 2019 · resistencia: carga, comida previa, consumo por hora, líquido, sodio y recuperación.', '10.3390/nu11061289'],
+    ['Burke y cols., 2011 · 30–60 g/h y hasta 90 g/h desde 2 ½ h.', '10.1080/02640414.2011.585473'],
+    ['Jeukendrup, 2014 · sobre 60 g/h, solo con glucosa y fructosa juntas.', '10.1007/s40279-014-0148-z'],
+    ['Tiller y cols., 2019 · ISSN, ultramaratón: 30–50 g/h, 450–750 ml/h y más de 575 mg de sodio por litro.', '10.1186/s12970-019-0312-9'],
+    ['Arribalzaga y cols., 2021 · hasta 120 g/h en trail, con entrenamiento digestivo.', '10.3390/ijerph18115737'],
+    ['Martínez y cols., 2023 · practicar la alimentación de carrera por 2 semanas reduce las molestias.', '10.1007/s40279-023-01841-0'],
+    ['Ricci y cols., 2025 · ISSN, deportes de combate: topes antes del pesaje y recuperación después.', '10.1080/15502783.2025.2467909'],
+    ['Guest y cols., 2021 · cafeína.', '10.1186/s12970-020-00383-4'], ['Poon y cols., 2025 · nitrato.', '10.1007/s40279-025-02194-6'], ['Grgic y cols., 2021 · bicarbonato: probado en esfuerzos de 30 s a 12 min.', '10.1186/s12970-021-00458-w']];
+  const cpNew = () => ({ id: uid(), nombre: '', fecha: '', fin: '', hora: '', tipo: 'larga', min: null, m: {}, prods: [], nota: '' });
+  function cpWhen(e) { if (!e.fecha) return 'Sin fecha'; const n = daysBetween(todayISO(), e.fecha); return n === 0 ? 'Es hoy' : n < 0 ? 'Ya pasó' : n === 1 ? 'Mañana' : n < 14 ? `Faltan ${n} días` : `Faltan ${Math.floor(n / 7)} semanas`; }
+  const cpHead = (n, t, sub = '', extra = '') => `<div class="card-head"><span class="sec-num">${n}</span><h3>${t}</h3>${sub ? `<span class="sub">${sub}</span>` : ''}<span class="spacer"></span>${extra}</div>`;
+  function viewCompPG(a) {
+    const xs = cpList(a), i = Math.max(0, xs.findIndex((e) => e.id === T.compSel)), e = xs[i];
+    const head = `<div class="page-head"><div><div class="eyebrow">Población general · ${esc(pgName(a))}</div><h1 class="page-title">Competencias</h1><div class="page-sub">Qué comer antes, durante y después de cada competencia.</div></div>${xs.length ? `<button class="btn primary" data-action="cpAdd">${ic('plus', 15)} Nuevo evento</button>` : ''}</div>`;
+    const next = `<a class="card next-stage no-print" href="#/seg" aria-label="Siguiente etapa del proceso: Seguimiento"><span class="ns-ic">${ic('chart', 22)}</span><span class="ns-text"><span class="ns-eyebrow">Siguiente etapa del proceso</span><b>Seguimiento</b><span class="small muted">Panel, registro diario de peso, seguimiento semanal e instrucciones.</span></span><span class="ns-go">${ic('arrowR', 20)}</span></a>`;
+    if (!e) return `${head}<section class="card empty comp-empty"><div class="e-ic">${ic('trophy', 30)}</div><h2>Aún no hay eventos</h2><p>Elige el tipo de evento y la app sugiere qué ajustar, las metas y el plan hora a hora.</p><button class="btn primary" data-action="cpAdd">${ic('plus', 15)} Nuevo evento</button></section>${next}`;
+    const o = cpCalc(a, e), P = `comp.${i}`;
+    const tabs = `<div class="cp-tabs" role="tablist" aria-label="Eventos">${xs.map((x) => `<button class="cp-tab${x === e ? ' on' : ''}" role="tab" aria-selected="${x === e}" data-action="cpSel" data-id="${x.id}"><b>${esc(x.nombre || 'Evento sin nombre')}</b><span>${x.fecha ? fmtDate(x.fecha) : 'Sin fecha'} · ${cpTy(x).n.replace(/ \(.*/, '')}</span><em>${cpWhen(x)}</em></button>`).join('')}</div>`;
+    return `${head}${tabs}${cpStep1(e, o, P)}${cpStep2(e, o, P)}${cpStep3(e, o, P)}${cpStep4(a, e, o, P)}${next}`;
+  }
+  function cpStep1(e, o, P) {
+    const y = o.y, big = e.tipo === 'varios', bad = o.dm && e.tipo === 'larga' && o.dm <= 90 ? 'corta' : o.dm && e.tipo === 'corta' && o.dm > 90 ? 'larga' : '';
+    return `<section class="card cp-c">${cpHead(1, 'Evento', '', `<button class="btn xs ghost danger" data-action="cpDel" data-id="${e.id}" title="Eliminar evento" aria-label="Eliminar evento">${ic('trash', 13)}</button>`)}<div class="card-body">
+      <div class="cp-f1">${F('Nombre del evento', I(`${P}.nombre`, { ph: 'Maratón de Santiago, Nacional de judo…', attrs: 'data-rr' }))}${F('Fecha', D(`${P}.fecha`))}${big ? F('Último día', D(`${P}.fin`)) : F('Hora de inicio', I(`${P}.hora`, { ph: '08:00', live: true }))}</div>
+      <div class="cp-types" role="radiogroup" aria-label="Tipo de evento">${Object.entries(CP_TY).map(([k, t]) => `<button class="cp-type${e.tipo === k ? ' on' : ''}" role="radio" aria-checked="${e.tipo === k}" data-action="cpType" data-v="${k}"><span class="cp-ti">${ic(t.ic, 20)}</span><span><b>${t.n}</b><em>${t.d}</em></span>${e.tipo === k ? `<i>${ic('check', 13)}</i>` : ''}</button>`).join('')}</div>
+      <p class="cp-box"><b>Con «${y.n}», la app propone:</b> ${y.arma}</p>
+      <div class="cp-f3">${big ? F('Hora de inicio (día 1)', I(`${P}.hora`, { ph: '08:00', live: true })) : ''}${F(big ? 'Duración por jornada (min)' : e.tipo === 'torneo' ? 'Duración de cada esfuerzo (min)' : 'Duración del esfuerzo (min)', I(`${P}.min`, { num: true, live: true, ph: `ej. ${e.tipo === 'larga' ? 240 : y.est}` }), o.dm ? `= ${cpDur(o.dm)}` : '')}${F('Peso para la pauta (kg)', I(`${P}.m.peso`, { num: true, live: true, ph: o.pp.v != null ? cpD(o.pp.v) : '' }), num((e.m || {}).peso) != null ? 'Anotado aquí' : o.pp.src)}
+        ${e.tipo === 'peso' ? F('Hora del pesaje', I(`${P}.pes`, { ph: '07:00', live: true })) + F('Día del pesaje', SEL(`${P}.pesDia`, [['', 'El mismo día de la competencia'], ['antes', 'El día anterior']])) : ''}</div>
+      ${!o.dm && ['larga', 'varios'].includes(e.tipo) ? `<p class="hint cp-est">Sin la duración, la propuesta estima ${cpDur(o.m)}${big ? ' por jornada' : ''} para repartir los productos.</p>` : ''}
+      ${bad ? `<div class="callout warn cp-bad">Con ${cpDur(o.dm)}, corresponde «${CP_TY[bad].n}». <button class="btn xs" data-action="cpType" data-v="${bad}">Cambiar el tipo</button></div>` : ''}
+    </div></section>`;
+  }
+  function cpStep2(e, o, P) {
+    const y = o.y, on = Object.keys(CP_AJ).filter((k) => cpOn(e, k)), off = y.aj.filter((k) => !on.includes(k)), xs = cpProds(e), full = xs.length >= CP_MAX, own = Array.isArray(e.aju);
+    const note = (k) => (k === 'bic' && o.m > 15 && !o.multi ? 'Su efecto está probado en esfuerzos de 30 s a 12 min: aquí no se espera beneficio.' : y.aj.includes(k) ? y.why[k] : CP_XT[k]);
+    const cat = (t) => { const mine = xs.filter((x) => x.t === t);
+      return `<div class="field cp-pc"><label>${CP_CAT[t]}</label><select class="select" data-cp-prod="${t}" aria-label="Agregar: ${CP_CAT[t]}" ${full ? 'disabled' : ''}><option value="">Agregar…</option>${CP_PR.map((p, i) => (p[0] === t && !mine.some((x) => x.n === p[1]) ? `<option value="${i}">${esc(p[1])}${num(p[3]) > 0 ? ` · ${cpD(p[3])} g` : ''}</option>` : '')).join('')}<option value="x">Otro producto…</option></select>
+        ${mine.map((x) => { const j = e.prods.indexOf(x), p = `${P}.prods.${j}`, f = (k, l) => `<label><span>${l}</span>${I(`${p}.${k}`, { num: true, live: true, cls: 'cell', ph: '—', attrs: `aria-label="${esc(x.n || 'Producto')}: ${l}"` })}</label>`, miss = num(x.c) == null && ['gel', 'gom', 'iso'].includes(t);
+          return `<div class="cp-prod${miss ? ' miss' : ''}"><div class="cp-ph">${x.own ? I(`${p}.n`, { cls: 'cell', ph: 'Nombre del producto', attrs: 'data-rr aria-label="Nombre del producto"' }) : `<b>${esc(x.n)}</b>`}<button class="btn xs ghost icon" data-action="cpProdDel" data-id="${x.id}" aria-label="Quitar ${esc(x.n || 'producto')}">${ic('x', 13)}</button></div><div class="cp-pu">${x.own ? I(`${p}.u`, { cls: 'cell', ph: 'Porción: 1 sobre', attrs: 'data-rr aria-label="Porción"' }) : esc(x.u)}</div><div class="cp-pn">${t === 'cap' ? '' : f('c', 'g CHO')}${f('na', 'mg sodio')}${f('caf', 'mg cafeína')}</div>${t === 'cap' || t === 'erg' ? '' : `<button class="cp-more2" data-action="cpMore" data-id="${x.id}" aria-expanded="${!!(T.cpMore || {})[x.id]}">${(T.cpMore || {})[x.id] ? 'Menos datos' : 'Más datos de la etiqueta'}</button>${(T.cpMore || {})[x.id] ? `<div class="cp-pn">${f('glu', 'g glucosa')}${f('fru', 'g fructosa')}${f('mal', 'g maltodextr.')}${f('cl', 'mg cloro')}</div>` : ''}`}${miss ? '<div class="cp-mi">Copia los gramos de carbohidratos de la etiqueta.</div>' : ''}</div>`; }).join('')}</div>`; };
+    return `<section class="card cp-c">${cpHead(2, 'Qué ajustar', '', own ? `<button class="btn xs" data-action="cpAjReset">${ic('undo', 13)} Volver a lo sugerido</button>` : '')}<div class="card-body">
+      <div class="cp-chips" role="group" aria-label="Qué ajustar">${Object.entries(CP_AJ).map(([k, l]) => `<button class="cp-chip${on.includes(k) ? ' on' : ''}" aria-pressed="${on.includes(k)}" data-action="cpAj" data-k="${k}">${on.includes(k) ? ic('check', 13) : ''}${l}</button>`).join('')}</div>
+      <div class="cp-rec"><span class="label">Recomendación para «${y.n.replace(/ \(.*/, '')}»</span>${on.map((k) => `<div class="cp-rr${y.aj.includes(k) ? '' : ' ad'}"><b>${CP_AJ[k]}</b><span>${note(k)}${y.aj.includes(k) ? '' : ' <em>Agregado por ti.</em>'}</span></div>`).join('')}${off.length ? `<div class="cp-rr no"><b>Quitaste</b><span>${off.map((k) => `${CP_AJ[k]}, que sí se recomienda aquí`).join(' · ')}.</span></div>` : ''}</div>
+      <div class="cp-pt"><b>Productos preferidos</b><span class="muted">Sin productos elegidos, la app reparte agua y un gel genérico de 25 g. Elige los que usará la persona. Hasta ${CP_MAX}; van ${xs.length}.</span></div>
+      <div class="cp-pg">${Object.keys(CP_CAT).map(cat).join('')}</div>
+      <p class="hint">Los valores vienen de la etiqueta o la tienda y pueden cambiar según el sabor: compáralos con el envase y corrígelos aquí.</p>
+      <div class="cp-note">${F('Nota para la persona', TA(`${P}.nota`, { rows: 2, ph: 'ej. Llega con la botella marcada y los geles que probamos en los fondos.' }))}</div>
+    </div></section>`;
+  }
+  function cpStep3(e, o, P) {
+    const s = o.sg, v = o.v, L = e.tipo === 'larga', any = Object.keys(s).some((k) => num((e.m || {})[k]) != null);
+    const RG = { carga: cpOn(e, 'carga') ? [10, 12] : e.tipo === 'peso' ? null : [6, 12], pre: [1, 4], gh: e.tipo === 'varios' ? [30, 50] : e.tipo === 'corta' ? [0, o.m < 60 ? 0 : 30] : L ? (o.m <= 150 ? [30, 60] : o.m > 360 ? [30, 90] : [60, 90]) : null, ml: e.tipo === 'corta' ? [0, 800] : [400, 800], na: [500, 700], rec: [1, 1.2] };
+    const fld = (k, lab, u, hint, none) => { const r = RG[k], ed = num((e.m || {})[k]) != null, st = ed && r ? (v[k] < r[0] ? 'bajo' : v[k] > r[1] ? 'sobre' : '') : '';
+      return `<div class="field cp-m${ed ? ' ed' : ''}"><label>${lab} <span class="muted">(${u})</span></label>${I(`${P}.m.${k}`, { num: true, live: true, ph: none && !s[k] ? none : `${cpD(s[k])} (sugerido)` })}<div class="hint">${st ? `<b class="cp-out">Está ${st} lo recomendado (${cpD(r[0])}–${cpD(r[1])}).</b> ` : ''}${hint}</div></div>`; };
+    const w = o.peso, h = o.m / 60, tot = w ? [v.carga ? `carga ${fmt(v.carga * w, 0)} g de CHO por día` : '', `comida previa ${fmt(v.pre * w, 0)} g`, v.gh ? (o.dm ? `durante ${fmt(v.gh * h, 0)} g en ${cpDur(o.m)}` : `sin la duración, los totales durante son estimados (${cpDur(o.m)})`) : '', o.bebe && !o.multi ? `${cpD(v.ml * h / 1000)} L de líquido` : '', o.sal && !o.multi ? `${fmt(o.nah, 0)} mg de sodio por hora` : '', `recuperación ${fmt(v.rec * w, 0)} g`].filter(Boolean).join(' · ') : '';
+    return `<section class="card cp-c">${cpHead(3, 'Metas de carbohidratos, líquido y sodio', '', any ? `<button class="btn xs" data-action="cpMReset">${ic('undo', 13)} Volver a lo sugerido</button>` : '')}<div class="card-body">
+      <p class="cp-in">Los sugeridos salen del tipo de evento y la duración. Edita lo que quieras y deja vacío lo que prefieras dejar sugerido.</p>
+      <div class="cp-mg">${fld('carga', 'Carga de CHO (días previos)', 'g/kg/día', '10–12 en más de 90 min; 6–12 el día previo en pruebas cortas', 'sin carga (sugerido)')}${fld('pre', 'Comida pre-evento', 'g/kg', '1–4 g/kg entre 1 y 4 h antes')}${fld('gh', 'CHO durante el esfuerzo', 'g/h', o.multi ? 'Aquí se come entre esfuerzos: usa la meta de recuperación' : '30–60 en 1 a 2 ½ h · 60–90 en más de 2 ½ h · hasta 120 solo con intestino entrenado', 'nada (sugerido)')}
+        ${fld('ml', 'Líquido durante', 'ml/h', o.bebe ? '400–800; terminar sin haber subido de peso' : '«Hidratación» está desactivada: irá según la sed')}${fld('na', 'Sodio en la bebida', 'mg/L', o.sal ? '500–700; más si el sudor es muy salado' : '«Electrolitos / sodio» está desactivado: no se usa')}${fld('rec', 'Recuperación (primera hora)', 'g/kg', '1–1,2; se repite cada hora hasta la comida')}</div>
+      ${w ? `<p class="cp-box"><b>Con ${cpD(w)} kg:</b> ${tot}.</p>` : ''}
+    </div></section>`;
+  }
+  // ---- Paso 4 · Línea de tiempo ----
+  const CP_TI = { com: ['Comida', 'coffee'], agua: ['Agua', 'drop'], iso: ['Bebida isotónica', 'drop'], gel: ['Gel / gomitas', 'bolt'], sal: ['Electrolitos / sales', 'layers'], sup: ['Suplemento', 'flame'], pes: ['Pesaje', 'scale'], otro: ['Otro', 'info'] };
+  const cpDias = (e) => (isPlain(e.lt) && Array.isArray(e.lt.dias) ? e.lt.dias.filter((d) => isPlain(d) && Array.isArray(d.ind) && (!d.menu || Array.isArray(d.menu.meals))) : []);
+  const cpGs = (menu) => PP_ORDER.map(pgGrp).filter((g) => g && !g.own && (menu || g.id !== 'HD'));
+  const cpSig = (e, o) => JSON.stringify([e.tipo, o.dm, o.start, o.days, e.pes || '', e.pesDia || '', Object.keys(CP_AJ).filter((k) => cpOn(e, k)), o.v, cpProds(e).map((x) => [x.n, x.t, num(x.c), num(x.na), num(x.caf)])]);
+  // Menú de carga: 5 tiempos de comida; los cereales completan la meta y el azúcar ajusta los últimos gramos.
+  function cpMenu(T0, w, nota = '') {
+    const f = T0 / 600, R = (n) => Math.round(n), cb = Math.max(1, cpR(w / 30)), rows = [['Desayuno', '08:00', 3, { FRT: Math.max(1, R(2 * f)), LBG: 1, AZ: R(2 * f) }], ['Colación 1', '11:00', 1.5, { FRT: 1, AZ: R(f), INT: f > 0.8 ? R(f) : 0 }], ['Almuerzo', '13:30', 4, { CBG: cb, VG: 1, FRT: 1, AC: 1, AZ: R(f) }], ['Colación 2', '17:00', 2, { FRT: f > 0.7 ? 1 : 0, LBG: 1, AZ: R(f) }], ['Cena', '21:00', 3.5, { CBG: cb, VG: 1, FRT: 1, AC: 1, AZ: R(f) }]];
+    const fix = rows.reduce((s, r) => s + cpSum(r[3]).c, 0), cer = Math.max(0, T0 - fix) / 30; rows.forEach((r) => { r[3].CER = cpR(cer * r[2] / 14); });
+    let d = T0 - rows.reduce((s, r) => s + cpSum(r[3]).c, 0); for (const i of [2, 4, 0, 3]) { if (Math.abs(d) < 7.5) break; const q = d > 0 ? 0.5 : -0.5; if (rows[i][3].CER + q >= 0) { rows[i][3].CER += q; d -= q * 30; } }
+    const z = Math.round(d / 5); if (z && rows[0][3].AZ + z >= 0) rows[0][3].AZ += z;
+    return { meals: rows.map(([name, time, , por], i) => ({ id: `m${i + 1}`, name, time, por: Object.fromEntries(Object.entries(por).filter(([, n]) => n > 0)) })), nota };
+  }
+  // Ejemplo de alimentos para unas porciones: medida casera y gramos (para quien pesa). Alimentos bajos en fibra.
+  const CP_FD = { CER: { d: ['Marraqueta o hallulla normal', 'marraqueta'], c: ['Pan molde blanco o integral', 'pan de molde blanco'], a: ['Arroz (cocido)', 'arroz cocido'], n: ['Fideos cocidos', 'fideos cocidos'] }, CBG: { d: ['Jamón pavo o pierna', 'jamón de pavo'], a: ['Pechuga de pollo, pavo sin piel (cocida)', 'pechuga de pollo cocida'], n: ['Merluza, Reineta, Corvina, Salmón s/piel (cocido)', 'reineta o merluza cocida'] }, VG: { d: ['Tomate (crudo)', 'tomate sin piel'], a: ['Zapallo italiano (cocido)', 'zapallo italiano cocido'], n: ['Zanahoria', 'zanahoria cocida'] },
+    FRT: { d: ['Plátano', 'plátano'], a: ['Compota s/azúcar', 'compota'], n: ['Compota s/azúcar', 'compota'] }, LBG: { d: ['Leche descremada/Leche cultivada', 'leche descremada'], c: ['Yogurt light/Yogurt soya', 'yogur light'] }, AC: { d: ['Palta', 'palta'], a: ['Aceites (maravilla, oliva, soya, etc)', 'aceite'], n: ['Aceites (maravilla, oliva, soya, etc)', 'aceite'] }, AZ: { d: ['Manjar/mermelada', 'mermelada'], a: ['Jugos light con azúcar', 'jugo con azúcar'], n: ['Jugos light con azúcar', 'jugo con azúcar'] }, INT: { d: ['Gatorade', 'Gatorade'] } };
+  const cpKind = (n) => { const s = String(n || '').toLowerCase(); return /almuerzo/.test(s) ? 'a' : /cena|última/.test(s) ? 'n' : /colaci|entre/.test(s) ? 'c' : 'd'; };
+  function cpEx(por, kind) {
+    const xs = []; ['CER', 'CBG', ...PP_ORDER.filter((x) => x !== 'CER' && x !== 'CBG')].forEach((id) => { const n = num((por || {})[id]); if (!(n > 0)) return; const m = CP_FD[id] || {}, pk = m[kind] || m.d, f = pk ? foodByName(pk[0]) : FOODS().find((x) => pgCode(x.grp) === id && x.ex === 'L');
+      xs.push(f ? `${pk ? pk[1] : f.name.split(',')[0].toLowerCase()} ${pgAuto({ foodId: f.id, porciones: n }) || `× ${cpQ(n)}`}` : `${cpQ(n)} ${id}`); });
+    const s = xs.join(' · '); return s ? s[0].toUpperCase() + s.slice(1) : '';
+  }
+  function cpGen(a, e) {
+    const o = cpCalc(a, e), w = o.peso, v = o.v, t = o.tgt, st = o.start, at = (m) => (st == null ? '' : cpClock(st + m)), dias = new Map(), fib = cpOn(e, 'fibra'), on = (k) => cpOn(e, k), xs = cpProds(e);
+    const D = (d) => { if (!dias.has(d)) dias.set(d, { id: `d${d}`, d, menu: null, ind: [] }); return dias.get(d); };
+    const add = (d, time, tipo, txt, x = {}) => D(d).ind.push({ id: `i${D(d).ind.length + 1}`, time, tipo, txt, ...x }), P = (x, n) => ({ id: `p-${x.id}`, p: x.id, t: x.t, n: x.n, u: x.u, c: x.c, na: x.na, caf: x.caf, glu: x.glu, fru: x.fru, mal: x.mal, cl: x.cl, q: n }), R50 = (n) => Math.round(n / 50) * 50;
+    const FB = 'Baja en fibra: pan blanco, arroz, fideos, fruta sin cáscara; sin legumbres ni ensaladas crudas.';
+    if (on('nit')) [-3, -2, -1].forEach((d) => add(d, '', 'sup', 'Nitrato: al menos 370 mg en el día (jugo concentrado de betarraga)', prodOf('erg', /beet|betarr|nitr/i)));
+    function prodOf(tp, re) { const x = xs.find((q) => q.t === tp && (!re || re.test(q.n))); return x ? { prods: [P(x, 1)] } : {}; }
+    for (let d = -o.dias; d < 0; d++) D(d).menu = cpMenu(t.carga.c, w, fib ? FB : '');
+    if (fib) [-2, -1].forEach((d) => { if (!D(d).menu) add(d, '', 'com', FB); });
+    if (e.tipo === 'peso') {
+      const d = e.pesDia ? -1 : 0, W = (m) => (o.w == null ? '' : cpClock(o.w + m)), g = o.wgap, sal = xs.find((x) => x.t === 'ele');
+      add(d, W(0), 'pes', `Pesaje. En las 24 h previas, no bajar más de ${fmt(0.044 * w, 1)} kg (4,4 % del peso). Sin sauna, diuréticos ni ropa para sudar`);
+      if (o.bebe) add(d, W(5), 'agua', `Rehidratación después del pesaje: a sorbos, 1 a 1,5 L la primera hora${o.sal ? ', con sales de rehidratación' : ''}`, { ml: 1000, ...(sal && o.sal ? { prods: [P(sal, 2)] } : {}) });
+      if (g == null || g >= 2.5) add(d, W(60), 'com', `Recarga: hasta 60 g de carbohidratos por hora. En total, ${fmt((on('carga') ? 8 : 4) * w, 0)}–${fmt((on('carga') ? 12 : 7) * w, 0)} g antes de competir, si el tiempo alcanza`, { por: cpPropose('rec', { ...t.rec, c: Math.min(60, w) }) });
+    }
+    for (let d = 0; d < o.days; d++) {
+      add(d, at(-o.prh * 60), 'com', e.tipo === 'peso' ? 'Colación previa: liviana, conocida, baja en grasa y fibra' : 'Comida pre-evento: conocida, baja en grasa y fibra, con algo de proteína', { por: cpPropose('pre', t.pre) });
+      if (on('nit')) add(d, at(-150), 'sup', 'Nitrato: última toma, 2 a 3 h antes', prodOf('erg', /beet|betarr|nitr/i));
+      if (o.bebe && e.tipo !== 'peso') add(d, at(-120), 'agua', 'Hidratación previa, 2 a 4 h antes: busca orina amarillo pálido', { ml: R50(7.5 * w) });
+      if (on('bic')) add(d, at(-120), 'sup', `Bicarbonato: ${fmt(0.3 * w, 0)} g (0,3 g/kg), repartido, junto a una comida. Solo si ya lo probó`);
+      if (on('caf')) { const x = xs.find((q) => q.t === 'erg' && num(q.caf) > 0); add(d, at(-60), 'sup', `Cafeína: ${fmt(3 * w, 0)} mg (3 mg/kg), 1 h antes. Solo si ya la usa`, x ? { prods: [P(x, cpR(3 * w / num(x.caf)))] } : { cafm: Math.round(3 * w) }); }
+      if (o.multi) {
+        const q = [...xs.filter((x) => x.t === 'gom' && num(x.c) > 0), ...xs.filter((x) => x.t === 'gel' && num(x.c) > 0)][0] || CP_GEN, cb = e.tipo === 'peso' ? 'combates' : 'esfuerzos';
+        add(d, '', 'gel', `Entre ${cb}, pausa de menos de 1 h: algo fácil de digerir y líquido`, { ml: o.bebe ? R50(v.ml / 2) : null, prods: [P(q, 1)] });
+        add(d, '', 'com', `Entre ${cb}, pausa de 2 h: ${cpD(v.rec)} g/kg de carbohidratos por hora. Come apenas termines`, { ml: o.bebe ? R50(v.ml * 2) : null, por: cpPropose('entre', t.entre) });
+        if (e.tipo === 'torneo') add(d, '', 'otro', `Para el cooler: ${[...xs.filter((x) => x.t !== 'erg' && x.n).map((x) => x.n), 'pan blanco con pavo', 'plátanos', 'agua', 'hielo'].join(', ')}`);
+      } else {
+        const s = cpShare(e, o), h = o.m / 60, big = e.tipo === 'varios', step = big ? h : h > 8 ? 2 : 1, nb = Math.max(1, Math.ceil(h / step - 0.01));
+        if (!v.gh) { if (o.bebe) add(d, at(0), 'agua', o.m >= 40 ? 'Durante: agua según la sed. No necesita comer' : 'Durante: agua solo si tiene sed. No necesita comer', { k: 'dur', ml: o.m >= 40 ? R50(v.ml * h) : null }); if (o.m >= 45) add(d, at(0), 'iso', 'Opcional: enjuague bucal con bebida isotónica, sin tragarla'); }
+        else for (let b = 0; b < nb; b++) {
+          const fr = Math.min(step, h - b * step) / h, lo = b * step * 60, hi = lo + step * 60, tm = s.times.filter((q) => q.t >= lo && (q.t < hi || b === nb - 1)), pr = [], cum = (n, u) => Math.round(Math.min(1, (b + 1) * step / h) * n / u + 1e-6) * u - Math.round(b * step / h * n / u + 1e-6) * u; let ml = 0;
+          s.out.forEach(({ x, n }) => { const q = x.t === 'gel' || x.t === 'gom' ? tm.filter((z) => z.x === x).length : x.t === 'iso' ? cum(n, 0.25) : cum(n, 1); if (q > 0) { pr.push(P(x, q)); ml += q * cpMl(x); } });
+          const when = tm.length ? `${tm.length === 1 ? 'come' : 'comer'} ${st != null ? 'a las' : 'en el min'} ${tm.map((q) => (st != null ? at(q.t) : q.t)).join(', ').replace(/, ([^,]*)$/, ' y $1')}` : '', sip = o.bebe ? 'bebe a sorbos' : 'agua según la sed';
+          add(d, at(lo), tm.length ? 'gel' : ml ? 'iso' : 'agua', big ? `Durante la jornada (${cpDur(o.m)}): come cada 30 a 40 min y bebe a sorbos. Alterna con comida salada: papas cocidas con sal, pan con queso` : `${step > 1 ? `Horas ${b * step + 1} a ${Math.min(Math.ceil(h), (b + 1) * step)}` : `Hora ${b + 1}`}: ${[when.replace('comer', 'come'), sip].filter(Boolean).join('; ')}`, { k: 'dur', ml: o.bebe ? Math.max(0, R50(v.ml * h * fr - ml)) : null, prods: pr });
+        }
+      }
+      const fin = o.multi ? '' : at(o.m + 20);
+      add(d, fin, 'com', 'Recuperación en los primeros 30 a 60 min: carbohidratos y proteínas', { por: cpPropose('rec', t.rec) });
+      if (o.bebe) add(d, fin, 'agua', 'Rehidratación: pésate antes y después si puedes', { det: '1,2 a 1,5 L por cada kilo perdido, en las horas siguientes' });
+      if (d < o.days - 1) add(d, '', 'com', `Noche entre jornadas: ${fmt(8 * w, 0)}–${fmt(10 * w, 0)} g de carbohidratos en total hasta la partida siguiente`);
+    }
+    // Ids fijas (d-2, m1, i1…): si dos equipos generan a la vez, la nube junta los mismos días en vez de duplicarlos.
+    e.lt = { sig: cpSig(e, o), peso: w, dias: [...dias.values()].sort((x, y) => x.d - y.d) };
+  }
+  // Aportes: null = la etiqueta no lo dice (se ve «—», o «≥» si solo falta una parte).
+  const CP_NU = [['kcal', 'kcal', ''], ['c', 'CHO', ' g'], ['glu', 'glucosa', ' g'], ['fru', 'fructosa', ' g'], ['mal', 'maltodextrina', ' g'], ['ml', 'agua', ' ml'], ['na', 'sodio', ' mg'], ['cl', 'cloro', ' mg'], ['caf', 'cafeína', ' mg']];
+  const cpZ = () => Object.fromEntries(CP_NU.map(([k]) => [k, { v: 0, x: false, y: false }]));
+  function cpAdd1(s, vals) { CP_NU.forEach(([k]) => { if (!(k in vals)) return; const n = num(vals[k]); if (n == null) s[k].x = true; else { s[k].v += n; if (n) s[k].y = true; } }); return s; }
+  function cpAddPor(s, por) { const p = Object.fromEntries(Object.entries(por || {}).map(([k, n]) => [k, num(n) || 0]).filter(([k, n]) => n > 0 && pgGrp(k))); if (!Object.keys(p).length) return s; const q = cpSum(p), hd = p.HD || 0, solo = Object.keys(p).every((k) => k === 'HD'); return cpAdd1(s, { kcal: q.kcal, c: q.c, ml: hd * 200, ...(solo ? {} : { glu: null, fru: null, mal: null, na: null, cl: null }) }); }
+  // Un producto preferido sigue lo que diga el paso 2; si ya no está ahí, vale su copia.
+  const cpPv = (e, x) => cpProds(e).find((q) => q.id === x.p) || x;
+  function cpInd(e, x, s = cpZ()) { cpAddPor(s, x.por); (x.prods || []).forEach((q) => { const p = cpPv(e, q), n = num(q.q) || 0; if (!n) return; const k = (z) => (num(p[z]) == null ? null : n * num(p[z])), no = num(p.c) === 0; cpAdd1(s, { kcal: k('c') == null ? null : 4 * k('c'), c: k('c'), glu: no ? 0 : k('glu'), fru: no ? 0 : k('fru'), mal: no ? 0 : k('mal'), na: k('na'), cl: k('cl'), caf: k('caf'), ml: n * cpMl(p) }); }); if (num(x.ml)) cpAdd1(s, { ml: num(x.ml) }); if (num(x.cafm)) cpAdd1(s, { caf: num(x.cafm) }); return s; }
+  const cpDay = (e, d) => { const s = cpZ(); if (d.menu) d.menu.meals.forEach((m) => cpAddPor(s, m.por)); (d.ind || []).forEach((x) => cpInd(e, x, s)); return s; };
+  const cpNu = (s) => CP_NU.filter(([k]) => k !== 'caf' || s.caf.y).map(([k, l, u]) => { const z = s[k]; return `<span>${l} <b>${z.x && !z.y ? '—' : `${z.x ? '≥ ' : ''}${fmt(z.v, 0)}${u}`}</b></span>`; }).join('');
+  const cpDl = (e, d) => (e.fecha ? `${WEEK[dow(addDays(e.fecha, d))].slice(0, 3).toLowerCase()} ${fmtDate(addDays(e.fecha, d), true)}` : '');
+  const cpDn = (e, o, d) => (d < 0 ? `${-d} ${d === -1 ? 'día' : 'días'} antes` : o.days > 1 ? `Jornada ${d + 1} de ${o.days}` : 'Día del evento');
+  const cpHs = (gs) => gs.map((g) => `<th class="num pp-g" title="${esc(g.name)} · 1 porción = ${fmt(g.kcal)} kcal · C ${fmt(g.c, 1)} g">${gChip(g.id, null, 'xs')}</th>`).join('');
+  const cpCs = (gs, path, por, nm) => gs.map((g) => { const n = num((por || {})[g.id]), s = n > 0 ? fPor(n) : ''; return `<td class="pad0 pp-c${n > 0 ? ' on' : ''}" style="--f:${(g.col || [])[1]}">${I(`${path}.por.${g.id}`, { num: true, cls: `cell pp-in${s.length > 3 ? ' lg' : ''}`, live: true, ph: '·', value: s, attrs: `aria-label="${esc(nm)}: porciones de ${esc(g.name)} (${g.id})"` })}</td>`; }).join('');
+  const cpGrow = (path, val, ph, lab, cls = '') => `<textarea class="textarea cp-g ${cls}" rows="1" data-bind="${path}" data-oneline placeholder="${esc(ph)}" aria-label="${esc(lab)}">${esc(val || '')}</textarea>`;
+  function cpMenuCard(a, e, o, d, P) {
+    const gs = cpGs(true), M = d.menu, p = `${P}.menu`, s = cpZ(); M.meals.forEach((m) => cpAddPor(s, m.por)); const tot = {}; M.meals.forEach((m) => gs.forEach((g) => { const n = num((m.por || {})[g.id]); if (n > 0) tot[g.id] = (tot[g.id] || 0) + n; }));
+    const goal = o.tgt && o.v.carga ? o.tgt.carga.c : null, r = goal ? s.c.v / goal : 1, oth = cpDias(e).filter((x) => x !== d && x.menu), dts = (a.dayTypes || []).filter((t) => t.meals.some((m) => isPlain(m.por) && Object.values(m.por).some((n) => num(n) > 0)));
+    return `<section class="cp-menu"><header><h4>Menú del día <span>${[cpDn(e, o, d.d).toLowerCase(), cpDl(e, d.d)].filter(Boolean).join(' · ')}</span></h4>
+        <select class="select" data-cp-copy="${d.id}" aria-label="Copiar el menú desde otro día"><option value="">Copiar desde…</option>${oth.length ? `<optgroup label="Este evento">${oth.map((x) => `<option value="d:${x.id}">${esc([cpDn(e, o, x.d), cpDl(e, x.d)].filter(Boolean).join(' · '))}</option>`).join('')}</optgroup>` : ''}${dts.length ? `<optgroup label="Plan de alimentación">${dts.map((t) => `<option value="t:${t.id}">${esc(t.name)}</option>`).join('')}</optgroup>` : ''}<option value="p">Propuesta según la meta</option></select>
+        <span class="cp-mt"><b>${fmt(s.kcal.v, 0)}</b> kcal · <span class="pill ${!goal ? '' : Math.abs(r - 1) <= 0.05 ? 'ok' : Math.abs(r - 1) <= 0.1 ? 'warn' : 'bad'}">${fmt(s.c.v, 0)} g CHO${goal ? ` · meta ${fmt(goal, 0)} g` : ''}</span></span><button class="btn xs ghost danger" data-action="cpMenuDel" data-d="${d.id}">Quitar menú</button></header>
+      <div class="table-wrap pp-tw"><table class="t pp-t"><thead><tr><th class="pp-tm">Tiempo</th>${cpHs(gs)}<th class="num pp-k">Kcal</th><th class="num pp-m">CHO</th><th class="pp-x"><span class="sr-only">Quitar</span></th></tr></thead>
+        <tbody>${M.meals.map((m, i) => { const x = cpAddPor(cpZ(), m.por), nm = m.name || `Comida ${i + 1}`; return `<tr class="pp-row"><td class="pp-tm"><input class="pp-name" data-bind="${p}.meals.${i}.name" data-oneline data-rr value="${esc(m.name || '')}" placeholder="Comida ${i + 1}" autocomplete="off" aria-label="Nombre del tiempo de comida ${i + 1}"><label class="pp-time"><input data-bind="${p}.meals.${i}.time" data-rr value="${esc(m.time || '')}" placeholder="Hora" autocomplete="off" aria-label="Hora de ${esc(nm)}">${ic('clock', 12)}</label></td>${cpCs(gs, `${p}.meals.${i}`, m.por, nm)}<td class="num pp-k"><b>${fmt(x.kcal.v, 0)}</b></td><td class="num pp-m">${fmt(x.c.v, 0)} g</td><td class="pp-x"><button class="btn xs ghost icon danger" data-action="cpMealDel" data-d="${d.id}" data-id="${m.id}" aria-label="Quitar ${esc(nm)}">${ic('x', 13)}</button></td></tr>`; }).join('')}
+          <tr class="pp-new"><td class="pp-tm">${I(`#cpNew.${d.id}`, { cls: 'pp-name', ph: 'Nuevo tiempo…', attrs: 'autocomplete="off" aria-label="Nombre del tiempo de comida nuevo"' })}</td><td colspan="${gs.length + 3}"><button class="btn sm ghost pp-add" data-action="cpMealAdd" data-d="${d.id}">${ic('plus', 14)} <span>Agregar<span class="cp-w"> tiempo de comida</span></span></button></td></tr></tbody>
+        <tfoot><tr class="pp-tot"><td class="pp-tm">Total</td>${gs.map((g) => `<td class="num">${fPor(tot[g.id] || 0)}</td>`).join('')}<td class="num pp-k"><b>${fmt(s.kcal.v, 0)}</b></td><td class="num pp-m">${fmt(s.c.v, 0)} g</td><td></td></tr></tfoot></table></div>
+      <div class="cp-exs">${M.meals.map((m, i) => { const au = cpEx(m.por, cpKind(m.name)); return `<div><span><b>${esc(m.name || `Comida ${i + 1}`)}</b>${m.time ? `<em>${esc(m.time)}</em>` : ''}</span><div>${cpGrow(`${p}.meals.${i}.txt`, m.txt || au, 'Alimentos y cantidades', `Alimentos de ${m.name || 'la comida'}`)}${m.txt && m.txt !== au ? `<button class="cp-more2" data-action="cpTxtAuto" data-d="${d.id}" data-id="${m.id}">Volver a lo calculado</button>` : ''}</div></div>`; }).join('')}</div>
+      ${cpGrow(`${p}.nota`, M.nota, 'Nota del día (ej. baja en fibra: pan blanco, arroz, fideos; sin legumbres ni ensaladas crudas)', 'Nota del día')}
+      <p class="cp-td"><b>Total del día:</b> ${gs.filter((g) => tot[g.id]).map((g) => `${fPor(tot[g.id])} ${g.id}`).join(' · ') || 'sin porciones'}</p></section>`;
+  }
+  function cpIndCard(e, d, x, i, P) {
+    const p = `${P}.ind.${i}`, n = d.ind.length, s = cpInd(e, x), any = CP_NU.some(([k]) => s[k].v || s[k].x), por = isPlain(x.por), gs = cpGs(false), mine = cpProds(e), T1 = CP_TI[x.tipo] || CP_TI.otro, au = por ? cpEx(x.por, 'd') : '', mi = { d: d.id, id: x.id }, at = `data-d="${mi.d}" data-id="${mi.id}"`;
+    const opt = (q) => { const ids = mine.map((z) => z.id), cur = ids.includes(q.p) ? q.p : 'me'; const L = (z) => `${z.n || 'Producto'}${num(z.c) ? ` · ${cpD(num(z.c))} g CHO` : num(z.na) ? ` · ${cpD(num(z.na))} mg sodio` : num(z.caf) ? ` · ${cpD(num(z.caf))} mg cafeína` : ''}`;
+      return `${cur === 'me' ? `<option value="me" selected>${esc(L(q))}</option>` : ''}${mine.length ? `<optgroup label="Preferidos">${mine.map((z) => `<option value="${z.id}" ${z.id === cur ? 'selected' : ''}>${esc(L(z))}</option>`).join('')}</optgroup>` : ''}<optgroup label="Todos">${q.p !== 'gen' ? `<option value="gen">${esc(L(CP_GEN))}</option>` : ''}${CP_PR.map((z, j) => `<option value="c${j}">${esc(L({ n: z[1], c: z[3], na: z[4], caf: z[5] }))}</option>`).join('')}</optgroup>`; };
+    return `<article class="cp-ind t-${x.tipo}"><div class="cp-ir"><span class="cp-ii">${ic(T1[1], 17)}</span>${I(`${p}.time`, { cls: 'input cp-tm', ph: 'Hora', attrs: 'data-rr aria-label="Hora"' })}${SEL(`${p}.tipo`, Object.entries(CP_TI).map(([k, l]) => [k, l[0]]))}${cpGrow(`${p}.txt`, x.txt, 'Indicación', 'Indicación', 'cp-tx')}<label class="cp-ml"><span>agua</span>${suffix(I(`${p}.ml`, { num: true, live: true, ph: '—', attrs: 'aria-label="Agua en ml"' }), 'ml')}</label>
+        <span class="cp-ib"><button class="btn xs ghost" data-action="cpIndPor" ${at}>${por ? '− porciones' : '+ porciones'}</button><button class="btn xs ghost icon" data-action="cpIndMv" data-v="-1" ${at} aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="btn xs ghost icon" data-action="cpIndMv" data-v="1" ${at} aria-label="Bajar" ${i < n - 1 ? '' : 'disabled'}>↓</button><button class="btn xs ghost icon danger" data-action="cpIndDel" ${at} aria-label="Quitar la indicación">${ic('x', 14)}</button></span></div>
+      <div class="cp-ip">${(x.prods || []).map((q, j) => `<span class="cp-iq">${I(`${p}.prods.${j}.q`, { num: true, live: true, attrs: 'aria-label="Cantidad"' })}<i>×</i><select class="select" data-cp-ip="${j}" ${at} aria-label="Producto">${opt(q)}</select><em>${esc(cpPv(e, q).u || '')}</em><button class="btn xs ghost icon danger" data-action="cpIpDel" data-j="${j}" ${at} aria-label="Quitar el producto">${ic('x', 13)}</button></span>`).join('')}<button class="btn xs ghost cp-addp" data-action="cpIpAdd" ${at}>${ic('plus', 12)} producto</button>${x.det == null ? `<button class="btn xs ghost cp-addp" data-action="cpDet" ${at}>${ic('plus', 12)} detalle</button>` : ''}</div>
+      ${por ? `<div class="table-wrap pp-tw cp-pt2"><table class="t pp-t"><thead><tr>${cpHs(gs)}<th class="num pp-k">Kcal</th><th class="num pp-m">CHO</th></tr></thead><tbody><tr class="pp-row">${cpCs(gs, p, x.por, 'Indicación')}${(() => { const q = cpAddPor(cpZ(), x.por); return `<td class="num pp-k"><b>${fmt(q.kcal.v, 0)}</b></td><td class="num pp-m">${fmt(q.c.v, 0)} g</td>`; })()}</tr></tbody></table></div>${cpGrow(`${p}.ej`, x.ej || au, 'Alimentos y cantidades', 'Alimentos de ejemplo')}` : ''}
+      ${x.det != null ? cpGrow(`${p}.det`, x.det, 'Detalle', 'Detalle de la indicación') : ''}
+      ${any ? `<p class="cp-nu">${cpNu(s)}</p>` : '<p class="cp-nu"><i>Sin aporte registrado.</i></p>'}</article>`;
+  }
+  function cpStep4(a, e, o, P) {
+    const ds = cpDias(e), w = o.peso, old = ds.length && e.lt.sig && (e.lt.sig !== cpSig(e, o) || Math.abs((e.lt.peso || w) - w) > 1), btn = `<button class="btn primary sm" data-action="cpGenAsk" ${w ? '' : 'disabled'}>${ic('bolt', 14)} Generar propuesta</button>`;
+    const day = (d, j) => { const s = cpDay(e, d), p = `${P}.lt.dias.${j}`, nm = [cpDn(e, o, d.d), cpDl(e, d.d)].filter(Boolean).join(' · '), n = d.ind.length, du = d.ind.filter((x) => x.k === 'dur'), h = o.m / 60;
+      let chk = ''; if (du.length && o.v.gh) { const q = cpZ(); du.forEach((x) => cpInd(e, x, q)); const c = q.c.v / h, na = q.na.v / h, r = c / o.v.gh; chk = `<p class="cp-chk"><span>Durante el esfuerzo, por hora:</span><span class="pill ${r >= 0.9 && r <= 1.1 ? 'ok' : 'warn'}">${fmt(c, 0)} de ${fmt(o.v.gh, 0)} g CHO</span>${o.bebe ? `<span class="pill ${Math.abs(q.ml.v / h / o.v.ml - 1) <= 0.1 ? 'ok' : 'warn'}">${fmt(q.ml.v / h, 0)} de ${fmt(o.v.ml, 0)} ml</span>` : ''}${o.sal ? `<span class="pill ${na >= o.nah * 0.85 ? 'ok' : 'warn'}">${q.na.x && !q.na.y ? '—' : `${q.na.x ? '≥ ' : ''}${fmt(na, 0)}`} de ${fmt(o.nah, 0)} mg sodio</span>${na < o.nah * 0.85 ? '<span class="muted">Falta sodio: agrega isotónica, tabletas o cápsulas.</span>' : ''}` : ''}</p>`; }
+      return `<section class="cp-day${d.d >= 0 ? ' ev' : ''}"><header><b>${nm}</b><span>${[d.menu ? (o.v.carga && cpOn(e, 'carga') ? 'menú de carga' : 'menú del día') : '', n ? `${n} ${n === 1 ? 'indicación' : 'indicaciones'}` : ''].filter(Boolean).join(' · ')}</span>${d.d < 0 ? `<button class="btn xs ghost icon" data-action="cpDayDel" data-d="${d.id}" title="Quitar este día" aria-label="Quitar ${esc(nm)}">${ic('trash', 13)}</button>` : ''}</header><div class="cp-dbody">
+        ${w && s.caf.v > 6 * w ? `<div class="callout bad">La cafeína del día suma ${fmt(s.caf.v, 0)} mg (${fmt(s.caf.v / w, 1)} mg/kg). Sobre 6 mg/kg aumentan los efectos adversos.</div>` : ''}
+        ${d.menu ? cpMenuCard(a, e, o, d, p) : ''}${d.ind.map((x, i) => cpIndCard(e, d, x, i, p)).join('')}${chk}
+        <div class="cp-tot"><b>Total · ${nm}</b>${cpNu(s)}</div>
+        <div class="cp-dadd"><button class="btn sm ghost" data-action="cpIndAdd" data-d="${d.id}">${ic('plus', 14)} Agregar indicación a este día</button>${!d.menu && d.d < 0 ? `<button class="btn sm ghost" data-action="cpMenuAdd" data-d="${d.id}">${ic('plus', 14)} Agregar menú del día</button>` : ''}</div></div></section>`; };
+    return `<section class="card cp-c cp-lt">${cpHead(4, 'Línea de tiempo', '', btn)}<div class="card-body">
+      ${!w ? '<div class="callout info">Falta el peso: anótalo en «Peso para la pauta» para generar la propuesta.</div>' : ''}
+      ${old ? '<div class="callout warn">Cambiaste el evento, los ajustes, los productos o las metas después de generar. Lo de abajo sigue como estaba: genera la propuesta de nuevo para actualizarlo.</div>' : ''}
+      ${ds.length ? ds.map(day).join('') : `<div class="cp-none"><p>La app arma los días previos y el día del evento, con horas, porciones, alimentos y productos. Después puedes cambiar todo.</p></div>`}
+      <button class="btn sm ghost cp-addd" data-action="cpDayAdd">${ic('plus', 14)} Agregar un día previo</button>
+      <details class="cp-ref"><summary>Fuentes de los rangos</summary><ul>${CP_REF.map(([x, d]) => `<li>${x} <a href="https://doi.org/${d}" target="_blank" rel="noopener">doi.org/${d}</a></li>`).join('')}</ul><p class="small muted">Las proteínas y los lípidos de cada momento, el reparto de porciones y el horario de los productos son una propuesta para revisar.</p></details></div></section>`;
+  }
+  const cpCur = () => { const xs = cpList(A()); return xs.find((e) => e.id === T.compSel) || xs[0] || null; };
+  const cpD1 = (el) => cpDias(cpCur() || {}).find((d) => d.id === (el.dataset.d || el.dataset.cpCopy)), cpI1 = (el) => { const d = cpD1(el); return d ? d.ind.find((x) => x.id === el.dataset.id) : null; };
+  const cpSnap = (x) => ({ p: x.id, t: x.t, n: x.n, u: x.u, c: x.c, na: x.na, caf: x.caf, glu: x.glu, fru: x.fru, mal: x.mal, cl: x.cl });
+  const cpPick = (e, v) => { if (v === 'gen') return cpSnap(CP_GEN); if (/^c\d+$/.test(v)) { const p = CP_PR[+v.slice(1)]; return cpSnap({ id: '', t: p[0], n: p[1], u: p[2], c: p[3], na: p[4], caf: p[5] }); } const x = cpProds(e).find((q) => q.id === v); return x ? cpSnap(x) : null; };
+  document.addEventListener('change', (ev) => { const s = ev.target.closest && ev.target.closest('[data-cp-prod], [data-cp-copy], [data-cp-ip]'); if (!s || !s.value) return; const a = A(), e = cpCur(); if (!e) return;
+    if (s.dataset.cpIp != null) { const x = cpI1(s), q = cpPick(e, s.value), o = x && x.prods[+s.dataset.cpIp]; if (!q || !o) return; x.prods[+s.dataset.cpIp] = { id: o.id, q: o.q, ...q }; commit(); return; }
+    if (s.dataset.cpCopy) { const d = cpD1(s), v = s.value, cp = (m) => ({ id: uid(), name: m.name || '', time: m.time || '', por: { ...(isPlain(m.por) ? m.por : {}) }, ...(m.txt ? { txt: m.txt } : {}) }); let M = null;
+      if (v === 'p') { const o = cpCalc(a, e); M = o.tgt ? cpMenu((o.v.carga || 7) * o.peso, o.peso, d.menu.nota) : null; }
+      else if (v[0] === 'd') { const q = cpDias(e).find((x) => x.id === v.slice(2)); M = q && { meals: q.menu.meals.map(cp), nota: q.menu.nota || '' }; } else { const t = a.dayTypes.find((x) => x.id === v.slice(2)); M = t && { meals: t.meals.map((m) => { const x = cp(m); delete x.txt; delete x.por.AP; return x; }), nota: d.menu.nota || '' }; }
+      if (!M) return; const go = () => { d.menu = M; closeModal(); commit(); }; s.value = '';
+      if (d.menu.meals.some((m) => Object.values(m.por || {}).some((n) => num(n) > 0))) confirmModal('Reemplazar el menú de este día', 'Los tiempos de comida, las porciones y los alimentos de este día cambian por los que elegiste.', go, 'Reemplazar'); else go(); return; }
+    if (!Array.isArray(e.prods)) e.prods = []; if (e.prods.length >= CP_MAX) return;
+    const t = s.dataset.cpProd, p = s.value !== 'x' && CP_PR[+s.value]; e.prods.push(p ? { id: uid(), t, n: p[1], u: p[2], c: p[3], na: p[4], caf: p[5] } : { id: uid(), t, own: true, n: '', u: '', c: null, na: null, caf: null }); commit(); });
+  document.addEventListener('keydown', (ev) => { const t = ev.target; if (ev.key !== 'Enter' || !t.dataset || !/^#cpNew\./.test(t.dataset.bind || '')) return; ev.preventDefault(); const b = t.closest('tr').querySelector('[data-action="cpMealAdd"]'); if (b) actions.cpMealAdd(b); });
+  // ---- Competencias (entre el Plan y el Seguimiento) ----
+  // En Población general, viewCompPG. En los atletas (culturismo natural) por ahora está vacío y no guarda datos.
   function viewComp() {
     const a = A();
-    return `<div class="page-head"><div><div class="eyebrow">${PGX() ? `Población general · ${esc(pgName(a))}` : `Atleta · ${esc(a.q.nombre || 'Sin nombre')}`}</div><h1 class="page-title">Competencias</h1></div></div>
+    if (PGX()) return viewCompPG(a);
+    return `<div class="page-head"><div><div class="eyebrow">Atleta · ${esc(a.q.nombre || 'Sin nombre')}</div><h1 class="page-title">Competencias</h1></div></div>
       <section class="card empty comp-empty"><div class="e-ic">${ic('trophy', 30)}</div><h2>Este apartado aún está vacío</h2><p>Aquí irá la preparación nutricional para las competencias de esta persona.</p></section>
       <a class="card next-stage no-print" href="#/seg" aria-label="Siguiente etapa del proceso: Seguimiento">
         <span class="ns-ic">${ic('chart', 22)}</span>
@@ -9881,6 +10171,32 @@
   }
 
   const actions = {
+    cpAdd() { const a = A(); if (!Array.isArray(a.comp)) a.comp = []; const e = cpNew(); a.comp.push(e); T.compSel = e.id; commit(); },
+    cpSel(el) { T.compSel = el.dataset.id; render(); },
+    cpDel(el) { const a = A(), e = cpList(a).find((x) => x.id === el.dataset.id); if (!e) return; confirmModal('Eliminar evento', `Se eliminará <b>${esc(e.nombre || 'el evento sin nombre')}</b> con su plan.`, () => { a.comp = a.comp.filter((x) => x !== e); closeModal(); commit(); }); },
+    cpType(el) { const e = cpCur(); if (!e || e.tipo === el.dataset.v) return; e.tipo = el.dataset.v; delete e.aju; commit(); },
+    cpAj(el) { const e = cpCur(); if (!e) return; const k = el.dataset.k, now = Array.isArray(e.aju) ? e.aju : [...cpTy(e).aj]; const x = now.includes(k) ? now.filter((y) => y !== k) : [...now, k], rec = cpTy(e).aj; if (x.length === rec.length && rec.every((y) => x.includes(y))) delete e.aju; else e.aju = x; commit(); },
+    cpAjReset() { const e = cpCur(); if (!e) return; delete e.aju; commit(); },
+    cpMReset() { const e = cpCur(); if (!e) return; const p = num((e.m || {}).peso); e.m = p != null ? { peso: p } : {}; commit(); },
+    cpProdDel(el) { const e = cpCur(); if (!e) return; e.prods = cpProds(e).filter((x) => x.id !== el.dataset.id); commit(); },
+    cpMore(el) { T.cpMore = { ...(T.cpMore || {}), [el.dataset.id]: !(T.cpMore || {})[el.dataset.id] }; render(); },
+    cpGenAsk() { const a = A(), e = cpCur(); if (!e || !cpCalc(a, e).peso) return; const go = () => { cpGen(a, e); closeModal(); commit(); toast('Propuesta generada'); };
+      if (cpDias(e).length) confirmModal('¿Reemplazar la línea de tiempo?', 'Generar la propuesta de nuevo reemplaza todas las indicaciones y los menús de los días previos, incluido lo que editaste a mano.', go, 'Reemplazar'); else go(); },
+    cpDayAdd() { const e = cpCur(); if (!e) return; if (!isPlain(e.lt)) e.lt = { dias: [] }; const ds = cpDias(e), d = Math.min(0, ...ds.map((x) => x.d)) - 1; if (!ds.some((x) => x.d === 0)) ds.push({ id: 'd0', d: 0, menu: null, ind: [] });
+      ds.push({ id: `d${d}`, d, menu: { meals: cpMenu(300, 60).meals.map((m) => ({ ...m, por: {} })), nota: '' }, ind: [] }); ds.sort((x, y) => x.d - y.d); commit(); },
+    cpDayDel(el) { const e = cpCur(), d = cpD1(el); if (!d) return; confirmModal('Quitar este día', 'Se quitarán su menú y sus indicaciones.', () => { e.lt.dias = e.lt.dias.filter((x) => x !== d); closeModal(); commit(); }, 'Quitar'); },
+    cpMenuAdd(el) { const d = cpD1(el); if (!d) return; d.menu = { meals: cpMenu(300, 60).meals.map((m) => ({ ...m, por: {} })), nota: '' }; commit(); },
+    cpMenuDel(el) { const d = cpD1(el); if (!d) return; confirmModal('Quitar el menú', 'Se quitarán los tiempos de comida y las porciones de este día. Las indicaciones no cambian.', () => { d.menu = null; closeModal(); commit(); }, 'Quitar'); },
+    cpMealAdd(el) { const d = cpD1(el); if (!d) return; d.menu.meals.push({ id: uid(), name: String((T.cpNew || {})[d.id] || '').trim(), time: '', por: {} }); if (T.cpNew) delete T.cpNew[d.id]; commit(); },
+    cpMealDel(el) { const d = cpD1(el); if (!d) return; d.menu.meals = d.menu.meals.filter((m) => m.id !== el.dataset.id); commit(); },
+    cpTxtAuto(el) { const d = cpD1(el), m = d && d.menu.meals.find((x) => x.id === el.dataset.id); if (!m) return; delete m.txt; commit(); },
+    cpIndAdd(el) { const d = cpD1(el); if (!d) return; d.ind.push({ id: uid(), time: '', tipo: 'com', txt: '' }); commit(); },
+    cpIndDel(el) { const d = cpD1(el), x = cpI1(el); if (!x) return; const go = () => { d.ind = d.ind.filter((q) => q !== x); closeModal(); commit(); }; if (x.txt || x.por || (x.prods || []).length) confirmModal('Quitar la indicación', esc(x.txt || 'Se quitará con sus porciones y productos.'), go, 'Quitar'); else go(); },
+    cpIndMv(el) { const d = cpD1(el), x = cpI1(el); if (!x) return; const i = d.ind.indexOf(x), j = i + +el.dataset.v; if (j < 0 || j >= d.ind.length) return; [d.ind[i], d.ind[j]] = [d.ind[j], d.ind[i]]; commit(); },
+    cpIndPor(el) { const x = cpI1(el); if (!x) return; if (isPlain(x.por)) { delete x.por; delete x.ej; } else x.por = {}; commit(); },
+    cpDet(el) { const x = cpI1(el); if (!x) return; x.det = ''; commit(); },
+    cpIpAdd(el) { const e = cpCur(), x = cpI1(el); if (!x) return; if (!Array.isArray(x.prods)) x.prods = []; x.prods.push({ id: uid(), q: 1, ...cpSnap(cpProds(e)[0] || CP_GEN) }); commit(); },
+    cpIpDel(el) { const x = cpI1(el); if (!x) return; x.prods.splice(+el.dataset.j, 1); commit(); },
     newAthlete() {
       promptModal('Nuevo atleta', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Sebastián Muñoz">'), () => {
         const n = $('#m-name').value.trim() || 'Nuevo atleta';
