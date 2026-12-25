@@ -2538,7 +2538,7 @@
   const saveCollapsed = () => lsSet('prepcoach-collapsed', JSON.stringify([...collapsed]));
   const route = () => curRoute.split('/');
   // Apartados del atleta elegido ('inicio' es la selección de usuarios; 'pg', Población general).
-  const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'comp', 'seg', 'acceso'];
+  const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'comp', 'entr', 'seg', 'acceso'];
   // Dentro de Población general, los enlaces del Plan («#/plan/menu»…), del cuestionario, de Competencias y del Seguimiento
   // van a los suyos (pg/plan/menu…, pg/comp, pg/seg).
   const PG_SUB = /^(plan|cuestionario|comp|seg)(\/|$)/;
@@ -2662,6 +2662,7 @@
     else if (r0 === 'cuestionario') html = viewQ();
     else if (r0 === 'plan') html = viewPlan(r1v || 'req');
     else if (r0 === 'comp') html = viewComp();
+    else if (r0 === 'entr') html = viewTrain();
     else if (r0 === 'seg') html = viewSegSection();
     else if (r0 === 'acceso') html = viewAccess();
     else html = viewHome();
@@ -2752,8 +2753,9 @@
     // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
     const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
     const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan'], ['pg/comp', 'Competencias'], ['pg/seg', 'Seguimiento']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
-      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['seg', 'Seguimiento']]);
+      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['entr', 'Entrenamiento'], ['seg', 'Seguimiento']]);
     const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
+    $('#mainnav').classList.toggle('n7', nav.length > 6); // el atleta tiene un apartado más: la barra se compacta antes
     $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${navOn(k) ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</a>`).join('');
     // Si el menú se desplaza (celular), el apartado abierto queda a la vista.
     const mn = $('#mainnav'), on = mn.querySelector('a.active');
@@ -2765,7 +2767,7 @@
       ${inAth ? `<select class="select" id="athlete-select" title="Atleta activo">
         ${S.athletes.map((x) => `<option value="${x.id}" ${a && x.id === a.id ? 'selected' : ''}>${esc(x.q.nombre || 'Sin nombre')}</option>`).join('')}
       </select>` : ''}
-      ${inAth ? `<button class="btn sm primary" data-action="newAthlete">${ic('plus', 14)} Atleta</button>` : ''}
+      ${inAth ? `<button class="btn sm primary" data-action="newAthlete" title="Nuevo atleta">${ic('plus', 14)}<span class="na-t"> Atleta</span></button>` : ''}
       ${inPg ? `<select class="select" id="pg-select" title="Usuario activo de Población general">
         ${S.pg.clients.map((c) => `<option value="${c.id}" ${c.id === S.pg.activeId ? 'selected' : ''}>${esc(pgName(c))}</option>`).join('')}
       </select>
@@ -2970,11 +2972,12 @@
       ({ pStatus, pChips } = planProgress(a, 'plan'));
       ({ sStatus, sChips } = segProgress(a, true));
     }
-    return `<div class="launch-grid">
+    return `<div class="launch-grid lg-5">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario', disabled: dis })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos.', status: pStatus, chips: pChips, cta: 'Abrir planificación', disabled: dis })}
       ${compCard('#/comp', dis)}
-      ${launchCard({ n: '04', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento', disabled: dis })}
+      ${launchCard({ n: '04', icon: 'dumbbell', color: 'var(--vz-1)', title: 'Entrenamiento', href: '#/entr', desc: 'Planificación del entrenamiento de este atleta.', status: '<span class="pill">Vacío por ahora</span>', cta: 'Abrir entrenamiento', disabled: dis })}
+      ${launchCard({ n: '05', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento', disabled: dis })}
     </div>`;
   }
 
@@ -3930,11 +3933,20 @@
     if (PGX()) return viewCompPG(a);
     return `<div class="page-head"><div><div class="eyebrow">Atleta · ${esc(a.q.nombre || 'Sin nombre')}</div><h1 class="page-title">Competencias</h1></div></div>
       <section class="card empty comp-empty"><div class="e-ic">${ic('trophy', 30)}</div><h2>Este apartado aún está vacío</h2><p>Aquí irá la preparación nutricional para las competencias de esta persona.</p></section>
-      <a class="card next-stage no-print" href="#/seg" aria-label="Siguiente etapa del proceso: Seguimiento">
-        <span class="ns-ic">${ic('chart', 22)}</span>
-        <span class="ns-text"><span class="ns-eyebrow">Siguiente etapa del proceso</span><b>Seguimiento</b><span class="small muted">Panel, registro diario de peso, seguimiento semanal e instrucciones.</span></span>
+      ${nextStage('#/entr', 'Entrenamiento', 'dumbbell', 'Planificación del entrenamiento de este atleta.')}`;
+  }
+  // Tarjeta que lleva al apartado siguiente (Competencias → Entrenamiento → Seguimiento, en los atletas).
+  const nextStage = (href, t, icon, d) => `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente etapa del proceso: ${t}">
+        <span class="ns-ic">${ic(icon, 22)}</span>
+        <span class="ns-text"><span class="ns-eyebrow">Siguiente etapa del proceso</span><b>${t}</b><span class="small muted">${d}</span></span>
         <span class="ns-go">${ic('arrowR', 20)}</span>
       </a>`;
+  // ---- Entrenamiento (solo atletas, entre Competencias y el Seguimiento) ---- Por ahora está vacío y no guarda datos.
+  function viewTrain() {
+    const a = A();
+    return `<div class="page-head"><div><div class="eyebrow">Atleta · ${esc(a.q.nombre || 'Sin nombre')}</div><h1 class="page-title">Entrenamiento</h1></div></div>
+      <section class="card empty comp-empty"><div class="e-ic">${ic('dumbbell', 30)}</div><h2>Este apartado aún está vacío</h2><p>Aquí irá la planificación del entrenamiento de este atleta.</p></section>
+      ${nextStage('#/seg', 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.')}`;
   }
   function viewSegSection() {
     const a = A(), tab = SEG_TABS.some(([k]) => k === a.ui.trackTab) ? a.ui.trackTab : 'panel';
