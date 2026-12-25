@@ -159,12 +159,12 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .fb-diff { margin-bottom: 12px; }
 @media (max-width: 560px) { .fb-rec { flex-direction: column; align-items: stretch; } }
 /* Barra superior en pantallas medianas (portátiles, tablets en horizontal): se compacta por etapas antes de salirse.
-   Hasta 1560 px: «Salir» y la nube quedan como íconos (con su texto al pasar el mouse); la nube mantiene el texto cuando
+   Hasta 1630 px: «Salir» y la nube quedan como íconos (con su texto al pasar el mouse); la nube mantiene el texto cuando
    pide algo (activar, entrar o elegir datos). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
    (rojo, con su texto): un punto verde suelto junto a la nube parecía decir que la nube estaba al día.
-   Hasta 1360 px se ocultan también el nombre de la app y el texto de la nube (entrar y elegir datos siguen avisados
+   Hasta 1430 px se ocultan también el nombre de la app y el texto de la nube (entrar y elegir datos siguen avisados
    en la vista; activar, en el título del botón). */
-@media (max-width: 1560px) {
+@media (max-width: 1630px) {
   .topbar { gap: 16px; padding: 0 18px; }
   .topbar-right { gap: 8px; }
   .mainnav a { padding: 7px 10px; }
@@ -175,9 +175,16 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
   .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: inline; }
   :is(#athlete-select, #pg-select) { min-width: 150px; max-width: 190px; }
 }
-@media (max-width: 1360px) {
+@media (max-width: 1430px) {
   .brand-text, .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: none; }
   :is(#athlete-select, #pg-select) { min-width: 140px; max-width: 160px; }
+}
+/* De 1101 a 1200 px caben los seis apartados: menos espacio entre ellos y «Cuestionario» sin «inicial». */
+@media (min-width: 1101px) and (max-width: 1200px) {
+  .mainnav { gap: 2px; }
+  .mainnav a { padding: 7px 8px; }
+  .mainnav .mn-x { display: none; }
+  :is(#athlete-select, #pg-select) { min-width: 130px; max-width: 140px; }
 }
 @media (max-width: 1100px) { .gd-state .gd-t { display: none !important; } }
 @media (max-width: 560px) {
@@ -866,7 +873,8 @@ html:has(.fgt) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe-area-
   .ppa-on { grid-column: 1 / -1; }
   .ppa-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.launch-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.launch-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 1360px) { .launch-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .launch-card { position: relative; padding: 22px; display: flex; flex-direction: column; gap: 14px; min-height: 340px; transition: border-color .15s, transform .15s, box-shadow .15s; }
 .launch-card:not(.is-disabled):hover { border-color: color-mix(in srgb, var(--lc) 45%, var(--border)); transform: translateY(-2px); box-shadow: var(--shadow), 0 14px 34px rgb(var(--shade) / calc(.35 * var(--shade-k))); }
 .launch-card:focus-within { border-color: color-mix(in srgb, var(--lc) 55%, var(--border)); }
