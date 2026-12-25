@@ -7929,14 +7929,17 @@
       v: { lead: 'Disfruta tu comida libre y sigue en tu plan', sub: 'Es parte del plan: no hay que ganársela ni compensarla.',
         h1: 'Una comida no cambia tu semana', w1: 'El resultado lo hacen *todas las demás*.',
         h2: 'Antes, durante y después', c1t: 'Antes', c1: [['Elige el día y qué vas a comer'], ['Come normal ese día, sin saltarte comidas'], ['¿Mucha hambre? Come una fruta antes']], c2t: 'Durante', c2: [['Come en la mesa y en un plato'], ['Come lento y conversa'], ['Para cuando quedes bien, aunque sobre']], c3t: 'Después', c3: [['Vuelve a tu plan en la comida siguiente'], ['No ayunes ni hagas ejercicio extra'], ['Sin culpa: estaba en el plan']],
-        h3: 'Arma tu comida libre', n3: 'Tu plato y solo 1 extra', plato: 'El plato que más te gusta', ext: [['Papas fritas'], ['Bebida con azúcar'], ['Postre'], ['Trago']],
+        h3: 'Arma tu comida libre', n3: 'Tu plato y solo 1 extra', plato: 'El plato que más te gusta', ext: [['Papas fritas'], ['Bebida con azúcar'], ['Postre']],
+        h6: '¿Y el alcohol? Mejor sin él', alcT: 'Mi recomendación es *no tomar alcohol, tampoco en tu comida libre*. Te cuento por qué:', alc: [['Quemas menos grasa', 'Tu cuerpo usa primero el alcohol. Mientras lo hace, quema menos grasa.'], ['Puede costar más bajar de peso', 'Suma energía sin quitarte el hambre, y con alcohol se suele comer más.'], ['Descansas y te recuperas peor', 'Dos tragos ya pueden alterar tu sueño. Mucho alcohol tras entrenar frena la recuperación del músculo.'], ['También afecta tu salud', 'Puede subir la presión y aumenta el riesgo de varios cánceres. Según la OMS, ninguna cantidad está libre de riesgo.']],
+        fte: 'Fuentes: OMS 2023 · Suter 1992 y Siler 1999 (grasa) · Kwok 2019 (apetito) · Chao 2019 (peso) · Gardiner 2025 (sueño) · Parr 2014 (músculo) · Di Federico 2023 (presión)',
         h4: 'Si se te antoja…', ant: [['Completo', '1 completo y bebida zero'], ['Hamburguesa', '1 simple, sin agrandar'], ['Pizza', '2 o 3 trozos y ensalada'], ['Sushi', '1 o 2 rolls sin freír'], ['Empanada', '1 de pino al horno y ensalada'], ['Comida china', 'Chapsui y arroz blanco'], ['Asado', '1 choripán, carne y ensaladas'], ['Cumpleaños', 'Torta o picoteo, no los dos']],
-        h5: '¿Qué hago si…?', si: [['Comí más de la cuenta', 'Sigue con tu próxima comida, igual que siempre. No la saltes.'], ['Al otro día peso más', 'Casi todo es agua y comida, no grasa. Baja en unos días.'], ['Quiero tomar alcohol', 'Que ese sea tu extra. Come antes y toma un vaso de agua por cada trago.'], ['Me invitan otro día', 'Cambia de día tu comida libre: no sumes otra.'], ['Compito o tengo pesaje', 'Esa semana, pregúntame antes.', 'ath'], ['Siento que pierdo el control', 'Conversémoslo: lo vemos juntos, sin juicios.']] },
-      m: { w1: 'Texto', n3: 'Texto a la derecha', plato: 'Plato', c1t: 'Título de la columna', c2t: 'Título de la columna', c3t: 'Título de la columna', c1: ['Consejo', ['Consejo'], 6], c2: ['Consejo', ['Consejo'], 6], c3: ['Consejo', ['Consejo'], 6], ext: ['Extra', ['Extra'], 5], ant: ['Antojo', ['Si se te antoja…', 'Pide…'], 16], si: ['Situación', ['Si…', 'Qué hacer'], 10] },
+        h5: '¿Qué hago si…?', si: [['Comí más de la cuenta', 'Sigue con tu próxima comida, igual que siempre. No la saltes.'], ['Al otro día peso más', 'Casi todo es agua y comida, no grasa. Baja en unos días.'], ['Hay un brindis', 'Agua con gas y limón, bebida zero o un cóctel sin alcohol.'], ['Igual tomé alcohol', 'Sin culpa: toma agua, come normal y sigue con tu plan. Si te cuesta dejarlo, conversémoslo.'], ['Me invitan otro día', 'Cambia de día tu comida libre: no sumes otra.'], ['Compito o tengo pesaje', 'Esa semana, pregúntame antes.', 'ath'], ['Siento que pierdo el control', 'Conversémoslo: lo vemos juntos, sin juicios.']] },
+      m: { w1: 'Texto', n3: 'Texto a la derecha', plato: 'Plato', c1t: 'Título de la columna', c2t: 'Título de la columna', c3t: 'Título de la columna', c1: ['Consejo', ['Consejo'], 6], c2: ['Consejo', ['Consejo'], 6], c3: ['Consejo', ['Consejo'], 6], ext: ['Extra', ['Extra'], 5], alcT: 'Texto', alc: ['Motivo', ['Título', 'Texto'], 6], fte: 'Fuentes', ant: ['Antojo', ['Si se te antoja…', 'Pide…'], 16], si: ['Situación', ['Si…', 'Qué hacer'], 10] },
       draw(d) {
         d.sec('h1', true, (y) => d.week('w1', y));
         d.sec('h2', ['c1', 'c2', 'c3'], (y) => d.cols([['c1t', 'c1'], ['c2t', 'c2'], ['c3t', 'c3']], y));
         d.sec('h3', ['ext'], (y) => d.plate('plato', 'ext', y), 'n3');
+        d.sec('h6', ['alc'], (y) => d.para('fte', d.boxes('alc', d.para('alcT', y - 3) + 7, 2, ['#1f4fa6'], ['#d9dce1']) + 6, 11, '#5b606b'));
         d.sec('h4', ['ant'], (y) => d.swaps('ant', y - 5));
         d.sec('h5', ['si'], (y) => d.rows('si', 0, y - 5, d.W, 186));
       } },
@@ -7958,7 +7961,7 @@
     eleg: '<path d="M20 12c-3-4-13-3-13 7 0 8 6 16 10 16 2 0 2-1 3-1s1 1 3 1c4 0 10-8 10-16 0-10-10-11-13-7z" fill="#dbe7fb"/><path d="M20 12c0-4 2-7 5-8M14 22l4 4 8-8"/>',
     libre: '<circle cx="20" cy="21" r="10" fill="#dbe7fb"/><circle cx="20" cy="21" r="4.500"/><path d="M4 7v7c0 4 4 4 4 0V7M6 17v17M34 7c-4 3-4 12 0 13V7zM34 20v14"/>',
     plato: '<circle cx="26" cy="22" r="18" fill="#dbe7fb"/><circle cx="26" cy="22" r="11" fill="#ffffff"/><path d="M26 28c-7-5-7-10-3.500-10 2 0 3.500 2 3.500 2s1.500-2 3.500-2c3.500 0 3.500 5-3.500 10z" fill="#1f4fa6"/>',
-    ext: ['<path d="M9 17l3 20h16l3-20z" fill="#dbe7fb"/><path d="M12 17V8h4v9M16 17V4h4v13M20 17V7h4v10M24 17V5h4v12"/>', '<path d="M10 11h20l-3 26H13z" fill="#dbe7fb"/><path d="M12 19h16M20 11l3-8h5"/>', '<path d="M4 23l26-11c4 2 6 6 6 11z" fill="#dbe7fb"/><path d="M4 23v13h32V23M4 29.500h32"/><circle cx="29" cy="8" r="3.500"/>', '<path d="M8 11h18v26H8z" fill="#dbe7fb"/><path d="M26 17h4c5 0 5 13 0 13h-4M14 18v12M20 18v12M8 11c-3-5 4-8 6-5 2-4 9-3 9 1 4-1 5 3 3 4"/>'],
+    ext: ['<path d="M9 17l3 20h16l3-20z" fill="#dbe7fb"/><path d="M12 17V8h4v9M16 17V4h4v13M20 17V7h4v10M24 17V5h4v12"/>', '<path d="M10 11h20l-3 26H13z" fill="#dbe7fb"/><path d="M12 19h16M20 11l3-8h5"/>', '<path d="M4 23l26-11c4 2 6 6 6 11z" fill="#dbe7fb"/><path d="M4 23v13h32V23M4 29.500h32"/><circle cx="29" cy="8" r="3.500"/>'],
     guarda: ['<rect x="5" y="2" width="24" height="38" rx="3" fill="#dbe7fb"/><path d="M5 15h24M10 7v4M10 20v7M9 40v2M25 40v2"/>', '<path d="M17 5v34M2 13.5l30 17M32 13.5l-30 17M12 8l5 4 5-4M12 36l5-4 5 4"/>', '<g stroke="#9a5a12"><circle cx="17" cy="22" r="14" fill="#fdf0df"/><path d="M8 31L26 13"/></g>'],
   };
   const eduG = (x, y, s, z = 1) => `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${z})" fill="none" stroke="#1f4fa6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</g>`;
@@ -8003,7 +8006,7 @@
         if (side) one(side, W, 5, W * 0.42, 13, { c: MU, a: 'end' });
         out.push({ h: fn(h + 8), s: o.join('') });
       },
-      para(f, y) { return y + one(f, 0, y, W, FS, { c: '#3b404a' }); },
+      para(f, y, fs = FS, c = '#3b404a') { return y + one(f, 0, y, W, fs, fs === FS ? { c } : { c, lh: fs * 1.32 }); },
       framed(y, fn) { const at = o.length, e = fn(y + 2) + 2; const keep = o.splice(at); box(0, y, W, e - y, '#ffffff', '#d9dce1'); o.push(...keep); return e; },
       // Filas «clave → texto» con línea fina entre ellas.
       rows(f, x, y, w, kw, q = {}) { let first = !q.cont; const g = kw + 30; // cont: sigue a otras filas
@@ -8183,7 +8186,7 @@
       <div class="edu-bar no-print"><button type="button" class="btn sm primary" data-action="eduMode" aria-pressed="${ed}">${ic(ed ? 'check' : 'edit', 14)} ${ed ? 'Listo' : 'Editar la hoja'}</button>
         ${own ? `<button type="button" class="btn sm" data-action="eduReset">${ic('undo', 14)} Volver al original</button>` : ''}
         <span class="small muted">${ed ? 'Toca un texto para cambiarlo. ' : ''}${ALL ? `Los alimentos, las cantidades y los días son de ${esc(name)}. Los títulos y consejos valen para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.` : `Lo que cambies aquí vale para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.`}</span></div>
-      ${real > 1 ? `<div class="callout warn small edu-long"><b>Ahora ocupa ${real} hojas${day2 ? ', más la de «El día que cocinas»' : ''}.</b> ${ALL ? 'Su opción actual tiene muchos alimentos o comidas: se imprimen todas.' : 'Acorta o quita textos si la quieres en una sola.'}</div>` : ''}
+      ${real > (k === 'libre' ? 2 : 1) ? `<div class="callout warn small edu-long"><b>Ahora ocupa ${real} hojas${day2 ? ', más la de «El día que cocinas»' : ''}.</b> ${ALL ? 'Su opción actual tiene muchos alimentos o comidas: se imprimen todas.' : `Acorta o quita textos si la quieres en ${k === 'libre' ? '2' : 'una sola'}.`}</div>` : ''}
       <div class="edu-g"><div class="edu-sheets${ed ? ' is-ed' : ''}">${pages.concat(pages2).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}</div>
         <div class="edu-col">${PP && PP.items.length ? prepPanel(a, PP) : ''}${k === 'libre' ? librePanel(a) : ''}<div class="edu-note no-print"><label for="edu-nota"><b>Nota para ${esc(name)}</b></label><p class="small muted">Solo sale en su hoja, abajo, en «Para ti». Vacía, no se imprime.</p>${TA(`eduNota.${k}`, { rows: 4, attrs: 'id="edu-nota" data-live maxlength="600"', ph: k === 'libre' ? 'Ej.: tu comida libre es el almuerzo familiar del sábado.' : 'Ej.: deja listo el almuerzo del jueves la noche anterior.' })}</div></div></div></div></section>`;
   }
