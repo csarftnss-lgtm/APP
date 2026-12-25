@@ -107,6 +107,7 @@
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     moon: '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
     go: '<path d="M7 17 17 7M8 7h9v9"/>',
+    pill: '<path d="M10.5 20.5a4.95 4.95 0 0 1-7-7l10-10a4.95 4.95 0 0 1 7 7z"/><path d="M8.5 8.5l7 7"/>',
     flame: '<path d="M12 2.5c.8 3.2 5 5.4 5 10a5 5 0 0 1-10 0c0-2.3 1.1-3.8 2.4-4.9.3 1.6 1.1 2.6 2.4 3C11.4 8.2 11 5.3 12 2.5z"/>',
     bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
     bars: '<path d="M6 20V11M12 20V4M18 20v-6"/>',
@@ -3605,7 +3606,7 @@
     const views = { req: viewReq, planif: viewPlanif, menu: viewMenu, dist: viewDist, edu: viewEdu, minuta: viewMinuta, alimentos: viewFoods };
     if (tab === 'minicut') tab = 'planif'; // el Mini cut ahora vive dentro de «Planificación»
     if (!views[tab]) tab = 'req';
-    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab === 'edu' ? EDU[eduKey(a)].title : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'leer' && PGX() ? HOW_READ : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : '';
+    const a = A(), segLabel = tab === 'dist' ? 'Distribución de comidas' : tab === 'edu' ? EDU[eduKey(a)].title : tab !== 'menu' ? '' : a.ui.menuView === 'porciones' && PGX() ? 'Plan de alimentación' : a.ui.menuView === 'leer' && PGX() ? HOW_READ : a.ui.menuView === 'recetas' ? 'Recetario' : a.ui.menuView === 'resumen' ? 'Resumen' : a.ui.menuView === 'intercambio' ? 'Intercambio de porciones' : a.ui.menuView === 'compras' ? 'Lista de compras' : a.ui.menuView === 'fibra' ? 'Fibra diaria' : a.ui.menuView === 'supl' ? 'Suplementación' : '';
     return `<div class="plan-layout ${sbCollapsed ? 'sb-collapsed' : ''}">
       ${sidebar(tab)}
       <div class="plan-main" id="plan-main">
@@ -3983,7 +3984,7 @@
         const mv = tab === 'menu' ? a.ui.menuView : '', onDay = tab === 'menu' && !MENU_VIEWS.includes(mv);
         const view = (v, icn, l) => `<button class="sb-subitem ${mv === v ? 'active' : ''}" data-action="menuView" data-v="${v}" ${mv === v ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic(icn, 13)}</span><span class="sb-text">${l}</span></button>`;
         return `<div class="sb-sub" role="group" aria-label="Vistas del menú diario">${PGX() ? view('porciones', 'layers', 'Plan de alimentación') + view('leer', 'info', HOW_READ) : ''}${a.dayTypes.map((d) => { const on = onDay && d.id === cur.id; return `<button class="sb-subitem ${on ? 'active' : ''}" data-action="sbDay" data-id="${d.id}" data-t="menu" ${on ? 'aria-current="true"' : ''}><span class="sw" style="background:${dcol(d.color)}"></span><span class="sb-text">${esc(d.name)}</span>${doneTag(d)}</button>`; }).join('')}`
-          + view('fibra', 'leaf', 'Fibra diaria') + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
+          + view('supl', 'pill', 'Suplementación') + view('fibra', 'leaf', 'Fibra diaria') + view('compras', 'cart', 'Lista de compras') + view('intercambio', 'swap', 'Intercambio de porciones') + view('resumen', 'calc', 'Resumen') + view('recetas', 'book', 'Recetario')
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
       if (k === 'edu' && tab === 'edu') {
@@ -4016,7 +4017,7 @@
   // withRec: agrega «Resumen» y «Recetario» junto a los tipos de día (solo en Menú diario).
   // Vistas del Menú diario que no son un tipo de día (a.ui.menuView).
   const HOW_READ = 'Cómo leer el menú ejemplo'; // hoja de Población general: pestaña «leer» del Menú diario y apartado «leer» del documento
-  const MENU_VIEWS = ['porciones', 'leer', 'fibra', 'compras', 'intercambio', 'resumen', 'recetas']; // 'porciones' (Plan de alimentación) y 'leer': solo Población general
+  const MENU_VIEWS = ['porciones', 'leer', 'supl', 'fibra', 'compras', 'intercambio', 'resumen', 'recetas']; // 'porciones' (Plan de alimentación) y 'leer': solo Población general
   // Comidas marcadas como listas en un tipo de día (casilla «Lista» de cada comida): «3/5», en verde si están todas.
   // Solo en la pantalla del coach (pestañas y panel lateral).
   const doneTag = (dt) => {
@@ -4032,6 +4033,7 @@
       ${withRec && PGX() ? tab('porciones', 'layers', 'Plan de alimentación', 'Porciones de cada grupo por tiempo de comida y su adecuación en cada tipo de día')
         + tab('leer', 'info', HOW_READ, 'Tutorial para que la persona aprenda a leer su menú') : ''}
       <div class="seg">${a.dayTypes.map((d) => `<button class="${d.id === cur.id && !rec ? 'active' : ''}" ${onDist ? `data-action="sbDay" data-t="menu"` : 'data-action="setDay"'} data-id="${d.id}"><span class="sw" style="background:${dcol(d.color)}"></span>${esc(d.name)}${doneTag(d)}</button>`).join('')}</div>
+      ${withRec ? tab('supl', 'pill', 'Suplementación', 'Suplementos indicados, sugerencias y catálogo', supOn(a).length ? ` <span class="seg-n">${supOn(a).length}</span>` : '') : ''}
       ${withRec ? tab('fibra', 'leaf', 'Fibra diaria', 'Puntos de fibra de cada tipo de día y la guía para la persona') : ''}
       ${withRec ? tab('compras', 'cart', 'Lista de compras', 'Lista de compras para imprimir') : ''}
       ${withRec ? tab('intercambio', 'swap', 'Intercambio de porciones', 'Tablas de intercambio de porciones: referencia rápida para cambiar un alimento por otro') : ''}
@@ -4523,6 +4525,7 @@
     if (A().ui.menuView === 'resumen') return `${daySeg(A(), '', true)}${viewMenuSummary(A())}`;
     if (A().ui.menuView === 'intercambio') return `${daySeg(A(), '', true)}${viewExchange(A())}`;
     if (A().ui.menuView === 'compras') return `${daySeg(A(), '', true)}${viewShop(A())}`;
+    if (A().ui.menuView === 'supl') return `${daySeg(A(), '', true)}${viewSupl(A())}`;
     if (A().ui.menuView === 'fibra') return `${daySeg(A(), '', true)}${viewFiber(A())}`;
     const a = A(), dt = activeDay(a), di = a.dayTypes.indexOf(dt), ms = menuStageOf(a), t = menuTargets(a, dt), tot = dayTotals(dt);
     // Etapa de las metas: se elige aquí (a.ui.menuStage); por defecto, la vigente.
@@ -5310,6 +5313,153 @@
         <p class="hint">Se suma la opción de la alimentación actual de cada comida o, si no hay, la ★. 1 punto son unos 3 g de fibra. ≈ es un valor estimado.</p></div>
         <div class="tut-sheet"><div class="tut-in">${fibSvg(a).svg}</div></div></div></div></section>`;
   }
+  // ---------------- Suplementación (Plan › Menú diario, atletas y Población general) ----------------
+  // Lo que el coach le indica a la persona: a.supl = [{ id, k?, name, dosis, momento, como, marca, nota, para?, img?, off?, ap? }]
+  // (campo opcional, sin migración). k = clave del catálogo (SUP) o del producto del coach (supMine). para: solo si el coach cambió
+  // el del catálogo. ap = aporte de 1 porción de un producto del coach. Los productos del coach son de todos los atletas
+  // (S.supCat) o de toda la Población general (S.pg.supCat). No suma al menú ni a la lista de compras.
+  // Catálogo del usuario (diciembre de 2026): sus 21 suplementos, con sus cantidades y categorías; los de «Nutrición clínica» se omiten.
+  const SUP_CT = { prot: ['Proteína', '#3f8f63'], gra: ['Grasa esencial', '#e0ab1c'], rend: ['Rendimiento', '#1fb98a'], vit: ['Vitamina', '#8b62e0'], min: ['Mineral', '#dd3f5e'], art: ['Articular', '#77839a'], intra: ['Intra-evento', '#ee8a2c'] };
+  const supN = (x) => fmt(x, Number.isInteger(+x) ? 0 : 1); // «3», «0,2»
+  const supKg = (lo, hi, u, dec = 0) => (w) => { const l = `${supN(lo)}–${supN(hi)}`, r = (x) => (dec ? fmt(x, 0) : fmt(Math.round(x / 10) * 10)); return w ? `${r(lo * w)}–${r(hi * w)} ${u} (${l} ${u} por kg)` : `${l} ${u} por kg de peso`; };
+  // [clave, categoría, nombre, [dibujo, color], cantidad (texto o función del peso), cuándo, cómo, para qué (lo lee la persona), cuidado (solo el coach), palabras que lo reconocen]
+  const SUP = [
+    ['whey', 'prot', 'Whey protein (suero de leche)', ['tub', '#2f5fae'], '1 scoop (≈25 g)', 'Después de entrenar o en una colación', 'Con 1 vaso de agua o leche', 'Te ayuda a llegar a tus proteínas del día cuando con la comida no alcanza.', 'Aporta kcal y proteínas: si lo toma siempre, agrégalo también como alimento en el menú.', /whey|suero de leche|proteina en polvo|isolate/],
+    ['ome', 'gra', 'Fish oil (omega 3)', ['cap', '#d9a21b'], '2 g (EPA + DHA)', 'Con el almuerzo', 'Con agua, junto con la comida', 'Aporta los omega 3 (EPA y DHA) que faltan si comes poco pescado.', 'Mira los gramos de EPA + DHA, no los de aceite. Cuidado con anticoagulantes y con arritmias.', /omega|fish ?oil|aceite de pescado|\bepa\b/],
+    ['cre', 'rend', 'Creatina monohidratada', ['tub', '#3b3f46'], '3–5 g al día', 'A la hora que más te acomode, todos los días', 'Disuelta en agua o jugo, o con una comida', 'Más fuerza y potencia en esfuerzos cortos e intensos.', 'Puede subir el peso por agua en los primeros días: tenlo en cuenta en el Panel. Con enfermedad renal, solo con su médico.', /creatin/],
+    ['caf', 'rend', 'Cafeína', ['cap', '#8a5a34'], supKg(3, 6, 'mg'), '1 hora antes del esfuerzo', 'Con agua. Pruébala primero en un entrenamiento', 'Mejora el rendimiento y hace que el esfuerzo se sienta menos duro.', 'Parte por el mínimo y suma el café, el té y las energéticas. En la tarde quita sueño. Cuidado con ansiedad, arritmias, hipertensión o embarazo.', /cafein|caffein|pre ?-?(entreno|workout)/],
+    ['nit', 'rend', 'Jugo de betarraga (nitrato)', ['shot', '#a3264f'], '140 ml', '2 a 3 horas antes del esfuerzo', 'Ese día no uses enjuague bucal antibacteriano', 'Ayuda a gastar menos oxígeno al mismo ritmo en esfuerzos de resistencia.', 'Revisa en la etiqueta los mg de nitrato: un concentrado trae mucho más que un jugo común. La orina puede salir rojiza.', /betarraga|beterraga|remolacha|nitrat|beet/],
+    ['bic', 'rend', 'Bicarbonato de sodio', ['tub', '#5f8fb0'], supKg(0.2, 0.4, 'g', 1), '1 a 2,5 horas antes del esfuerzo', 'Repartido, con agua y algo de comida', 'Retrasa la fatiga en esfuerzos muy intensos de 1 a 10 minutos.', 'Puede caer mal al estómago: pruébalo en entrenamientos. Mucho sodio: evítalo con hipertensión.', /bicarbonat/],
+    ['b12', 'vit', 'Vitamina B12', ['got', '#b63a4a'], '100–200 µg al día', 'A la misma hora todos los días', 'Con agua', 'Necesaria si no comes carnes, huevos ni lácteos.', 'En una alimentación vegana va siempre. Con metformina u omeprazol por mucho tiempo, pide el examen.', /b ?-?12|cobalamin/],
+    ['vd', 'vit', 'Colecalciferol (vitamina D3)', ['got', '#e3a72c'], '1.000–4.000 UI al día', 'Con la comida más abundante', 'Todos los días', 'Para los huesos y músculos cuando tu nivel está bajo.', 'Mejor con examen (25-OH vitamina D). 4.000 UI es el máximo diario para adultos sin control médico.', /vitamina d|vit\.? ?d\b|colecalciferol/],
+    ['veg', 'prot', 'Proteína vegetal', ['tub', '#4b8b57'], '1 scoop (≈25 g)', 'Después de entrenar o en una colación', 'Con 1 vaso de agua o bebida vegetal', 'Te ayuda a llegar a tus proteínas del día sin usar lácteos.', 'Mejor si mezcla fuentes (arveja y arroz) o es de soya.', /proteina (vegetal|vegana|de arveja|de soya)|vegan/],
+    ['bal', 'rend', 'Beta-alanina', ['tub', '#b4552d'], '3–6 g al día', 'Repartida en 2 a 4 tomas, por 4 semanas o más', 'Con las comidas', 'Retrasa la fatiga en esfuerzos muy intensos de 1 a 4 minutos.', 'Puede dar hormigueo en la piel; baja con dosis más chicas (1,6 g).', /beta ?-?alanin/],
+    ['fe', 'min', 'Sulfato ferroso', ['cap', '#8f2f2f'], '2–3 mg por kg al día, cada 8 o 12 horas', 'Lejos de las comidas, si lo toleras', 'Con agua o jugo de naranja, lejos del café, el té y los lácteos', 'Recupera tus reservas de hierro cuando un examen muestra que están bajas.', 'Solo con ferritina y hemograma: en exceso hace daño. Antes de imprimir, escribe la dosis en mg (de hierro elemental) y los comprimidos. En mujeres con hierro bajo, una toma día por medio se absorbió mejor que repartida.', /hierro|ferros|ferric|fumarato/],
+    ['alg', 'gra', 'Algas marinas (omega 3)', ['cap', '#3f8a78'], '600 mg (EPA + DHA)', 'Con el almuerzo', 'Con agua, junto con la comida', 'Aporta omega 3 (EPA y DHA) sin usar pescado.', 'La alternativa al fish oil en alimentación vegetariana o vegana. Cuidado con anticoagulantes.', /\balgas?\b/],
+    ['ca', 'min', 'Carbonato de calcio', ['cap', '#8fa3b5'], '500–1.000 mg al día', 'Con una comida, hasta 500 mg por toma', 'Separado 2 horas del hierro', 'Para los huesos cuando consumes pocos lácteos o alimentos con calcio.', 'Primero ajusta la comida. Cuidado con cálculos renales.', /calcio|calcium/],
+    ['mul', 'vit', 'Multivitamínico', ['cap', '#5b8f3e'], '1 cápsula al día', 'Con el desayuno', 'Con agua', 'Un respaldo cuando comes poco o con poca variedad.', 'No corrige una carencia diagnosticada. Revisa que no repita vitamina D, hierro o zinc.', /multivit|centrum|vitaminico/],
+    ['col', 'art', 'Colágeno hidrolizado', ['tub', '#d58aa0'], '15–20 g al día', '1 hora antes de entrenar', 'Con agua y una fuente de vitamina C, como un kiwi o jugo de naranja', 'Apoyo en la recuperación de tendones y ligamentos.', 'El respaldo es de estudios chicos. No reemplaza una proteína completa.', /colageno|collagen|gelatina/],
+    ['mg', 'min', 'Citrato de magnesio', ['cap', '#5d7fc2'], '200–400 mg al día', 'En la noche', 'Con agua, después de comer', 'Completa el magnesio cuando la alimentación no alcanza.', 'Desde unos 350 mg puede dar diarrea. Con enfermedad renal, solo con su médico.', /magnesi/],
+    ['zn', 'min', 'Zinc', ['cap', '#7d8790'], '15–30 mg al día', 'Con una comida', 'Separado del hierro y del calcio', 'Corrige una falta de zinc.', 'Por un tiempo definido: en dosis altas y por mucho tiempo baja el cobre.', /\bzinc|\bzma\b/],
+    ['gel', 'intra', 'Gel de carbohidratos', ['gel', '#e08a2e'], '1 gel (≈25–30 g de carbohidratos)', 'Cada 30 a 45 minutos, en esfuerzos de más de 1 hora', 'Con agua, de a poco', 'Energía rápida para mantener el ritmo en esfuerzos largos.', 'En Población general, el plan de carrera hora a hora va en Competencias.', /\bgel(es)?\b/],
+    ['gom', 'intra', 'Gomitas deportivas', ['gel', '#c2476b'], '1 paquete (≈30 g de carbohidratos)', 'De a poco, durante esfuerzos de más de 1 hora', 'Con agua', 'Energía rápida y fácil de masticar en esfuerzos largos.', 'Son una alternativa al gel: cuenta los dos juntos en los carbohidratos por hora.', /gomita|gummies|chews/],
+    ['ele', 'intra', 'Electrolitos (sales)', ['tab', '#3aa77d'], 'Según tu sudoración', 'Durante esfuerzos largos o con mucho calor', 'Bien disueltos en agua', 'Repone el sodio que pierdes al transpirar mucho.', 'Escribe cuántas tabletas o sobres y en cuánta agua. Cuidado con hipertensión.', /electrolit|\bsales\b|nuun|saltstick|rehsal/],
+    ['iso', 'intra', 'Bebida isotónica', ['bot', '#2f9ec4'], '500 ml (≈30 g de carbohidratos y sodio)', 'Durante esfuerzos de más de 1 hora o con calor', 'Fría, de a sorbos', 'Repone agua, sales y carbohidratos mientras te mueves.', 'Fuera del ejercicio es una bebida con azúcar.', /isotonic|gatorade|powerade/],
+  ].map(([k, ct, name, art, dosis, momento, como, para, ojo, re]) => ({ k, ct, name, art, dosis, momento, como, para, ojo, re }));
+  const SUP_REF = [['Suplementos en deportistas (Comité Olímpico Internacional, 2018)', '10.1136/bjsports-2018-099027'], ['Proteínas y ejercicio (ISSN, 2017)', '10.1186/s12970-017-0177-8'], ['Creatina (ISSN, 2017)', '10.1186/s12970-017-0173-z'], ['Cafeína (ISSN, 2021)', '10.1186/s12970-020-00383-4'], ['Beta-alanina (ISSN, 2015)', '10.1186/s12970-015-0090-y'], ['Nitrato (Poon y cols., 2025)', '10.1007/s40279-025-02194-6'], ['Bicarbonato (ISSN, 2021)', '10.1186/s12970-021-00458-w'], ['Omega 3 (ISSN, 2025)', '10.1080/15502783.2024.2441775'], ['Gelatina y vitamina C (Shaw y cols., 2017)', '10.3945/ajcn.116.138594'], ['Hierro día por medio (Stoffel y cols., 2017)', '10.1016/S2352-3026(17)30182-5'], ['Vitamina D (Endocrine Society, 2024)', '10.1210/clinem/dgae290']];
+  const supNorm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const supBag = () => (PGX() ? S.pg : S), supMine = () => (Array.isArray(supBag().supCat) ? supBag().supCat.filter(isPlain) : []);
+  const supList = (a) => (Array.isArray(a.supl) ? a.supl.filter(isPlain) : []);
+  const supOn = (a) => supList(a).filter((x) => !x.off && String(x.name || '').trim()); // los que recibe la persona
+  const supDef = (k) => SUP.find((x) => x.k === k) || supMine().find((x) => x.id === k) || null;
+  const supFind = (t) => { const n = supNorm(t); return n.trim() ? SUP.find((x) => x.re.test(n)) || null : null; };
+  const supPara = (x) => (x.para != null ? x.para : (supDef(x.k) || {}).para || '');
+  const supArtOf = (x) => { const d = supDef(x.k) || supFind(x.name); return (d && d.art) || (x.ap ? ['gel', '#6b7a90'] : ['cap', '#8a8f98']); };
+  const supAp = (p) => (isPlain(p) ? [['kcal', 'kcal', 1], ['c', 'g de carbohidratos'], ['p', 'g de proteínas'], ['na', 'mg de sodio'], ['caf', 'mg de cafeína']].filter(([k]) => num(p[k]) != null).map(([k, l]) => `${supN(num(p[k]))} ${l}`).join(' · ') : '');
+  // Dibujo de cada producto (100 × 100), igual en la pantalla, la hoja y el PDF. Lo reemplaza la foto que suba el coach.
+  function supArt([f, c]) {
+    const r = (x, y, w, h, q, fill, o = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${q}" fill="${fill}"${o}/>`, W = '#ffffff', L = '#d9d4c8', pill = (x, y, an) => `<g transform="translate(${x} ${y}) rotate(${an})"><rect x="-8" y="-3.5" width="16" height="7" rx="3.5" fill="${c}"/><rect x="0" y="-3.5" width="8" height="7" rx="3.5" fill="#f1ead9"/></g>`;
+    const D = {
+      tub: r(27, 14, 46, 12, 3, '#2b2f36') + r(23, 27, 54, 56, 6, c) + r(23, 43, 54, 24, 0, W) + r(31, 49, 38, 4, 2, c) + r(31, 57, 24, 3.5, 1.7, L),
+      cap: r(37, 12, 26, 11, 3, '#2b2f36') + r(31, 24, 38, 50, 7, c) + r(31, 38, 38, 22, 0, W) + r(37, 43, 26, 4, 2, c) + r(37, 51, 17, 3.5, 1.7, L) + pill(30, 83, -12) + pill(52, 85, 8) + pill(73, 82, -20),
+      gel: `<path d="M35 14h30l-2 9 6 8v52a4 4 0 0 1-4 4H35a4 4 0 0 1-4-4V31l6-8z" fill="${c}"/>` + r(31, 46, 38, 22, 0, W) + r(37, 51, 26, 4, 2, c) + r(37, 59, 17, 3.5, 1.7, L) + r(31, 79, 38, 3, 0, '#00000022'.slice(0, 7), ' fill-opacity="0.14"'),
+      bot: r(42, 9, 16, 10, 3, '#2b2f36') + `<path d="M43 20h14v6c0 5 10 7 10 16v41a5 5 0 0 1-5 5H38a5 5 0 0 1-5-5V42c0-9 10-11 10-16z" fill="${c}"/>` + r(33, 48, 34, 22, 0, W) + r(39, 53, 22, 4, 2, c) + r(39, 61, 14, 3.5, 1.7, L),
+      tab: r(28, 12, 24, 10, 3, '#2b2f36') + r(29, 23, 22, 63, 4, c) + r(29, 38, 22, 28, 0, W) + r(33, 44, 14, 4, 2, c) + r(33, 52, 9, 3.5, 1.7, L) + `<circle cx="68" cy="74" r="11.500" fill="${W}" stroke="${L}" stroke-width="2"/><path d="M60 74h16" stroke="${L}" stroke-width="2"/><circle cx="70" cy="51" r="9" fill="${c}"/>`,
+      shot: r(41, 21, 18, 10, 3, '#2b2f36') + `<path d="M42 32h16v4c0 4 8 6 8 13v31a5 5 0 0 1-5 5H39a5 5 0 0 1-5-5V49c0-7 8-9 8-13z" fill="${c}"/>` + r(34, 54, 32, 19, 0, W) + r(40, 58, 20, 4, 2, c) + r(40, 66, 13, 3, 1.5, L),
+      got: r(43, 8, 14, 18, 6, '#2b2f36') + r(39, 27, 22, 9, 2, '#4a4f58') + r(32, 37, 36, 48, 7, c) + r(32, 49, 36, 22, 0, W) + r(38, 54, 24, 4, 2, c) + r(38, 62, 15, 3.5, 1.7, L),
+    };
+    return r(0, 0, 100, 100, 10, '#f5f2ea') + (D[f] || D.cap);
+  }
+  // Sugerencias para el coach: salen de lo que la persona contestó, su etapa y sus competencias. No agregan nada solas.
+  function supHints(a) {
+    const q = a.q || {}, out = [], st = currentStage(a), s = st && st.s, week = supNorm([...Object.values((q.semana || {}).tipo || {}), ...Object.values((q.semana || {}).cardio || {}), ...Object.values((q.semana || {}).deporte || {})].join(' ')), w = cpPeso(a).v, add = (k, t) => { if (!out.some((x) => x.k === k)) out.push({ k, t }); };
+    const eats = (...ks) => ks.map((k) => supNorm(((q.frec || {})[k] || {}).consume)), none = (...ks) => { const v = eats(...ks); return v.length > 0 && v.every((x) => x === 'no'); };
+    const evs = PGX() ? cpList(a).filter((e) => isPlain(e) && e.fecha && (e.fin || e.fecha) >= todayISO()).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)) : [], ev = evs[0], on = (e, k) => cpOn(e, k), en = ev ? `${ev.nombre || 'Su evento'}, ${fmtDate(ev.fecha)}` : '';
+    const loss = s && LOSS_TYPES.includes(s.tipo), prot = s ? Math.max(0, ...a.dayTypes.map((dt) => { const x = stageTargets(a, s, dt); return num(x && x.p) || 0; })) : 0, gk = w && prot ? prot / w : 0;
+    if (ev && on(ev, 'caf')) add('caf', `${en}: marcaste cafeína en su competencia.`);
+    if (ev && on(ev, 'nit')) add('nit', `${en}: marcaste nitrato en su competencia.`);
+    if (ev && ['larga', 'varios'].includes(ev.tipo)) { add('gel', `${en}: esfuerzo largo, necesita carbohidratos durante la prueba.`); add('ele', `${en}: con calor o varias horas, repone sodio.`); }
+    if (gk >= 1.6) add(none('Lácteos') ? 'veg' : 'whey', `Su meta de la etapa es de ${fmt(prot)} g de proteínas al día (${fmt(gk, 1)} g/kg). Sirve si con la comida no llega.`);
+    if (/fuerza|pesas|gimnasio|\bgym\b|crossfit|hipertrof|muscul|full ?body|torso|pierna|empuje|tiron|push|pull|powerlift|halterof/.test(week) || (!PGX() && (q.diasEntreno || []).length)) add('cre', 'Entrena fuerza: más fuerza y potencia con 3–5 g al día.');
+    if (/trote|corr(e|er)|running|maraton|trail|cicl|bici|triatl|natac|remo/.test(week)) add('nit', 'Entrena resistencia: el nitrato mejora la economía del esfuerzo.');
+    if (/^f|mujer/.test(supNorm(q.sexo)) && loss) add('fe', 'Mujer en déficit de calorías: más riesgo de hierro bajo. Pide ferritina y hemograma antes de indicarlo.');
+    if (none('Atún (fresco, en lata)', 'Jurel en lata', 'Pescado fresco')) add(none('Carne de vacuno', 'Carne de pollo', 'Carne de cerdo') ? 'alg' : 'ome', 'Anotó que no come pescado, atún ni jurel.');
+    const vegan = none('Carne de vacuno', 'Carne de pollo', 'Carne de cerdo', 'Lácteos'); if (vegan) add('b12', 'Anotó que no come carnes ni lácteos.');
+    if (none('Lácteos')) add('ca', 'Anotó que no consume lácteos. Revisa primero otras fuentes de calcio.');
+    const has = supList(a).map((x) => x.k || (supFind(x.name) || {}).k), takes = supTakes(a).map((x) => x.d && x.d.k);
+    return out.filter((x) => !has.includes(x.k)).map((x) => ({ ...x, d: supDef(x.k), takes: takes.includes(x.k) }));
+  }
+  const supTakes = (a) => ((a.q || {}).suplementos || []).filter((x) => isPlain(x) && String(x.cual || '').trim()).map((x, i) => ({ ...x, i, d: supFind(x.cual) }));
+  // ---- Hoja para la persona: un solo dibujo para la pestaña, la vista previa, el HTML y el PDF ----
+  const SUP_TIP = 'Acompañan tu comida, no la reemplazan. Si tomas medicamentos, estás embarazada o algo te cae mal, avísame antes de seguir.';
+  const SUP_DOP = 'Si compites con control de dopaje, usa solo productos con sello de análisis externo (por ejemplo, Informed Sport o NSF).';
+  function supPages(a, img = imgSrc) {
+    const W = TUT_W, TX = '#15171b', MU = '#5b606b', LH = 19, f2 = (v) => +v.toFixed(2);
+    const tip = sbWrap(PGX() ? SUP_TIP : `${SUP_TIP} ${SUP_DOP}`, 14, W - 32), th = tip.length * LH + 17;
+    const bs = [{ h: th, s: `<rect x="0.6" y="0.6" width="${W - 1.2}" height="${th - 1.2}" rx="9" fill="#f4f4f3"/>${tip.map((l, i) => pfT(16, 22 + i * LH, l.replace(/\u00a0/g, ' '), 14, { b: false, c: TX })).join('')}` }];
+    supOn(a).forEach((x) => { const o = [], X = 124, V = X + 74, R = W - 16; let y = 16; const c = (t) => eduTxt(String(t || '')).trim();
+      const put = (t, px, fs, max, q = {}) => { sbWrap(c(t).replace(/\s*\n\s*/g, ' '), fs, max, q.b).forEach((l) => { y += q.lh || LH; o.push(pfT(px, y - 5, l.replace(/\u00a0/g, ' '), fs, { b: !!q.b, c: q.c || TX })); }); };
+      put(x.name, X, 18, R - X, { b: 1, lh: 23 }); y += 5;
+      [['Cuánto', x.dosis], ['Cuándo', x.momento], ['Cómo', x.como], ['Marca', x.marca], ['Para qué', supPara(x)]].forEach(([l, v]) => { if (!c(v || '')) return; o.push(pfT(X, y + LH - 5, l, 14, { b: false, c: MU })); put(v, V, 14, R - V, { b: l === 'Cuánto' }); y += 2; });
+      const nt = c(x.nota || ''); if (nt) { const ls = nt.split(/\n+/).flatMap((p) => sbWrap(p, 14, R - X - 94, false)), h = ls.length * LH + 12; y += 6; o.push(`<rect x="${X}" y="${y}" width="${R - X}" height="${h}" rx="7" fill="#eef4fe"/>`, pfT(X + 12, y + 20, 'Para ti', 14, { c: DOC.accInk })); ls.forEach((l, i) => o.push(pfT(V + 8, y + 20 + i * LH, l.replace(/\u00a0/g, ' '), 14, { b: false, c: TX }))); y += h; }
+      const h = Math.max(y + 12, 124), src = x.img ? img(x.img) : '', cid = `su${String(x.id).replace(/\W/g, '')}`;
+      const pic = src ? `<defs><clipPath id="${cid}"><rect x="16" y="16" width="92" height="92" rx="9"/></clipPath></defs><image x="16" y="16" width="92" height="92" preserveAspectRatio="xMidYMid slice" xlink:href="${src}" clip-path="url(#${cid})"/>` : `<g transform="translate(16 16) scale(0.92)">${supArt(supArtOf(x))}</g>`;
+      bs.push({ h, s: `<rect x="0.75" y="0.75" width="${W - 1.5}" height="${f2(h - 1.5)}" rx="11" fill="#ffffff" stroke="#dcdfe4" stroke-width="1.5"/>${pic}${o.join('')}` }); });
+    const GAP = 11, pages = [[]]; bs.forEach((b) => { const p = pages[pages.length - 1], t = p.reduce((n, q) => n + q.h + GAP, 0); if (p.length && t + b.h > EDU_H[pages.length > 1 ? 1 : 0]) pages.push([b]); else p.push(b); });
+    return pages.map((p, i) => { let y = 0; const body = p.map((b) => { const s = `<g transform="translate(0 ${f2(y)})">${b.s}</g>`; y += b.h + GAP; return s; }).join(''), H = y - GAP + 1, z = Math.min(1, EDU_H[i ? 1 : 0] / H); // una nota larguísima: la hoja se achica hasta caber
+      const say = `Suplementación. ${body.replace(/<\/text>/g, ' ').replace(/<[^>]+>/g, '').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim()}`;
+      return { h: H * z, svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${PF.W}" height="${f2(H * z * PF.W / W)}" viewBox="0 0 ${f2(W / z)} ${f2(H)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${body}</svg>` }; });
+  }
+  const supWrap = (p) => `<div class="pf"><div class="pf-plan">${p.svg}</div></div>`;
+  const supPdfNodes = (a, imgOf) => supPages(a, (v) => imgOf(v) || '').map((p, i) => ({ svg: p.svg, width: PF.W, height: p.h * PF.W / TUT_W, ...(i ? { pageBreak: 'before' } : {}) }));
+  const supImages = (a) => supOn(a).map((x) => x.img).filter(Boolean);
+  // ---- Pestaña ----
+  const supCt = (d, x) => (d && SUP_CT[d.ct] ? SUP_CT[d.ct][0] : (x || d || {}).ap ? 'Producto tuyo' : 'Agregado por ti');
+  const supDot = (d) => `<span class="st-dot" style="background:${d && SUP_CT[d.ct] ? SUP_CT[d.ct][1] : 'var(--muted)'}"></span>`;
+  const supThumb = (x) => { const v = x.img && imgSrc(x.img); return v ? `<img class="sup-pic" src="${v}" alt="">` : `<svg class="sup-pic" viewBox="0 0 100 100" aria-hidden="true">${supArt(supArtOf(x))}</svg>`; };
+  function supCard(a, x, n) {
+    const L = a.supl, i = L.indexOf(x), d = supDef(x.k), P = `supl.${i}`, nm = esc(x.name || `suplemento ${n + 1}`), f = (l, k, ph) => F(l, TA(`${P}.${k}`, { cls: 'textarea sup-ta', rows: 1, ph })), ap = supAp(x.ap);
+    return `<article class="sup-it${x.off ? ' off' : ''}" data-sup="${x.id}">
+      <div class="sup-l">${filePick(`${P}.img`, false, 'sup-pick', `${supThumb(x)}<span class="sup-cam">${ic('camera', 13)}</span>`, `title="Subir una foto: toca, arrastra o pega una imagen"`).replace('aria-label="Elegir imagen"', `aria-label="Subir una foto de ${nm}"`)}
+        ${x.img ? `<button type="button" class="btn xs ghost" data-action="supImg" data-id="${x.id}">Quitar foto</button>` : ''}</div>
+      <div class="sup-m"><div class="sup-h">${supDot(d)}<span class="small muted">${supCt(d, x)}</span><span class="spacer"></span>
+          <label class="chip sup-act"><input type="checkbox" data-action="supAct" data-id="${x.id}" ${x.off ? '' : 'checked'}><span class="box"></span>Activo</label>
+          <button type="button" class="btn xs ghost icon" data-action="supMove" data-id="${x.id}" data-d="-1" aria-label="Subir ${nm}" title="Subir" ${n ? '' : 'disabled'}>${ic('arrowUp', 14)}</button><button type="button" class="btn xs ghost icon" data-action="supMove" data-id="${x.id}" data-d="1" aria-label="Bajar ${nm}" title="Bajar" ${n < supList(a).length - 1 ? '' : 'disabled'}>${ic('arrowDown', 14)}</button>
+          <button type="button" class="btn xs ghost danger icon" data-action="supDel" data-id="${x.id}" aria-label="Quitar ${nm}" title="Quitar">${ic('trash', 14)}</button></div>
+        <div class="sup-f">${f('Suplemento', 'name', 'Ej.: Creatina monohidrato')}${f('Cuánto', 'dosis', 'Ej.: 1 scoop (25 g)')}${f('Cuándo', 'momento', 'Ej.: después de entrenar')}${f('Cómo', 'como', 'Ej.: con 1 vaso de agua')}${f('Marca', 'marca', 'Opcional')}
+          <div class="sup-w">${F('Nota para esta persona', TA(`${P}.nota`, { cls: 'textarea sup-ta', rows: 1, ph: 'Ej.: reemplaza 1 porción de CBG en la colación' }))}</div>
+          <div class="sup-w">${F('¿Para qué?', `<textarea class="textarea sup-ta" rows="1" data-bind="${P}.para" placeholder="En simple, para qué le sirve">${esc(supPara(x))}</textarea>`)}</div></div>
+        ${ap ? `<p class="sup-ap"><b>1 porción:</b> ${ap}</p>` : ''}${d && d.ojo ? `<p class="sup-ojo">${ic('eye', 13)}<span><b>Solo para ti:</b> ${d.ojo}</span></p>` : ''}</div></article>`;
+  }
+  function viewSupl(a) {
+    const L = supList(a), nOn = supOn(a).length, on = docOn(a, 'sup'), who = PGX() ? 'esta persona' : 'este atleta', tk = supTakes(a), hs = supHints(a), mine = supMine(), w = cpPeso(a), has = (k) => L.some((x) => x.k === k), ks = supOn(a).map((x) => x.k);
+    const warn = [ks.includes('fe') && ks.includes('ca') ? 'Tiene hierro y calcio: sepáralos al menos 2 horas, porque el calcio baja la absorción del hierro.' : '', ks.includes('mul') && ['vd', 'fe', 'zn', 'mg', 'ca', 'b12'].some((k) => ks.includes(k)) ? 'Tiene un multivitamínico y además vitaminas o minerales sueltos: revisa en las etiquetas que no se repitan.' : '', ks.includes('ome') && ks.includes('alg') ? 'Tiene fish oil y algas: los dos aportan omega 3, basta con uno.' : ''].filter(Boolean);
+    const row = (d, id) => `<li data-sup-n="${esc(supNorm(d.name))}">${supDot(d)}<span><b>${esc(d.name)}</b><em>${supCt(d)} · ${esc(typeof d.dosis === 'function' ? d.dosis(w.v) : d.dosis || supAp(d.ap) || 'sin cantidad')}</em></span>${d.id ? `<button type="button" class="btn xs ghost danger icon" data-action="supCatDel" data-id="${d.id}" aria-label="Borrar ${esc(d.name)} del catálogo" title="Borrar del catálogo">${ic('trash', 13)}</button>` : ''}<button type="button" class="btn xs icon" data-action="supAdd" data-k="${id}" aria-label="Agregar ${esc(d.name)}" title="Agregar">${ic(has(id) ? 'check' : 'plus', 14)}</button></li>`;
+    return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="sup" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
+      ${nOn ? `<a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="sup">${ic('eye', 14)} Ver en la vista previa</a>` : ''}
+      <button type="button" class="btn sm ghost" data-action="supPrev" aria-pressed="${!!T.supPrev}" ${nOn ? '' : 'disabled'}>${ic('list', 14)} ${T.supPrev ? 'Volver a editar' : 'Ver la hoja'}</button>
+      <span class="small muted">${nOn ? 'Solo se imprimen los suplementos activos, después de las minutas.' : 'Sin suplementos activos, no aparece en el documento.'}</span></div>
+    ${T.supPrev && nOn ? `<div class="sup-sheets">${supPages(a).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}</div>` : `<div class="sup-cq"><div class="sup-g">
+      <section class="card sup-main"><div class="card-head">${chIc('pill')}<h3>Suplementos prescritos</h3><span class="sub">${L.length ? `${L.length} ${L.length === 1 ? 'ítem' : 'ítems'}${nOn < L.length ? ` · ${nOn} ${nOn === 1 ? 'activo' : 'activos'}` : ''}` : 'Aún no hay'}</span></div>
+        <div class="card-body">${warn.map((t) => `<div class="callout warn small">${t}</div>`).join('')}
+          ${L.length ? L.map((x, n) => supCard(a, x, n)).join('') : `<div class="sup-none"><b>${PGX() ? 'Esta persona' : 'Este atleta'} no tiene suplementos indicados.</b><p>Agrega uno desde las sugerencias o el catálogo, o escribe uno propio.</p></div>`}
+          <button type="button" class="btn sm" data-action="supAdd" data-k="">${ic('plus', 14)} Agregar suplemento propio</button>
+          <p class="hint">No suman a las kcal ni a los macros del menú. Si uno aporta energía (whey, geles, bebidas), agrégalo también como alimento.</p></div></section>
+      <aside class="sup-s">
+        <section class="card sup-tk"><div class="card-body"><h4>Ya toma <span>según el cuestionario</span></h4>${tk.length ? `<ul>${tk.map((x) => `<li><span><b>${esc(x.cual)}</b><em>${esc([x.cantidad, x.horario, x.dia, x.marca].filter(Boolean).join(' · ') || 'Sin más datos')}</em></span>${x.d && has(x.d.k) ? '<em class="sup-ok">En la lista</em>' : `<button type="button" class="btn xs" data-action="supTake" data-i="${x.i}">${ic('plus', 13)} Traer</button>`}</li>`).join('')}</ul>` : `<p>${(a.q.suplementos || []).length && Object.keys(a.q.frec || {}).length ? 'Anotó que no toma suplementos.' : 'No hay suplementos anotados.'}</p>`}</div></section>
+        <section class="card"><div class="card-head">${chIc('info')}<h3>Sugerencias</h3></div><div class="card-body"><p class="hint sup-hh">Según el cuestionario${PGX() ? ', la etapa y sus competencias' : ' y la etapa'}. La decisión final es tuya.</p>
+          ${hs.length ? hs.map((h) => `<div class="sup-hint"><div>${supDot(h.d)}<b>${esc(h.d.name)}</b><button type="button" class="btn xs icon" data-action="supAdd" data-k="${h.k}" aria-label="Agregar ${esc(h.d.name)}" title="Agregar">${ic('plus', 14)}</button></div><p>${esc(h.t)}${h.takes ? ' <em>Ya lo toma.</em>' : ''}</p></div>`).join('') : `<p class="small muted">${L.length ? 'No hay más sugerencias con los datos que tiene.' : 'Completa el cuestionario y la etapa para ver sugerencias.'}</p>`}</div></section>
+        <section class="card sup-new"><div class="card-body"><p>¿Un gel, bebida o sales que no está en el catálogo?</p><button type="button" class="btn sm" data-action="supNew">${ic('plus', 14)} Nuevo producto con aporte</button></div></section>
+        <section class="card"><button type="button" class="sup-cath" data-action="supCatT" aria-expanded="${!!T.supCat}"><b>Catálogo</b><span>${SUP.length + mine.length}</span>${ic('chevR', 16)}</button>
+          ${T.supCat ? `<div class="card-body sup-cat"><input class="input" type="search" data-sup-q placeholder="Buscar en el catálogo" aria-label="Buscar en el catálogo">
+            ${mine.length ? `<h5>Tus productos</h5><ul>${mine.map((d) => row(d, d.id)).join('')}</ul><h5>Todos</h5>` : ''}<ul>${SUP.map((d) => row(d, d.k)).join('')}</ul>
+            <p class="hint">Las cantidades son un punto de partida para adultos sanos${w.v ? ` y, si van por kg, usan ${fmt(w.v, 1)} kg` : ''}. Todo se puede editar.</p>
+            <details class="cp-ref"><summary>Fuentes</summary><ul>${SUP_REF.map(([t, doi]) => `<li><a href="https://doi.org/${doi}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul></details></div>` : ''}</section>
+      </aside></div></div>`}`;
+  }
+  // El suplemento recién agregado queda a la vista (y con el foco en el nombre, si está en blanco).
+  function supShow(id, focus) { const c = document.querySelector(`[data-sup="${id}"]`); if (!c) return; c.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); c.classList.add('mv-flash'); if (focus) { const i = c.querySelector('.sup-f textarea'); if (i) i.focus({ preventScroll: true }); } }
+  document.addEventListener('input', (ev) => { const t = ev.target; if (!t.matches || !t.matches('[data-sup-q]')) return; const q = supNorm(t.value).trim(); t.closest('.sup-cat').querySelectorAll('li[data-sup-n]').forEach((l) => { l.hidden = !!q && !l.dataset.supN.includes(q); }); });
   // ---------------- Cómo leer el menú ejemplo (Población general › Plan › Menú diario) ----------------
   // Tutorial para que la persona aprenda a leer su menú (pedido del usuario, aprobado tras una simulación): 2 hojas y 6 pasos, de
   // arriba hacia abajo, con flechas y pocas palabras. Es un ejemplo fijo, igual para todos. Va después del Plan de alimentación
@@ -8548,7 +8698,7 @@
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
     const partIc = (k) => { if (/^(min|por):/.test(k)) { const dt = a.dayTypes.find((x) => x.id === k.slice(4)); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
-      return `<span class="mn-chip-ic">${ic(/^edu:/.test(k) ? 'grad' : { planif: 'target', cal: 'cal', leer: 'info', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+      return `<span class="mn-chip-ic">${ic(/^edu:/.test(k) ? 'grad' : { planif: 'target', cal: 'cal', leer: 'info', sup: 'pill', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
       if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
@@ -8886,7 +9036,7 @@
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['sup', 'Suplementación'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -8895,7 +9045,7 @@
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Educación · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Educación · El día que cocinas']] : [])) : k === 'leer' && !PGX() ? [] : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Educación · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Educación · El día que cocinas']] : [])) : (k === 'leer' && !PGX()) || (k === 'sup' && !supOn(a).length) ? [] : [[k, l]]));
   }
   // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
   const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
@@ -8903,7 +9053,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'edu' ? eduDocOn(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'sup' ? docOn(a, k) && supOn(a).length > 0 : k === 'edu' ? eduDocOn(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     if (sheets) MG_DW = [];
@@ -9006,6 +9156,7 @@
       return front + part('planif', 'Planificación', sheet('planif', sec(N('planif'), 'Planificación', planif, false)))
         + part('cal', 'Calendario de alimentación', sheet('cal', sec(N('cal'), 'Calendario de alimentación', calHtml, false)))
         + por + (PGX() ? part('leer', HOW_READ, [0, 1].map((n) => { const h = tutHtml(a, n, { img: (k) => imgSrc(tutImg(k)), mode: 'n', num: N('leer') }); return frame(n ? h : sec(N('leer'), HOW_READ, h, false)); }).join('')) : '') + land
+        + (supOn(a).length ? part('sup', 'Suplementación', supPages(a).map((p, i) => frame(i ? supWrap(p) : sec(N('sup'), 'Suplementación', supWrap(p), false))).join('')) : '')
         + part('fibra', 'Fibra diaria', sheet('fibra', sec(N('fibra'), 'Fibra diaria', fibraHtml, false)))
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
@@ -9017,7 +9168,7 @@
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
-    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist.join('') + notes, seg };
+    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, sup: supPages(a, (v) => imgOf(v) || '').map((p, i) => `<div class="${i ? 'pd-break' : ''}">${supWrap(p)}</div>`).join(''), fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist.join('') + notes, seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => (x.key === 'edu' ? eduDocHtml(a, x.n) : sec(x.n, x.title, html[x.key], true, x.key))).join('');
   }
   // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
@@ -9789,7 +9940,7 @@
     // Plan de alimentación (Población general): 3 tipos de día por hoja vertical; la primera comparte hoja con el título.
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
-    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, fibra: fibPdfNodes(a), compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, sup: supPdfNodes(a, imgOf), fibra: fibPdfNodes(a), compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { if (x.key === 'edu') { content.push(...eduPdfNodes(a, x.n, secTitle)); return; } const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -9822,7 +9973,7 @@
   async function printPlan() {
     const a = A(), base = `planificacion-${slug(a.q.nombre || 'atleta')}`;
     if (!docSecs(a).length) { toast('Marca al menos un apartado para descargar la planificación.'); return; }
-    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map(optImage))).filter(Boolean).concat(docSecs(a).some((x) => x.key === 'leer') ? tutImages() : []);
+    const images = docMinDays(a).flatMap((dt) => minutaMeals(dt).flatMap(({ opts }) => opts.map(optImage))).filter(Boolean).concat(docSecs(a).some((x) => x.key === 'leer') ? tutImages() : [], docSecs(a).some((x) => x.key === 'sup') ? supImages(a) : []);
     await savePdf({ base, images, build: (imgOf) => planPdfDef(a, imgOf), okMsg: 'Planificación descargada en PDF.', failMsg: 'No se pudo descargar la planificación.',
       fallback: async () => { const imgs = await htmlImages(images); await deliverDoc({ body: planDocBody(a, (v) => imgs.get(v)), title: `Planificación · ${a.q.nombre || ''}`, fname: `${base}.html`, what: 'Planificación descargada', fail: 'No se pudo descargar la planificación.' }); } });
   }
@@ -10171,6 +10322,30 @@
   }
 
   const actions = {
+    supAdd(el) {
+      const a = A(), d = supDef(el.dataset.k), v = (x) => (typeof x === 'function' ? x(cpPeso(a).v) : x || ''); if (!Array.isArray(a.supl)) a.supl = [];
+      const x = d ? { id: uid(), k: d.k || d.id, name: d.name, dosis: v(d.dosis), momento: v(d.momento), como: v(d.como), marca: d.marca || '', nota: '', ...(isPlain(d.ap) ? { ap: { ...d.ap } } : {}) } : { id: uid(), name: '', dosis: '', momento: '', como: '', marca: '', nota: '' };
+      a.supl.push(x); commit(); supShow(x.id, !d); if (d) toast(`${d.name} se agregó a la lista.`);
+    },
+    supTake(el) {
+      const a = A(), t = supTakes(a).find((x) => x.i === +el.dataset.i); if (!t) return; if (!Array.isArray(a.supl)) a.supl = [];
+      const x = { id: uid(), ...(t.d ? { k: t.d.k } : {}), name: t.cual, dosis: t.cantidad || '', momento: [t.horario, t.dia].filter(Boolean).join(' · '), como: t.d ? t.d.como : '', marca: t.marca || '', nota: '' }; a.supl.push(x); commit(); supShow(x.id);
+    },
+    supDel(el) { const a = A(), x = supList(a).find((q) => q.id === el.dataset.id); if (!x) return; confirmModal('Quitar suplemento', `Se quitará <b>${esc(x.name || 'el suplemento sin nombre')}</b> de la lista. Si solo quieres pausarlo, desmarca «Activo».`, () => { a.supl = a.supl.filter((q) => q !== x); closeModal(); commit(); }, 'Quitar'); },
+    supAct(el) { const x = supList(A()).find((q) => q.id === el.dataset.id); if (!x) return; if (x.off) delete x.off; else x.off = true; commit(); },
+    supMove(el) { const L = A().supl, i = L.findIndex((q) => isPlain(q) && q.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; commit(); refocus(`[data-action="supMove"][data-id="${el.dataset.id}"][data-d="${el.dataset.d}"]:not(:disabled)`, `[data-action="supMove"][data-id="${el.dataset.id}"]:not(:disabled)`); },
+    supImg(el) { const x = supList(A()).find((q) => q.id === el.dataset.id); if (!x) return; delete x.img; commit(); },
+    supCatT() { T.supCat = !T.supCat; render(); },
+    supPrev() { T.supPrev = !T.supPrev; render(); },
+    supCatDel(el) { const b = supBag(), x = supMine().find((q) => q.id === el.dataset.id); if (!x) return; confirmModal('Borrar del catálogo', `Se borrará <b>${esc(x.name)}</b> de tu catálogo. Las personas que ya lo tienen indicado lo conservan.`, () => { b.supCat = b.supCat.filter((q) => q !== x); closeModal(); commit(); }, 'Borrar'); },
+    supNew() {
+      const f = (id, l, ph, n) => F(l, `<input class="input" id="${id}" placeholder="${ph}"${n ? ' inputmode="decimal"' : ''}>`);
+      promptModal('Nuevo producto con aporte', `<div class="sup-nf">${f('sn-name', 'Producto', 'Ej.: gel sabor limón')}${f('sn-dosis', '1 porción es', 'Ej.: 1 sobre (40 g)')}${f('sn-marca', 'Marca', 'Opcional')}${f('sn-mom', 'Cuándo', 'Ej.: durante la carrera')}${f('sn-kcal', 'Kcal', '—', 1)}${f('sn-c', 'Carbohidratos (g)', '—', 1)}${f('sn-p', 'Proteínas (g)', '—', 1)}${f('sn-na', 'Sodio (mg)', '—', 1)}${f('sn-caf', 'Cafeína (mg)', '—', 1)}</div><p class="hint mt8">Copia los valores de la etiqueta, por 1 porción. Queda en tu catálogo ${PGX() ? 'de Población general' : 'de los atletas'} y en la lista de esta persona.</p>`, () => {
+        const g = (id) => $('#' + id).value.trim(), name = g('sn-name'); if (!name) { toast('Escribe el nombre del producto.'); $('#sn-name').focus(); return; }
+        const ap = {}; [['kcal', 'sn-kcal'], ['c', 'sn-c'], ['p', 'sn-p'], ['na', 'sn-na'], ['caf', 'sn-caf']].forEach(([k, id]) => { const v = num(g(id)); if (v != null) ap[k] = v; });
+        const b = supBag(), d = { id: uid(), name, dosis: g('sn-dosis'), momento: g('sn-mom'), como: '', marca: g('sn-marca'), ap }; b.supCat = supMine().concat(d); closeModal(); actions.supAdd({ dataset: { k: d.id } });
+      }, 'Agregar');
+    },
     cpAdd() { const a = A(); if (!Array.isArray(a.comp)) a.comp = []; const e = cpNew(); a.comp.push(e); T.compSel = e.id; commit(); },
     cpSel(el) { T.compSel = el.dataset.id; render(); },
     cpDel(el) { const a = A(), e = cpList(a).find((x) => x.id === el.dataset.id); if (!e) return; confirmModal('Eliminar evento', `Se eliminará <b>${esc(e.nombre || 'el evento sin nombre')}</b> con su plan.`, () => { a.comp = a.comp.filter((x) => x !== e); closeModal(); commit(); }); },
