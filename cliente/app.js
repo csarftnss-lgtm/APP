@@ -1,7 +1,7 @@
 /* App del cliente: página aparte de PrepCoach, solo con lo que la persona necesita. No contiene cálculos, bases ni datos del
    coach. Lee la copia que el coach publicó (clientes/<id>/plan) y escribe solo sus propios registros. Lo que protege los datos
    son las reglas de Firestore (en el servidor), no esta página. */
-(() => {
+(function pcc() {
   'use strict';
   const CFG = { apiKey: 'AIzaSyDRh4aF9wwwuswhQ0-DdTMkc-MSAW1VgbI', authDomain: 'prepcoach-71ed5.firebaseapp.com', projectId: 'prepcoach-71ed5', storageBucket: 'prepcoach-71ed5.firebasestorage.app', messagingSenderId: '386762054420', appId: '1:386762054420:web:6f153d5b760668227dc001' };
   const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/', ACUERDO = 'v1';
@@ -170,9 +170,35 @@
   }
   const LIM = { peso: [20, 350], pasos: [0, 200000] };
 
+  // ---- Tamaño: si el navegador del teléfono está en «Sitio para computador» (o muy alejado), ignora el ancho que pide la página y la
+  // dibuja a unos 980 px, así que todo se ve diminuto. Aquí se agranda lo justo para que mida lo mismo que siempre. ----
+  let Z = 1;
+  function ancho() {
+    const a = Math.min(screen.width, screen.height), h = /^landscape/.test((screen.orientation && screen.orientation.type) || '') || innerWidth > innerHeight, r = document.documentElement.clientWidth / (h ? Math.max(screen.width, screen.height) : a);
+    Z = navigator.maxTouchPoints > 0 && a > 0 && a <= 600 && r >= 1.5 && location.hash !== '#vista' ? r : 1;
+    document.body.style.zoom = Z === 1 ? '' : Z; document.documentElement.style.setProperty('--z', Z);
+  }
+  ancho();
+
+  // ---- Versión nueva: compara lo que está corriendo con lo publicado (sin número de versión que recordar) y avisa; la persona decide cuándo. ----
+  const reglas = (s) => [...s.cssRules].map((r) => r.cssText).join('');
+  async function revisa() {
+    if (X.nv || X.vista || document.hidden || !navigator.onLine || Date.now() - (X.nvAt || 0) < 6e5) return; X.nvAt = Date.now();
+    try {
+      const [j, c] = await Promise.all(['app.js', 'app.css'].map((u) => fetch(u, { cache: 'no-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(r.status)))));
+      let n = /function pcc\(/.test(j) && !j.includes(pcc.toString());
+      if (!n) try { const h = [...document.styleSheets].find((s) => /\/app\.css/.test(s.href || '')), k = new CSSStyleSheet(); k.replaceSync(c); n = !!h && k.cssRules.length > 0 && reglas(h) !== reglas(k); } catch { /* navegador antiguo: basta el código */ }
+      if (n) { X.nv = true; aviNueva(); }
+    } catch { /* sin internet: se revisa después */ }
+  }
+  function aviNueva() { // va aparte de draw(), para no interrumpir a quien está escribiendo
+    const m = $('#app > main'); if (!X.nv || !m || $('#nv')) return;
+    m.insertAdjacentHTML('beforebegin', '<div class="nv" id="nv" role="status"><span>Hay una versión nueva</span><button type="button" data-a="nueva">Actualizar</button></div>');
+  }
+
   // ---- Pantallas ----
-  const marca = () => esc((X.pl && X.pl.marca) || 'PrepCoach');
-  const top = (r = '') => `<header class="top"><b>${marca()}</b>${r}</header>`;
+  // Arriba va el título de cada pantalla («Hola, …», «Mi plan»…): head() lo deja en X.ti y devuelve solo la bajada.
+  const top = (t = '<b>PrepCoach</b>', r = '') => `<header class="top">${t}${r}</header>`;
   const solo = (b) => `${top()}<main class="body en">${b}</main>`;
   const bt = (a, t, c = '', x = '') => `<button type="button" class="bt ${c}" data-a="${a}" ${x} ${X.busy ? 'disabled' : ''}>${t}</button>`;
   const aviso = () => (X.err ? `<p class="av mal" role="alert">${esc(X.err)}</p>` : X.msg ? `<p class="av" role="status">${esc(X.msg)}</p>` : '');
@@ -194,11 +220,12 @@
       <ul class="ul">${['Tu coach verá tu peso y lo demás que anotes.', 'Se usan solo para llevar tu plan.', 'Ninguna otra persona de la app los ve.', 'Puedes pedir una copia o que se borren cuando quieras.'].map((x) => `<li>${ic('check', 15)}<span>${x}</span></li>`).join('')}</ul>
       <label class="ck"><input type="checkbox" id="ok"> Leí y acepto el uso de mis datos</label>${aviso()}${bt('aceptar', 'Aceptar y continuar')}<details class="pv"><summary>Leer la política de privacidad</summary>${PRIV}</details><p class="sm"><button type="button" class="lk" data-a="salir">Salir</button></p>`),
     app: () => { const p = X.pl, T = [{ k: 'inicio', n: 'Inicio', ic: 'home' }].concat(arr(p.tabs)), cur = T.some((t) => t.k === X.tab) ? X.tab : X.tab === 'reg' ? 'reg' : 'inicio';
-      return `${top(`<button type="button" class="lk" data-a="ir" data-k="ajustes">Ajustes</button>`)}<main class="body" id="body">${(S[X.tab] || (() => pronto(X.tab)))()}</main>
+      const b = (S[X.tab] || (() => pronto(X.tab)))();
+      return `${top(`<h1>${X.ti}</h1>`, X.tab === 'ajustes' ? '' : '<button type="button" class="lk" data-a="ir" data-k="ajustes">Ajustes</button>')}<main class="body" id="body">${b}</main>
       <nav class="nav" aria-label="Secciones">${T.map((t) => `<button type="button" data-a="ir" data-k="${esc(t.k)}" ${t.k === cur && X.tab !== 'ajustes' ? 'class="on" aria-current="page"' : ''}>${ic(t.ic)}<small>${esc(t.n)}</small></button>`).join('')}</nav>`; },
   };
   const PRIV = `<p><b>Qué guardamos.</b> Tu correo, el plan que publica tu coach y lo que anotas aquí: peso, pasos, medidas, sensaciones, hambre, avance del día y notas.</p><p><b>Para qué.</b> Solo para que tu coach arme y ajuste tu plan. No se vende ni se usa para publicidad.</p><p><b>Quién lo ve.</b> Tú y tu coach. Se guarda en los servidores de Google (Firebase), con acceso protegido por tu cuenta.</p><p><b>Tus derechos.</b> Puedes pedirle a tu coach una copia, que lo corrija o que lo borre, y dejar de usar la app cuando quieras.</p><p><b>Importante.</b> Esta app no reemplaza la atención médica. Si te sientes mal, consulta a un profesional de la salud.</p>`;
-  const head = (t, s = '') => `<h1>${t}</h1>${s ? `<p class="wel">${s}</p>` : ''}`;
+  const head = (t, s = '') => { X.ti = t; return s ? `<p class="wel">${s}</p>` : ''; };
   const lbl = (d) => (d === today() ? 'Hoy' : d === add(today(), -1) ? 'Ayer' : DIAS[dow(d)]), larga = (d) => `${DIAS[dow(d)].toLowerCase()} ${pd(d).getDate()} de ${MES[pd(d).getMonth()]}`;
   const citaC = (c) => { const d = pd(c.f); return `<div class="c cita"><span class="day"><b>${d.getDate()}</b>${MES[d.getMonth()].slice(0, 3)}</span><span><small>${c.f === today() ? 'Hoy' : c.t0 || ''}</small><b>${DIAS[dow(c.f)]}${c.h ? `, ${esc(c.h)}` : ''}</b><span>${[c.m ? `${fmt(c.m)} min` : '', esc(c.t || '')].filter(Boolean).join(' · ')}</span></span></div>`; };
   const rings = (A) => { const w = A.length > 2 ? 11 : 13; return `<svg class="rings" viewBox="0 0 128 128" role="img" aria-label="${esc(A.map((x) => `${x.n}: ${Math.round(x.pc)} %`).join(', '))}">${A.map((x, i) => { const r = 58 - i * (w + 4), c = 2 * Math.PI * r, col = `var(${RC[x.k] || '--c4'})`; return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${col}" stroke-opacity=".2" stroke-width="${w}"/>${x.pc > 0 ? `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c * x.pc / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>` : ''}`; }).join('')}</svg>`; };
@@ -292,7 +319,7 @@
   // Gráfico del peso, dibujado al ancho real del teléfono (1 unidad = 1 px).
   const G = {};
   function gPeso(D, a, b, Es, id, o) { // o: en todo el proceso, qué eligió el coach (pl.gf)
-    const vv = (k) => !o || o.v.includes(k), W = Math.min(560, innerWidth) - 60, H = o ? 236 : 216, L0 = o && (vv('kcal') || vv('pasos')) ? 44 : 32, R0 = 8, T0 = o ? 30 : 22, B0 = 24, hoy = today(), L = pDias(D, a, b < hoy ? b : hoy, (x) => x.w); if (!L.length) return '';
+    const vv = (k) => !o || o.v.includes(k), W = Math.min(560, innerWidth / Z) - 60, H = o ? 236 : 216, L0 = o && (vv('kcal') || vv('pasos')) ? 44 : 32, R0 = 8, T0 = o ? 30 : 22, B0 = 24, hoy = today(), L = pDias(D, a, b < hoy ? b : hoy, (x) => x.w); if (!L.length) return '';
     const M = L.map(([d]) => [d, m7(D, d)]).filter((x) => x[1].n >= Math.min(3, Math.max(...Es.map((e) => e.mn)))).map(([d, m]) => [d, m.v]), Q = o && vv('ma14') ? L.map(([d]) => [d, pDias(D, add(d, -13), d, (x) => x.w)]).filter((x) => x[1].length >= 6).map(([d, l]) => [d, prom(l.map((q) => q[1]))]) : [], g = !vv('goal') ? [] : Es.filter((e) => e.g && e.a < b).map((e) => { const q = e.g.filter((p) => p[0] <= b); return { g: q.length < e.g.length ? q.concat([[b, ...enG(e.g, b)]]) : q, l: e.l }; });
     const V = [...(vv('dots') ? L : []), ...(vv('ma7') ? M : []), ...Q].map((x) => x[1]).concat(g.flatMap((q) => q.g.flatMap((p) => p.slice(1)))), lo = Math.min(...V), hi = Math.max(...V), st = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= 5) || 20, y0 = Math.floor((lo - 0.1) / st) * st, y1 = Math.ceil((hi + 0.1) / st) * st, N = Math.max(1, dif(a, b));
     const x = (d) => L0 + (dif(a, d) / N) * (W - L0 - R0), y = (v) => T0 + ((y1 - v) / (y1 - y0)) * (H - T0 - B0), f = (v) => v.toFixed(1), ln = (P) => P.map(([d, v], i) => `${i ? 'L' : 'M'}${f(x(d))} ${f(y(v))}`).join('');
@@ -337,7 +364,7 @@
   const PN = { pecho: ['Pecho', 60, 25], brazo: ['Brazos', 72, 39], sobre: ['Sobre el ombligo', 88, 22], ombligo: ['Ombligo', 94, 22], bajo: ['Bajo el ombligo', 100, 24], cadera: ['Cadera', 113, 26], muslo: ['Muslos', 134, 27] };
   // Figura con el cambio de cada medida a la derecha, unido a su lugar en el cuerpo.
   function perCam(V) {
-    const W = Math.min(560, innerWidth) - 60, H = 248, fin = W < 325, k = fin ? 1.05 : 1.44, cx = fin ? 51 : 70, dy = fin ? 34 : 6, N = PN, K = PER.map(([q]) => q).filter((q) => V[q]), tx = fin ? 110 : 152, h = 31;
+    const W = Math.min(560, innerWidth / Z) - 60, H = 248, fin = W < 325, k = fin ? 1.05 : 1.44, cx = fin ? 51 : 70, dy = fin ? 34 : 6, N = PN, K = PER.map(([q]) => q).filter((q) => V[q]), tx = fin ? 110 : 152, h = 31;
     const b = perFig().match(/<g class="s">.*?<\/g>/)[0], seg = { pecho: [[-25, 25]], brazo: [[-39, -26], [26, 39]], sobre: [[-22, 22]], ombligo: [[-22, 22]], bajo: [[-24, 24]], cadera: [[-26, 26]], muslo: [[-27, -4], [4, 27]] };
     return `<svg class="pf pc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(K.map((q) => `${N[q][0]}: ${V[q]}`).join('; '))}"><g transform="translate(${cx} ${dy}) scale(${k})">${b}${K.map((q) => seg[q].map(([x0, x1]) => `<path class="l" d="M${x0} ${N[q][1]}H${x1}"/>`).join('')).join('')}</g>
       ${K.map((q, i) => { const y = 28 + h * (i + (7 - K.length) / 2) + h / 2, y0 = dy + N[q][1] * k; return `<path class="g" d="M${cx + N[q][2] * k} ${y0.toFixed(1)}L${tx - 8} ${y.toFixed(1)}"/><text class="pn1${fin ? ' f' : ''}" x="${tx}" y="${(y + 4.5).toFixed(1)}">${fin ? N[q][0].replace(' el ', ' ') : N[q][0]}</text><text class="pn2${fin ? ' f' : ''}" x="${W}" y="${(y + 5).toFixed(1)}" text-anchor="end">${V[q]}</text>`; }).join('')}</svg>`;
@@ -456,7 +483,7 @@
   };
   const pronto = (k) => { const m = arr(X.pl.mods).concat(arr(X.pl.tabs)).find((x) => x.k === k); return `${head(esc((m && m.n) || 'Muy pronto'))}<div class="c so">${ic((m && m.ic) || 'clock', 26)}<b>Muy pronto</b><span>Estamos preparando esta parte. Mientras tanto, revisa el documento que te envió tu coach.</span></div>`; };
 
-  function draw() { const y = $('#body') ? $('#body').scrollTop : 0, k = X.v + X.tab + X.d, same = draw.k === k; draw.k = k; R.innerHTML = (V[X.v] || V.carga)(); if (same && $('#body')) $('#body').scrollTop = y; estado(); }
+  function draw() { const y = $('#body') ? $('#body').scrollTop : 0, k = X.v + X.tab + X.d, same = draw.k === k; draw.k = k; R.innerHTML = (V[X.v] || V.carga)(); if (same && $('#body')) $('#body').scrollTop = y; estado(); aviNueva(); }
   // Llegaron datos: se redibuja, salvo que esté escribiendo (al salir del campo se pone al día).
   function soft() { const a = document.activeElement; if (a && a.dataset && a.dataset.r) { estado(); X.late = true; return; } draw(); }
   function estado() { const e = $('#sv'); if (e) { e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.st === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.st === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : Object.keys(reg(X.d)).length ? 'Guardado. Tu coach ya lo puede ver.' : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.st === 'mal' ? ' mal' : ''); } }
@@ -465,7 +492,7 @@
   async function run(f) { X.busy = true; X.err = ''; X.msg = ''; draw(); try { await f(); } catch (e) { console.warn(e.code || e); X.err = ERR(e); } X.busy = false; draw(); }
   const go = (k) => { X.tab = k; draw(); if ($('#body')) $('#body').scrollTop = 0; };
   const A = {
-    recargar: () => location.reload(), ir: (e) => { if (X.st !== 'mal') flush(); if (e.dataset.k === 'reg') X.d = today(); go(e.dataset.k); if (!X.vista) history.pushState({ t: e.dataset.k }, ''); }, hoy: () => { X.d = today(); go('reg'); if (!X.vista) history.pushState({ t: 'reg' }, ''); },
+    recargar: () => location.reload(), nueva: async (e) => { e.disabled = true; e.textContent = 'Actualizando…'; await flush(); await Promise.all([fetch('./', { cache: 'no-cache' }).catch(() => {}), db && Promise.race([fs.waitForPendingWrites(db).catch(() => {}), new Promise((r) => setTimeout(r, 1500))])]); location.reload(); }, ir: (e) => { if (X.st !== 'mal') flush(); if (e.dataset.k === 'reg') X.d = today(); go(e.dataset.k); if (!X.vista) history.pushState({ t: e.dataset.k }, ''); }, hoy: () => { X.d = today(); go('reg'); if (!X.vista) history.pushState({ t: 'reg' }, ''); },
     modo: (e) => { X.mode = e.dataset.k; X.err = X.msg = ''; draw(); },
     google: () => run(async () => { const p = new au.GoogleAuthProvider(), m = window.PC_FB_EMU; if (m && m.email) { await au.signInWithCredential(auth, au.GoogleAuthProvider.credential(JSON.stringify({ sub: 'u-' + m.email, email: m.email, email_verified: true }))); return; } p.setCustomParameters({ prompt: 'select_account' }); await au.signInWithPopup(auth, p); }),
     yaverifique: () => run(async () => { await X.user.reload(); if (!auth.currentUser.emailVerified) { X.err = 'Todavía no aparece confirmado. Abre el enlace del correo.'; return; } await auth.currentUser.getIdToken(true); X.user = auth.currentUser; X.v = 'carga'; ficha(); }),
@@ -521,7 +548,7 @@
   R.addEventListener('focusout', (ev) => { if (ev.target.dataset && ev.target.dataset.r) setTimeout(() => { if (X.late && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.r)) { X.late = false; draw(); } }, 200); });
   // Gráficos del progreso: al tocar o deslizar, el día más cercano. Se dibujan al ancho real: si cambia, de nuevo.
   R.addEventListener('pointermove', gToca); R.addEventListener('pointerdown', gToca); R.addEventListener('pointerleave', gSale);
-  let W0 = innerWidth; addEventListener('resize', () => { if (W0 !== innerWidth) { W0 = innerWidth; if (X.v === 'app' && X.tab === 'prog') draw(); } });
+  let W0 = innerWidth; addEventListener('resize', () => { ancho(); if (W0 !== innerWidth) { W0 = innerWidth; if (X.v === 'app' && X.tab === 'prog') draw(); } });
   addEventListener('popstate', (e) => { if (X.v === 'app') go((e.state && e.state.t) || 'inicio'); });
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); X.inst = e; if (X.tab === 'ajustes') draw(); });
   addEventListener('online', estado); addEventListener('offline', estado);
@@ -542,5 +569,6 @@
     });
     draw(); pide(); if (parent === window) setInterval(() => pide('pcc-sigo'), 3000); // la ventana aparte vuelve a encontrar a PrepCoach si se recargó
   }
-  if (location.hash === '#vista' && PC) vista(); else start();
+  if (location.hash === '#vista' && PC) vista();
+  else { start(); setTimeout(revisa, 4000); setInterval(revisa, 18e5); document.addEventListener('visibilitychange', revisa); addEventListener('online', revisa); }
 })();
