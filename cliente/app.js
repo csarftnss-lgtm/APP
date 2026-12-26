@@ -110,6 +110,43 @@
   }
   const dia = (d) => arr(X.pl.dts)[diaI(d)] || null;
   const RC = { por: '--c2', com: '--c2', agua: '--c4', sup: '--c3', pasos: '--c5' };
+  // ---- Reportes: los días que eligió el coach en cada etapa, «Terminar día» y su recordatorio ----
+  const REP = () => (X.pl && X.pl.rep) || {}, rEt = (d) => arr(REP().et).find((e) => d >= e.a && d <= e.b) || null, esRep = (d) => { const e = rEt(d); return !!e && e.d.includes(dow(d)); };
+  const proxRep = () => { for (let i = 0, d = today(); i < 130; i++, d = add(d, 1)) if (esRep(d) && !(i === 0 && val(d, 'fin'))) return d; return null; };
+  function falta(d) { // lo que le falta anotar ese día (los perímetros y la nota son opcionales)
+    const F = [], v = (k) => val(d, k), co = noR('ham') ? [] : arr((dia(d) || {}).co), h = co.filter((_, i) => !ham(d, i + 1)).length, e = noR('esc') ? [] : ESC.filter(([k]) => v(k) == null);
+    if (!noR('peso') && esRep(d) && v('peso') == null) F.push(['peso', 'Peso']); if (!noR('pasos') && v('pasos') == null) F.push(['pasos', 'Pasos']); if (!v('entreno')) F.push(['entreno', '¿Entrenaste?']);
+    if (e.length) F.push(['esc', e.length === 1 ? e[0][1] : `${e.length} escalas`]); if (h) F.push(['ham', `Hambre: ${plu(h, 'comida', 'comidas')}`]); return F;
+  }
+  const avisa = (d) => REP().wa && (REP().av === 'dia' || (REP().av === 'rep' && esRep(d)));
+  // El mensaje no lleva ningún dato de salud: solo que terminó y qué le faltó.
+  const waL = (d) => { const F = falta(d); return `https://wa.me/${REP().wa}?text=${encodeURIComponent(`Hola, soy ${X.pl.nombre}. Terminé mi registro del ${larga(d)}. ${F.length ? `Me faltó: ${F.map((x) => x[1].toLowerCase().replace(/[¿?]/g, '')).join(', ')}.` : 'Está completo.'}`)}`; };
+  function finC(d) {
+    if (!REP().fin || d > today()) return ''; const f = val(d, 'fin'), F = falta(d), wa = avisa(d);
+    if (f) return `<section class="c fin ok" id="fin"><span class="fi">${ic('check', 22)}</span><b>Terminaste tu día</b><p>${F.length ? `Te faltó: ${F.map((x) => x[1]).join(', ')}.` : 'Está completo.'} Tu coach ya lo puede ver.</p>${wa ? `<a class="bt l" target="_blank" rel="noopener" href="${esc(waL(d))}">Avisar otra vez por WhatsApp</a>` : ''}<button type="button" class="lk" data-a="reabrir">Seguir anotando</button></section>`;
+    const go = (t, c) => (wa ? `<a class="bt ${c}" data-a="fin" target="_blank" rel="noopener" href="${esc(waL(d))}">${t}</a>` : `<button type="button" class="bt ${c}" data-a="fin">${t}</button>`);
+    return `<section class="c fin" id="fin"><b>${F.length ? 'Te falta anotar' : 'Ya anotaste todo'}</b>${F.length ? `<div class="fc">${F.map(([k, n]) => `<button type="button" data-a="falta" data-k="${k}">${esc(n)} ${ic('chevR', 13)}</button>`).join('')}</div>` : ''}${go(F.length ? 'Terminar igual' : 'Terminar día', F.length ? 'l' : '')}${wa ? '<small>Se abrirá WhatsApp con el mensaje listo: solo toca Enviar.</small>' : ''}</section>`;
+  }
+  // Recordatorio: un solo evento que se repite los días de reporte hasta el fin de la etapa.
+  const BY = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'], horaR = () => { const m = /^(\d{1,2})[:.h]?(\d{2})?/.exec(REP().h || ''); return m && +m[1] < 24 ? pad(+m[1]) + pad(Math.min(59, +(m[2] || 0))) : '2100'; };
+  function evento() {
+    const e = rEt(today()) || arr(REP().et)[0]; if (!e) return null; let d = e.a > today() ? e.a : today(); while (d <= e.b && !e.d.includes(dow(d))) d = add(d, 1); if (d > e.b) return null;
+    const f = (x) => x.replace(/-/g, ''), h = horaR(), h2 = (() => { const t = +h.slice(0, 2) * 60 + +h.slice(2) + 15; return t < 1440 ? pad((t / 60) | 0) + pad(t % 60) : '2359'; })(), tz = Intl.DateTimeFormat().resolvedOptions().timeZone, u = location.origin + location.pathname, r = `FREQ=WEEKLY;BYDAY=${e.d.map((x) => BY[x]).join(',')};UNTIL=`, t = 'Enviar mi reporte', x = 'Anota tu día en la app y toca «Terminar día».';
+    return { e, d, g: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(t)}&dates=${f(d)}T${h}00/${f(d)}T${h2}00&ctz=${encodeURIComponent(tz)}&recur=${encodeURIComponent(`RRULE:${r}${f(add(e.b, 1))}T115959Z`)}&details=${encodeURIComponent(`${x}\n${u}`)}`,
+      ics: ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//PrepCoach//ES', 'BEGIN:VEVENT', `UID:pcc-${f(e.a)}-${X.id || 'v'}`, `DTSTAMP:${f(today())}T000000Z`, `DTSTART:${f(d)}T${h}00`, `DTEND:${f(d)}T${h2}00`, `RRULE:${r}${f(e.b)}T235959`, `SUMMARY:${t}`, `DESCRIPTION:${x}\\n${u}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${t}`, 'TRIGGER:PT0S', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n') };
+  }
+  const repTx = (L) => { const n = L.map((x) => DIAS[x].toLowerCase() + (x > 4 ? 's' : '')); return n.length > 1 ? `${n.slice(0, -1).join(', ')} y ${n[n.length - 1]}` : n[0]; };
+  function repS() {
+    const ev = evento(); if (!ev) return `${head('Mis reportes')}<div class="c so">${ic('cal', 26)}<b>Sin días de reporte</b><span>Tu coach aún no los elige.</span></div>`;
+    const m0 = X.rm || today().slice(0, 7), [y, m] = m0.split('-').map(Number), n = new Date(y, m, 0).getDate(), of = dow(`${m0}-01`), D = Array.from({ length: n }, (_, i) => `${m0}-${pad(i + 1)}`), w = proxRep(), hay = (x) => !!((X.pr && X.pr.d[x]) || (X.regs[x] && Object.keys(X.regs[x]).length)), ini = Object.keys(X.regs).concat(Object.keys((X.pr && X.pr.d) || {})).sort()[0] || '9', ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const bG = `<a class="bt ${ios || REP().gc ? 'l' : ''}" target="_blank" rel="noopener" href="${esc(ev.g)}">Agregar a Google Calendar</a>`, bA = `<button type="button" class="bt ${ios && !REP().gc ? '' : 'l'}" data-a="ics">${ios ? 'Agregar al calendario del iPhone' : 'Agregar a otro calendario'}</button>`;
+    return `${head('Mis reportes', `Te toca los ${repTx(ev.e.d)}, hasta el ${pd(ev.e.b).getDate()} de ${MES[pd(ev.e.b).getMonth()]}.`)}
+      ${w ? `<div class="c cita"><span class="day"><b>${pd(w).getDate()}</b>${MES[pd(w).getMonth()].slice(0, 3)}</span><span><small>Tu próximo reporte</small><b>${w === today() ? 'Hoy' : w === add(today(), 1) ? 'Mañana' : DIAS[dow(w)]}, ${horaR().replace(/(..)(..)/, '$1:$2')}</b><span>Anota tu día y toca «Terminar día»</span></span></div>` : ''}
+      <section class="c"><div class="cmh"><button type="button" data-a="rmes" data-k="-1" aria-label="Mes anterior">${ic('chevL')}</button><b>${MES[m - 1][0].toUpperCase() + MES[m - 1].slice(1)} ${y}</b><button type="button" data-a="rmes" data-k="1" aria-label="Mes siguiente">${ic('chevR')}</button></div>
+        <div class="cm" role="group" aria-label="Días de reporte">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((x) => `<small>${x}</small>`).join('')}${'<i></i>'.repeat(of)}${D.map((d) => { const r = esRep(d), f = !!val(d, 'fin') || (r && d < today() && hay(d)); return `<span class="${r ? (f ? 'k1' : d < today() ? (d > ini ? 'k3' : '') : 'k2') : ''}${d === today() ? ' hy' : ''}" aria-label="${larga(d)}${r ? (f ? ', anotado' : d < today() ? ', sin anotar' : ', te toca reporte') : ''}">${r && f ? ic('check', 15) : pd(d).getDate()}</span>`; }).join('')}</div>
+        <div class="ge cml"><span><i class="k1"></i>Anotado</span><span><i class="k2"></i>Te toca</span><span><i class="k3"></i>Sin anotar</span></div></section>
+      <section class="c"><div class="h"><b>Que tu calendario te avise</b></div>${REP().gc ? '<p class="av">Si ya tienes el calendario que te compartió tu coach, no hace falta: te llegaría repetido.</p>' : ''}<p class="at">Se agrega una sola vez y se repite cada día de reporte a las ${horaR().replace(/(..)(..)/, '$1:$2')}.</p>${ios ? bA + bG : bG + bA}</section>`;
+  }
   const noR = (k) => arr(X.nr).includes(k); // lo que el coach no usa con esta persona: no aparece en ninguna pantalla
   const anillos = (d) => { const t = dia(d); return arr(X.pl.rg).map((r) => { const g = Number(((t && t.g) || {})[r.k]) || 0; if (!(g > 0) || (r.k === 'pasos' && noR('pasos'))) return null; const v = r.k === 'pasos' ? Number(val(d, 'pasos')) || 0 : ani(d, r.k); return { ...r, g, v, pc: Math.min(100, (v / g) * 100) }; }).filter(Boolean); };
   const unid = (k, v) => (k === 'agua' ? fmt(v / 1000, v % 1000 ? (v % 100 ? 2 : 1) : 0) : fmt(v, v % 1 ? 1 : 0));
@@ -124,11 +161,11 @@
   async function flush() {
     clearTimeout(X.tm); if (!X.id) return; const W = X.wait; X.wait = {};
     for (const d of Object.keys(W)) {
-      // El hambre y los perímetros van en un envío aparte: si las reglas de la nube aún no los aceptan, lo demás se guarda igual.
+      // El hambre, los perímetros y «Terminar día» van en envíos aparte: si las reglas de la nube aún no los aceptan, lo demás se guarda igual.
       const E = Object.entries(W[d]), cur = X.regs[d] = { ...reg(d) }, limpia = (v) => (isO(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === null ? fs.deleteField() : x])) : v === null || v === '' ? fs.deleteField() : v);
       E.forEach(([k, v]) => { if (isO(v)) { cur[k] = { ...cur[k], ...v }; Object.keys(v).forEach((x) => { if (v[x] === null) delete cur[k][x]; }); } else if (v === null || v === '') delete cur[k]; else cur[k] = v; });
       if (X.vista) { cur.nuevo = 1; X.pru[d] = cur; X.st = 'ok'; estado(); continue; } // prueba: queda en la memoria de esta ventana
-      [E.filter(([k]) => k !== 'ham' && k !== 'per'), E.filter(([k]) => k === 'ham' || k === 'per')].forEach((L) => { if (L.length) fs.setDoc(ref('registro', d), { at: fs.serverTimestamp(), ...Object.fromEntries(L.map(([k, v]) => [k, limpia(v)])) }, { merge: true }).catch((e) => { console.warn(e.code || e); X.st = 'mal'; estado(); }); });
+      [E.filter(([k]) => !['ham', 'per', 'fin'].includes(k)), E.filter(([k]) => k === 'ham' || k === 'per'), E.filter(([k]) => k === 'fin')].forEach((L) => { if (L.length) fs.setDoc(ref('registro', d), { at: fs.serverTimestamp(), ...Object.fromEntries(L.map(([k, v]) => [k, limpia(v)])) }, { merge: true }).catch((e) => { console.warn(e.code || e); X.st = 'mal'; estado(); }); });
     }
   }
   const LIM = { peso: [20, 350], pasos: [0, 200000] };
@@ -296,6 +333,7 @@
   function prog() {
     const P = X.pr; if (!P) return `${head('Mi progreso')}<div class="c so">${ic('chart', 26)}<b>Tu progreso viene en camino</b><span>Aparecerá aquí en cuanto tu coach lo prepare.</span></div>`;
     const D = pDatos(), hoy = today(), Es = P.et, K = Es.filter((e) => e.a <= hoy), all = X.gv === 'all' && Es.length > 1 && K.length > 0, now = pAhora(Es), si = Es[X.gs] ? X.gs : now, E = all ? null : Es[si], O = E ? pEtapa(D, E) : null, T = [];
+    const RQ = E && X.pl.req && X.pl.req.e[E.a];
     const a0 = all ? K[0].a : E ? E.a : Object.keys(D).sort()[0] || hoy, b0 = all || !E ? hoy : O.fin;
     // Tramos para las barras: las semanas de la etapa o, en todo el proceso, cada etapa.
     const Z = all ? K.map((e) => ({ a: e.a, b: e.b < hoy ? e.b : hoy, c: `E${e.n}`, l: `Etapa ${e.n}`, u: e.b >= hoy })) : Array.from({ length: Math.max(1, Math.floor(dif(a0, b0) / 7) + 1) }, (_, i) => ({ a: add(a0, i * 7), b: add(a0, i * 7 + 6) < b0 ? add(a0, i * 7 + 6) : b0, c: String(i + 1), l: `Semana ${i + 1}` })).map((z, i, L) => ({ ...z, u: i === L.length - 1 }));
@@ -306,7 +344,7 @@
       const q = Math.max(0, dif(hoy, E.b)), qt = q >= 14 ? `quedan ${plu(Math.round(q / 7), 'semana', 'semanas')}` : q ? `${q === 1 ? 'queda' : 'quedan'} ${plu(q, 'día', 'días')}` : 'termina hoy';
       T.push(`<section class="c he"><small>Etapa ${E.n}${Es.length > 1 ? ` de ${Es.length}` : ''}${O.st === 'done' ? ' · terminada' : O.st === 'next' ? ' · próxima' : ''}</small><b class="ht">${esc(E.t)}</b>
         ${segs(O.n, O.j, O.st)}<div class="hs"><span>${O.st === 'now' ? `Semana ${O.j + 1} de ${O.n} · ${qt}` : O.st === 'next' ? `Empieza el ${cort(E.a)}` : dur(E)}</span><span>${cort(E.a)} – ${cort(E.b)}</span></div>
-        ${(E.m && !arr(P.no).includes('peso')) || E.o.length ? `<div class="hm">${E.m && !arr(P.no).includes('peso') ? `<span class="mt2">${ic('meta', 18)}<span><small>Tu meta</small><b>${esc(E.m)}</b></span></span>` : ''}${E.o.length ? `<ul class="ul">${E.o.map((x) => `<li>${ic('check', 15)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}</div>` : ''}</section>`);
+        ${(E.m && !arr(P.no).includes('peso')) || E.o.length ? `<div class="hm">${E.m && !arr(P.no).includes('peso') ? `<span class="mt2">${ic('meta', 18)}<span><small>Tu meta</small><b>${esc(E.m)}</b></span></span>` : ''}${E.o.length ? `<ul class="ul">${E.o.map((x) => `<li>${ic('check', 15)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}</div>` : ''}${RQ && O.st !== 'next' ? `<div class="mcx"><b>Tus requerimientos</b><table><thead><tr><th></th><th>kcal</th><th>P</th><th>${X.pl.req.pg ? 'L' : 'C'}</th><th>${X.pl.req.pg ? 'C' : 'G'}</th></tr></thead><tbody>${RQ.map((r) => `<tr><td>${r[1] ? `<i style="background:${esc(r[1])}"></i>` : ''}${esc(r[0])}</td>${r.slice(2).map((v, i) => `<td>${v == null ? '—' : fmt(v)}${v == null || !i ? '' : ' g'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}</section>`);
       if (O.now != null && O.ini != null) {
         const dn = E.k === 'loss' || (O.end && O.end[1] < O.ini), s = dn ? -1 : 1, x = s * (O.now - O.ini); let bar = '';
         if (O.end) { const lo = Math.min(...O.end.map((v) => s * (v - O.ini))), h = Math.max(...O.end.map((v) => s * (v - O.ini))), mn = Math.min(0, x), mx = Math.max(h, x) * 1.04, p = (v) => ((v - mn) / (mx - mn)) * 100;
@@ -373,6 +411,7 @@
       ${A.length ? `<button type="button" class="c hoy" data-a="hoy"><span class="h"><b>Hoy</b>${t && p.dts.length > 1 ? `<span class="dt"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</span>` : ''}<span class="go">Anotar ›</span></span>
         <span class="rg">${rings(A)}<span class="lg">${A.map((x) => `<span><i style="background:var(${RC[x.k] || '--c4'})"></i><span>${esc(x.n)}</span><b>${unid(x.k, x.v)}<small> / ${unid(x.k, x.g)}${x.k === 'agua' ? ' L' : ''}</small></b></span>`).join('')}</span></span>
         <span class="st">${p.racha && n ? `${ic('flame', 15)}<span><b>Llevas ${n === 1 ? '1 día' : `${n} días seguidos`}.</b> ${all ? 'Hoy ya cerraste tus anillos.' : 'Cierra tus anillos y sumas otro.'}</span>` : `<span>${all ? 'Cerraste tus anillos de hoy.' : `Cierra ${A.length === 1 ? 'tu anillo' : 'tus anillos'} antes de terminar el día.`}</span>`}</span></button>` : ''}
+      ${(() => { const w = proxRep(); return w ? `<button type="button" class="c rpb" data-a="ir" data-k="rep"><span class="ic" style="--m:var(--c3)">${ic('cal', 17)}</span><span><small>Tu próximo reporte</small><b>${w === today() ? 'Hoy' : w === add(today(), 1) ? 'Mañana' : larga(w)}</b></span><span class="cv">${ic('chevR', 16)}</span></button>` : ''; })()}
       <div class="gr">${arr(p.mods).map((m) => `<button type="button" class="c m" data-a="ir" data-k="${esc(m.k)}"><span class="ic" style="--m:var(${m.c})">${ic(m.ic, 17)}</span><b>${esc(m.n)}</b><span>${esc(m.k === 'reg' && noR('peso') ? 'Cómo estuvo tu día' : m.s)}</span></button>`).join('')}</div>
       <p class="ft"><button type="button" class="lk" data-a="ir" data-k="privacidad">Privacidad y condiciones</button></p>`;
     },
@@ -387,7 +426,7 @@
       ${noR('esc') ? '' : ESC.map(([k, l, s]) => `<div class="sc"><span><b>${l}</b><small>${s}</small></span><span class="sb" role="group" aria-label="${l}">${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" data-a="esc" data-k="${k}" data-d="${i}" aria-pressed="${v(k) === i}">${i}</button>`).join('')}</span></div>`).join('')}</div>
       ${co.length ? `<div class="c"><div class="h"><b>Hambre después de las comidas</b></div><p class="at">${t && p.dts.length > 1 ? `Comidas de tu día de ${esc(t.n)}. ` : ''}Toca una y elige cómo quedaste.</p>${co.map(([, n, h], q) => hamB(d, q + 1, n, h)).join('')}</div>` : ''}
       ${perC(d)}
-      <div class="c"><label class="nt"><b>Nota para tu coach</b><textarea data-r="nota" rows="3" maxlength="1000" placeholder="Digestión, ánimo, algo que quieras contar…">${esc(v('nota') || '')}</textarea></label></div><p class="sv" id="sv" role="status"></p>`;
+      <div class="c" id="nota"><label class="nt"><b>Nota para tu coach</b><textarea data-r="nota" rows="3" maxlength="1000" placeholder="Digestión, ánimo, algo que quieras contar…">${esc(v('nota') || '')}</textarea></label></div>${finC(d)}<p class="sv" id="sv" role="status"></p>`;
     },
     citas() {
       const L = arr(X.pl.citas).slice().sort((a, b) => (a.f + a.h < b.f + b.h ? -1 : 1)), N = L.filter((c) => c.f >= today()), O = L.filter((c) => c.f < today()).reverse();
@@ -399,6 +438,7 @@
       ${sa ? '' : `<div class="c"><b>Déjala como una app</b>${X.inst ? `<p class="wel">Tendrás su ícono en la pantalla de inicio.</p>${bt('instalar', 'Instalar')}` : ios ? '<ol class="ol"><li>Abre esta página en Safari.</li><li>Toca Compartir.</li><li>Elige «Agregar a inicio».</li></ol>' : '<ol class="ol"><li>Abre esta página en Chrome.</li><li>Toca el menú ⋮.</li><li>Elige «Instalar app» o «Agregar a la pantalla principal».</li></ol>'}</div>`}
       <div class="c"><b>Tu cuenta</b><p class="wel">${esc(mail())}</p>${bt('salir', 'Cerrar sesión', 'l')}</div><p class="ft"><button type="button" class="lk" data-a="ir" data-k="privacidad">Privacidad y condiciones</button></p>`;
     },
+    rep: repS,
     privacidad: () => `${head('Privacidad y condiciones')}<div class="pv">${PRIV}</div>`,
   };
   const pronto = (k) => { const m = arr(X.pl.mods).concat(arr(X.pl.tabs)).find((x) => x.k === k); return `${head(esc((m && m.n) || 'Muy pronto'))}<div class="c so">${ic((m && m.ic) || 'clock', 26)}<b>Muy pronto</b><span>Estamos preparando esta parte. Mientras tanto, revisa el documento que te envió tu coach.</span></div>`; };
@@ -430,6 +470,11 @@
     comi: (e) => { const d = X.pd || today(), k = e.dataset.k, M = X.pl.menu, c = M.dias[diaI(d)].c.find((x) => x.i === k), H = hechas(), on = !hecha(d, k), rk = M.pg ? 'por' : 'com', r = anillos(d).find((x) => x.k === rk), u = M.pg ? c.p || 0 : 1;
       const h = H[d] || (H[d] = {}); if (on) h[k] = 1; else delete h[k]; Object.keys(H).forEach((x) => { if (x < add(today(), -7)) delete H[x]; }); if (!X.vista) lsS('pcc-hecho', JSON.stringify(H));
       if (r && u) put(d, rk, Math.max(0, Math.min(on ? Math.max(r.g, r.v) : 99, Math.round((r.v + (on ? u : -u)) * 100) / 100)), true); X.pa = {}; draw(); if (on && hp(d, k) && !ham(d, hp(d, k))) hojaH(d, hp(d, k)); },
+    fin: () => { const n = new Date(); put(X.d, 'fin', `${pad(n.getHours())}:${pad(n.getMinutes())}`); flush(); setTimeout(() => { draw(); const f = $('#fin'); if (f) f.scrollIntoView({ block: 'center' }); }, 0); },
+    reabrir: () => { put(X.d, 'fin', null); draw(); },
+    falta: (e) => { const k = e.dataset.k, q = { peso: '[data-r=peso]', pasos: '[data-r=pasos]', entreno: '[data-a=entreno]', ham: '[data-a=ham]' }[k] || `[data-a=esc][data-k=${(ESC.find(([z]) => val(X.d, z) == null) || ['adh'])[0]}]`, n = R.querySelector(q); if (n) { n.scrollIntoView({ block: 'center' }); n.focus({ preventScroll: true }); } },
+    rmes: (e) => { const [y, m] = (X.rm || today().slice(0, 7)).split('-').map(Number), d = new Date(y, m - 1 + +e.dataset.k, 1); X.rm = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; draw(); foco(e); },
+    ics: () => { const ev = evento(); if (!ev) return; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([ev.ics], { type: 'text/calendar' })); a.download = 'mis-reportes.ics'; document.body.append(a); a.click(); a.remove(); },
     medir: () => { X.mo = X.d; draw(); const n = R.querySelector('[data-r="per"]'); if (n) n.focus({ preventScroll: true }); },
     ham: (e) => hojaH(e.dataset.d, +e.dataset.k),
     vaso: (e) => { const g = (anillos(today()).find((q) => q.k === 'agua') || {}).g || 0, x = ani(today(), 'agua'); put(today(), 'agua', x < g && x + 200 > g ? g : Math.min(15000, x + 200), true); draw(); foco(e); },
