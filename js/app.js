@@ -3067,7 +3067,7 @@
     { k: 'entr', n: 'Mi entrenamiento', s: 'Ejercicios y kilos', ic: 'dumbbell', col: 'var(--vz-1)', ath: 1, d: 'Su programa y dónde anota kilos y repeticiones.', st: (a) => { const M = ((a.entr || {}).mesos || []).filter((m) => (m.dias || []).some((x) => (x.items || []).length)); return M.length ? [1, M[M.length - 1].name || 'Programa listo'] : [0, 'Falta el programa', 'entr']; } },
     { k: 'prog', n: 'Mi progreso', s: 'Peso y racha', ic: 'chart', col: 'var(--vz-4)', d: 'Su peso en el tiempo, frente a la meta de la etapa.', st: (a) => { const w = lastWeight(a); return w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Aún no hay pesajes', 'seg']; } },
     { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La lista que se arma sola con su menú.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
-    { k: 'reg', n: 'Mis registros', s: 'Peso y sensaciones', ic: 'edit', col: 'var(--vz-3)', d: 'Donde anota peso, pasos, hambre, energía y sueño. Te llega al Seguimiento.', st: () => [1, 'Lo llena la persona'] },
+    { k: 'reg', n: 'Mis registros', s: 'Peso y sensaciones', ic: 'edit', col: 'var(--vz-3)', d: 'Donde anota peso, pasos, escalas, hambre después de las comidas y perímetros. Te llega al Seguimiento.', st: () => [1, 'Lo llena la persona'] },
     { k: 'inf', n: 'Mis informes', s: 'Descargar PDF', ic: 'clip', col: 'var(--vz-5)', d: 'Su planificación y su informe de progreso.', st: (a) => (caMenus(a).length ? [1, 'Planificación en PDF'] : [0, 'Falta el menú', 'plan/menu']) },
     { k: 'citas', n: 'Mis citas', s: 'Próximas y pasadas', ic: 'cal', col: 'var(--vz-4)', d: 'Todas sus citas contigo.', st: (a) => { const n = caCitas(a).filter((c) => c.fecha).length; return n ? [1, plu(n, 'cita', 'citas')] : [0, 'Sin citas', '#ca-citas']; } },
     { k: 'comp', n: 'Competencias', s: 'Pauta del día del evento', ic: 'trophy', col: 'var(--vz-2)', pg: 1, d: 'La línea de tiempo de cada evento.', st: (a) => { const n = cpList(a).filter((e) => isPlain(e) && e.lt).length; return n ? [1, plu(n, 'evento con pauta', 'eventos con pauta')] : [0, 'Sin eventos con pauta', 'comp']; } },
@@ -3175,11 +3175,11 @@
     const D = a.dayTypes || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
     const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k));
-    return { v: 1, marca: (S.app && S.app.marca) || 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
+    return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: (S.app && S.app.marca) || 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
       mods: on.map((m) => ({ k: m.k, n: m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
-      dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
+      dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
       ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
@@ -3213,8 +3213,11 @@
   // Lo que anota llega solo al Seguimiento. En cada día, cl = lo último que llegó de la persona: así un dato ya recibido no se
   // vuelve a aplicar, y lo que el coach corrige después se conserva. Dos equipos del coach llegan a lo mismo.
   const CARX = { subs: {}, busy: {} }, CA_NUM = { peso: [20, 350, 2], pasos: [0, 200000, 0], adh: [0, 5, 0], sueno: [0, 5, 0], estres: [0, 5, 0], saciedad: [0, 5, 0], energia: [0, 5, 0] };
+  const CA_HAM = Array.from({ length: 12 }, (_, i) => `h${i + 1}`), CA_PER = PERIMS.map(([k]) => k); // en su registro van en `ham` y `per`; aquí, en los campos de siempre del día
   function caClean(r) { // nada de lo que llega se guarda sin revisar
     const o = {}; Object.entries(CA_NUM).forEach(([k, [lo, hi, d]]) => { const v = r[k]; if (typeof v === 'number' && v >= lo && v <= hi) o[k] = d ? Math.round(v * 100) / 100 : Math.round(v); });
+    const sub = (m, ks, lo, hi, d) => { if (isPlain(m)) ks.forEach((k) => { const v = m[k]; if (typeof v === 'number' && v >= lo && v <= hi) o[k] = d ? Math.round(v * 10) / 10 : Math.round(v); }); };
+    sub(r.ham, CA_HAM, 1, 7, 0); sub(r.per, CA_PER, 10, 250, 1);
     if (r.entreno === 'si' || r.entreno === 'no') o.entreno = r.entreno;
     if (typeof r.nota === 'string' && r.nota.trim()) o.nota = r.nota.trim().slice(0, 1000);
     if (isPlain(r.anillos)) { const q = {}; CA_RG.forEach(({ k }) => { const v = r.anillos[k]; if (typeof v === 'number' && v > 0 && v < 1e6) q[k] = v; }); if (Object.keys(q).length) o.anillos = q; }
@@ -3223,7 +3226,7 @@
   function caApply(id, fecha, r) {
     const a = caFind(id); if (!a || !a.tracking || !/^\d{4}-\d\d-\d\d$/.test(fecha)) return false;
     const D = a.tracking.daily, y = isPlain(D[fecha]) ? D[fecha] : {}, was = isPlain(y.cl) ? y.cl : {}, now = caClean(r); if (stable(was) === stable(now)) return false;
-    Object.keys(CA_NUM).concat('entreno', 'nota').forEach((k) => {
+    Object.keys(CA_NUM).concat(CA_HAM, CA_PER, 'entreno', 'nota').forEach((k) => {
       if (was[k] === now[k]) return; const mine = y[k] != null && y[k] !== '' && y[k] !== was[k];
       if (now[k] === undefined) { if (!mine) delete y[k]; } // la persona lo borró
       else if (k === 'nota' && mine) y.nota = was.nota && String(y.nota).includes(was.nota) ? String(y.nota).replace(was.nota, now.nota) : `${y.nota} · ${now.nota}`; // la nota del coach se conserva
@@ -3304,7 +3307,8 @@
       <ul class="ac-list">${L.map(row).join('')}</ul></section>`;
   }
   // Las reglas de Firestore con el correo del coach (el de su sesión: no va en el repositorio).
-  const CA_RULES = 1;
+  // 1: la primera; 2: suma el hambre después de las comidas y los perímetros (hasta que el coach las pegue, su app no los pide).
+  const CA_RULES = 2, caReg = () => (S.app && num(S.app.reglas)) || 0;
   const caReglas = (m) => `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -3314,6 +3318,7 @@ service cloud.firestore {
     function suya(id) { return correo() != '' && ficha(id).activo == true && ficha(id).correo == correo(); }
     function acepto(id) { return exists(/databases/$(database)/documents/clientes/$(id)/acuerdo/v1); }
     function escala(d, k) { return !(k in d) || (d[k] is int && d[k] >= 0 && d[k] <= 5); }
+    function medida(m, k) { return m.get(k, 10) is number && m.get(k, 10) >= 10 && m.get(k, 10) <= 250; }
 
     // Todo: solo el coach
     match /{document=**} { allow read, write: if coach(); }
@@ -3334,14 +3339,17 @@ service cloud.firestore {
         function d() { return request.resource.data; }
         allow get, list: if suya(id);
         allow create, update: if suya(id) && acepto(id) && fecha.matches('^20[0-9]{2}-[0-1][0-9]-[0-3][0-9]$')
-          && d().keys().hasOnly(['peso', 'pasos', 'adh', 'sueno', 'estres', 'saciedad', 'energia', 'entreno', 'nota', 'anillos', 'at'])
+          && d().keys().hasOnly(['peso', 'pasos', 'adh', 'sueno', 'estres', 'saciedad', 'energia', 'entreno', 'nota', 'anillos', 'ham', 'per', 'at'])
           && d().at == request.time
           && (!('peso' in d()) || (d().peso is number && d().peso >= 20 && d().peso <= 350))
           && (!('pasos' in d()) || (d().pasos is int && d().pasos >= 0 && d().pasos <= 200000))
           && escala(d(), 'adh') && escala(d(), 'sueno') && escala(d(), 'estres') && escala(d(), 'saciedad') && escala(d(), 'energia')
           && (!('entreno' in d()) || d().entreno in ['si', 'no'])
           && (!('nota' in d()) || (d().nota is string && d().nota.size() <= 1000))
-          && (!('anillos' in d()) || (d().anillos is map && d().anillos.keys().hasOnly(['por', 'com', 'agua', 'sup'])));
+          && (!('anillos' in d()) || (d().anillos is map && d().anillos.keys().hasOnly(['por', 'com', 'agua', 'sup'])))
+          && (!('ham' in d()) || (d().ham is map && d().ham.keys().hasOnly(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'h7', 'h8', 'h9', 'h10', 'h11', 'h12']) && d().ham.values().hasOnly([1, 2, 3, 4, 5, 6, 7])))
+          && (!('per' in d()) || (d().per is map && d().per.keys().hasOnly(['pecho', 'brazo', 'sobre', 'ombligo', 'bajo', 'cadera', 'muslo'])
+            && medida(d().per, 'pecho') && medida(d().per, 'brazo') && medida(d().per, 'sobre') && medida(d().per, 'ombligo') && medida(d().per, 'bajo') && medida(d().per, 'cadera') && medida(d().per, 'muslo')));
       }
     }
   }
@@ -3349,8 +3357,13 @@ service cloud.firestore {
 `;
   const CA_CON = (p) => `https://console.firebase.google.com/project/${FB_CFG.projectId}/${p}`;
   function caSetup() { // una sola vez, para todas las personas
-    if (S.app && S.app.reglas === CA_RULES) return '';
+    if (caReg() >= CA_RULES) return '';
     const a = (p, t) => `<a href="${CA_CON(p)}" target="_blank" rel="noopener">${t}</a>`;
+    if (caReg()) return `<div class="ca-su"><b>Actualiza las reglas de Firebase <small>una sola vez, unos 2 minutos</small></b><p class="small muted">Hacen falta para que anoten el hambre después de las comidas y los perímetros. Mientras tanto, todo lo demás funciona igual.</p><ol>
+      <li>Toca <button type="button" class="btn sm" data-action="caRules" ${caCloud() === 'ok' ? '' : 'disabled'}>${ic('copy', 14)} Copiar las reglas</button></li>
+      <li>Abre ${a('firestore/rules', 'Firestore › Reglas')}, borra todo lo que hay, pega y toca «Publicar».<span>Tu acceso y tus datos siguen igual.</span></li>
+      <li>Vuelve aquí, toca «Ya lo hice» y después «Publicar cambios» en la app de cada persona.</li></ol>
+      <button type="button" class="btn sm primary" data-action="caSetupOk">Ya lo hice</button></div>`;
     return `<div class="ca-su"><b>Antes de la primera persona <small>una sola vez, unos 5 minutos</small></b><ol>
       <li>Toca <button type="button" class="btn sm" data-action="caRules" ${caCloud() === 'ok' ? '' : 'disabled'}>${ic('copy', 14)} Copiar las reglas</button><span>Son las que impiden que alguien vea o cambie algo que no es suyo.</span></li>
       <li>Abre ${a('firestore/rules', 'Firestore › Reglas')}, borra lo que hay, pega y toca «Publicar».<span>Tu acceso y tus datos siguen igual: las reglas nuevas también incluyen tu cuenta.</span></li>
@@ -3359,7 +3372,7 @@ service cloud.firestore {
   }
   function caLinkCard(a, nm) {
     const one = esc(nm.split(/\s+/)[0]), m = caMail(a), ml = caMailOk(m), p = caOf(a).pub, on = caPubOn(a), cl = caCloud(), [sc, st] = caState(a), fr = on && caFresh(a), v = (T.caVis || {})[a.id], dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
-    const dup = ml && caPeople().find((x) => x !== a && caPubOn(x) && x.app.pub.mail === m), last = caLast(a), ready = !!(S.app && S.app.reglas === CA_RULES);
+    const dup = ml && caPeople().find((x) => x !== a && caPubOn(x) && x.app.pub.mail === m), last = caLast(a), ready = caReg() > 0;
     if (on && cl === 'ok' && (!v || Date.now() - v.t > 60000)) setTimeout(() => caAcc(a.id), 0);
     const stp = (n, t, d, ok, x = '') => `<li class="${ok ? 'is-on' : ''}"><i>${ok ? ic('check', 13) : n}</i><div><b>${t}</b><span>${d}</span>${x}</div></li>`;
     const pt = (y, L) => `<ul class="ca-pt ${y ? 'y' : 'n'}">${L.map((x) => `<li>${ic(y ? 'check' : 'x', 14)}<span>${x}</span></li>`).join('')}</ul>`;
@@ -3373,9 +3386,9 @@ service cloud.firestore {
             ${stp(3, 'Envíale el enlace', 'Es el mismo enlace para todos. Cada persona ve lo suyo al entrar.', on && !!caOf(a).acc, `<div class="ca-bt">${on ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Hola, ${nm.split(/\s+/)[0]}. Aquí está tu plan: ${CA_LINK()}\nEntra con este correo: ${m}\nPuedes dejarla como app desde Ajustes.`)}">${ic('send', 14)} Enviar por WhatsApp</a>` : `<button type="button" class="btn sm" disabled>${ic('send', 14)} Enviar por WhatsApp</button>`}<button type="button" class="btn sm ghost" data-action="caCopy" ${on ? '' : 'disabled'}>${ic('copy', 14)} Copiar enlace</button></div>`)}
             ${stp(4, `${one} entra y acepta`, caOf(a).acc && on ? `Aceptó el ${dt(caOf(a).acc)}.${v && v.vis ? ` Última visita: ${dt(v.vis)}.` : ''}${last ? ` Último día anotado: ${fmtDate(last)}.` : ''}` : 'La primera vez acepta el uso de sus datos. Aquí verás la fecha y su última visita.', on && !!caOf(a).acc)}
           </ol>
-          <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', 'Anotar su peso, sus sensaciones y sus anillos'])}</div>
+          <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos'])}</div>
           <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos ni los datos de otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
-          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mis registros y Mis citas. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
+          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan, Mis registros y Mis citas. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
@@ -8563,8 +8576,9 @@ service cloud.firestore {
       <section class="card"><div class="card-head">${chIc('ruler')}<h3>Instrucciones de medición</h3></div>
         <div class="card-body prose">
           <p>Intenta medirte siempre a la misma hora. Lo mejor es medirse por la mañana en ayunas.</p>
-          <ul><li><b>Estómago:</b> apriétalo como si fueras a recibir un golpe.</li><li><b>Piernas:</b> de pie y apretadas. Mide el punto más grueso.</li>
+          <ul><li><b>Estómago:</b> apriétalo como si fueras a recibir un golpe.</li><li><b>Piernas:</b> de pie y apretadas. Mide el punto más grueso.</li><li><b>Cadera:</b> el punto más ancho, con los pies juntos.</li>
           <li><b>Brazos:</b> flexiona el bíceps y mide el punto más grueso.</li><li><b>Pecho / espalda:</b> toma aire, aprieta pecho y dorsales, y coloca la cinta sobre la línea de los pezones.</li></ul>
+          <p>En brazos y muslos, mide siempre el mismo lado.</p>
           <p>Practica cada medición hasta que puedas repetir el mismo número de forma fiable tres veces seguidas.</p>
         </div></section>
       <section class="card"><div class="card-head">${chIc('info')}<h3>Consideraciones</h3></div>
