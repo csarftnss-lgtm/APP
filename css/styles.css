@@ -3817,6 +3817,22 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .pr-t .ac .gap { display: inline-block; width: 30px; }
 .tw .num { white-space: nowrap; }
 .pr-f { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 20px 18px; border-top: 1px solid var(--border); }
+/* Cada grupo (repeticiones, RIR) en su recuadro, centrado bajo su título */
+.gp { display: inline-grid; grid-template-columns: repeat(var(--c, 2), auto); justify-content: center; gap: 6px; padding: 5px 7px 7px; border-radius: 10px; background: var(--surface-2); vertical-align: middle; }
+.gp label { display: grid; justify-items: center; gap: 3px; }
+.gp small { font-size: 12px; line-height: 1.2; color: var(--muted); }
+.pr-t .gp .cell { width: 56px; height: 34px; padding: 0 2px; background-color: var(--surface); font-variant-numeric: tabular-nums; }
+.pr-t .rr .gp .cell { width: 74px; padding: 0 0 0 6px; text-align: left; }
+.pr-t .s1 .cell { width: 60px; margin-top: 18px; }
+.pr-t .gp .odd { border-color: rgb(var(--warn-rgb)); }
+.vol-seg { flex: 1 1 100%; flex-wrap: nowrap; } .vol-seg button { flex: 1; justify-content: center; } .vol .card-head { flex-wrap: wrap; gap: 8px 10px; padding-right: 14px; } .vol .card-head h3 { white-space: nowrap; }
+.pr-t th { white-space: nowrap; }
+.vd { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.vd button { flex: 1 1 auto; height: 34px; padding: 0 10px; border: 1px solid var(--border); border-bottom: 3px solid var(--dc); border-radius: 8px; background: none; color: var(--text-2); font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.vd .on { color: var(--text); border-color: var(--dc); background: color-mix(in srgb, var(--dc) 16%, transparent); }
+.vd-n { margin: 0 0 8px; font-size: 13px; color: var(--muted); } .vd-n b { margin-right: 4px; font-weight: 600; color: var(--text); }
+.vd-off { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--muted); } .vd-off b { font-weight: 600; color: var(--text-2); }
+.bm-l .z { background: color-mix(in srgb, var(--muted) 35%, var(--surface-2)); }
 /* Series por músculo */
 .vol .card-body { padding-top: 6px; }
 .bm { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
@@ -3900,8 +3916,11 @@ td.pgf-med .qty-field { margin: 3px 6px; }
   .pr-t thead, .lg-t:not(.gr) thead { display: none; }
   .pr-t table, .pr-t tbody, .lg-t:not(.gr) table, .lg-t:not(.gr) tbody { display: block; }
   .pr-t tr { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px; border-top: 1px solid var(--border); } .pr-t td { display: block; padding: 0; border: 0; width: auto; }
-  .pr-t .n { display: none; } .pr-t .ex { flex: 1 1 100%; min-width: 0; } .pr-t .s1::after { content: " ×"; color: var(--muted); } .pr-t .ac { padding: 0; margin-left: auto; }
-  .pr-t .cell { width: 40px; } .pr-t select.cell { width: 60px; } .pr-t tr.ss, .pr-t tr.ss2 { box-shadow: inset 3px 0 0 var(--accent); }
+  .pr-t .n { display: none; } .pr-t .ex { flex: 1 1 100%; min-width: 0; }  .pr-t .ac { padding: 0; margin-left: auto; }
+  .pr-t .s1, .pr-t .rp, .pr-t .rr { display: grid; width: auto; justify-items: center; align-content: start; align-self: flex-start; gap: 4px; }
+  .pr-t .s1::before { content: "Series"; } .pr-t .rp::before { content: "Repeticiones de cada serie"; } .pr-t .rr::before { content: "RIR"; } .pr-t .s1::before, .pr-t .rp::before, .pr-t .rr::before { font-size: 12.5px; color: var(--muted); }
+  .pr-t .ex { width: 100%; } .pr-t .rp { flex: 1 1 200px; min-width: 0; } .pr-t .gp .cell { width: 54px; } .pr-t .rp .gp { grid-template-columns: repeat(var(--cm, 2), auto); } .pr-t .s1 .cell { margin-top: 23px; } .pr-t .rr .gp .cell { width: 73px; padding-left: 4px; } .pr-t .ac { width: auto; align-self: flex-end; } .pr-t .ac .btn.icon { width: 34px; padding: 0; }
+  .pr-t tr.ss, .pr-t tr.ss2 { box-shadow: inset 3px 0 0 var(--accent); }
   .lg-h { padding: 12px 14px; } .lg-w { width: 100%; justify-content: space-between; } .lg-w div { min-width: 0; }
   .lg-t:not(.gr) tr { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding: 16px 14px; border-top: 1px solid var(--border); } .lg-t:not(.gr) td { display: block; padding: 0 !important; border: 0; min-width: 0; white-space: normal; }
   .lg-t:not(.gr) td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); }
