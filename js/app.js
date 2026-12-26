@@ -2745,7 +2745,7 @@
   }
 
   // Ícono y color de cada apartado de la barra superior: los mismos de su tarjeta en el resumen.
-  const NAV_IC = { inicio: ['people', 'var(--text-2)'], atleta: ['home', 'var(--text-2)'], pg: ['home', 'var(--text-2)'], cuestionario: ['clip', 'var(--accent)'], plan: ['target', 'var(--c-c)'], comp: ['trophy', 'var(--vz-5)'], entr: ['dumbbell', 'var(--vz-1)'], seg: ['chart', 'var(--ok)'] };
+  const NAV_IC = { inicio: ['people', 'var(--text-2)'], atleta: ['home', 'var(--text-2)'], pg: ['home', 'var(--text-2)'], cuestionario: ['clip', 'var(--accent)'], plan: ['target', 'var(--c-c)'], comp: ['trophy', 'var(--vz-5)'], entr: ['dumbbell', 'var(--vz-1)'], seg: ['chart', 'var(--ok)'], app: ['phone', 'var(--vz-4)'] };
   function renderHeader() {
     const [r0] = route();
     if (!CLIENT && !AUTH) { $('#mainnav').innerHTML = ''; $('#topbar-right').innerHTML = themeBtn(); return; }
@@ -2762,11 +2762,11 @@
     // Dentro de un atleta se agregan su resumen y sus tres apartados (en Acceso del cliente, solo el resumen).
     // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
     const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
-    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan'], ['pg/comp', 'Competencias'], ['pg/seg', 'Seguimiento']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
-      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['entr', 'Entrenamiento'], ['seg', 'Seguimiento']]);
+    const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan'], ['pg/comp', 'Competencias'], ['pg/seg', 'Seguimiento'], ['pg/app', 'App']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
+      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['entr', 'Entrenamiento'], ['seg', 'Seguimiento'], ['app', 'App']]);
     const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
-    $('#mainnav').classList.toggle('n7', nav.length > 6); // el atleta tiene un apartado más: la barra se compacta antes
-    $('#mainnav').innerHTML = nav.map(([k, l]) => { const on = navOn(k), [n, c] = NAV_IC[k.replace('pg/', '')]; return `<a href="#/${k}" class="${on ? 'active' : ''}"${on ? ' aria-current="page"' : ''} style="--nc:${c}">${ic(n, 17)}<span>${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</span></a>`; }).join('');
+    $('#mainnav').classList.toggle('n7', nav.length > 6); // con el atleta o el usuario abierto hay siete u ocho apartados: la barra se compacta antes
+    $('#mainnav').innerHTML = nav.map(([k, l]) => { const on = navOn(k), [n, c] = NAV_IC[k.replace('pg/', '')]; return `<a href="#/${k}" class="${on ? 'active' : ''}"${on ? ' aria-current="page"' : ''} style="--nc:${c}"${l === 'App' ? ' title="App del cliente" aria-label="App del cliente"' : ''}>${ic(n, 17)}<span>${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</span></a>`; }).join('');
     // Si el menú se desplaza (celular), el apartado abierto queda a la vista.
     const mn = $('#mainnav'), on = mn.querySelector('a.active');
     if (on && mn.scrollWidth > mn.clientWidth) { const m = mn.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < m.left || o.right > m.right) mn.scrollLeft += o.left - m.left - (m.width - o.width) / 2; }
@@ -2781,7 +2781,7 @@
       ${inPg ? `<select class="select" id="pg-select" title="Usuario activo de Población general">
         ${S.pg.clients.map((c) => `<option value="${c.id}" ${c.id === S.pg.activeId ? 'selected' : ''}>${esc(pgName(c))}</option>`).join('')}
       </select>
-      <button class="btn sm primary" data-action="newPGClient">${ic('plus', 14)} Usuario</button>` : ''}
+      <button class="btn sm primary" data-action="newPGClient" title="Nuevo usuario">${ic('plus', 14)}<span class="na-t"> Usuario</span></button>` : ''}
       <button class="btn sm icon ghost" data-action="exportJSON" title="Exportar respaldo (JSON)">${ic('down', 15)}</button>
       <button class="btn sm icon ghost" data-action="importJSON" title="Importar respaldo (JSON)">${ic('up', 15)}</button>
       ${themeBtn()}
@@ -3518,6 +3518,7 @@ service cloud.firestore {
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll().map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
         ${caLinkCard(a, nm)}
+        ${gcCard(a)}
       </div>
       <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
         ${caPhone()}
@@ -5043,7 +5044,7 @@ service cloud.firestore {
           <div class="seg"><button type="button" class="${yv ? '' : 'active'}" data-action="trView" data-v="m">Mes</button><button type="button" class="${yv ? 'active' : ''}" data-action="trView" data-v="y">Año</button></div></div>
         ${yv ? year() : month}${lg.html}
         ${yv ? '' : '<p class="hint">Toca un día para marcarlo. Los de borde punteado vienen de la etapa o del Menú diario.</p>'}</section>
-        ${yv ? '' : trPanel(a)}</div></div>${gcCard(a)}`;
+        ${yv ? '' : trPanel(a)}</div></div>`;
   }
   // ---- Google Calendar (pedido del usuario; aprobado tras una simulación) ----
   // Un calendario aparte por atleta, en la cuenta de Google del coach. Solo va de la app a Google. Cada día lleva: el menú (la opción 1 de cada
@@ -5135,7 +5136,7 @@ service cloud.firestore {
   }
   // Datos del atleta siempre desde S: mientras se envía, la nube pudo reemplazar el objeto o el coach pudo pasar a otro atleta.
   const gcPut = (id, f) => { const a = S.athletes.find((x) => x.id === id); if (!a) return; if (!isPlain(a.gcal)) a.gcal = {}; f(a.gcal); save(); };
-  const gcSee = (id) => { if (route()[0] === 'entr' && S.activeId === id && !$('#modal-root .modal')) render(); };
+  const gcSee = (id) => { if (route()[0] === 'app' && S.activeId === id && !$('#modal-root .modal')) render(); };
   function gcStep(n, tot) { if (GCX.busy) Object.assign(GCX.busy, { n, tot }); const el = $('#gc-prog'); if (el) { el.querySelector('i').style.width = `${tot ? Math.round((n / tot) * 100) : 0}%`; el.querySelector('span').textContent = tot ? `${n} de ${tot}` : 'Conectando…'; } }
   async function gcRun(a, f, sh) {
     if (GCX.busy) return false; const id = a.id; GCX.busy = { id, n: 0, tot: 0 }; GCX.err = null; gcSee(id);
@@ -5170,7 +5171,7 @@ service cloud.firestore {
     return `<div class="callout warn gc-er"><b>${M[0]}</b> ${M[1]} ${e.k === 'gone' ? '<button type="button" class="btn xs" data-action="gcNew">Crear de nuevo</button>' : `<button type="button" class="btn xs" data-action="${e.sh ? 'gcShare' : 'gcSend'}">Reintentar</button>`}<small class="gc-dt">Intento de las ${e.at}${e.det ? ` · respuesta de Google: ${esc(e.det)}` : ''}</small></div>`;
   }
   function gcCard(a) {
-    if (isClientView() || PGX()) return ''; const g = gcOf(a), busy = GCX.busy && GCX.busy.id === a.id ? GCX.busy : null, H = (t, p, b) => `<section class="card gc"><div class="gc-h">${chIc('cal')}<div class="gc-t"><h3>Google Calendar ${t}</h3><p>${p}</p></div>${b}</div>`;
+    if (isClientView() || PGX()) return ''; const g = gcOf(a), busy = GCX.busy && GCX.busy.id === a.id ? GCX.busy : null, H = (t, p, b) => `<section class="card gc" id="ca-gc"><div class="gc-h">${chIc('cal')}<div class="gc-t"><h3>Google Calendar ${t}</h3><p>${p}</p></div>${b}</div>`;
     const pr = busy ? `<div class="gc-pr" id="gc-prog" role="status"><div><i style="width:${busy.tot ? Math.round((busy.n / busy.tot) * 100) : 0}%"></i></div><span>${busy.tot ? `${busy.n} de ${busy.tot}` : 'Conectando…'}</span></div>` : gcErrHtml(a);
     if (!g.id) return `${H('', 'Crea un calendario aparte para este atleta, con su menú, su entrenamiento y los días de reporte. Después se lo compartes y lo ve en su celular.', `<button type="button" class="btn primary" data-action="gcOpen" ${busy ? 'disabled' : ''}>Conectar</button>`)}${pr}</section>`;
     setTimeout(() => gcLoad().catch(() => {}), 0); // la ventana de Google debe abrirse apenas se toca el botón
@@ -5202,7 +5203,7 @@ service cloud.firestore {
     const a = A(), g = gcOf(a), xs = Array.isArray(g.shared) ? g.shared : [];
     openModal(`<div class="modal-head"><h3>Compartir «${esc(g.nm || gcName(a))}»</h3></div><div class="modal-body gc-m">
       ${xs.length ? `<div><h4>Lo pueden ver</h4>${xs.map((m) => `<div class="gc-s"><span>${esc(m)}</span><button type="button" class="btn xs ghost danger" data-action="gcUnshare" data-m="${esc(m)}">Quitar</button></div>`).join('')}</div><div><h4>Mensaje para el atleta</h4><p class="gc-msg">${esc(gcMsg(a))}</p><button type="button" class="btn sm" data-action="gcCopy">${ic('copy', 14)} Copiar mensaje</button></div>` : ''}
-      <div>${F(xs.length ? 'Agregar otro correo' : 'Correo de Google del atleta', '<input class="input" id="gc-mail" type="email" autocomplete="off" maxlength="120" placeholder="nombre@gmail.com">')}<p class="hint">Google le envía un correo con el enlace. Solo puede mirar: no puede cambiar nada.</p></div>
+      <div>${F(xs.length ? 'Agregar otro correo' : 'Correo de Google del atleta', `<input class="input" id="gc-mail" type="email" autocomplete="off" maxlength="120" placeholder="nombre@gmail.com" value="${esc(caMailOk(caMail(a)) && !xs.includes(caMail(a)) ? caMail(a) : '')}">`)}<p class="hint">Google le envía un correo con el enlace. Solo puede mirar: no puede cambiar nada.</p></div>
       <label class="gc-ck"><input type="checkbox" id="gc-ok"><span><b>El atleta está de acuerdo</b><small>Su menú y su entrenamiento quedan en Google Calendar; quien mire su celular podría verlos.</small></span></label><p class="gc-bad" id="gc-bad" role="alert"></p></div>
       <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Cerrar</button><button class="btn primary" data-action="gcShareOk">Compartir</button></div>`);
   }
@@ -11702,7 +11703,7 @@ service cloud.firestore {
     gcShare() { GCX.err = null; gcLoad().catch(() => {}); gcShareDlg(); },
     async gcShareOk() {
       const a = A(), m = $('#gc-mail').value.trim().toLowerCase(), bad = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) ? 'Escribe un correo válido.' : (gcOf(a).shared || []).includes(m) ? 'Ese correo ya lo puede ver.' : !$('#gc-ok').checked ? 'Marca que el atleta está de acuerdo.' : ''; if (bad) { $('#gc-bad').textContent = bad; return; }
-      closeModal(); if (await gcRun(a, async (id) => { await gcToken(a, true); await gcApi('POST', `/calendars/${encodeURIComponent(gcOf(a).id)}/acl`, { role: 'reader', scope: { type: 'user', value: m } }).catch((e) => { throw e.status === 404 ? gcErr('gone') : e; }); gcPut(id, (q) => { q.shared = [...new Set([...(q.shared || []), m])]; }); toast('Calendario compartido.'); }, true) && S.activeId === a.id && route()[0] === 'entr') gcShareDlg();
+      closeModal(); if (await gcRun(a, async (id) => { await gcToken(a, true); await gcApi('POST', `/calendars/${encodeURIComponent(gcOf(a).id)}/acl`, { role: 'reader', scope: { type: 'user', value: m } }).catch((e) => { throw e.status === 404 ? gcErr('gone') : e; }); gcPut(id, (q) => { q.shared = [...new Set([...(q.shared || []), m])]; }); toast('Calendario compartido.'); }, true) && S.activeId === a.id && route()[0] === 'app') gcShareDlg();
     },
     async gcUnshare(el) { const a = A(), m = el.dataset.m; closeModal(); await gcRun(a, async (id) => { await gcToken(a, true); await gcApi('DELETE', `/calendars/${encodeURIComponent(gcOf(a).id)}/acl/${encodeURIComponent(`user:${m}`)}`).catch((e) => { if (e.status !== 404) throw e; }); gcPut(id, (q) => { q.shared = (q.shared || []).filter((x) => x !== m); }); toast('Ya no lo puede ver.'); }, true); },
     gcCopy() { const v = gcMsg(A()), no = () => toast('No se pudo copiar: selecciona el texto y cópialo.'); try { navigator.clipboard.writeText(v).then(() => toast('Mensaje copiado.'), no); } catch { no(); } },
