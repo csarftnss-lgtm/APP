@@ -6973,7 +6973,7 @@
     const id = `cx${++cxN}`; let nPat = 0, defs = '';
     const hatch = (color, op) => { const pid = `${id}-h${nPat++}`; defs += `<pattern id="${pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="${color}" fill-opacity=".05"/><line x1="0" y1="0" x2="0" y2="6" stroke="${color}" stroke-opacity="${op}" stroke-width="1.6"/></pattern>`; return `url(#${pid})`; };
     const pill = (cx, y, txt, bg, ink, anchor = 'middle', size = fs) => { const w = txt.length * size * 0.6 + 16, h = size + 9, x = anchor === 'start' ? cx : cx - w / 2;
-      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="${h / 2}" fill="${bg}"/><text x="${(x + w / 2).toFixed(1)}" y="${(y + size + 2.5).toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${ink}">${esc(txt)}</text>`; };
+      return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" fill="${bg}"/><text x="${(x + w / 2).toFixed(1)}" y="${(y + size + 2.5).toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="600" fill="${ink}">${esc(txt)}</text>`; };
     let g = '';
     for (let i = 0; i <= 4; i++) { const y = y0 + ((y1 - y0) * i) / 4; g += `<line x1="${L}" x2="${W - R}" y1="${sy(y)}" y2="${sy(y)}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L - 10}" y="${sy(y) + 4}" text-anchor="end" font-size="${fs}" fill="var(--chart-label)">${fmtY(y)}</text>`; }
     const ticks = prn ? 7 : clamp(Math.round((W - L - R) / 120), 4, 10); // una fecha cada ~120 px
