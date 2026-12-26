@@ -1006,7 +1006,7 @@
     const el = $('#gd-state');
     if (el && fbOn()) { el.className = `btn sm ghost gd-state gd-${FB_CLS[s] || s}`; const t = el.querySelector('.gd-t'); if (t) t.textContent = FB_TXT[s] || ''; el.title = fbTitle(); }
     const banner = (x) => x === 'auth' || x === 'conflict' || x === 'denied';
-    if (AUTH && ready && (banner(prev) !== banner(s) || (FB.caWas !== caCloud() && $('#ca-con')))) render(); // «Cómo se conecta» depende de la nube
+    if (AUTH && ready && (banner(prev) !== banner(s) || (FB.caWas !== caCloud() && $('#ca-con, #ca-acs')))) render(); // «Cómo se conecta» depende de la nube
     FB.caWas = caCloud();
   }
   function fbTitle() {
@@ -2896,7 +2896,7 @@
           empty: 'Aún no hay atletas. Crea el primero para empezar.', newAction: 'newAthlete', newLabel: 'Nuevo atleta' })}
         ${card({ key: 'us-pg', icon: 'people', color: 'var(--c-g)', title: 'Población general', desc: 'Apartado independiente de los atletas', count: count(pgc.length, 'usuario', 'usuarios'),
           rows: pgRows, empty: 'Aún no hay usuarios de población general.', newAction: 'newPGClient', newLabel: 'Nuevo usuario' })}
-      </div>`;
+      </div>${caAccess()}`;
   }
 
   // ---- Resumen del atleta elegido: sus tres apartados ----
@@ -3207,6 +3207,16 @@
       if (!caOf(caFind(id)).acc) CARX.subs[id + '~'] = F.onSnapshot(F.doc(FB.db, 'clientes', id, 'acuerdo', 'v1'), (s) => { if (s.exists()) caAcc(id); }, () => {}); // hasta que acepte
     });
   }
+  const caAny = (id) => S.athletes.concat((S.pg && S.pg.clients) || []).find((x) => x.id === id) || null;
+  async function caSetOn(id, v) { // quitar o devolver el acceso: primero la nube, que es la que decide
+    if (caCloud() !== 'ok') { toast('Conecta la nube para cambiar el acceso.'); return; }
+    try {
+      await FB.fs.updateDoc(FB.fs.doc(FB.db, 'clientes', id), { activo: v }); const x = caAny(id), D = (T.caAcs || {}).D;
+      if (x && isPlain(caOf(x).pub)) { if (v) delete x.app.pub.off; else { x.app.pub.off = new Date().toISOString(); delete x.app.acc; } if (S.athletes.includes(x)) { fbState().touch['a_' + id] = Date.now(); fbPersist(); } }
+      if (D && D[id]) D[id].on = v; toast(v ? 'Acceso activado.' : 'Acceso quitado: el enlace ya no le sirve.'); save(); caListen(); if (v) caAcc(id);
+    } catch (e) { console.warn(e); toast('No se pudo cambiar. Revisa tu internet e inténtalo de nuevo.'); }
+    render();
+  }
   function caUnlisten() { Object.values(CARX.subs).forEach((f) => f()); CARX.subs = {}; }
   // Cuándo aceptó y cuándo entró por última vez.
   async function caAcc(id) {
@@ -3216,6 +3226,42 @@
   }
   const caLast = (a) => Object.keys((a.tracking && a.tracking.daily) || {}).filter((d) => isPlain(a.tracking.daily[d]) && isPlain(a.tracking.daily[d].cl)).sort().pop() || ''; // el último día que anotó desde su app
   const caState = (a) => { const p = caOf(a).pub; return !isPlain(p) ? ['', 'Aún no conectada'] : p.off ? ['', 'Sin acceso'] : caOf(a).acc ? ['ok', 'Conectada'] : ['warn', 'Falta que entre']; };
+  // ---- Quién puede entrar: todas las personas con app, juntas (página de selección de usuarios) ----
+  // Manda la nube (es lo que decide quién entra); sin conexión se muestra lo último que sabe este equipo.
+  async function caAcsLoad() {
+    if (CARX.acs || caCloud() !== 'ok') return; CARX.acs = 1; const F = FB.fs;
+    try {
+      const r = await F.getDocs(F.collection(FB.db, 'clientes')), D = {};
+      await Promise.all(r.docs.map(async (d) => { const v = d.data(), s = v.activo === true ? await F.getDoc(F.doc(FB.db, 'clientes', d.id, 'visto', 'v1')).catch(() => null) : null; D[d.id] = { on: v.activo === true, correo: String(v.correo || ''), nombre: String(v.nombre || ''), vis: s && s.exists() && s.data().at ? s.data().at.toDate().toISOString() : '' }; }));
+      T.caAcs = { t: Date.now(), D };
+    } catch (e) { console.warn(e.code || e); T.caAcs = { t: Date.now(), D: (T.caAcs || {}).D || null, err: 1 }; }
+    CARX.acs = 0; scheduleRender();
+  }
+  function caAcsRows() {
+    const D = (T.caAcs || {}).D, pgs = (S.pg && S.pg.clients) || [], L = S.athletes.concat(pgs).filter((a) => isPlain(caOf(a).pub) || (D && D[a.id])).map((a) => { const pg = pgs.includes(a), p = isPlain(caOf(a).pub) ? caOf(a).pub : {}, c = D && D[a.id];
+      return { id: a.id, pg, name: (pg ? pgName(a) : a.q.nombre) || 'Sin nombre', mail: (c && c.correo) || p.mail || '', on: D ? !!(c && c.on) : !p.off, gone: !!D && !c, acc: !!caOf(a).acc, vis: (c && c.vis) || '', last: caLast(a), off: typeof p.off === 'string' ? p.off : '' }; });
+    // Una app abierta de alguien que ya no está en PrepCoach (se eliminó sin conexión, por ejemplo). Solo con la nube al día.
+    if (D && FB.status === 'ok') { const all = new Set(S.athletes.concat(pgs).map((x) => x.id)); Object.entries(D).forEach(([id, c]) => { if (!all.has(id)) L.push({ id, name: c.nombre || 'Sin nombre', mail: c.correo, on: c.on, lost: true, vis: c.vis, last: '', off: '' }); }); }
+    return L.sort((x, y) => y.on - x.on || x.name.localeCompare(y.name, 'es'));
+  }
+  // cur = la persona que se está revisando (en su App del cliente): va marcada, y también si aún no tiene acceso.
+  function caAccess(cur) {
+    const L = caAcsRows(); if (!L.length) return ''; if (cur && !L.some((x) => x.id === cur.id)) L.push({ id: cur.id, pg: PGX(), name: (PGX() ? pgName(cur) : cur.q.nombre) || 'Sin nombre', mail: caMail(cur) || 'Aún sin correo', on: false, none: true, vis: '', last: '', off: '' }); const cl = caCloud(), A0 = T.caAcs, on = L.filter((x) => x.on).length;
+    // Se vuelve a leer cada minuto, o antes si este equipo sabe algo distinto (otro equipo quitó o dio un acceso).
+    const dif = A0 && A0.D && caPeople().some((a) => isPlain(caOf(a).pub) && !!(A0.D[a.id] || {}).on !== !caOf(a).pub.off);
+    if (cl === 'ok' && (!A0 || Date.now() - A0.t > (dif ? 3000 : 60000))) setTimeout(caAcsLoad, 0);
+    const dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), dis = cl === 'ok' ? '' : 'disabled';
+    const row = (x) => { const [sc, st] = x.on ? (x.lost ? ['bad', 'Con acceso'] : x.acc || x.vis ? ['ok', 'Con acceso'] : ['warn', 'Falta que entre']) : ['', x.none ? 'Aún no publicada' : 'Sin acceso'], me = !!cur && x.id === cur.id;
+      return `<li class="ac-row${x.on ? '' : ' is-off'}${me ? ' is-cur' : ''}"${me ? ' aria-current="true"' : ''}><span class="avatar sm">${esc(initialsOf(x.name))}</span>
+        <span class="ac-who">${x.lost ? `<b>${esc(x.name)}</b>` : `<button type="button" class="ac-n" data-action="caAcsGo" data-id="${x.id}" title="Abrir su App del cliente">${esc(x.name)}</button>`}${me ? '<em class="ac-me">Revisando ahora</em>' : ''}<span>${esc(x.mail)}</span></span>
+        <span class="ac-g">${x.lost ? 'Ya no está en PrepCoach' : x.pg ? 'Población general' : 'Atleta'}</span>
+        <span class="ac-s"><span class="pill ${sc}">${st}</span>${!x.on && x.off ? `<small>desde el ${fmtDate(isoLocal(new Date(x.off)), true)}</small>` : ''}</span>
+        <span class="ac-v"><small>Última visita</small>${x.vis ? dt(x.vis) : '—'}</span><span class="ac-v"><small>Último día anotado</small>${x.last ? new Date(x.last + 'T12:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'short' }) : '—'}</span>
+        <span class="ac-b">${x.lost ? `<button type="button" class="btn sm danger" data-action="caAcsWipe" data-id="${x.id}" data-n="${esc(x.name)}" ${dis}>Borrar su app</button>` : x.on ? `<button type="button" class="btn sm danger" data-action="caOff" data-id="${x.id}" ${dis}>Quitar acceso</button>` : x.gone || x.none ? '' : `<button type="button" class="btn sm" data-action="caBack" data-id="${x.id}" ${dis}>Volver a dar acceso</button>`}</span></li>`; };
+    return `<section class="card ac-card" id="ca-acs" aria-labelledby="ac-t"><div class="us-head" style="--lc:var(--vz-4)"><span class="lc-ic">${ic('phone', 22)}</span><div class="us-title"><h2 id="ac-t">Quién puede entrar a su app</h2><p class="small muted">El enlace es el mismo para todos: lo que abre la app es el correo. Si le quitas el acceso a una persona, el enlace ya no le sirve.</p></div><span class="pill ${on ? 'ok' : ''}">${on} con acceso</span></div>
+      ${cl === 'ok' ? (A0 && A0.err ? '<div class="callout warn small">No se pudo leer la nube. Esto es lo último que sabe este equipo.</div>' : '') : `<div class="callout warn small">${cl === 'off' ? 'Activa la nube en este equipo' : 'Entra a la nube con tu cuenta'} para cambiar los accesos. Esto es lo último que sabe este equipo.</div>`}
+      <ul class="ac-list">${L.map(row).join('')}</ul></section>`;
+  }
   // Las reglas de Firestore con el correo del coach (el de su sesión: no va en el repositorio).
   const CA_RULES = 1;
   const caReglas = (m) => `rules_version = '2';
@@ -3307,7 +3353,7 @@ service cloud.firestore {
     const hid = CA_TOP.concat(L).filter((m) => caOn(a, m.k) && !m.st(a)[0]).map((m) => m.n);
     const cit = C.map((c) => ({ c, i: ap.citas.indexOf(c) })).sort((x, y) => ((x.c.fecha || '9') + (x.c.hora || '') < (y.c.fecha || '9') + (y.c.hora || '') ? -1 : 1));
     return `<div class="page-head"><div><div class="eyebrow">${pg ? 'Población general' : 'Atleta activo'} · ${esc(nm)}</div><h1 class="page-title">App del cliente</h1><div class="page-sub">Qué llevará la app de esta persona y cómo se conectará contigo.</div></div>
-        <a class="btn sm" href="#/${pg ? 'pg' : 'atleta'}">${ic('chevL', 14)} Volver al resumen</a></div>
+        <div class="ca-bt">${caPeople().some((x) => isPlain(caOf(x).pub)) ? `<button type="button" class="btn sm" data-action="caJump" data-k="ca-acs">${ic('people', 14)} Quién puede entrar</button>` : ''}<a class="btn sm" href="#/${pg ? 'pg' : 'atleta'}">${ic('chevL', 14)} Volver al resumen</a></div></div>
       <div class="ca-q"><div class="ca-g"><div class="ca-main">
         <section class="card"><div class="card-head">${chIc('list')}<h3>Qué lleva</h3></div><div class="card-body">
           <div class="ca-lb">Arriba, en el inicio</div>${CA_TOP.map((m) => caRow(a, m)).join('')}
@@ -3332,7 +3378,7 @@ service cloud.firestore {
       <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
         <div class="seg ca-scr">${CA_SCR.map(([k, l]) => `<button type="button" class="${(T.caScr || 'ini') === k ? 'active' : ''}" data-action="caScr" data-v="${k}">${l}</button>`).join('')}</div>
         ${caPhone(a)}<p class="small muted ca-nt">Las metas y las citas son las reales de ${esc(nm.split(/\s+/)[0])}; el avance de los anillos y la racha son de muestra. Cada persona elige tema claro u oscuro en sus Ajustes.</p></aside>
-      </div></div>`;
+      </div></div>${caAccess(a)}`;
   }
   // Tarjeta del resumen (atleta o Población general)
   function appCard(a, n) {
@@ -11446,7 +11492,10 @@ service cloud.firestore {
     caSetupOk() { S.app = isPlain(S.app) ? S.app : {}; S.app.reglas = CA_RULES; commit(); },
     caCopy() { const v = CA_LINK(), no = () => toast(v); try { navigator.clipboard.writeText(v).then(() => toast('Enlace copiado.'), no); } catch { no(); } },
     async caPub() { const a = A(); if (T.caBusy) return; T.caBusy = true; render(); try { await caPublish(a); toast('Publicado: ya lo puede ver en su app.'); save(); caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo publicar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
-    caOff() { const a = A(); confirmModal('Quitar el acceso', 'Su app dejará de abrir en cuanto tenga internet. Lo que ya anotó sigue en tu Seguimiento, y puedes volver a darle acceso cuando quieras.', async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para quitar el acceso.'); return; } try { await FB.fs.updateDoc(FB.fs.doc(FB.db, 'clientes', a.id), { activo: false }); const x = caFind(a.id); x.app.pub.off = true; delete x.app.acc; toast('Acceso quitado.'); save(); caListen(); } catch (e) { console.warn(e); toast('No se pudo quitar. Revisa tu internet e inténtalo de nuevo.'); } render(); }, 'Quitar acceso'); },
+    caOff(el) { const id = (el && el.dataset.id) || A().id, a = caAny(id); if (!a) return; const n = esc(((S.athletes.includes(a) ? a.q.nombre : pgName(a)) || 'esta persona').split(/\s+/)[0]); confirmModal(`Quitar el acceso a ${n}`, 'Su app dejará de abrir en cuanto su teléfono tenga internet, y el enlace ya no le servirá. Lo que anotó sigue en tu Seguimiento, y puedes volver a darle acceso cuando quieras.', () => { closeModal(); caSetOn(id, false); }, 'Quitar acceso'); },
+    caBack(el) { const id = el.dataset.id, a = caAny(id); if (!a) return; const p = caOf(a).pub || {}, x = ((T.caAcs || {}).D || {})[id]; confirmModal('Volver a dar acceso', `Podrá entrar otra vez con <b>${esc((x && x.correo) || p.mail || '')}</b> y verá lo último que publicaste${p.at ? `, del ${fmtDate(isoLocal(new Date(p.at)), true)}` : ''}. Si su plan cambió, publícalo de nuevo en su App del cliente.`, () => { closeModal(); caSetOn(id, true); }, 'Dar acceso'); },
+    caAcsGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; save(); go(at ? 'app' : 'pg/app'); },
+    caAcsWipe(el) { const id = el.dataset.id; confirmModal('Borrar su app', `<b>${esc(el.dataset.n)}</b> ya no está en PrepCoach, pero su app sigue en la nube. Se borran la copia de su plan y lo que anotó ahí.`, async () => { closeModal(); try { await caWipe(id); toast('Su app se borró de la nube.'); } catch (e) { console.warn(e); toast('No se pudo borrar. Revisa tu internet e inténtalo de nuevo.'); } T.caAcs = null; render(); }, 'Borrar'); },
     caErase() { const a = A(); confirmModal('Borrar sus datos de la nube', 'Se borran la copia de su plan, su aceptación y lo que anotó desde su app. Lo que ya llegó a tu Seguimiento se conserva.', async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para borrar.'); return; } try { await caWipe(a.id); const x = caFind(a.id); delete x.app.pub; delete x.app.acc; toast('Datos borrados de la nube.'); save(); } catch (e) { console.warn(e); toast('No se pudo borrar. Revisa tu internet e inténtalo de nuevo.'); } render(); }); },
     caJump(el) { document.getElementById(el.dataset.k)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
     caCita() { const p = caSet(A()); if (!Array.isArray(p.citas)) p.citas = []; p.citas.push({ id: uid(), fecha: '', hora: '', min: '', tipo: '' }); commit(); },
