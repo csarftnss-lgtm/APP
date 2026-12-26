@@ -3988,3 +3988,30 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 @media (max-width: 760px) { .ch-c + .ch-c::before { left: 24px; top: -8px; } .sw { min-width: 0 !important; width: 100%; } }
 .rd .st-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; background: #c8c8d0; box-shadow: 0 0 0 4px rgb(255 255 255 / .14); } .rd .st-dot.ok { background: #6fe0a5; } .rd .st-dot.warn { background: #ffc38a; } .rd .st-dot.bad { background: #ff8fb3; } .rd .st-dot.slow { background: #a9cbff; }
 .rd .rd-f { font-size: 13.5px; opacity: .85; }
+/* Entrenamiento › Calendario: Google Calendar */
+.gc { margin-top: 16px; padding: 18px 20px; }
+.gc-h { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.gc-t { flex: 1 1 260px; min-width: 0; }
+.gc-t h3 { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0; font-size: 16px; }
+.gc-t p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--text-2); max-width: 74ch; overflow-wrap: anywhere; }
+.gc-b { display: flex; gap: 8px; flex-wrap: wrap; }
+.gc-er { margin-top: 14px; } .gc-er .btn { margin-left: 6px; }
+.gc a { color: var(--accent-text); text-decoration: underline; } .gc-m a { color: var(--accent-text); text-decoration: underline; }
+.gc-pr { margin-top: 14px; display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--text-2); }
+.gc-pr div { flex: 1; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; } .gc-pr i { display: block; height: 100%; background: var(--accent); transition: width .2s linear; }
+.gc-d { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 6px; font-size: 13.5px; }
+.gc-d h4, .gc-m h4 { margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+.gc-d > div { display: flex; gap: 12px; } .gc-d b { flex: 0 0 82px; font-weight: 600; } .gc-d span { color: var(--text-2); min-width: 0; overflow-wrap: anywhere; } .gc-d s { color: var(--muted); }
+.gc-m { font-size: 14px; } .gc-m .callout { font-size: 13.5px; }
+.gc-ck { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; cursor: pointer; } .gc-ck input { margin-top: 3px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
+.gc-ck b { display: block; font-size: 14px; font-weight: 500; } .gc-ck small { display: block; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.gc-w { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 2px 0 8px 26px; font-size: 13px; color: var(--text-2); } .gc-w label { display: flex; align-items: center; gap: 8px; } .gc-w .input { width: 78px; text-align: center; }
+.gc-p { display: grid; gap: 6px; } .gc-p > div { display: flex; gap: 12px; align-items: baseline; font-size: 13.5px; } .gc-p b { flex: 0 0 76px; font-weight: 500; color: var(--text-2); } .gc-p span { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.gc-p i { font-style: normal; font-size: 13px; padding: 3px 9px; border-radius: var(--r-tag); color: var(--text); background: color-mix(in srgb, var(--c) 28%, var(--surface)); overflow-wrap: anywhere; }
+.gc-n { display: flex; gap: 9px; margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-2); } .gc-n svg { flex: none; margin-top: 2px; } .gc-n b { color: var(--text); }
+.gc-m .seg { width: fit-content; max-width: 100%; flex-wrap: wrap; } .gc-m .hint { margin: 6px 0 0; }
+.gc-s { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; font-size: 14px; } .gc-s span { min-width: 0; overflow-wrap: anywhere; }
+.gc-msg { margin: 0 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--bg-2); font-size: 13.5px; line-height: 1.55; color: var(--text-2); white-space: pre-line; }
+.gc-bad { margin: 0; font-size: 13.5px; color: var(--bad); } .gc-bad:empty { display: none; }
+@media (max-width: 520px) { .gc-w { padding-left: 0; } .gc-w .dow-pick { gap: 4px; } }
+@media print { .gc { display: none; } }
