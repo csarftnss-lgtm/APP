@@ -115,6 +115,7 @@
     ruler: '<path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>',
     scale: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8.2 10a5 5 0 0 1 7.6 0L13 12.4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     drop: '<path d="M12 3c3.500 4.200 6 7.300 6 10.700a6 6 0 0 1-12 0C6 10.300 8.500 7.200 12 3Z"/>',
     leaf: '<path d="M6 18C4 10 9 4 20 4c0 11-6 16-14 14Z"/><path d="M4 20c3-5 7-9 12-12"/>',
@@ -2538,10 +2539,10 @@
   const saveCollapsed = () => lsSet('prepcoach-collapsed', JSON.stringify([...collapsed]));
   const route = () => curRoute.split('/');
   // Apartados del atleta elegido ('inicio' es la selección de usuarios; 'pg', Población general).
-  const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'comp', 'entr', 'seg', 'acceso'];
+  const ATH_ROUTES = ['atleta', 'cuestionario', 'plan', 'comp', 'entr', 'seg', 'app', 'acceso'];
   // Dentro de Población general, los enlaces del Plan («#/plan/menu»…), del cuestionario, de Competencias y del Seguimiento
   // van a los suyos (pg/plan/menu…, pg/comp, pg/seg).
-  const PG_SUB = /^(plan|cuestionario|comp|seg)(\/|$)/;
+  const PG_SUB = /^(plan|cuestionario|comp|seg|app)(\/|$)/;
   // Apartado del Plan de la ruta actual (['dist'], ['menu']…) o null, en un atleta o en Población general.
   const planRoute = () => { const r = route(); return r[0] === 'plan' ? r.slice(1) : r[0] === 'pg' && r[1] === 'plan' ? r.slice(2) : null; };
   function go(r) {
@@ -2641,7 +2642,7 @@
     // Lo mismo en Población general sin un usuario elegido (por ejemplo, si se eliminó).
     if (AUTH && ready && !isClientView() && route()[0] === 'pg' && !pgActive()) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
     // Un usuario de Población general que existía antes del Plan recibe el suyo al abrir el Plan o el Seguimiento.
-    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg') && pgPlan(pgActive())) save();
+    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg' || route()[1] === 'app') && pgPlan(pgActive())) save();
     // Lo copiado en los atletas no se pega en Población general ni al revés: sus bases de alimentos son distintas.
     if (clip && !!clip.pg !== PGX() && route()[0] !== 'inicio') clip = null;
     renderHeader();
@@ -2659,12 +2660,13 @@
     if (!ready) html = viewLoading();
     else if (isClientView()) html = viewClient();
     else if (r0 === 'inicio') html = viewSelect();
-    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : r1v === 'plan' ? viewPlan(route()[2] || 'req') : r1v === 'comp' ? viewComp() : r1v === 'seg' ? viewSegSection() : viewPG();
+    else if (r0 === 'pg') html = r1v === 'cuestionario' ? viewQ() : r1v === 'plan' ? viewPlan(route()[2] || 'req') : r1v === 'comp' ? viewComp() : r1v === 'seg' ? viewSegSection() : r1v === 'app' ? viewApp() : viewPG();
     else if (r0 === 'cuestionario') html = viewQ();
     else if (r0 === 'plan') html = viewPlan(r1v || 'req');
     else if (r0 === 'comp') html = viewComp();
     else if (r0 === 'entr') html = viewTrain();
     else if (r0 === 'seg') html = viewSegSection();
+    else if (r0 === 'app') html = viewApp();
     else if (r0 === 'acceso') html = viewAccess();
     else html = viewHome();
     if (loadNote) html = `<div class="callout info" style="margin-bottom:16px">${esc(loadNote)}</div>` + html;
@@ -2915,7 +2917,6 @@
         <div class="ab-actions">
           <a class="btn sm" href="#/inicio">${ic('user', 14)} Cambiar de usuario</a>
           <button class="btn sm primary" data-action="newAthlete">${ic('plus', 14)} Nuevo atleta</button>
-          <a class="btn sm ab-access" href="#/acceso" title="Acceso del cliente · ${acc[1]}" aria-label="Acceso del cliente (${acc[1]})">${ic('link', 14)} Acceso del cliente <span class="ab-dot ${acc[0]}" aria-hidden="true"></span></a>
         </div>
       </div>` : ''}
     </div>`;
@@ -2974,14 +2975,15 @@
     if (a) {
       ({ qStatus, qChips } = qProgress(a.q, 'cuestionario'));
       ({ pStatus, pChips } = planProgress(a, 'plan'));
-      ({ sStatus, sChips } = segProgress(a, true));
+      ({ sStatus, sChips } = segProgress(a, false));
     }
-    return `<div class="launch-grid lg-5">
+    return `<div class="launch-grid lg-6">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario', disabled: dis })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos.', status: pStatus, chips: pChips, cta: 'Abrir planificación', disabled: dis })}
       ${compCard('#/comp', dis)}
       ${launchCard({ n: '04', icon: 'dumbbell', color: 'var(--vz-1)', title: 'Entrenamiento', href: '#/entr', desc: 'Calendario, programa por mesociclos, registro de pesos y cómo va la fuerza en cada etapa.', status: a ? trHome(a) : '', cta: 'Abrir entrenamiento', disabled: dis })}
       ${launchCard({ n: '05', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento', disabled: dis })}
+      ${appCard(a, '06')}
     </div>`;
   }
 
@@ -3008,11 +3010,12 @@
         </div>
       </div>
     </div>
-    <div class="launch-grid">
+    <div class="launch-grid lg-5">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/pg/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario' })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/pg/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos de Población general.', status: pStatus, chips: pChips, cta: 'Abrir planificación' })}
       ${compCard('#/pg/comp', false, c)}
       ${launchCard({ n: '04', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/pg/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento' })}
+      ${appCard(c, '05')}
     </div>`;
   }
 
@@ -3042,6 +3045,156 @@
       t && t.ok ? `P ${fmt(t.p)} g · C ${fmt(t.c)} g · G ${fmt(t.g)} g.` : td ? 'Faltan los requerimientos de la etapa.' : 'Sin tipo de día: márcalo en el calendario del Menú diario o define los días de entrenamiento de la etapa.'));
     return `<section class="card kpi-strip home-kpis" aria-label="Cómo va hoy">${cells.join('')}</section>`;
   }
+  // ---- App del cliente (rutas app y pg/app): qué lleva y cómo se conectará la app de la persona ----
+  // Datos: a.app = { off: { módulo: 1 }, ord: [módulos], hi, rings: [anillos], racha: false, tabs: [pestañas],
+  // citas: [{ id, fecha, hora, min, tipo, nota }], mail } y S.app = { marca } (todas las personas). Campos opcionales, sin migración.
+  const caOf = (a) => (isPlain(a.app) ? a.app : {}), caSet = (a) => (isPlain(a.app) ? a.app : (a.app = {}));
+  const CA_HI = 'Aquí puedes ver tu plan, registrar tu peso y revisar tu progreso.', CA_CITA = 'Control nutricional';
+  const caP = () => (PGX() ? 'pg/' : '');
+  const caCitas = (a) => (Array.isArray(caOf(a).citas) ? caOf(a).citas.filter(isPlain) : []);
+  const caNext = (a) => caCitas(a).filter((c) => c.fecha && c.fecha >= todayISO()).sort((x, y) => (x.fecha + (x.hora || '') < y.fecha + (y.hora || '') ? -1 : 1))[0] || null;
+  const caMenus = (a) => (a.dayTypes || []).filter((dt) => minutaMeals(dt).length);
+  const caDay = (a) => { const x = dayTypeFor(a, todayISO()); return (x && x.dt) || (a.dayTypes || [])[0] || null; };
+  const plu = (n, one, many) => `${fmt(n)} ${n === 1 ? one : many}`;
+  // Cada parte de la app: k, nombre, bajada, ícono, color y de dónde sale (st → [¿hay datos?, texto, enlace]).
+  const CA_TOP = [
+    { k: 'cita', n: 'Próxima cita', ic: 'cal', col: 'var(--vz-4)', d: 'Fecha, hora y motivo de la cita que viene.', st: (a) => { const c = caNext(a); return c ? [1, `${fmtDate(c.fecha)}${c.hora ? ` · ${c.hora}` : ''}`] : [0, 'Sin citas por venir', '#ca-citas']; } },
+    { k: 'hoy', n: 'Anillos de hoy', ic: 'target', col: 'var(--vz-2)', d: 'Lo que lleva cumplido en el día.', st: (a) => { const r = caRings(a); return r.length ? [1, r.map((x) => x.n).join(' · ')] : [0, 'Ningún anillo tiene meta', '#ca-rings']; } },
+  ];
+  const CA_MODS = [
+    { k: 'plan', n: 'Mi plan', s: 'Alimentación diaria', ic: 'utensils', col: 'var(--vz-3)', d: 'El Menú diario de cada tipo de día.', st: (a) => { const n = caMenus(a).length; return n ? [1, plu(n, 'tipo de día con menú', 'tipos de día con menú')] : [0, 'Falta el menú', 'plan/menu']; } },
+    { k: 'entr', n: 'Mi entrenamiento', s: 'Ejercicios y kilos', ic: 'dumbbell', col: 'var(--vz-1)', ath: 1, d: 'Su programa y dónde anota kilos y repeticiones.', st: (a) => { const M = ((a.entr || {}).mesos || []).filter((m) => (m.dias || []).some((x) => (x.items || []).length)); return M.length ? [1, M[M.length - 1].name || 'Programa listo'] : [0, 'Falta el programa', 'entr']; } },
+    { k: 'prog', n: 'Mi progreso', s: 'Peso y racha', ic: 'chart', col: 'var(--vz-4)', d: 'Su peso en el tiempo, frente a la meta de la etapa.', st: (a) => { const w = lastWeight(a); return w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Aún no hay pesajes', 'seg']; } },
+    { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La lista que se arma sola con su menú.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
+    { k: 'reg', n: 'Mis registros', s: 'Peso y sensaciones', ic: 'edit', col: 'var(--vz-3)', d: 'Donde anota peso, pasos, hambre, energía y sueño. Te llega al Seguimiento.', st: () => [1, 'Lo llena la persona'] },
+    { k: 'inf', n: 'Mis informes', s: 'Descargar PDF', ic: 'clip', col: 'var(--vz-5)', d: 'Su planificación y su informe de progreso.', st: (a) => (caMenus(a).length ? [1, 'Planificación en PDF'] : [0, 'Falta el menú', 'plan/menu']) },
+    { k: 'citas', n: 'Mis citas', s: 'Próximas y pasadas', ic: 'cal', col: 'var(--vz-4)', d: 'Todas sus citas contigo.', st: (a) => { const n = caCitas(a).filter((c) => c.fecha).length; return n ? [1, plu(n, 'cita', 'citas')] : [0, 'Sin citas', '#ca-citas']; } },
+    { k: 'comp', n: 'Competencias', s: 'Pauta del día del evento', ic: 'trophy', col: 'var(--vz-2)', pg: 1, d: 'La línea de tiempo de cada evento.', st: (a) => { const n = cpList(a).filter((e) => isPlain(e) && e.lt).length; return n ? [1, plu(n, 'evento con pauta', 'eventos con pauta')] : [0, 'Sin eventos con pauta', 'comp']; } },
+    { k: 'rec', n: 'Recetas', s: 'Ideas para tus comidas', ic: 'book', col: 'var(--vz-5)', d: 'Las recetas de tu recetario.', st: () => { const n = recipesOf().length; return n ? [1, plu(n, 'receta', 'recetas')] : [0, 'El recetario está vacío', 'plan/menu']; } },
+  ];
+  const caMods = (a) => { const L = CA_MODS.filter((m) => (PGX() ? !m.ath : !m.pg)), o = caOf(a).ord || [], at = (m) => { const i = o.indexOf(m.k); return i < 0 ? 99 + L.indexOf(m) : i; }; return L.slice().sort((x, y) => at(x) - at(y)); };
+  const caOn = (a, k) => !(caOf(a).off || {})[k];
+  const caShow = (a, m) => caOn(a, m.k) && !!m.st(a)[0]; // lo que aún no tiene datos no se ve en la app
+  // Anillos: su meta sale del plan de hoy.
+  const CA_RG = [
+    { k: 'por', n: 'Porciones', pg: 1, col: 'var(--vz-2)', d: 'Las del Plan de alimentación', go: 'plan/menu', g: (a, dt) => dt.meals.reduce((t, m) => t + Object.values(isPlain(m.por) ? m.por : {}).reduce((q, v) => q + (num(v) || 0), 0), 0), f: (v) => fmt(v, v % 1 ? 1 : 0) },
+    { k: 'com', n: 'Comidas', col: 'var(--vz-2)', d: 'Las del menú de ese día', go: 'plan/menu', g: (a, dt) => minutaMeals(dt).length, f: (v) => fmt(v) },
+    { k: 'agua', n: 'Hidratación', col: 'var(--vz-4)', d: 'La meta de agua del tipo de día', go: 'plan/menu', g: (a, dt) => { const d = aguaDia(dt); return (d.meta || d.ml) / 1000; }, f: (v) => fmt(v, v % 1 ? 1 : 0), u: ' L' },
+    { k: 'sup', n: 'Suplementos', col: 'var(--vz-3)', d: 'Los activos en Suplementación', go: 'plan/menu', g: (a) => supList(a).filter((x) => !x.off).length, f: (v) => fmt(v) },
+    { k: 'pasos', n: 'Pasos', col: 'var(--vz-5)', d: 'La meta de pasos de la etapa', go: 'plan/planif', g: (a) => { const x = currentStage(a); return num(x && x.s.pasos) || 0; }, f: (v) => fmt(v) },
+  ];
+  const caRgAll = () => CA_RG.filter((r) => (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a) => { const L = caRgAll(), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
+  const CA_MU = { por: 0.64, com: 0.6, agua: 0.6, sup: 0.5, pasos: 0.7 }; // avance de muestra
+  const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).map((r) => { const g = r.g(a, dt); if (!(g > 0)) return null; const st = r.k === 'agua' ? 0.1 : 1, v = Math.max(st, Math.round((g * CA_MU[r.k]) / st) * st); return { ...r, goal: g, v, pc: Math.round((v / g) * 100) }; }).filter(Boolean) : []; };
+  // Barra de abajo: Inicio y hasta 5 más.
+  const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart']];
+  const caTabAll = () => CA_TB.filter(([k]) => !(PGX() && k === 'entr')), caTabDef = () => (PGX() ? ['plan', 'rec', 'prog', 'reg', 'citas'] : ['plan', 'entr', 'prog', 'reg', 'citas']);
+  const caTabs = (a) => { const s = Array.isArray(caOf(a).tabs) ? caOf(a).tabs : caTabDef(); return caTabAll().filter(([k]) => s.includes(k)); };
+
+  // El teléfono: la pantalla de inicio tal como la verá la persona.
+  function caRingSvg(R) {
+    const n = R.length, w = n > 2 ? 11 : 13, gap = 4, r0 = 58;
+    return `<svg class="ph-rings" viewBox="0 0 128 128" role="img" aria-label="${esc(R.map((x) => `${x.n}: ${x.pc} %`).join(', '))}">${R.map((x, i) => { const r = r0 - i * (w + gap), c = 2 * Math.PI * r; return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${x.col}" stroke-opacity=".2" stroke-width="${w}"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="${x.col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c * Math.min(1, x.pc / 100)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>`; }).join('')}</svg>`;
+  }
+  function caPhone(a) {
+    const nm = (PGX() ? pgName(a) : a.q.nombre || 'Sin nombre').split(/\s+/)[0], c = caNext(a), dt = caDay(a), R = caRings(a), lt = T.caLight, ap = caOf(a), d = c && parseISO(c.fecha);
+    const mods = caMods(a).filter((m) => caShow(a, m)), tabs = caTabs(a).filter(([k]) => { const m = CA_MODS.find((x) => x.k === k); return caShow(a, m); }), many = R.length;
+    if (T.caScr && T.caScr !== 'ini') return caEntry(a, nm, lt);
+    return `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in">
+      <div class="ph-top"><b class="ph-br">${esc((S.app && S.app.marca) || 'PrepCoach')}</b><span class="ph-aj">Ajustes</span></div>
+      <div class="ph-body" tabindex="0">
+        <div class="ph-hi">Hola, ${esc(nm)}</div><p class="ph-wel">${esc(String(ap.hi || '').trim() || CA_HI)}</p>
+        ${caOn(a, 'cita') && c ? `<div class="ph-c ph-cita"><span class="ph-day"><b>${d.getDate()}</b>${MES_L[d.getMonth()].slice(0, 3)}</span><span><small>Próxima cita</small><b>${WEEK[dow(c.fecha)]}${c.hora ? `, ${esc(c.hora)}` : ''}</b><span>${[num(c.min) ? `${fmt(num(c.min))} min` : '', esc(c.tipo || CA_CITA)].filter(Boolean).join(' · ')}</span></span></div>` : ''}
+        ${caOn(a, 'hoy') && many ? `<div class="ph-c"><div class="ph-h"><b>Hoy</b>${dt && a.dayTypes.length > 1 ? `<span class="ph-dt"><i style="background:${dcol(dt.color)}"></i>${esc(dt.name)}</span>` : ''}${caOn(a, 'prog') ? '<span class="ph-go">Mi progreso ›</span>' : ''}</div>
+          <div class="ph-rg">${caRingSvg(R)}<div class="ph-lg">${R.map((x) => `<div><i style="background:${x.col}"></i><span>${x.n}</span><b>${x.f(x.v)}<small> / ${x.f(x.goal)}${x.u || ''}</small></b></div>`).join('')}</div></div>
+          <div class="ph-st">${ap.racha === false ? `Cierra ${many === 1 ? 'tu anillo' : `tus ${many === 2 ? 'dos' : 'tres'} anillos`} antes de terminar el día.` : `${ic('flame', 15)}<span><b>4 días seguidos.</b> Cierra ${many === 1 ? 'tu anillo' : 'tus anillos'} y sumas otro.</span>`}</div></div>` : ''}
+        <div class="ph-gr">${mods.map((m) => `<div class="ph-c ph-m"><span class="ph-ic" style="--m:${m.col}">${ic(m.ic, 17)}</span><b>${m.n}</b><span>${m.s}</span></div>`).join('')}</div>
+        <div class="ph-ft"><span>Términos</span> · <span>Privacidad</span></div>
+      </div>
+      <div class="ph-nav">${[['inicio', 'Inicio', 'home']].concat(tabs).map(([k, l, i]) => `<span class="${k === 'inicio' ? 'on' : ''}">${k === 'inicio' ? CA_HOME : ic(i, 18)}<small>${l}</small></span>`).join('')}</div>
+    </div></div>`;
+  }
+  const CA_HOME = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.500 12 4l9 7.500"/><path d="M5.500 9.800V20h13V9.800M10 20v-5.500h4V20"/></svg>';
+
+  // Cómo entra la persona: iniciar sesión, aceptar el uso de sus datos y dejar la app en su pantalla de inicio.
+  const CA_SCR = [['ini', 'Inicio'], ['ent', 'Entrar'], ['ace', 'Aceptar'], ['ins', 'Instalar']];
+  function caEntry(a, nm, lt) {
+    const br = esc((S.app && S.app.marca) || 'PrepCoach'), k = T.caScr, li = (x) => `<li>${ic('check', 15)}<span>${x}</span></li>`;
+    const body = { ent: `<div class="ph-mk">${ic('phone', 26)}</div><div class="ph-hi">Tu plan, en tu teléfono</div><p class="ph-wel">Entra con el correo que le diste a tu coach. La primera vez se crea tu cuenta.</p>
+        <span class="ph-bt is-l"><b class="ph-g">G</b> Continuar con Google</span><div class="ph-or">o</div><span class="ph-in2">Tu correo</span><span class="ph-in2">Tu clave</span><span class="ph-bt">Entrar</span><p class="ph-sm">Si no tienes clave, te enviamos un correo para crearla.</p>`,
+      ace: `<div class="ph-hi">Antes de empezar, ${esc(nm)}</div><p class="ph-wel">Vas a anotar datos de salud. Esto es lo que haremos con ellos:</p>
+        <ul class="ph-ul">${li('Tu coach verá tu peso y lo demás que anotes.')}${li('Se usan solo para llevar tu plan.')}${li('Ninguna otra persona de la app los ve.')}${li('Puedes pedir una copia o que se borren cuando quieras.')}</ul>
+        <span class="ph-ck"><i>${ic('check', 12)}</i>Leí y acepto el uso de mis datos</span><span class="ph-bt">Aceptar y continuar</span><p class="ph-sm"><u>Leer la política de privacidad</u></p>`,
+      ins: `<div class="ph-hi">Déjala como una app</div><p class="ph-wel">Tendrás su ícono en la pantalla de inicio. No pasa por ninguna tienda.</p>
+        <div class="ph-c"><b>En iPhone</b><ol class="ph-ol"><li>Abre el enlace en Safari.</li><li>Toca Compartir.</li><li>Elige «Agregar a inicio».</li></ol></div>
+        <div class="ph-c"><b>En Android</b><ol class="ph-ol"><li>Abre el enlace en Chrome.</li><li>Toca «Instalar app».</li></ol></div><span class="ph-bt">Entendido</span>` }[k];
+    return `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in"><div class="ph-top"><b class="ph-br">${br}</b></div><div class="ph-body ph-en" tabindex="0">${body}</div></div></div>`;
+  }
+  function caLinkCard(a, nm) {
+    const one = esc(nm.split(/\s+/)[0]), ml = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(caOf(a).mail || '').trim()), stp = (n, t, d, on, x = '') => `<li class="${on ? 'is-on' : ''}"><i>${on ? ic('check', 13) : n}</i><div><b>${t}</b><span>${d}</span>${x}</div></li>`;
+    const pt = (y, L) => `<ul class="ca-pt ${y ? 'y' : 'n'}">${L.map((x) => `<li>${ic(y ? 'check' : 'x', 14)}<span>${x}</span></li>`).join('')}</ul>`;
+    return `<section class="card mt16"><div class="card-head">${chIc('link')}<h3>Cómo se conecta</h3><span class="spacer"></span><span class="pill">Aún no conectada</span></div><div class="card-body">
+          <ol class="ca-st">
+            ${stp(1, 'Anota su correo', 'Es la llave: solo esa cuenta puede entrar, aunque otra persona tenga el enlace.', ml, `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email"' })}</div>`)}
+            ${stp(2, 'Publica su app', 'Se envía una copia de lo que activaste arriba. Si después cambias el plan, no lo ve hasta que publiques.', false, '<button type="button" class="btn sm" disabled>Publicar</button>')}
+            ${stp(3, 'Envíale el enlace', 'Es el mismo enlace para todos. Cada persona ve lo suyo al entrar.', false, `<button type="button" class="btn sm" disabled>${ic('send', 14)} Enviar por WhatsApp</button>`)}
+            ${stp(4, `${one} entra y acepta`, 'La primera vez acepta el uso de sus datos. Aquí verás la fecha y su última visita, y podrás quitarle el acceso.', false)}
+          </ol>
+          <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver el plan que publicaste', 'Anotar su peso, sus sensaciones y sus anillos', 'Descargar sus PDF'])}</div>
+          <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos, tus bases ni a otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
+          <div class="callout info small">Publicar y enviar el enlace llegan en la etapa siguiente. Lo que configures ahora queda guardado.</div>
+        </div></section>`;
+  }
+
+  const caSw = (act, k, on, lab) => `<button type="button" class="ca-sw" role="switch" aria-checked="${on}" data-action="${act}" data-k="${k}" aria-label="${esc(lab)}"><i></i></button>`;
+  const caHref = (h) => (h[0] === '#' ? '' : `#/${caP()}${h}`);
+  function caRow(a, m, mv, i, n) {
+    const on = caOn(a, m.k), [ok, tx, go] = m.st(a);
+    return `<div class="ca-row${on ? '' : ' is-off'}">${caSw('caMod', m.k, on, `${m.n} en la app`)}<span class="ph-ic" style="--m:${m.col}">${ic(m.ic, 17)}</span>
+      <span class="ca-t"><b>${m.n}</b><span>${m.d}</span></span>
+      <span class="ca-s">${ok ? `<span class="pill ok">${esc(tx)}</span>` : `<span class="pill${on ? ' warn' : ''}">${esc(tx)}</span>${go && caHref(go) ? `<a href="${caHref(go)}">Completar</a>` : go ? `<button type="button" class="ca-lk" data-action="caJump" data-k="${go.slice(1)}">Completar</button>` : ''}`}</span>
+      ${mv ? `<span class="ca-mv"><button type="button" class="btn xs ghost icon" data-action="caMove" data-k="${m.k}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Subir ${m.n}">${ic('arrowUp', 14)}</button><button type="button" class="btn xs ghost icon" data-action="caMove" data-k="${m.k}" data-d="1" ${i < n - 1 ? '' : 'disabled'} aria-label="Bajar ${m.n}">${ic('arrowDown', 14)}</button></span>` : ''}</div>`;
+  }
+  function viewApp() {
+    const a = A(), pg = PGX(), nm = pg ? pgName(a) : a.q.nombre || 'Sin nombre', L = caMods(a), ap = caOf(a), C = caCitas(a), rg = caRgOn(a).map((r) => r.k), dt = caDay(a), tabs = caTabs(a).map((t) => t[0]);
+    const hid = CA_TOP.concat(L).filter((m) => caOn(a, m.k) && !m.st(a)[0]).map((m) => m.n);
+    const cit = C.map((c) => ({ c, i: ap.citas.indexOf(c) })).sort((x, y) => ((x.c.fecha || '9') + (x.c.hora || '') < (y.c.fecha || '9') + (y.c.hora || '') ? -1 : 1));
+    return `<div class="page-head"><div><div class="eyebrow">${pg ? 'Población general' : 'Atleta activo'} · ${esc(nm)}</div><h1 class="page-title">App del cliente</h1><div class="page-sub">Qué llevará la app de esta persona y cómo se conectará contigo.</div></div>
+        <a class="btn sm" href="#/${pg ? 'pg' : 'atleta'}">${ic('chevL', 14)} Volver al resumen</a></div>
+      <div class="ca-q"><div class="ca-g"><div class="ca-main">
+        <section class="card"><div class="card-head">${chIc('list')}<h3>Qué lleva</h3></div><div class="card-body">
+          <div class="ca-lb">Arriba, en el inicio</div>${CA_TOP.map((m) => caRow(a, m)).join('')}
+          <div class="ca-lb">Accesos <small>en este orden</small></div>${L.map((m, i) => caRow(a, m, true, i, L.length)).join('')}
+          ${hid.length ? `<div class="callout small mt12">Lo que aún no tiene datos no se ve en la app: ${esc(hid.join(', '))}. Aparece solo cuando lo completes.</div>` : ''}
+        </div></section>
+        <section class="card mt16" id="ca-rings"><div class="card-head">${chIc('target')}<h3>Anillos de hoy</h3><span class="small muted">hasta 3</span></div><div class="card-body">
+          <p class="muted small" style="margin:0 0 10px">La meta sale del plan de cada día. Hoy${dt ? ` es <b>${esc(dt.name)}</b>` : ''}.</p>
+          <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${g > 0 ? r.f(g) + (r.u || '') : 'Sin meta'}</em></button>`; }).join('')}</div>
+          <div class="ca-row mt12">${caSw('caRacha', 'racha', ap.racha !== false, 'Mostrar la racha')}<span class="ca-t"><b>Mostrar la racha</b><span>Días seguidos con los anillos cerrados. Apágala si la persona se exige demasiado con la comida.</span></span></div>
+        </div></section>
+        <section class="card mt16" id="ca-citas"><div class="card-head">${chIc('cal')}<h3>Citas</h3><span class="spacer"></span><button type="button" class="btn sm" data-action="caCita">${ic('plus', 14)} Agregar cita</button></div><div class="card-body">
+          ${cit.length ? cit.map(({ c, i }) => `<div class="ca-ct${c.fecha && c.fecha < todayISO() ? ' is-past' : ''}">${F('Fecha', D(`app.citas.${i}.fecha`))}${F('Hora', I(`app.citas.${i}.hora`, { ph: '10:30', live: true }))}${F('Duración', suffix(I(`app.citas.${i}.min`, { num: true, live: true, ph: '45' }), 'min'))}${F('Motivo', I(`app.citas.${i}.tipo`, { ph: CA_CITA, live: true }))}<button type="button" class="btn sm ghost icon" data-action="caCitaDel" data-id="${c.id}" aria-label="Eliminar cita">${ic('trash', 15)}</button></div>`).join('') : '<p class="muted" style="margin:0">Aún no hay citas. La próxima aparecerá arriba en la app.</p>'}
+        </div></section>
+        <section class="card mt16"><div class="card-head">${chIc('edit')}<h3>Textos y barra de abajo</h3></div><div class="card-body">
+          <div class="grid g2">${F('Nombre que aparece arriba', I('@app.marca', { ph: 'PrepCoach', live: true }), 'Es el mismo para todas las personas.')}${F('Bienvenida', TA('app.hi', { rows: 2, ph: CA_HI, attrs: 'data-live' }), 'Solo para esta persona.')}</div>
+          <div class="ca-lb mt12">Barra de abajo <small>Inicio y hasta 5 más</small></div>
+          <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll().map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
+        </div></section>
+        ${caLinkCard(a, nm)}
+      </div>
+      <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
+        <div class="seg ca-scr">${CA_SCR.map(([k, l]) => `<button type="button" class="${(T.caScr || 'ini') === k ? 'active' : ''}" data-action="caScr" data-v="${k}">${l}</button>`).join('')}</div>
+        ${caPhone(a)}<p class="small muted ca-nt">Las metas y las citas son las reales de ${esc(nm.split(/\s+/)[0])}; el avance de los anillos y la racha son de muestra. Cada persona elige tema claro u oscuro en sus Ajustes.</p></aside>
+      </div></div>`;
+  }
+  // Tarjeta del resumen (atleta o Población general)
+  function appCard(a, n) {
+    const pg = PGX(); if (!a) return launchCard({ n, icon: 'phone', color: 'var(--vz-4)', title: 'App del cliente', href: '#/app', desc: 'Qué llevará la app de esta persona y cómo se conectará contigo.', cta: 'Configurar la app', disabled: true });
+    const L = pg && !Array.isArray(a.dayTypes) ? [] : CA_TOP.concat(caMods(a)), on = L.filter((m) => caOn(a, m.k)), ok = on.filter((m) => m.st(a)[0]), c = caNext(a);
+    return launchCard({ n, icon: 'phone', color: 'var(--vz-4)', title: 'App del cliente', href: `#/${caP()}app`, desc: 'Qué llevará la app de esta persona y cómo se conectará contigo.',
+      status: `<div class="lc-rows"><div class="lc-row"><span>Estado</span><span class="pill">Aún no conectada</span></div>${L.length ? `<div class="lc-row"><span>Partes con datos</span><b>${ok.length} de ${on.length}</b></div>` : ''}<div class="lc-row"><span>Próxima cita</span><b>${c ? `${fmtDate(c.fecha)}${c.hora ? ` · ${esc(c.hora)}` : ''}` : '—'}</b></div></div>`, cta: 'Configurar la app' });
+  }
+
   // Acceso del cliente del atleta activo: vista propia, a la que se entra desde el recuadro del atleta en el inicio.
   function viewAccess() {
     const a = A();
@@ -11133,6 +11286,17 @@
   }
 
   const actions = {
+    // ---- App del cliente ----
+    caMod(el) { const a = A(), p = caSet(a), k = el.dataset.k, on = caOn(a, k); if (!isPlain(p.off)) p.off = {}; if (on) p.off[k] = 1; else delete p.off[k]; commit(); $(`[data-action="caMod"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
+    caMove(el) { const a = A(), L = caMods(a).map((m) => m.k), i = L.indexOf(el.dataset.k), j = i + +el.dataset.d; if (j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; caSet(a).ord = L; commit(); const b = document.querySelectorAll(`[data-action="caMove"][data-k="${el.dataset.k}"]`), x = [...b].find((q) => q.dataset.d === el.dataset.d && !q.disabled) || [...b].find((q) => !q.disabled); x?.focus({ preventScroll: true }); },
+    caRing(el) { const a = A(), s = caRgOn(a).map((r) => r.k), k = el.dataset.k, i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else if (s.length > 2) { toast('Son hasta 3 anillos: quita uno primero.'); return; } else s.push(k); caSet(a).rings = s; commit(); $(`[data-action="caRing"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
+    caRacha() { const p = caSet(A()); if (p.racha === false) delete p.racha; else p.racha = false; commit(); $('[data-action="caRacha"]')?.focus({ preventScroll: true }); },
+    caTab(el) { const a = A(), s = caTabs(a).map((t) => t[0]), k = el.dataset.k, i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else if (s.length > 4) { toast('Caben hasta 5, además de Inicio: quita una primero.'); return; } else s.push(k); caSet(a).tabs = s; commit(); $(`[data-action="caTab"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
+    caLight(el) { T.caLight = !!el.dataset.v; render(); },
+    caScr(el) { T.caScr = el.dataset.v; render(); },
+    caJump(el) { document.getElementById(el.dataset.k)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
+    caCita() { const p = caSet(A()); if (!Array.isArray(p.citas)) p.citas = []; p.citas.push({ id: uid(), fecha: '', hora: '', min: '', tipo: '' }); commit(); },
+    caCitaDel(el) { const p = caSet(A()); p.citas = p.citas.filter((c) => c.id !== el.dataset.id); commit(); },
     trTab(el) { A().ui.entrTab = el.dataset.k; T.trNew = false; commit(); window.scrollTo(0, 0); },
     mePick(el) { T.trMe = el.dataset.id; T.trDi = null; T.trWk = null; render(); refocus(`.me-tab[data-id="${el.dataset.id}"]`); },
     meAdd() { T.trNew = true; render(); }, meNewOff() { T.trNew = false; render(); },
@@ -11293,6 +11457,7 @@
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; } // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
