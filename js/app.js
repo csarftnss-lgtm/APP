@@ -342,6 +342,7 @@
   }
   function save() {
     if (!CLIENT && S && A()) syncTimeline(A());
+    caLive();
     setSaveState('saving');
     clearTimeout(saveTimer);
     if (MODE === 'sync') { saveTimer = setTimeout(flush, 700); return; }
@@ -907,7 +908,7 @@
     }
     if (retry || raced) { clearTimeout(FB.retry); FB.retry = setTimeout(fbSync, raced ? 2500 : retry); }
     if (FB.again) { FB.again = false; fbSync(); return; }
-    fbSetStatus(fbStatusNow()); caListen();
+    fbSetStatus(fbStatusNow()); caListen(); caProgQ();
   }
   function fbStatusNow() {
     if (!FB.user) return 'auth';
@@ -2680,7 +2681,8 @@
     if (T.qUndo && (!Q_ROUTES.includes(curRoute) || !qCtx().o || qCtx().o.id !== T.qUndo.aid)) T.qUndo = null;
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
-    $('#app').innerHTML = html;
+    if (!(view === lastView && caKeep($('#app'), html))) $('#app').innerHTML = html;
+    caLive();
     chartFit();
     if (document.getElementById('minuta-preview')) layoutPreviewSheets();
     if (scrollers) {
@@ -3048,7 +3050,7 @@
   }
   // ---- App del cliente (rutas app y pg/app): qué lleva y cómo se conectará la app de la persona ----
   // Datos: a.app = { off: { módulo: 1 }, ord: [módulos], hi, rings: [anillos], racha: false, tabs: [pestañas],
-  // citas: [{ id, fecha, hora, min, tipo }], mail, pub, acc } y S.app = { marca, reglas } (todas las personas). Campos opcionales, sin migración.
+  // citas: [{ id, fecha, hora, min, tipo }], mail, pub, acc, pOff: { peso: 1 } } y S.app = { marca, reglas } (todas las personas). Campos opcionales, sin migración.
   const caOf = (a) => (isPlain(a.app) ? a.app : {}), caSet = (a) => (isPlain(a.app) ? a.app : (a.app = {}));
   const CA_HI = 'Aquí puedes ver tu plan, registrar tu peso y revisar tu progreso.', CA_CITA = 'Control nutricional';
   const caP = () => (PGX() ? 'pg/' : '');
@@ -3065,7 +3067,7 @@
   const CA_MODS = [
     { k: 'plan', n: 'Mi plan', s: 'Alimentación diaria', ic: 'utensils', col: 'var(--vz-3)', d: 'El Menú diario de cada tipo de día (en Población general, también sus porciones por grupo).', st: (a) => { const n = caMenus(a).length, q = porDays(a).length; if (!n && q) return [1, plu(q, 'tipo de día con porciones', 'tipos de día con porciones')]; return n ? [1, plu(n, 'tipo de día con menú', 'tipos de día con menú')] : [0, 'Falta el menú', 'plan/menu']; } },
     { k: 'entr', n: 'Mi entrenamiento', s: 'Ejercicios y kilos', ic: 'dumbbell', col: 'var(--vz-1)', ath: 1, d: 'Su programa y dónde anota kilos y repeticiones.', st: (a) => { const M = ((a.entr || {}).mesos || []).filter((m) => (m.dias || []).some((x) => (x.items || []).length)); return M.length ? [1, M[M.length - 1].name || 'Programa listo'] : [0, 'Falta el programa', 'entr']; } },
-    { k: 'prog', n: 'Mi progreso', s: 'Peso y racha', ic: 'chart', col: 'var(--vz-4)', d: 'Su peso en el tiempo, frente a la meta de la etapa.', st: (a) => { const w = lastWeight(a); return w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Aún no hay pesajes', 'seg']; } },
+    { k: 'prog', n: 'Mi progreso', s: 'Tu etapa y tu avance', ic: 'chart', col: 'var(--vz-4)', d: 'Resumen de su etapa: meta, avance, peso, pasos, escalas, hambre y perímetros.', st: (a) => { const x = currentStage(a), w = lastWeight(a); return x ? [1, `E${x.i + 1} · ${x.s.tipo}`] : w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Falta la etapa', 'plan/planif']; } },
     { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La lista que se arma sola con su menú.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
     { k: 'reg', n: 'Mis registros', s: 'Peso y sensaciones', ic: 'edit', col: 'var(--vz-3)', d: 'Donde anota peso, pasos, escalas, hambre después de las comidas y perímetros. Te llega al Seguimiento.', st: () => [1, 'Lo llena la persona'] },
     { k: 'inf', n: 'Mis informes', s: 'Descargar PDF', ic: 'clip', col: 'var(--vz-5)', d: 'Su planificación y su informe de progreso.', st: (a) => (caMenus(a).length ? [1, 'Planificación en PDF'] : [0, 'Falta el menú', 'plan/menu']) },
@@ -3085,58 +3087,44 @@
     { k: 'pasos', n: 'Pasos', col: 'var(--vz-5)', d: 'La meta de pasos de la etapa', go: 'plan/planif', g: (a) => { const x = currentStage(a); return num(x && x.s.pasos) || 0; }, f: (v) => fmt(v) },
   ];
   const caRgAll = () => CA_RG.filter((r) => (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a) => { const L = caRgAll(), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
-  const CA_MU = { por: 0.64, com: 0.6, agua: 0.6, sup: 0.5, pasos: 0.7 }; // avance de muestra
-  const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).map((r) => { const g = r.g(a, dt); if (!(g > 0)) return null; const st = r.k === 'agua' ? 0.1 : 1, v = Math.max(st, Math.round((g * CA_MU[r.k]) / st) * st); return { ...r, goal: g, v, pc: Math.round((v / g) * 100) }; }).filter(Boolean) : []; };
+  const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).filter((r) => r.g(a, dt) > 0) : []; }; // los que hoy tienen meta
   // Barra de abajo: Inicio y hasta 5 más.
   const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart']];
   const caTabAll = () => CA_TB.filter(([k]) => !(PGX() && k === 'entr')), caTabDef = () => (PGX() ? ['plan', 'rec', 'prog', 'reg', 'citas'] : ['plan', 'entr', 'prog', 'reg', 'citas']);
   const caTabs = (a) => { const s = Array.isArray(caOf(a).tabs) ? caOf(a).tabs : caTabDef(); return caTabAll().filter(([k]) => s.includes(k)); };
 
-  // El teléfono: la pantalla de inicio tal como la verá la persona.
-  function caRingSvg(R) {
-    const n = R.length, w = n > 2 ? 11 : 13, gap = 4, r0 = 58;
-    return `<svg class="ph-rings" viewBox="0 0 128 128" role="img" aria-label="${esc(R.map((x) => `${x.n}: ${x.pc} %`).join(', '))}">${R.map((x, i) => { const r = r0 - i * (w + gap), c = 2 * Math.PI * r; return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${x.col}" stroke-opacity=".2" stroke-width="${w}"/><circle cx="64" cy="64" r="${r}" fill="none" stroke="${x.col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c * Math.min(1, x.pc / 100)).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>`; }).join('')}</svg>`;
+  // ---- Vista previa ---- Es la misma app de la persona (cliente/), con todo lo que hoy se publicaría: se usa completa y no toca la
+  // nube ni guarda nada. Va en su teléfono («Así se ve») y, si el coach quiere, en otra ventana mientras trabaja en el Plan. Se pone
+  // al día con cada cambio (caLive, desde save y render). Al no ser un dibujo aparte, toda mejora de la app aparece aquí sola.
+  const CAV = { pop: null, was: new WeakMap(), x: {}, t: null };
+  const caPhone = () => `<div class="ph ${T.caLight ? 'ph-l' : 'ph-d'}"><div class="ph-in"><iframe class="ph-if" id="ca-if" src="cliente/index.html#vista" title="Su app, tal como la ve la persona"></iframe></div></div>`;
+  const caWins = () => [($('#ca-if') || {}).contentWindow, CAV.pop && !CAV.pop.closed ? CAV.pop : null].filter(Boolean);
+  function caLive(x) { if (x) Object.assign(CAV.x, x); if (!CAV.pop && !$('#ca-if')) return; clearTimeout(CAV.t); CAV.t = setTimeout(caLiveGo, 200); }
+  function caLiveGo() {
+    const a = A(), x = CAV.x; CAV.x = {}; if (!AUTH || !ready || CLIENT || !a || !Array.isArray(a.dayTypes) || !a.tracking || route()[0] === 'inicio') return;
+    const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
+    // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
+    Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && isPlain(D[d].cl)).forEach((d) => { const o = {}; Object.entries(D[d].cl).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
   }
-  function caPhone(a) {
-    const nm = (PGX() ? pgName(a) : a.q.nombre || 'Sin nombre').split(/\s+/)[0], c = caNext(a), dt = caDay(a), R = caRings(a), lt = T.caLight, ap = caOf(a), d = c && parseISO(c.fecha);
-    const mods = caMods(a).filter((m) => caShow(a, m)), tabs = caTabs(a).filter(([k]) => { const m = CA_MODS.find((x) => x.k === k); return caShow(a, m); }), many = R.length;
-    // «Mi plan» es la misma app de la persona (cliente/), con la copia que se publicaría: no usa la nube ni guarda nada.
-    if (T.caScr === 'plan') return caShow(a, CA_MODS[0]) ? `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in"><iframe class="ph-if" id="ca-if" src="cliente/index.html#vista" title="Mi plan, como lo ve la persona"></iframe></div></div>` : `<div class="callout">${caOn(a, 'plan') ? 'Falta el menú: cuando agregues comidas en el Menú diario, aquí verás «Mi plan».' : '«Mi plan» está apagado en «Qué lleva».'}</div>`;
-    if (T.caScr && T.caScr !== 'ini') return caEntry(a, nm, lt);
-    return `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in">
-      <div class="ph-top"><b class="ph-br">${esc((S.app && S.app.marca) || 'PrepCoach')}</b><span class="ph-aj">Ajustes</span></div>
-      <div class="ph-body" tabindex="0">
-        <div class="ph-hi">Hola, ${esc(nm)}</div><p class="ph-wel">${esc(String(ap.hi || '').trim() || CA_HI)}</p>
-        ${caOn(a, 'cita') && c ? `<div class="ph-c ph-cita"><span class="ph-day"><b>${d.getDate()}</b>${MES_L[d.getMonth()].slice(0, 3)}</span><span><small>Próxima cita</small><b>${WEEK[dow(c.fecha)]}${c.hora ? `, ${esc(c.hora)}` : ''}</b><span>${[num(c.min) ? `${fmt(num(c.min))} min` : '', esc(c.tipo || CA_CITA)].filter(Boolean).join(' · ')}</span></span></div>` : ''}
-        ${caOn(a, 'hoy') && many ? `<div class="ph-c"><div class="ph-h"><b>Hoy</b>${dt && a.dayTypes.length > 1 ? `<span class="ph-dt"><i style="background:${dcol(dt.color)}"></i>${esc(dt.name)}</span>` : ''}<span class="ph-go">Anotar ›</span></div>
-          <div class="ph-rg">${caRingSvg(R)}<div class="ph-lg">${R.map((x) => `<div><i style="background:${x.col}"></i><span>${x.n}</span><b>${x.f(x.v)}<small> / ${x.f(x.goal)}${x.u || ''}</small></b></div>`).join('')}</div></div>
-          <div class="ph-st">${ap.racha === false ? `Cierra ${many === 1 ? 'tu anillo' : `tus ${many === 2 ? 'dos' : 'tres'} anillos`} antes de terminar el día.` : `${ic('flame', 15)}<span><b>4 días seguidos.</b> Cierra ${many === 1 ? 'tu anillo' : 'tus anillos'} y sumas otro.</span>`}</div></div>` : ''}
-        <div class="ph-gr">${mods.map((m) => `<div class="ph-c ph-m"><span class="ph-ic" style="--m:${m.col}">${ic(m.ic, 17)}</span><b>${m.n}</b><span>${m.s}</span></div>`).join('')}</div>
-        <div class="ph-ft"><span>Privacidad y condiciones</span></div>
-      </div>
-      <div class="ph-nav">${[['inicio', 'Inicio', 'home']].concat(tabs).map(([k, l, i]) => `<span class="${k === 'inicio' ? 'on' : ''}">${k === 'inicio' ? CA_HOME : ic(i, 18)}<small>${l}</small></span>`).join('')}</div>
-    </div></div>`;
-  }
-  addEventListener('message', (e) => { // la vista previa pide sus datos
-    const f = $('#ca-if'); if (!f || e.source !== f.contentWindow || e.origin !== location.origin || e.data !== 'pcc-lista' || !A()) return;
-    const I = {}, pl = caSnap(A(), todayISO(), I); Object.keys(I).forEach((k) => { if (/^img\//.test(I[k])) I[k] = new URL(I[k], location.href).href; }); e.source.postMessage({ pl, I, tab: 'plan', tema: T.caLight ? 'claro' : 'oscuro' }, location.origin);
+  addEventListener('message', (e) => { // una vista previa se abrió (o se recargó) y pide sus datos
+    if (e.origin !== location.origin || !e.source || (e.data !== 'pcc-lista' && !(e.data === 'pcc-sigo' && !CAV.was.has(e.source)))) return; const f = $('#ca-if');
+    if (!(f && e.source === f.contentWindow)) { try { if (e.source.opener !== window) return; } catch { return; } CAV.pop = e.source; }
+    CAV.was.delete(e.source); caLive();
   });
-  const CA_HOME = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.500 12 4l9 7.500"/><path d="M5.500 9.800V20h13V9.800M10 20v-5.500h4V20"/></svg>';
-
-  // Cómo entra la persona: iniciar sesión, aceptar el uso de sus datos y dejar la app en su pantalla de inicio.
-  const CA_SCR = [['ini', 'Inicio'], ['plan', 'Mi plan'], ['ent', 'Entrar'], ['ace', 'Aceptar'], ['ins', 'Instalar']];
-  function caEntry(a, nm, lt) {
-    const br = esc((S.app && S.app.marca) || 'PrepCoach'), k = T.caScr, li = (x) => `<li>${ic('check', 15)}<span>${x}</span></li>`;
-    const body = { ent: `<div class="ph-mk">${ic('phone', 26)}</div><div class="ph-hi">Tu plan, en tu teléfono</div><p class="ph-wel">Entra con el correo que le diste a tu coach. La primera vez se crea tu cuenta.</p>
-        <span class="ph-bt is-l"><b class="ph-g">G</b> Continuar con Google</span><div class="ph-or">o</div><span class="ph-in2">Tu correo</span><span class="ph-in2">Tu clave</span><span class="ph-bt">Entrar</span><p class="ph-sm">Si no tienes clave, te enviamos un correo para crearla.</p>`,
-      ace: `<div class="ph-hi">Antes de empezar, ${esc(nm)}</div><p class="ph-wel">Vas a anotar datos de salud. Esto es lo que haremos con ellos:</p>
-        <ul class="ph-ul">${li('Tu coach verá tu peso y lo demás que anotes.')}${li('Se usan solo para llevar tu plan.')}${li('Ninguna otra persona de la app los ve.')}${li('Puedes pedir una copia o que se borren cuando quieras.')}</ul>
-        <span class="ph-ck"><i>${ic('check', 12)}</i>Leí y acepto el uso de mis datos</span><span class="ph-bt">Aceptar y continuar</span><p class="ph-sm"><u>Leer la política de privacidad</u></p>`,
-      ins: `<div class="ph-hi">Déjala como una app</div><p class="ph-wel">Tendrás su ícono en la pantalla de inicio. No pasa por ninguna tienda.</p>
-        <div class="ph-c"><b>En iPhone</b><ol class="ph-ol"><li>Abre el enlace en Safari.</li><li>Toca Compartir.</li><li>Elige «Agregar a inicio».</li></ol></div>
-        <div class="ph-c"><b>En Android</b><ol class="ph-ol"><li>Abre el enlace en Chrome.</li><li>Toca «Instalar app».</li></ol></div><span class="ph-bt">Entendido</span>` }[k];
-    return `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in"><div class="ph-top"><b class="ph-br">${br}</b></div><div class="ph-body ph-en" tabindex="0">${body}</div></div></div>`;
+  // Redibuja la página sin recargar el teléfono: cambia todo menos el marco y lo que lo contiene. false si no se puede.
+  function caKeep(root, html) {
+    const f = $('#ca-if'); if (!f || !html.includes('id="ca-if"')) return false; const N = document.createElement('div'); N.innerHTML = html; const g = N.querySelector('#ca-if');
+    const up = (x, r) => { const L = []; for (let e = x; e && e !== r; e = e.parentElement) L.unshift(e); return L; }, O = up(f, root), M = up(g, N); if (O.length !== M.length || O.some((e, i) => e.tagName !== M[i].tagName)) return false;
+    O.forEach((e, i) => {
+      const p = e.parentElement, q = M[i]; while (p.firstChild !== e) p.firstChild.remove(); while (e.nextSibling) e.nextSibling.remove();
+      while (q.previousSibling) p.insertBefore(q.parentElement.firstChild, e); while (q.nextSibling) p.append(q.nextSibling);
+      if (e !== f) { [...e.attributes].forEach((t) => { if (!q.hasAttribute(t.name)) e.removeAttribute(t.name); }); [...q.attributes].forEach((t) => { if (e.getAttribute(t.name) !== t.value) e.setAttribute(t.name, t.value); }); }
+    });
+    return true;
   }
+
   // ---- Conexión con la app del cliente (página aparte: cliente/) ----
   // En Firestore, clientes/<id de la persona>: { correo, activo, nombre, at }, con plan/main (la copia publicada), acuerdo/v1 (cuándo
   // aceptó), visto/v1 (última visita) y registro/<fecha> (lo que anota). La persona solo lee lo suyo y solo escribe sus registros:
@@ -3169,6 +3157,49 @@
     const d = porData(a, dt), D = dayDiff(a, dt), cel = (x) => d.gs.filter((g) => x.n[g.id]).map((g) => { gr.add(g.id); return [g.id, fPor(x.n[g.id])]; }), mac = (x) => (d.mac ? { mac: [x.kcal, x.p, x.g, x.c].map((v) => Math.round(v)) } : {});
     return { r: d.rows.map((r) => ({ i: r.id, n: r.name, h: r.time, g: cel(r.x), ...(r.ap.length ? { ap: r.ap.map((x) => [x.f.name, apQty(x)]) } : {}), ...mac(r.x) })), t: cel(d.tot), ...mac(d.tot),
       ...(D && D.any ? { dif: ddWords(D)[0].map((x) => (x.g ? (gr.add(x.g), { g: x.g }) : x)) } : {}) };
+  }
+  // Mi progreso: lo mismo del Panel, para la persona. Aquí van sus datos por día y lo que depende del plan (etapas, meta en palabras
+  // y la franja esperada, expectedAt); el teléfono solo promedia, así lo que anota se ve al momento. pOff = lo que el coach no muestra.
+  // Va en su propio documento (plan/prog) y se pone al día solo (caProgSync): no hay que publicar por cada pesaje.
+  const CA_PS = [['peso', 'Peso', 'Media de 7 días, gráfico y meta'], ['pasos', 'Pasos', 'Promedio frente a la meta'], ['esc', 'Escalas', 'Adherencia, sueño, estrés, saciedad y energía'], ['ham', 'Hambre después de comer', 'Promedio por comida'], ['per', 'Perímetros', 'Cuánto cambió cada medida']];
+  const caPOn = (a, k) => !(isPlain(caOf(a).pOff) && caOf(a).pOff[k]);
+  function caMeta(a, s) {
+    const k = stageKind(s), r = stageRange(s, 0), g = gainRange(s), q = recRange(s), en = (x, y) => (x > 0 ? `entre ${pctTxt(x)} y ${pctTxt(y)} %` : `hasta ${pctTxt(y)} %`), v = stageTarget(s);
+    if (k === 'rec') return q ? `Recuperar ${en(q.min, q.max)} de tu peso.` : '';
+    if (isGainLvl(s)) return g ? `Subir ${en(g.min, g.max)} de tu peso al mes.` : '';
+    if (k === 'loss') return r ? `Bajar ${en(r.min, r.max)} de tu peso por semana.${tramosOf(s).map((t) => [t, rangeOf(t)]).filter((x) => x[1]).map(([t, x]) => ` Desde la semana ${num(t.desde)}, ${en(x.min, x.max)}.`).join('')}` : '';
+    return v == null ? (s.tipo === DIET_BREAK ? 'Mantener tu peso.' : '') : !v ? 'Mantener tu peso.' : `${v > 0 ? 'Subir' : 'Bajar'} ${pctTxt(v)} % de tu peso por semana.`;
+  }
+  function caProg(a) {
+    const t = todayISO(), on = (k) => caPOn(a, k), r2 = (v) => Math.round(v * 100) / 100, dly = a.tracking.daily || {}, hn = [];
+    const st = stagesOf(a).map((s, i) => ({ s, i })).filter((x) => stageDated(x.s)).sort((x, y) => (x.s.inicio < y.s.inicio ? -1 : 1)), from = st.length ? addDays(st[0].s.inicio, -7) : addDays(t, -365);
+    const d = {}; Object.keys(dly).filter((x) => x >= from && x <= t).sort().forEach((x) => {
+      const y = dly[x], o = {}, w = num(y.peso), p = num(y.pasos), e = SCALES.map(([k]) => num(y[k])), m = PERIMS.map(([k]) => num(y[k])), dt = caDayOn(a, x), L = dt ? dt.meals : [];
+      const h = Array.from({ length: 12 }, (_, i) => [L[i] ? String(L[i].name || '').trim() || `Comida ${i + 1}` : `Comida ${i + 1}`, num(y[`h${i + 1}`])]).filter((z) => z[1] != null).map(([n, v]) => { let i = hn.indexOf(n); if (i < 0) i = hn.push(n) - 1; return [i, v]; });
+      if (on('peso') && w != null) o.w = r2(w); if (on('pasos') && p != null) o.s = Math.round(p); if (on('esc') && e.some((v) => v != null)) o.e = e; if (on('ham') && h.length) o.h = h; if (on('per') && m.some((v) => v != null)) o.m = m;
+      if (Object.keys(o).length) d[x] = o;
+    });
+    const et = st.map(({ s, i }) => {
+      const p0 = stageP0(a, s, stageNow(a, s).sk).p0, sk = stageWeeks(a, s).filter((k) => wkOf(a, k).s === s), g = [], v0 = sk[0] != null && adjWeek(a, wkOf(a, sk[0]));
+      if (on('peso') && p0 != null) { const P = [s.inicio].concat(sk.map((k) => wkOf(a, k).end)); P.forEach((x, n) => { const e = n ? expectedAt(a, s, p0, x) : { lo: p0, hi: p0 }; if (e) g.push(e.v != null ? [x, r2(e.v), r2(e.v)] : [x, r2(e.lo), r2(e.hi)]); }); }
+      const hasG = caMeta(a, s) && g.length > 1, pa = num(s.pasos) ?? num(cfgOf(a).metaPasos);
+      return { n: i + 1, t: s.tipo, a: s.inicio, b: s.fin, k: stageKind(s), l: bandMode(s) === 'line' ? 1 : 0, m: caMeta(a, s), o: (s.objetivos || []).map((x) => String(x || '').trim()).filter(Boolean), ...(p0 != null && on('peso') ? { p0: r2(p0) } : {}), ...(hasG ? { g } : {}), ...(v0 ? { aj: 1 } : {}), mn: minWeighs(s), ...(pa && on('pasos') ? { pa } : {}) };
+    });
+    return { d, et, hn, no: CA_PS.map((x) => x[0]).filter((k) => !on(k)) };
+  }
+  function caProgQ() { clearTimeout(CARX.pt); if (caPeople().some(caPubOn)) CARX.pt = setTimeout(caProgSync, 1200); }
+  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe el de quien cambió (pub.ph = lo último enviado)
+    if (CARX.pb || caCloud() !== 'ok' || FB.status !== 'ok') return; CARX.pb = 1; let ch = false;
+    try {
+      for (const id of caPeople().filter(caPubOn).map((x) => x.id)) {
+        const a = caFind(id); if (!a || !Array.isArray(a.dayTypes) || !a.tracking) continue;
+        const s = caOn(a, 'prog') ? JSON.stringify(caProg(a)) : '', h = s && fbHash(s), F = FB.fs, ref = F.doc(FB.db, 'clientes', id, 'plan', 'prog'); if (h === (a.app.pub.ph || '')) continue;
+        if (s) { const z = await fbEnc(s); if (z.parts.length > 1) continue; await F.setDoc(ref, { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); } else await F.deleteDoc(ref);
+        const x = caFind(id); if (!x || !isPlain(caOf(x).pub)) continue; if (h) x.app.pub.ph = h; else delete x.app.pub.ph;
+        if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true;
+      }
+    } catch (e) { console.warn('Mi progreso', e.code || e); }
+    CARX.pb = 0; if (ch) { fbPersist(); save(); }
   }
   // La copia que se publica: solo lo que se ve en su app. d0 = desde qué día va el calendario.
   function caSnap(a, d0 = todayISO(), I) {
@@ -3388,7 +3419,7 @@ service cloud.firestore {
           </ol>
           <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos'])}</div>
           <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos ni los datos de otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
-          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan, Mis registros y Mis citas. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
+          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan, Mi progreso, Mis registros y Mis citas. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
@@ -3419,6 +3450,10 @@ service cloud.firestore {
           <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${g > 0 ? r.f(g) + (r.u || '') : 'Sin meta'}</em></button>`; }).join('')}</div>
           <div class="ca-row mt12">${caSw('caRacha', 'racha', ap.racha !== false, 'Mostrar la racha')}<span class="ca-t"><b>Mostrar la racha</b><span>Días seguidos con los anillos cerrados. Apágala si la persona se exige demasiado con la comida.</span></span></div>
         </div></section>
+        <section class="card mt16" id="ca-prog"><div class="card-head">${chIc('chart')}<h3>Qué ve en Mi progreso</h3></div><div class="card-body">
+          <p class="muted small" style="margin:0 0 10px">La etapa, su meta y su avance en semanas van siempre. Si el peso o las medidas le generan ansiedad, apágalos aquí: tú los sigues viendo en el Seguimiento. Este apartado se pone al día solo, sin publicar.</p>
+          <div class="ca-rgs">${CA_PS.map(([k, n, d]) => { const on = caPOn(a, k); return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caPs" data-k="${k}"><i style="background:var(--vz-4)"></i><span><b>${n}</b><small>${d}</small></span><em>${on ? 'Se ve' : 'Oculto'}</em></button>`; }).join('')}</div>
+        </div></section>
         <section class="card mt16" id="ca-citas"><div class="card-head">${chIc('cal')}<h3>Citas</h3><span class="spacer"></span><button type="button" class="btn sm" data-action="caCita">${ic('plus', 14)} Agregar cita</button></div><div class="card-body">
           ${cit.length ? cit.map(({ c, i }) => `<div class="ca-ct${c.fecha && c.fecha < todayISO() ? ' is-past' : ''}">${F('Fecha', D(`app.citas.${i}.fecha`))}${F('Hora', I(`app.citas.${i}.hora`, { ph: '10:30', live: true }))}${F('Duración', suffix(I(`app.citas.${i}.min`, { num: true, live: true, ph: '45' }), 'min'))}${F('Motivo', I(`app.citas.${i}.tipo`, { ph: CA_CITA, live: true }))}<button type="button" class="btn sm ghost icon" data-action="caCitaDel" data-id="${c.id}" aria-label="Eliminar cita">${ic('trash', 15)}</button></div>`).join('') : '<p class="muted" style="margin:0">Aún no hay citas. La próxima aparecerá arriba en la app.</p>'}
         </div></section>
@@ -3430,8 +3465,9 @@ service cloud.firestore {
         ${caLinkCard(a, nm)}
       </div>
       <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
-        <div class="seg ca-scr">${CA_SCR.map(([k, l]) => `<button type="button" class="${(T.caScr || 'ini') === k ? 'active' : ''}" data-action="caScr" data-v="${k}">${l}</button>`).join('')}</div>
-        ${caPhone(a)}<p class="small muted ca-nt">Las metas y las citas son las reales de ${esc(nm.split(/\s+/)[0])}; el avance de los anillos y la racha son de muestra. Cada persona elige tema claro u oscuro en sus Ajustes.</p></aside>
+        ${caPhone()}
+        <div class="ca-vb"><button type="button" class="btn sm" data-action="caPop">${ic('send', 14)} Abrir en otra ventana</button><button type="button" class="btn sm ghost" data-action="caEntra">Ver cómo entra</button><button type="button" class="btn sm ghost" data-action="caReset">Reiniciar</button></div>
+        <p class="small muted ca-nt">Es la app de ${esc(nm.split(/\s+/)[0])} con lo que tienes ahora: puedes tocar todo y se actualiza con cada cambio. Es una prueba: lo que anotes aquí no se guarda.${caPubOn(a) && !caFresh(a) ? ' <b class="ca-wn">Publica los cambios para que los vea.</b>' : ''}</p></aside>
       </div></div>${caAccess(a)}`;
   }
   // Tarjeta del resumen (atleta o Población general)
@@ -11542,7 +11578,9 @@ service cloud.firestore {
     caRacha() { const p = caSet(A()); if (p.racha === false) delete p.racha; else p.racha = false; commit(); $('[data-action="caRacha"]')?.focus({ preventScroll: true }); },
     caTab(el) { const a = A(), s = caTabs(a).map((t) => t[0]), k = el.dataset.k, i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else if (s.length > 4) { toast('Caben hasta 5, además de Inicio: quita una primero.'); return; } else s.push(k); caSet(a).tabs = s; commit(); $(`[data-action="caTab"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caLight(el) { T.caLight = !!el.dataset.v; render(); },
-    caScr(el) { T.caScr = el.dataset.v; render(); },
+    caEntra() { caLive({ v: 'entrar' }); }, caReset() { caLive({ nuevo: 1 }); },
+    caPop() { const w = window.open('cliente/index.html#vista', 'prepcoach-vista', 'popup,width=412,height=860'); if (!w) { toast('Tu navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.'); return; } CAV.pop = w; w.focus(); },
+    caPs(el) { const p = caSet(A()), k = el.dataset.k, o = isPlain(p.pOff) ? { ...p.pOff } : {}; if (o[k]) delete o[k]; else o[k] = 1; if (Object.keys(o).length) p.pOff = o; else delete p.pOff; caLive({ tab: 'prog' }); commit(); $(`[data-action="caPs"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caRules() { const v = caReglas(String((FB.user && FB.user.email) || '').toLowerCase()), no = () => { openModal(`<div class="modal-head"><h3>Copia las reglas</h3><button class="btn sm ghost icon" data-action="closeModal" aria-label="Cerrar">${ic('x')}</button></div><div class="modal-body"><p>Selecciona todo el texto y cópialo.</p><textarea class="textarea" rows="14" readonly>${esc(v)}</textarea></div>`); }; if (!FB.user) return; try { navigator.clipboard.writeText(v).then(() => toast('Reglas copiadas: pégalas en Firestore › Reglas.'), no); } catch { no(); } },
     caSetupOk() { S.app = isPlain(S.app) ? S.app : {}; S.app.reglas = CA_RULES; commit(); },
     caCopy() { const v = CA_LINK(), no = () => toast(v); try { navigator.clipboard.writeText(v).then(() => toast('Enlace copiado.'), no); } catch { no(); } },

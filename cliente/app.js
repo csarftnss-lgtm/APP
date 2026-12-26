@@ -29,6 +29,7 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
+    meta: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 12h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     swap: '<path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
     drop: '<path d="M12 3c3.500 4.200 6 7.200 6 10.700a6 6 0 0 1-12 0C6 10.200 8.500 7.200 12 3z"/>',
@@ -39,7 +40,7 @@
   const ic = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.info}</svg>`;
 
   // v: pantalla; d: día que se anota; user, fic (ficha), pl (plan publicado), regs { fecha: registro }
-  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, img: {}, hm: {}, pw: '' };
+  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, img: {}, hm: {}, pw: '', pr: null, prAt: 0, hn: [], pru: {} }; // pr: progreso; pru: lo anotado en la vista previa
   let ap, au, fs, auth, db;
 
   // ---- Conexión ----
@@ -52,7 +53,7 @@
     const emu = window.PC_FB_EMU; if (emu) { au.connectAuthEmulator(auth, emu.auth, { disableWarnings: true }); fs.connectFirestoreEmulator(db, emu.host, emu.port); } // solo en las pruebas locales
     au.onAuthStateChanged(auth, (u) => { stop(); X.user = u; if (!u) X.v = 'entrar'; else if (!u.emailVerified) X.v = 'verificar'; else { X.v = 'carga'; ficha(); } draw(); });
   }
-  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, ok: null, regs: {}, wait: {} }); clearTimeout(X.tm); };
+  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, pr: null, ok: null, regs: {}, wait: {} }); clearTimeout(X.tm); };
   const mail = () => String((X.user && X.user.email) || '').toLowerCase();
   // Su ficha: la busca por su correo. Si el coach quita el acceso, deja de aparecer y se cierra todo.
   function ficha() {
@@ -61,7 +62,7 @@
       const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)), f = L[0];
       if (!f) { if (s.metadata.fromCache && navigator.onLine) return; X.sub2.forEach((g) => g()); X.sub2 = []; X.id = null; X.pl = null; X.v = s.metadata.fromCache ? 'sinred' : 'noacceso'; draw(); return; }
       X.fic = f; if (X.id === f.id) return;
-      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.regs = {}; X.pl = null; acuerdo();
+      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.regs = {}; X.pl = null; X.pr = null; acuerdo();
     }, (e) => { X.v = e.code === 'permission-denied' ? 'noacceso' : 'fallo'; draw(); }));
   }
   const ref = (...p) => fs.doc(db, 'clientes', X.id, ...p);
@@ -79,6 +80,10 @@
       try { X.pl = JSON.parse(await decode(s.data())); if (X.v === 'carga' || X.v === 'aceptar' || X.v === 'sinplan') X.v = 'app'; } catch (e) { console.warn(e); X.v = 'fallo'; }
       soft(); fotos();
     }, cut));
+    X.sub2.push(fs.onSnapshot(ref('plan', 'prog'), async (s) => { // Mi progreso: el coach lo pone al día solo
+      try { X.pr = s.exists() ? JSON.parse(await decode(s.data())) : null; X.prAt = s.exists() && s.data().at ? s.data().at.toMillis() : 0; } catch (e) { console.warn(e); X.pr = null; }
+      if (X.tab === 'prog') soft();
+    }, (e) => console.warn(e.code || e)));
     const q = fs.query(fs.collection(db, 'clientes', X.id, 'registro'), fs.where(fs.documentId(), '>=', add(today(), -120)));
     X.sub2.push(fs.onSnapshot(q, { includeMetadataChanges: true }, (s) => { const r = {}; s.forEach((d) => { r[d.id] = d.data(); }); X.regs = r; X.st = s.metadata.hasPendingWrites ? 'pend' : 'ok'; soft(); }, cut));
     fs.setDoc(ref('visto', 'v1'), { at: fs.serverTimestamp() }).catch(() => {});
@@ -115,11 +120,12 @@
     X.st = 'pend'; clearTimeout(X.tm); X.tm = setTimeout(flush, 700); estado();
   }
   async function flush() {
-    clearTimeout(X.tm); if (X.vista) return; if (!X.id) return; const W = X.wait; X.wait = {};
+    clearTimeout(X.tm); if (!X.id) return; const W = X.wait; X.wait = {};
     for (const d of Object.keys(W)) {
       // El hambre y los perímetros van en un envío aparte: si las reglas de la nube aún no los aceptan, lo demás se guarda igual.
       const E = Object.entries(W[d]), cur = X.regs[d] = { ...reg(d) }, limpia = (v) => (isO(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === null ? fs.deleteField() : x])) : v === null || v === '' ? fs.deleteField() : v);
       E.forEach(([k, v]) => { if (isO(v)) { cur[k] = { ...cur[k], ...v }; Object.keys(v).forEach((x) => { if (v[x] === null) delete cur[k][x]; }); } else if (v === null || v === '') delete cur[k]; else cur[k] = v; });
+      if (X.vista) { cur.nuevo = 1; X.pru[d] = cur; X.st = 'ok'; estado(); continue; } // prueba: queda en la memoria de esta ventana
       [E.filter(([k]) => k !== 'ham' && k !== 'per'), E.filter(([k]) => k === 'ham' || k === 'per')].forEach((L) => { if (L.length) fs.setDoc(ref('registro', d), { at: fs.serverTimestamp(), ...Object.fromEntries(L.map(([k, v]) => [k, limpia(v)])) }, { merge: true }).catch((e) => { console.warn(e.code || e); X.st = 'mal'; estado(); }); });
     }
   }
@@ -212,7 +218,140 @@
       ${q.r.map((r) => `<section class="c pr"><div class="h"><b>${esc(r.n)}</b>${r.h ? `<span class="go">${esc(r.h)}</span>` : ''}</div>${r.g.map((g) => gr(g) + (r.ap && g[0] === 'AP' ? `<div class="pa2">${r.ap.map(([n, c]) => `<div class="fd"><span>${esc(n)}</span><b>${junta(c)}</b></div>`).join('')}</div>` : '')).join('')}${mac(r.mac)}</section>`).join('')}
       <section class="c pr tt"><div class="h"><b>Total del día</b></div>${q.t.map((g) => gr(g, true)).join('')}${mac(q.mac)}</section>`;
   }
+  // ---- Mi progreso ---- Un resumen de lo que el coach ve en su Panel: los mismos promedios (peso: media de 7 días al último pesaje;
+  // escalas, hambre y pasos: promedio de los días anotados) y la misma franja de la meta, que viene lista en la copia.
+  const prom = (L) => (L.length ? L.reduce((t, v) => t + v, 0) / L.length : null), sg = (v, d = 1) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${fmt(Math.abs(v), d)}`, r1 = (v) => Math.round(v * 10) / 10, dif = (a, b) => Math.round((pd(b) - pd(a)) / 864e5), plu = (n, u, m) => `${n} ${n === 1 ? u : m}`;
+  // La copia del coach (X.pr) y, encima, lo que anotó después de ella: así ve su dato al momento. Lo que el coach corrigió, manda.
+  const nuevo = (r) => (X.vista ? !!r.nuevo : !r.at || !r.at.toMillis || r.at.toMillis() > X.prAt);
+  function pDatos() {
+    const P = X.pr, D = {}, no = (k) => arr(P.no).includes(k); Object.keys(P.d).forEach((d) => { D[d] = { ...P.d[d] }; }); X.hn = P.hn.slice();
+    Object.keys(X.regs).forEach((d) => {
+      const r = X.regs[d]; if (!isO(r) || d > today() || !nuevo(r)) return; const o = D[d] || (D[d] = {}), co = arr((dia(d) || {}).co);
+      if (r.peso && !no('peso')) o.w = r.peso; if (r.pasos != null && !no('pasos')) o.s = r.pasos;
+      const e = ESC.map(([k]) => r[k] ?? null); if (e.some((v) => v != null) && !no('esc')) o.e = e; const m = PER.map(([k]) => (r.per || {})[k] ?? null); if (m.some((v) => v != null) && !no('per')) o.m = m;
+      const h = Object.entries(r.ham || {}).filter(([, v]) => HAM[v]).map(([k, v]) => { const n = (co[+k.slice(1) - 1] || [])[1] || `Comida ${k.slice(1)}`; let i = X.hn.indexOf(n); if (i < 0) i = X.hn.push(n) - 1; return [i, v]; }); if (h.length && !no('ham')) o.h = h;
+    });
+    return D;
+  }
+  // Su etapa: la vigente; si no hay, la próxima o la última (como en PrepCoach).
+  const pAhora = (Es) => { const h = today(), i = Es.findIndex((e) => e.a <= h && h <= e.b), n = Es.findIndex((e) => e.a > h); return i >= 0 ? i : n >= 0 ? n : Es.length - 1; };
+  const pDias = (D, a, b, f) => Object.keys(D).filter((d) => d >= a && d <= b).sort().map((d) => [d, f(D[d])]).filter((x) => x[1] != null);
+  const m7 = (D, d) => { const L = pDias(D, add(d, -6), d, (x) => x.w); return { v: prom(L.map((x) => x[1])), n: L.length }; };
+  const enG = (g, d) => { for (let i = 1; i < g.length; i++) if (d <= g[i][0]) { const f = Math.max(0, dif(g[i - 1][0], d)) / Math.max(1, dif(g[i - 1][0], g[i][0])); return [1, 2].map((q) => g[i - 1][q] + (g[i][q] - g[i - 1][q]) * f); } return g[g.length - 1].slice(1); };
+  function pEtapa(D, E) { // peso de la etapa: partida, ahora (media de 7 días al último pesaje) y cómo va frente a su franja
+    const hoy = today(), fin = E.b < hoy ? E.b : hoy, st = hoy < E.a ? 'next' : hoy > E.b ? 'done' : 'now', L = pDias(D, E.a, fin, (x) => x.w), u = L.length ? L[L.length - 1][0] : null, m = u ? m7(D, u) : null, n = Math.ceil((dif(E.a, E.b) + 1) / 7), j = Math.floor(dif(E.a, fin) / 7);
+    const o = { hoy, fin, st, L, u, m, n, j, ini: E.p0, now: m ? m.v : null }; if (o.now == null || o.ini == null) return o;
+    o.dk = Math.round(o.now * 10) / 10 - Math.round(o.ini * 10) / 10; o.pc = (o.now / o.ini - 1) * 100;
+    if (E.g && !E.l) { o.ex = enG(E.g, u); o.end = E.g[E.g.length - 1].slice(1); const [lo, hi] = o.ex, x = Math.round(o.now * 100) / 100, dn = E.k === 'loss';
+      o.key = E.aj && dif(E.a, u) < 7 ? 'aj' : m.n < E.mn ? 'few' : x > hi + 0.005 ? (dn ? 'slow' : 'warn') : x < lo - 0.005 ? (dn ? 'warn' : 'slow') : 'ok'; }
+    return o;
+  }
+  const PST = { ok: ['Vas dentro de lo esperado', ''], slow: ['Vas más lento de lo esperado', 'No es algo malo: tu coach lo revisa junto con el resto.'], warn: ['Vas más rápido de lo esperado', 'Cuéntale a tu coach cómo te has sentido.'], aj: ['Semana de ajuste', 'Los primeros días cambian el agua y el volumen de comida. Se compara desde la semana 2.'], few: ['Faltan pesajes', 'Pésate los días que te indicó tu coach para ver tu media.'] };
+  const chip = (k, fin) => `<span class="es es-${k}"><i></i>${fin ? PST[k][0].replace('Vas ', 'Terminaste ') : PST[k][0]}</span>`;
+  const segs = (n, j, st) => `<div class="sg" aria-hidden="true">${Array.from({ length: n }, (_, i) => `<i class="${st === 'done' || i < j ? 'on' : i === j && st === 'now' ? 'cu' : ''}"></i>`).join('')}</div>`;
+
+  // Gráfico del peso, dibujado al ancho real del teléfono (1 unidad = 1 px).
+  const G = {};
+  function gPeso(D, a, b, Es, id) {
+    const W = Math.min(560, innerWidth) - 60, H = 216, L0 = 32, R0 = 8, T0 = 22, B0 = 24, hoy = today(), L = pDias(D, a, b < hoy ? b : hoy, (x) => x.w); if (!L.length) return '';
+    const M = L.map(([d]) => [d, m7(D, d)]).filter((x) => x[1].n >= Math.min(3, Math.max(...Es.map((e) => e.mn)))).map(([d, m]) => [d, m.v]), g = Es.filter((e) => e.g && e.a < b).map((e) => { const q = e.g.filter((p) => p[0] <= b); return { g: q.length < e.g.length ? q.concat([[b, ...enG(e.g, b)]]) : q, l: e.l }; });
+    const V = L.concat(M).map((x) => x[1]).concat(g.flatMap((q) => q.g.flatMap((p) => p.slice(1)))), lo = Math.min(...V), hi = Math.max(...V), st = [0.5, 1, 2, 5, 10, 20].find((s) => (hi - lo) / s <= 5) || 20, y0 = Math.floor((lo - 0.1) / st) * st, y1 = Math.ceil((hi + 0.1) / st) * st, N = Math.max(1, dif(a, b));
+    const x = (d) => L0 + (dif(a, d) / N) * (W - L0 - R0), y = (v) => T0 + ((y1 - v) / (y1 - y0)) * (H - T0 - B0), f = (v) => v.toFixed(1), ln = (P) => P.map(([d, v], i) => `${i ? 'L' : 'M'}${f(x(d))} ${f(y(v))}`).join('');
+    const tk = []; for (let v = y0; v <= y1 + 1e-6; v += st) tk.push(v); const nx = W < 330 ? 2 : 3, xs = Array.from({ length: nx + 1 }, (_, i) => add(a, Math.round((N * i) / nx)));
+    const u = M[M.length - 1], hx = x(hoy), ver = hoy > a && hoy < b; G[id] = { L, M, x, y, W, g, T0, H, B0 };
+    const lab = u ? `${fmt(u[1], 1)} kg` : '', lx = u ? Math.min(W - R0 - 26, Math.max(L0 + 26, x(u[0]))) : 0;
+    return `<div class="gb" data-g="${id}"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Peso del ${cort(a)} al ${cort(b)}${u ? `. Media de 7 días más reciente: ${lab}` : ''}">
+      ${tk.map((v) => `<path class="gl" d="M${L0} ${f(y(v))}H${W - R0}"/><text class="gt" x="${L0 - 6}" y="${f(y(v) + 4)}" text-anchor="end">${fmt(v, st % 1 ? 1 : 0)}</text>`).join('')}
+      ${xs.map((d, i) => `<text class="gt" x="${f(x(d))}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === nx ? 'end' : 'middle'}">${cort(d)}</text>`).join('')}
+      ${g.map((q) => (q.l ? `<path class="gm" d="${ln(q.g)}"/>` : `<path class="gz" d="${ln(q.g.map((p) => [p[0], p[2]]))}${q.g.slice().reverse().map((p) => `L${f(x(p[0]))} ${f(y(p[1]))}`).join('')}Z"/>`)).join('')}
+      ${Es.length > 1 ? Es.map((e) => `<path class="gd" d="M${f(x(e.a))} ${T0 - 6}V${H - B0}"/><text class="gt" x="${f(x(e.a) + 4)}" y="${T0 - 8}">E${e.n}</text>`).join('') : ver ? `<path class="gd" d="M${f(hx)} ${T0 - 4}V${H - B0}"/><text class="gt" x="${f(hx)}" y="${T0 - 9}" text-anchor="middle">Hoy</text>` : ''}
+      ${L.map(([d, v]) => `<circle class="gp" cx="${f(x(d))}" cy="${f(y(v))}" r="${L.length > 60 ? 1.6 : 2.4}"/>`).join('')}
+      ${M.length > 1 ? `<path class="gn" d="${ln(M)}"/>` : ''}${u ? `<circle class="gu" cx="${f(x(u[0]))}" cy="${f(y(u[1]))}" r="4.500"/>` : ''}
+      <g class="gx" hidden><path d="M0 ${T0 - 4}V${H - B0}"/><circle r="5"/></g></svg></div>
+      <div class="ge"><span><i class="e1"></i>Media de 7 días</span><span><i class="e2"></i>Cada pesaje</span>${g.length ? `<span><i class="${g.every((q) => q.l) ? 'e4' : 'e3'}"></i>${g.every((q) => q.l) ? 'Tu meta' : 'Zona de tu meta'}</span>` : ''}</div>`;
+  }
+  function gToca(ev) {
+    const w = ev.target.closest && ev.target.closest('.gb'); if (!w) { if (ev.type === 'pointerdown' || ev.pointerType === 'mouse') gSale(); return; }
+    const q = G[w.dataset.g], s = w.querySelector('svg'), px = ((ev.clientX - s.getBoundingClientRect().left) / s.getBoundingClientRect().width) * q.W, d = q.L.reduce((m, p) => (Math.abs(q.x(p[0]) - px) < Math.abs(q.x(m[0]) - px) ? p : m)), m = q.M.find((p) => p[0] === d[0]), k = w.querySelector('.gx');
+    k.removeAttribute('hidden'); k.querySelector('path').setAttribute('d', `M${q.x(d[0])} ${q.T0 - 4}V${q.H - q.B0}`); const c = k.querySelector('circle'); c.setAttribute('cx', q.x(d[0])); c.setAttribute('cy', q.y(m ? m[1] : d[1]));
+    const h = w.closest('.c').querySelector('.gh'); if (h) h.innerHTML = `<b>${m ? `${fmt(m[1], 1)} kg` : '—'}</b><span>${larga(d[0])}<br>pesaje: ${fmt(d[1], d[1] % 1 && r1(d[1]) !== d[1] ? 2 : 1)} kg</span>`;
+  }
+  function gSale() { R.querySelectorAll('.gx:not([hidden])').forEach((k) => { k.setAttribute('hidden', ''); const h = k.closest('.c').querySelector('.gh'); if (h) h.innerHTML = h.dataset.v; }); }
+
+  // Barras por semana (o por etapa, en todo el proceso). mx: tope; meta: línea de la meta.
+  const barras = (B, mx, meta, uni) => `<div class="bz${B.length > 14 ? ' ap' : ''}" role="img" aria-label="${esc(B.map((b) => `${b.l}: ${b.v == null ? 'sin datos' : uni(b.v)}`).join('; '))}">${meta ? `<em style="bottom:calc(18px + (100% - 18px) * ${(meta / mx).toFixed(4)})"></em>` : ''}${B.map((b, i) => `<span class="${b.u ? 'u' : ''}"><i style="height:calc((100% - 18px) * ${b.v == null ? 0 : Math.max(.03, b.v / mx).toFixed(4)})"${b.v == null ? ' class="z"' : ''}></i><small>${B.length > 14 && i % 2 ? '' : esc(b.c)}</small></span>`).join('')}</div>`;
+  const nivel = (k, v) => (k === 'estres' ? (r1(v) <= 2 ? ['ok', 'Bajo'] : r1(v) <= 3 ? ['slow', 'Medio'] : ['warn', 'Alto']) : r1(v) >= 4 ? ['ok', 'Muy bien'] : r1(v) >= 3 ? ['slow', 'Bien'] : ['warn', 'Por mejorar']);
+
+  const PN = { pecho: ['Pecho', 60, 25], brazo: ['Brazos', 72, 39], sobre: ['Sobre el ombligo', 88, 22], ombligo: ['Ombligo', 94, 22], bajo: ['Bajo el ombligo', 100, 24], cadera: ['Cadera', 113, 26], muslo: ['Muslos', 134, 27] };
+  // Figura con el cambio de cada medida a la derecha, unido a su lugar en el cuerpo.
+  function perCam(V) {
+    const W = Math.min(560, innerWidth) - 60, H = 248, fin = W < 325, k = fin ? 1.05 : 1.44, cx = fin ? 51 : 70, dy = fin ? 34 : 6, N = PN, K = PER.map(([q]) => q).filter((q) => V[q]), tx = fin ? 110 : 152, h = 31;
+    const b = perFig().match(/<g class="s">.*?<\/g>/)[0], seg = { pecho: [[-25, 25]], brazo: [[-39, -26], [26, 39]], sobre: [[-22, 22]], ombligo: [[-22, 22]], bajo: [[-24, 24]], cadera: [[-26, 26]], muslo: [[-27, -4], [4, 27]] };
+    return `<svg class="pf pc" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(K.map((q) => `${N[q][0]}: ${V[q]}`).join('; '))}"><g transform="translate(${cx} ${dy}) scale(${k})">${b}${K.map((q) => seg[q].map(([x0, x1]) => `<path class="l" d="M${x0} ${N[q][1]}H${x1}"/>`).join('')).join('')}</g>
+      ${K.map((q, i) => { const y = 28 + h * (i + (7 - K.length) / 2) + h / 2, y0 = dy + N[q][1] * k; return `<path class="g" d="M${cx + N[q][2] * k} ${y0.toFixed(1)}L${tx - 8} ${y.toFixed(1)}"/><text class="pn1${fin ? ' f' : ''}" x="${tx}" y="${(y + 4.5).toFixed(1)}">${fin ? N[q][0].replace(' el ', ' ') : N[q][0]}</text><text class="pn2${fin ? ' f' : ''}" x="${W}" y="${(y + 5).toFixed(1)}" text-anchor="end">${V[q]}</text>`; }).join('')}</svg>`;
+  }
+
+  function prog() {
+    const P = X.pr; if (!P) return `${head('Mi progreso')}<div class="c so">${ic('chart', 26)}<b>Tu progreso viene en camino</b><span>Aparecerá aquí en cuanto tu coach lo prepare.</span></div>`;
+    const D = pDatos(), hoy = today(), Es = P.et, K = Es.filter((e) => e.a <= hoy), all = X.gv === 'all' && Es.length > 1 && K.length > 0, now = pAhora(Es), si = Es[X.gs] ? X.gs : now, E = all ? null : Es[si], O = E ? pEtapa(D, E) : null, T = [];
+    const a0 = all ? K[0].a : E ? E.a : Object.keys(D).sort()[0] || hoy, b0 = all || !E ? hoy : O.fin;
+    // Tramos para las barras: las semanas de la etapa o, en todo el proceso, cada etapa.
+    const Z = all ? K.map((e) => ({ a: e.a, b: e.b < hoy ? e.b : hoy, c: `E${e.n}`, l: `Etapa ${e.n}`, u: e.b >= hoy })) : Array.from({ length: Math.max(1, Math.floor(dif(a0, b0) / 7) + 1) }, (_, i) => ({ a: add(a0, i * 7), b: add(a0, i * 7 + 6) < b0 ? add(a0, i * 7 + 6) : b0, c: String(i + 1), l: `Semana ${i + 1}` })).map((z, i, L) => ({ ...z, u: i === L.length - 1 }));
+    const por = (f) => Z.map((z) => ({ ...z, v: prom(pDias(D, z.a, z.b, f).map((x) => x[1])) })), pie = all ? 'Cada barra es una etapa.' : 'Cada barra es una semana.', dur = (e) => { const n = Math.round((dif(e.a, e.b) + 1) / 7); return plu(n, 'semana', 'semanas'); };
+
+    if (Es.length > 1 && K.length) T.push(`<div class="vs" role="group" aria-label="Qué ver"><button type="button" data-a="pgv" data-k="" aria-pressed="${!all}">${si === now ? 'Mi etapa' : `Etapa ${E ? E.n : ''}`}</button><button type="button" data-a="pgv" data-k="all" aria-pressed="${all}">Todo el proceso</button></div>`);
+    if (E) {
+      const q = Math.max(0, dif(hoy, E.b)), qt = q >= 14 ? `quedan ${plu(Math.round(q / 7), 'semana', 'semanas')}` : q ? `${q === 1 ? 'queda' : 'quedan'} ${plu(q, 'día', 'días')}` : 'termina hoy';
+      T.push(`<section class="c he"><small>Etapa ${E.n}${Es.length > 1 ? ` de ${Es.length}` : ''}${O.st === 'done' ? ' · terminada' : O.st === 'next' ? ' · próxima' : ''}</small><b class="ht">${esc(E.t)}</b>
+        ${segs(O.n, O.j, O.st)}<div class="hs"><span>${O.st === 'now' ? `Semana ${O.j + 1} de ${O.n} · ${qt}` : O.st === 'next' ? `Empieza el ${cort(E.a)}` : dur(E)}</span><span>${cort(E.a)} – ${cort(E.b)}</span></div>
+        ${E.m || E.o.length ? `<div class="hm">${E.m ? `<span class="mt2">${ic('meta', 18)}<span><small>Tu meta</small><b>${esc(E.m)}</b></span></span>` : ''}${E.o.length ? `<ul class="ul">${E.o.map((x) => `<li>${ic('check', 15)}<span>${esc(x)}</span></li>`).join('')}</ul>` : ''}</div>` : ''}</section>`);
+      if (O.now != null && O.ini != null) {
+        const dn = E.k === 'loss' || (O.end && O.end[1] < O.ini), s = dn ? -1 : 1, x = s * (O.now - O.ini); let bar = '';
+        if (O.end) { const lo = Math.min(...O.end.map((v) => s * (v - O.ini))), h = Math.max(...O.end.map((v) => s * (v - O.ini))), mn = Math.min(0, x), mx = Math.max(h, x) * 1.04, p = (v) => ((v - mn) / (mx - mn)) * 100;
+          bar = `<div class="ab2" aria-hidden="true"><span class="zo" style="left:${p(lo).toFixed(1)}%;width:${(p(h) - p(lo)).toFixed(1)}%"></span><span class="ll" style="left:${p(Math.min(0, x)).toFixed(1)}%;width:${(p(Math.max(0, x)) - p(Math.min(0, x))).toFixed(1)}%"></span><i style="left:${p(x).toFixed(1)}%"></i></div>`; }
+        const ex = O.ex && !/aj|few/.test(O.key) ? O.ex.map((v) => s * (v - O.ini)).sort((p, q2) => p - q2) : null;
+        T.push(`<section class="c av2"><div class="h"><b>${O.st === 'done' ? 'Cómo terminaste' : 'Tu avance'}</b></div><div class="gr2"><strong>${sg(O.dk)}<small> kg</small></strong><span>${sg(r1(O.pc))} % de tu peso<br>${O.st === 'done' ? `en ${dur(E)}` : `en ${((q) => (q < 7 ? plu(q, 'día', 'días') : plu(Math.round(q / 7), 'semana', 'semanas')))(dif(E.a, O.fin) + 1)}`}</span></div>
+          ${bar}<div class="tr"><span><small>Partiste en</small><b>${fmt(O.ini, 1)} kg</b></span><span><small>${O.st === 'done' ? 'Terminaste en' : 'Ahora'}</small><b>${fmt(O.now, 1)} kg</b></span>${O.end ? `<span><small>Meta al ${cort(E.b)}</small><b>${fmt(Math.min(...O.end), 1)} – ${fmt(Math.max(...O.end), 1)} kg</b></span>` : ''}</div>
+          ${O.key ? `<div class="ev">${chip(O.key, O.st === 'done')}<p>${ex ? `${O.st === 'done' ? 'Se esperaba' : 'A esta altura se espera'} ${dn ? 'bajar' : 'subir'} entre ${fmt(Math.max(0, ex[0]), 1)} y ${fmt(ex[1], 1)} kg. ` : ''}${O.st === 'done' ? '' : PST[O.key][1]}</p></div>` : ''}</section>`);
+      }
+    } else if (all) {
+      const F = pEtapa(D, K[0]), U = pEtapa(D, K[K.length - 1]), l = pDias(D, a0, hoy, (x) => x.w), u = l.length ? m7(D, l[l.length - 1][0]).v : null, dk = u != null && F.ini != null ? r1(u) - r1(F.ini) : null;
+      T.push(`<section class="c he"><small>Todo tu proceso</small><b class="ht">${plu(K.length, 'etapa', 'etapas')} en ${plu(Math.round((dif(a0, hoy) + 1) / 7), 'semana', 'semanas')}</b>${dk != null ? `<div class="gr2"><strong>${sg(dk)}<small> kg</small></strong><span>de ${fmt(F.ini, 1)} a ${fmt(u, 1)} kg<br>${sg(r1((u / F.ini - 1) * 100))} % de tu peso</span></div>` : ''}</section>
+        <section class="c lin"><div class="h"><b>Tus etapas</b></div>${Es.map((e, i) => { const o = pEtapa(D, e); return `<button type="button" class="le ${o.st}" data-a="pge" data-k="${i}"><i>${o.st === 'done' ? ic('check', 13) : e.n}</i><span><b>${esc(e.t)}</b><small>${dur(e)} · ${cort(e.a)} – ${cort(e.b)}</small></span><span class="ld">${o.st === 'next' ? '<small>Próxima</small>' : o.dk != null ? `<b>${r1(o.dk) ? sg(o.dk) + ' kg' : 'Igual'}</b>${o.st === 'now' ? '<small>en curso</small>' : ''}` : ''}</span>${ic('chevR', 15)}</button>`; }).join('')}</section>`);
+    }
+    const LW = pDias(D, a0, b0, (x) => x.w);
+    if (LW.length) {
+      const u = LW[LW.length - 1], m = m7(D, u[0]), gh = `<b>${fmt(m.v, 1)} kg</b><span>media de 7 días<br>al ${larga(u[0])}</span>`, id = all ? 'all' : 'e' + si;
+      const sem = (Z2) => Z2.map((z, i) => { const v = prom(pDias(D, z.a, z.b, (x) => x.w).map((x) => x[1])), w = i ? prom(pDias(D, Z2[i - 1].a, Z2[i - 1].b, (x) => x.w).map((x) => x[1])) : prom(pDias(D, add(z.a, -7), add(z.a, -1), (x) => x.w).map((x) => x[1])); return `<tr><td>${z.c}</td><td>${cort(z.a)}</td><td>${v == null ? '—' : fmt(v, 1)}</td><td>${v == null || w == null ? '—' : sg(r1(v) - r1(w))}</td></tr>`; }).reverse().join('');
+      T.push(`<section class="c"><div class="h"><b>Tu peso</b></div><div class="gh" data-v="${esc(gh)}">${gh}</div>${gPeso(D, a0, all || !E ? hoy : E.b, all ? K : E ? [E] : [{ mn: 3 }], id)}<p class="nt2">Toca el gráfico para ver un día. El peso de un solo día sube y baja por el agua, la sal y la comida: mira la línea.</p>
+        ${all ? '' : `<button type="button" class="ds" data-a="psem" aria-expanded="${!!X.gt}">Ver semana a semana ${ic('chevR', 15)}</button>${X.gt ? `<table class="ts"><thead><tr><th>Sem.</th><th>Desde</th><th>Media (kg)</th><th>Cambio</th></tr></thead><tbody>${sem(Z)}</tbody></table>` : ''}`}</section>`);
+    }
+    const PS = pDias(D, a0, b0, (x) => x.s);
+    if (PS.length) { const v = prom(PS.map((x) => x[1])), g = E ? E.pa : null, B = por((x) => x.s), mx = Math.max(g || 0, ...B.map((b) => b.v || 0)) * 1.08; T.push(`<section class="c"><div class="h"><b>Tus pasos</b></div><div class="gh"><b>${fmt(Math.round(v / 10) * 10)}</b><span>al día en promedio<br>${g ? `${fmt((v / g) * 100)} % de tu meta de ${fmt(g)}` : plu(PS.length, 'día anotado', 'días anotados')}</span></div>${barras(B, mx, g, (n) => fmt(n))}<p class="nt2">${pie}${g ? ' La línea es tu meta.' : ''}</p></section>`); }
+    const EE = ESC.map(([k, n, h], i) => { const L = pDias(D, a0, b0, (x) => (x.e ? x.e[i] : null)); return L.length ? { k, n, h, i, v: prom(L.map((x) => x[1])), c: L.length } : null; }).filter(Boolean);
+    if (EE.length) T.push(`<section class="c"><div class="h"><b>Cómo te has sentido</b><span class="go mu">promedio, de 0 a 5</span></div>${EE.map((e) => { const [z, t] = nivel(e.k, e.v), ab = X.ge === e.k; return `<button type="button" class="er" data-a="pesc" data-k="${e.k}" aria-expanded="${ab}"><span><b>${e.n}</b><small class="es es-${z}"><i></i>${t}</small></span><span class="mb2" aria-hidden="true">${[0, 1, 2, 3, 4].map((q) => `<i><u style="width:${(Math.max(0, Math.min(1, e.v - q)) * 100).toFixed(0)}%"></u></i>`).join('')}</span><strong>${fmt(e.v, 1)}</strong><span class="cv${ab ? ' gi' : ''}">${ic('chevR', 15)}</span></button>${ab ? `<div class="eb">${barras(por((x) => (x.e ? x.e[e.i] : null)), 5, 0, (n) => fmt(n, 1))}<p class="nt2">${pie} ${e.h}.${e.k === 'estres' ? ' Aquí, menos es mejor.' : ''}</p></div>` : ''}`; }).join('')}</section>`);
+    const HH = pDias(D, a0, b0, (x) => x.h).flatMap((x) => x[1]);
+    if (HH.length) {
+      const c = [HH.filter((x) => x[1] <= 3).length, HH.filter((x) => x[1] === 4 || x[1] === 5).length, HH.filter((x) => x[1] >= 6).length], t = HH.length, N = X.hn.map((n, i) => ({ n, L: HH.filter((x) => x[0] === i).map((x) => x[1]) })).filter((x) => x.L.length), or = arr(X.pl.dts).flatMap((x) => arr(x.co).map((q) => [q[1], q[2]])), hr = (n) => { const q = or.find((z) => z[0] === n); return q ? q[1] || '99' : '99'; }; N.sort((p, q) => (hr(p.n) < hr(q.n) ? -1 : 1));
+      const d10 = Math.round((c[1] / t) * 10);
+      T.push(`<section class="c"><div class="h"><b>Hambre después de comer</b></div><div class="gh"><b>${d10} de 10</b><span>comidas terminaron<br>en «satisfecho»</span></div>
+        <div class="hq" role="img" aria-label="Con hambre ${fmt((c[0] / t) * 100)} %, satisfecho ${fmt((c[1] / t) * 100)} %, muy lleno ${fmt((c[2] / t) * 100)} %">${[['q1', 0], ['q2', 1], ['q3', 2]].map(([q, i]) => (c[i] ? `<i class="${q}" style="flex:${c[i]}"></i>` : '')).join('')}</div>
+        <div class="ge">${[['q1', 'Con hambre', 0], ['q2', 'Satisfecho', 1], ['q3', 'Muy lleno', 2]].map(([q, l, i]) => `<span><i class="cu2 ${q}"></i>${l} <b>${fmt((c[i] / t) * 100)} %</b></span>`).join('')}</div>
+        <div class="hv"><div class="hvh"><span></span><span><small>1 hambre</small><small>7 muy lleno</small></span><span></span></div>${N.map((x) => { const v = prom(x.L); return `<div><span>${esc(x.n)}</span><span class="tk"><u></u><i style="left:${(((v - 1) / 6) * 100).toFixed(1)}%" class="${v < 3.5 ? 'q1' : v > 5.5 ? 'q3' : 'q2'}"></i></span><b>${fmt(v, 1)}</b></div>`; }).join('')}</div><p class="nt2">La zona marcada (4 y 5) es donde buscamos que termines.</p></section>`);
+    }
+    const PM = PER.map(([k, n], i) => { const L = pDias(D, a0, b0, (x) => (x.m ? x.m[i] : null)); return L.length ? { k, n, L } : null; }).filter(Boolean);
+    if (PM.length) {
+      const F = PM.map((x) => x.L[0][0]).sort()[0], dos = PM.some((x) => x.L.length > 1), sp = (L) => { if (L.length < 2) return '<span></span>'; const v = L.map((x) => x[1]), lo = Math.min(...v), h = Math.max(...v), A2 = dif(L[0][0], L[L.length - 1][0]) || 1, P2 = L.map(([d, q]) => [4 + (dif(L[0][0], d) / A2) * 48, h === lo ? 12 : 4 + ((h - q) / (h - lo)) * 16]); return `<svg class="sl" width="56" height="24" viewBox="0 0 56 24" aria-hidden="true"><path d="${P2.map(([p, q], i) => `${i ? 'L' : 'M'}${p.toFixed(1)} ${q.toFixed(1)}`).join('')}"/><circle cx="${P2[P2.length - 1][0].toFixed(1)}" cy="${P2[P2.length - 1][1].toFixed(1)}" r="3"/></svg>`; };
+      const cam = (x) => (x.L.length < 2 ? '—' : ((c) => (c ? `${sg(c, c % 1 ? 1 : 0)} cm` : 'Igual'))(r1(x.L[x.L.length - 1][1] - x.L[0][1]))), cm = (v) => `${fmt(v, v % 1 ? 1 : 0)} cm`;
+      T.push(`<section class="c"><div class="h"><b>Tus perímetros</b></div><p class="at">${dos ? `Cuánto cambió cada medida desde el ${cort(F)}.` : 'Tu primera medida. Con la próxima verás cuánto cambió.'}</p>${perCam(Object.fromEntries(PM.map((x) => [x.k, dos ? cam(x) : cm(x.L[0][1])])))}
+        <button type="button" class="ds" data-a="pper" aria-expanded="${!!X.gm}">Ver cada medida ${ic('chevR', 15)}</button>${X.gm ? PM.map((x) => `<div class="pz"><span><b>${PN[x.k][0]}</b><small>${x.L.length > 1 ? `${cm(x.L[0][1])} → ` : ''}${cm(x.L[x.L.length - 1][1])}</small></span>${sp(x.L)}<strong>${cam(x)}</strong></div>`).join('') : ''}</section>`);
+    }
+    if (T.filter((x) => /<section/.test(x)).length < (E ? 2 : 1)) T.push(`<div class="c so">${ic('chart', 26)}<b>Aún no hay datos</b><span>Cuando anotes tu día en Mis registros, aquí verás tu avance.</span><button type="button" class="bt l" data-a="hoy">Anotar hoy</button></div>`);
+    return `${head('Mi progreso')}${T.join('')}`;
+  }
+
   const S = {
+    prog,
     plan() {
       const p = X.pl, M = p.menu; if (!M) return `${head('Mi plan')}<div class="c so">${ic('utensils', 26)}<b>Tu menú viene en camino</b><span>Aparecerá aquí en cuanto tu coach lo publique.</span></div>`;
       const hayP = M.dias.some((x) => x.por), hayM = M.dias.some((x) => arr(x.c).length), vp = hayP && (!hayM || X.pw === 'por');
@@ -265,7 +404,7 @@
   function draw() { const y = $('#body') ? $('#body').scrollTop : 0, k = X.v + X.tab + X.d, same = draw.k === k; draw.k = k; R.innerHTML = (V[X.v] || V.carga)(); if (same && $('#body')) $('#body').scrollTop = y; estado(); }
   // Llegaron datos: se redibuja, salvo que esté escribiendo (al salir del campo se pone al día).
   function soft() { const a = document.activeElement; if (a && a.dataset && a.dataset.r) { estado(); X.late = true; return; } draw(); }
-  function estado() { const e = $('#sv'); if (e) { e.textContent = X.st === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.st === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : Object.keys(reg(X.d)).length ? 'Guardado. Tu coach ya lo puede ver.' : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.st === 'mal' ? ' mal' : ''); } }
+  function estado() { const e = $('#sv'); if (e) { e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.st === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.st === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : Object.keys(reg(X.d)).length ? 'Guardado. Tu coach ya lo puede ver.' : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.st === 'mal' ? ' mal' : ''); } }
 
   const ERR = (e) => { const c = (e && e.code) || ''; return /popup-closed|cancelled-popup/.test(c) ? 'Se cerró la ventana de Google antes de terminar.' : /popup-blocked|operation-not-supported/.test(c) ? 'Tu navegador bloqueó la ventana de Google. Entra con correo y clave.' : /invalid-credential|wrong-password|user-not-found/.test(c) ? 'El correo o la clave no coinciden.' : /email-already-in-use/.test(c) ? 'Ese correo ya tiene cuenta. Entra con tu clave o con Google.' : /weak-password/.test(c) ? 'Usa una clave más larga.' : /invalid-email/.test(c) ? 'Revisa el correo.' : /too-many-requests/.test(c) ? 'Hubo muchos intentos. Espera unos minutos.' : /network/.test(c) ? 'Sin conexión: inténtalo cuando haya internet.' : /operation-not-allowed/.test(c) ? 'Esta forma de entrar aún no está activada. Avísale a tu coach.' : 'No se pudo completar. Inténtalo de nuevo.'; };
   async function run(f) { X.busy = true; X.err = ''; X.msg = ''; draw(); try { await f(); } catch (e) { console.warn(e.code || e); X.err = ERR(e); } X.busy = false; draw(); }
@@ -280,6 +419,7 @@
     salir: async () => { await flush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { localStorage.removeItem('pcc-hecho'); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
     tema: (e) => { document.documentElement.dataset.tema = e.dataset.k; if (!X.vista) lsS('pcc-tema', e.dataset.k); const m = $('meta[name=theme-color]'); if (m) m.content = e.dataset.k === 'claro' ? '#f4f4f2' : '#0e0e10'; draw(); },
     instalar: async () => { const i = X.inst; X.inst = null; i.prompt(); await i.userChoice.catch(() => 0); draw(); },
+    pgv: (e) => { X.gv = e.dataset.k; X.gs = null; draw(); foco(e); }, pge: (e) => { X.gv = ''; X.gs = +e.dataset.k; draw(); $('#body').scrollTop = 0; }, psem: (e) => { X.gt = !X.gt; draw(); foco(e); }, pper: (e) => { X.gm = !X.gm; draw(); foco(e); }, pesc: (e) => { X.ge = X.ge === e.dataset.k ? '' : e.dataset.k; draw(); foco(e); },
     pver: (e) => { X.pw = e.dataset.k; draw(); foco(e); },
     pdia: (e) => { X.pd = e.dataset.k; X.pt = null; X.pa = {}; draw(); foco(e); }, ptipo: (e) => { X.pt = +e.dataset.k; X.pa = {}; draw(); foco(e); },
     cambia: (e) => { const p = X.pl, n = +e.dataset.k; put(today(), 'entreno', n === p.tr ? 'si' : n === p.re ? 'no' : null); X.pt = null; draw(); },
@@ -306,20 +446,41 @@
       <p>${una ? 'Tu comida lleva <b>1 porción</b>. Puedes cambiarla por <b>una</b> de estas:' : `Tu comida lleva <b>${esc(n)} porciones</b>. Cada cantidad de esta lista es <b>1 porción</b>: ${/^\d+$/.test(n) ? `suma ${esc(n)}, iguales o distintas` : `multiplícala por ${esc(n)}`}.`}</p><div class="hl">${g.l.map(([a, q]) => `<div class="fd"><span>${esc(a)}</span><b>${junta(q)}</b></div>`).join('')}</div>`;
     w.addEventListener('click', (ev) => { if (ev.target === w || ev.target.closest('button')) w.close(); }); w.addEventListener('close', () => w.remove()); document.body.append(w); w.showModal();
   }
+  // En la vista previa, entrar, aceptar y salir se recorren igual, sin cuentas ni correos de verdad.
+  const paso = (v, m = '') => { X.v = v; X.err = ''; X.msg = m; draw(); };
+  const AV = { google: () => paso('aceptar'), yaverifique: () => paso('aceptar'), reenviar: () => paso('verificar', 'Listo, lo enviamos de nuevo.'), aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); } else { X.tab = 'inicio'; paso('app'); } }, salir: () => { X.mode = 'entrar'; paso('entrar'); }, instalar: () => {}, recargar: () => {} };
   const foco = (e) => { const s = Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join(''), n = $(s); if (n) n.focus({ preventScroll: true }); };
-  R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (e && X.vista && /^(salir|instalar|recargar)$/.test(e.dataset.a)) return; if (e && A[e.dataset.a]) A[e.dataset.a](e); });
+  R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (!e) return; const f = (X.vista && AV[e.dataset.a]) || A[e.dataset.a]; if (f) f(e); });
   R.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target, m = f.mail.value.trim(), p = f.pass ? f.pass.value : ''; X.mail = m; if (!m || (f.pass && !p)) { X.err = 'Completa los datos.'; draw(); return; }
     if (X.mode === 'crear' && p.length < 8) { X.err = 'La clave debe tener al menos 8 caracteres.'; draw(); return; }
+    if (X.vista) { const o = X.mode === 'olvido'; if (o) X.mode = 'entrar'; paso(o ? 'entrar' : X.mode === 'crear' ? 'verificar' : 'aceptar', o ? 'Si ese correo tiene cuenta, te llegará un enlace.' : ''); return; }
     run(async () => { if (X.mode === 'crear') { const c = await au.createUserWithEmailAndPassword(auth, m, p); await au.sendEmailVerification(c.user); } else if (X.mode === 'olvido') { await au.sendPasswordResetEmail(auth, m); X.mode = 'entrar'; X.msg = 'Si ese correo tiene cuenta, te llegará un enlace.'; } else await au.signInWithEmailAndPassword(auth, m, p); }); });
   R.addEventListener('input', (ev) => { const e = ev.target, k = e.dataset.r; if (!k) return; if (k === 'nota') { put(X.d, k, e.value.slice(0, 1000)); return; }
     if (k === 'per') { const v = num(e.value), bad = e.value.trim() !== '' && (v === null || v < 10 || v > 250); e.classList.toggle('mal', bad); if (!bad) put(X.d, e.dataset.k, v === null ? null : Math.round(v * 10) / 10, 'per'); return; }
     const t = k === 'pasos' ? e.value.replace(/[.\s]/g, '') : e.value, v = num(t), L = LIM[k], bad = t.trim() !== '' && (v === null || v < L[0] || v > L[1]); e.classList.toggle('mal', bad); if (!bad) put(X.d, k, v === null ? null : k === 'pasos' ? Math.round(v) : Math.round(v * 100) / 100); });
   R.addEventListener('focusout', (ev) => { if (ev.target.dataset && ev.target.dataset.r) setTimeout(() => { if (X.late && !(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.r)) { X.late = false; draw(); } }, 200); });
+  // Gráficos del progreso: al tocar o deslizar, el día más cercano. Se dibujan al ancho real: si cambia, de nuevo.
+  R.addEventListener('pointermove', gToca); R.addEventListener('pointerdown', gToca); R.addEventListener('pointerleave', gSale);
+  let W0 = innerWidth; addEventListener('resize', () => { if (W0 !== innerWidth) { W0 = innerWidth; if (X.v === 'app' && X.tab === 'prog') draw(); } });
   addEventListener('popstate', (e) => { if (X.v === 'app') go((e.state && e.state.t) || 'inicio'); });
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); X.inst = e; if (X.tab === 'ajustes') draw(); });
   addEventListener('online', estado); addEventListener('offline', estado);
   let D0 = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (D0 !== today()) { if (X.d === D0) X.d = today(); D0 = today(); draw(); } }); // pasó la medianoche
   if ('serviceWorker' in navigator && !window.PC_FB_EMU && location.hash !== '#vista') navigator.serviceWorker.register('sw.js').catch(() => {});
-  // Dentro de PrepCoach («Así se ve»): recibe la copia por mensaje, no usa la nube ni guarda nada.
-  if (location.hash === '#vista' && parent !== window) { X.vista = true; addEventListener('message', (e) => { if (e.origin !== location.origin || !e.data || !isO(e.data.pl)) return; X.pl = e.data.pl; X.img = e.data.I || {}; X.v = 'app'; if (e.data.tab) X.tab = e.data.tab; if (e.data.tema) document.documentElement.dataset.tema = e.data.tema; draw(); }); draw(); parent.postMessage('pcc-lista', location.origin); } else start();
+  // Vista previa dentro de PrepCoach («Así se ve») o en su ventana aparte: es esta misma app, pero recibe los datos por mensaje. No usa
+  // la nube, no guarda nada en el equipo y se pone al día con cada cambio del coach, sin moverse de la pantalla que se está mirando.
+  const PC = parent !== window ? parent : opener;
+  function vista() {
+    X.vista = true; const pide = (t = 'pcc-lista') => { try { PC.postMessage(t, location.origin); } catch { /* PrepCoach se cerró */ } };
+    addEventListener('message', (e) => {
+      const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
+      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '' }); if (X.id !== m.id) X.img = {}; document.querySelectorAll('dialog').forEach((w) => w.close()); }
+      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
+      if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
+      if (m.tab && X.v === 'app') X.tab = m.tab; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; }
+      document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v) draw(); else soft();
+    });
+    draw(); pide(); if (parent === window) setInterval(() => pide('pcc-sigo'), 3000); // la ventana aparte vuelve a encontrar a PrepCoach si se recargó
+  }
+  if (location.hash === '#vista' && PC) vista(); else start();
 })();
