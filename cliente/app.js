@@ -40,7 +40,7 @@
   const ic = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.info}</svg>`;
 
   // v: pantalla; d: día que se anota; user, fic (ficha), pl (plan publicado), regs { fecha: registro }
-  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, img: {}, hm: {}, pw: '', pr: null, nr: [], prAt: 0, hn: [], pru: {} }; // pr: progreso; pru: lo anotado en la vista previa
+  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', img: {}, hm: {}, pw: '', pr: null, nr: [], prAt: 0, hn: [], pru: {} }; // pr: progreso; pru: lo anotado en la vista previa
   let ap, au, fs, auth, db;
 
   // ---- Conexión ----
@@ -261,18 +261,23 @@
   // Lo que va entre paréntesis y el número con su palabra no se separan: «(260 g)», «400 g».
   const junta = (q) => esc(String(q || '').replace(/\([^()]{1,18}\)/g, (x) => x.replace(/ /g, '\u00a0')).replace(/([\d½¼¾⅓⅔⅛⅜⅝⅞]) (?=[^\s(])/g, '$1\u00a0'));
   const fila = (f, c = '') => `<div class="fd ${c}"><span>${esc(f.n)}${f.g ? `<br>${grC(f.g)}` : ''}</span><b>${junta(f.q)}${f.q2 ? `<small>${junta(f.q2)}</small>` : ''}</b></div>`;
-  function opcion(c, o) {
+  // Un alimento con reemplazos: se ve el del plan (o el que ella eligió) y un botón que abre los demás. La elección vale para ese día y no se guarda ni se envía: es solo para guiarse.
+  function reemp(k, f) {
+    const L = [f, ...f.o], sel = L[X.ps[k]] ? X.ps[k] : 0, op = X.ra === k, n = f.o.length;
+    return `<div class="rz">${sel ? `<small>En vez de ${esc(f.n)}</small>` : ''}${fila(L[sel])}<button type="button" class="rb" data-a="reemp" data-k="${esc(k)}" aria-expanded="${op}">${ic('swap', 16)}<span>${op ? 'Cámbialo por' : sel ? 'Cambiar o volver al del plan' : `Puedes cambiarlo · ${n} ${n > 1 ? 'reemplazos' : 'reemplazo'}`}</span><i class="cv">${ic('chevR', 15)}</i></button>${op ? `<div class="ro">${L.map((x, q) => (q === sel ? '' : `<button type="button" data-a="reel" data-k="${esc(k)}" data-n="${q}">${q ? '' : '<small>El de tu plan</small>'}${fila({ ...x, g: null })}</button>`)).join('')}</div>` : ''}</div>`;
+  }
+  function opcion(c, o, d) {
     const im = o.im && X.img[o.im];
     return `${im ? `<img class="fo" src="${esc(im)}" alt="${esc(o.t || c.n)}">` : ''}${o.t || o.act ? `<div class="on">${o.t ? `<b>${esc(o.t)}</b>` : ''}${o.act && c.o.length > 1 ? '<small>Lo que ya comes, ajustado a tu plan</small>' : ''}</div>` : ''}
       ${o.st ? `<p class="at">Arma tu comida: sigue los pasos.</p>${o.st.map((s, n) => { const k = `${c.i}|${n}`, sel = X.ps[k]; return `<div class="pa"><div class="ph"><i>${n + 1}</i><b>${esc(s.n)}</b><small>${s.a.length > 1 ? `elige 1 de ${s.a.length}` : s.a[0].length > 1 ? 'todo junto' : ''}</small></div><div ${s.a.length > 1 ? `role="radiogroup" aria-label="${esc(s.n)}"` : ''}>${s.a.map((x, q) => (s.a.length > 1 ? `<div class="el${sel === q ? ' si' : ''}"><button type="button" class="lt" role="radio" aria-checked="${sel === q}" data-a="elige" data-k="${esc(k)}" data-n="${q}" aria-label="${esc(x.map((f) => f.n).join(' y '))}">${sel === q ? ic('check', 14) : String.fromCharCode(65 + q)}</button><span>${x.map((f) => fila(f)).join('')}</span></div>` : `<div class="el un">${x.map((f) => fila(f)).join('')}</div>`)).join('')}</div></div>`; }).join('')}`
-      : arr(o.f).map((f) => (f.o ? `<div class="rz"><small>Elige 1 de ${f.o.length + 1}</small>${fila(f)}${f.o.map((x) => `<em>o</em>${fila(x)}`).join('')}</div>` : fila(f))).join('')}
+      : arr(o.f).map((f, i) => (f.o ? reemp(`${d}|${c.i}|${c.o.indexOf(o)}|${i}`, f) : fila(f))).join('')}
       ${o.mac ? `<p class="mc">${[`${fmt(o.mac[0])} kcal`, `P ${fmt(o.mac[1])} g`, `${X.pl.menu.pg ? 'L' : 'C'} ${fmt(o.mac[2])} g`, `${X.pl.menu.pg ? 'C' : 'G'} ${fmt(o.mac[3])} g`].join(' · ')}</p>` : ''}${o.nt ? `<p class="no">${esc(o.nt)}</p>` : ''}`;
   }
   const hp = (d, id) => (noR('ham') ? 0 : arr((dia(d) || {}).co).findIndex((x) => x[0] === id) + 1); // su lugar entre las comidas del día
   function comida(c, d, sg, mia) {
     const k = c.i, si = mia && hecha(d, k), op = k in X.pa ? X.pa[k] : k === sg, n = Math.min(c.o.length - 1, k in X.po ? X.po[k] : c.s), o = c.o[n], res = o.t || arr(o.f).map((f) => f.n).join(', ') || arr(o.st).map((s) => s.n).join(' + ');
     return `<section class="c ml${si ? ' ok' : ''}${op ? ' ab' : ''}"><button type="button" class="mh" data-a="abre" data-k="${esc(k)}" data-n="${op ? 0 : 1}" aria-expanded="${op}"><span class="mt">${si ? ic('check', 17) : esc(c.h || '·')}</span><span class="mn"><b>${esc(c.n)}</b><small>${esc(si ? 'Lista' : op && c.h ? (c.o.length > 1 ? `${c.o.length} opciones: elige una` : 'Tu comida') : res)}</small></span>${k === sg && !si ? '<em>Sigue</em>' : ''}<span class="cv">${ic('chevR', 17)}</span></button>
-      ${op ? `<div class="mb">${c.o.length > 1 ? `<div class="ot" role="group" aria-label="Opciones">${c.o.map((x, q) => `<button type="button" data-a="opc" data-k="${esc(k)}" data-n="${q}" aria-pressed="${q === n}">Opción ${q + 1}</button>`).join('')}</div>` : ''}${opcion(c, o)}${c.ind ? `<p class="no">${esc(c.ind)}</p>` : ''}
+      ${op ? `<div class="mb">${c.o.length > 1 ? `<div class="ot" role="group" aria-label="Opciones">${c.o.map((x, q) => `<button type="button" data-a="opc" data-k="${esc(k)}" data-n="${q}" aria-pressed="${q === n}">Opción ${q + 1}</button>`).join('')}</div>` : ''}${opcion(c, o, d)}${c.ind ? `<p class="no">${esc(c.ind)}</p>` : ''}
         ${mia && d <= today() ? `<button type="button" class="bt ${si ? 'l' : ''}" data-a="comi" data-k="${esc(k)}">${si ? 'Desmarcar' : `${ic('check', 17)} Ya la comí`}</button>${si && hp(d, k) ? `<div class="hp">${hamB(d, hp(d, k), 'Hambre después de comer', '')}</div>` : ''}` : ''}</div>` : ''}</section>`;
   }
   // Porciones (Población general): cuántas de cada grupo lleva cada tiempo de comida, y el total del día.
@@ -506,7 +511,8 @@
     pdia: (e) => { X.pd = e.dataset.k; X.pt = null; X.pa = {}; draw(); foco(e); }, ptipo: (e) => { X.pt = +e.dataset.k; X.pa = {}; draw(); foco(e); },
     cambia: (e) => { const p = X.pl, n = +e.dataset.k; put(today(), 'entreno', n === p.tr ? 'si' : n === p.re ? 'no' : null); X.pt = null; draw(); },
     abre: (e) => { X.pa[e.dataset.k] = e.dataset.n === '1'; draw(); const n = R.querySelector(`.mh[data-k="${CSS.escape(e.dataset.k)}"]`); if (n) n.focus({ preventScroll: true }); },
-    opc: (e) => { X.pa[e.dataset.k] = true; X.po[e.dataset.k] = +e.dataset.n; draw(); foco(e); }, elige: (e) => { const k = e.dataset.k, n = +e.dataset.n; if (X.ps[k] === n) delete X.ps[k]; else X.ps[k] = n; draw(); foco(e); },
+    opc: (e) => { X.pa[e.dataset.k] = true; X.po[e.dataset.k] = +e.dataset.n; draw(); foco(e); }, reemp: (e) => { const k = e.dataset.k; X.ra = X.ra === k ? '' : k; draw(); foco(e); }, reel: (e) => { const k = e.dataset.k; X.ps[k] = +e.dataset.n; X.ra = ''; draw(); const b = [...R.querySelectorAll('.rb')].find((x) => x.dataset.k === k); if (b) b.focus({ preventScroll: true }); },
+    elige: (e) => { const k = e.dataset.k, n = +e.dataset.n; if (X.ps[k] === n) delete X.ps[k]; else X.ps[k] = n; draw(); foco(e); },
     comi: (e) => { const d = X.pd || today(), k = e.dataset.k, M = X.pl.menu, c = M.dias[diaI(d)].c.find((x) => x.i === k), H = hechas(), on = !hecha(d, k), rk = M.pg ? 'por' : 'com', r = anillos(d).find((x) => x.k === rk), u = M.pg ? c.p || 0 : 1;
       const h = H[d] || (H[d] = {}); if (on) h[k] = 1; else delete h[k]; Object.keys(H).forEach((x) => { if (x < add(today(), -7)) delete H[x]; }); if (!X.vista) lsS('pcc-hecho', JSON.stringify(H));
       if (r && u) put(d, rk, Math.max(0, Math.min(on ? Math.max(r.g, r.v) : 99, Math.round((r.v + (on ? u : -u)) * 100) / 100)), true); X.pa = {}; draw(); if (on && hp(d, k) && !ham(d, hp(d, k))) hojaH(d, hp(d, k)); },
@@ -561,7 +567,7 @@
     X.vista = true; const pide = (t = 'pcc-lista') => { try { PC.postMessage(t, location.origin); } catch { /* PrepCoach se cerró */ } };
     addEventListener('message', (e) => {
       const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
-      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '' }); if (X.id !== m.id) X.img = {}; document.querySelectorAll('dialog').forEach((w) => w.close()); }
+      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '' }); if (X.id !== m.id) X.img = {}; document.querySelectorAll('dialog').forEach((w) => w.close()); }
       Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
       if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
       if (m.tab && X.v === 'app') X.tab = m.tab; if (m.gv) X.gv = m.gv; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; }
