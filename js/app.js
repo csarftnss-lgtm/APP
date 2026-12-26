@@ -4178,7 +4178,8 @@
     const P = mePath(a, M), sts = meStages(a, M), tabs = `<div class="me-tabs">${xs.map((m) => { const s = meStages(a, m)[0]; return `<button type="button" class="me-tab${m === M ? ' on' : ''}" data-action="mePick" data-id="${m.id}" aria-pressed="${m === M}"><b>${esc(meLab(a, m))}</b><span>${fmtDate(m.ini, true)} – ${fmtDate(meEnd(m), true)}</span><small>${s ? `E${s.i + 1} · ${esc(s.s.tipo)}` : 'Sin etapa'}</small></button>`; }).join('')}<button type="button" class="me-tab add" data-action="meAdd">${ic('plus', 15)} Mesociclo</button></div>`;
     const G = TR_GUIDE[trGuideK((sts.find((x) => x.s === stageOfDay(a, todayISO())) || sts[0] || {}).s)], gs = sts.find((x) => x.s === stageOfDay(a, todayISO())) || sts[0], dayI = Math.max(0, M.dias.findIndex((d) => d.id === T.trDi)), d = M.dias[dayI];
     const sel = (w) => `<label><span>${DOW_S[w]}</span>${M.rot ? `<button type="button" class="ms-d${(M.dow || []).includes(w) ? ' on' : ''}" data-action="meDow" data-w="${w}" aria-pressed="${(M.dow || []).includes(w)}">${(M.dow || []).includes(w) ? 'Entrena' : '—'}</button>` : `<select class="select" data-me-plan="${w}" aria-label="${DOW_N[w]}"><option value="">—</option>${M.dias.map((x, i) => `<option value="${x.id}" ${(M.plan || {})[w] === x.id ? 'selected' : ''}>Día ${i + 1}</option>`).join('')}</select>`}</label>`;
-    return `${tabs}<div class="me-top"><section class="card"><div class="card-head">${chIc('cal')}<h3>${esc(meLab(a, M))}</h3><span class="spacer"></span><button type="button" class="btn sm ghost danger icon" data-action="meDel" aria-label="Eliminar mesociclo" title="Eliminar mesociclo">${ic('trash', 15)}</button></div><div class="card-body">
+    if (T.prgPrev && prgDays(M).length) return `${tabs}${prgBar(a, M)}${prgView(a, M)}`;
+    return `${tabs}${prgBar(a, M)}<div class="me-top"><section class="card"><div class="card-head">${chIc('cal')}<h3>${esc(meLab(a, M))}</h3><span class="spacer"></span><button type="button" class="btn sm ghost danger icon" data-action="meDel" aria-label="Eliminar mesociclo" title="Eliminar mesociclo">${ic('trash', 15)}</button></div><div class="card-body">
         <div class="me-f">${F('Nombre', I(`${P}.name`, { ph: meLab(a, M), attrs: 'data-rr' }))}${F('Empieza', D(`${P}.ini`))}${F('Semanas', I(`${P}.sem`, { num: true, attrs: 'data-me-sem' }))}<div class="field"><label>Termina</label><div class="me-end">${fmtDate(meEnd(M))}</div></div></div>
         <div class="me-w"><div class="seg" role="group" aria-label="Cómo se reparten los días"><button type="button" class="${M.rot ? '' : 'active'}" data-action="meRot" data-v="0">Días fijos</button><button type="button" class="${M.rot ? 'active' : ''}" data-action="meRot" data-v="1">Rotativos</button></div><div class="me-ds">${[0, 1, 2, 3, 4, 5, 6].map(sel).join('')}</div></div>
         ${M.rot ? `<p class="hint">Los ${M.dias.length} días se turnan entre los ${(M.dow || []).length} de la semana. Si un día no entrena, márcalo como descanso en el Calendario y la rueda se corre sola.</p>` : ''}
@@ -4189,6 +4190,93 @@
         ${d ? progDay(a, M, d, dayI) : '<div class="card-body muted">Agrega el primer día.</div>'}</section>
       ${volCard(a, M)}</div>`;
   }
+  // ---- Programa impreso (pedido del usuario): un solo dibujo para «Ver la hoja», el PDF y el HTML ----
+  // Primero el programa (la semana, una tabla por día y cómo leerlo) y, si se marca, una hoja horizontal por día para anotar los kilos
+  // a mano, con una columna por cada vez que toca ese día. Cada día va entero en una hoja.
+  const PRG_LW = 1027, PRG_LH = 640; // hoja horizontal (770 pt de ancho), en las mismas unidades que la vertical (TUT_W = 523 pt)
+  const prgDays = (M) => M.dias.map((d, i) => ({ d, i, xs: d.items.filter((it) => exGet(it.ex) || it.slot) })).filter((x) => x.xs.length);
+  const prgNm = (it) => (exGet(it.ex) || {}).name || it.slot || 'Ejercicio', prgR = (it) => { const a = num(it.r1), b = num(it.r2); return a == null && b == null ? '—' : a == null || b == null || a === b ? `${a ?? b}` : `${a}–${b}`; };
+  const prgSvg = (W, h, z, say, body) => { const ow = W === TUT_W ? PF.W : PDF_LAND_W; return `<svg xmlns="http://www.w3.org/2000/svg" width="${ow}" height="${+(h * z * ow / W).toFixed(2)}" viewBox="0 0 ${+W.toFixed(2)} ${+h.toFixed(2)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${body}</svg>`; };
+  function prgPages(a, M) {
+    const W = TUT_W, TX = '#15171b', MU = '#5b606b', LN = '#dcdfe4', R = W - 16, days = prgDays(M), any = (f) => days.some((x) => x.xs.some(f)), dl = !!M.dl && M.sem > 1, bs = [], t0 = (x, y, t, fs, o = {}) => pfT(x, y, eduTxt(t).replace(/\u00a0/g, ' '), fs, { b: false, c: TX, ...o });
+    // Un texto con partes en negrita (*así*), cortado al ancho: devuelve renglones ya dibujados.
+    const rich = (t, x, y, fs, max, lh) => { let cx = x, cy = y; const o = []; eduTxt(t).split('*').forEach((seg, k) => seg.split(/(?<= )/).forEach((w) => { if (!w) return; const b = k % 2 === 1, ww = eduW(w.trimEnd(), fs, b), sp = /\s$/.test(w) ? eduW(' ', fs, false) : 0; if (cx > x && cx + ww > x + max) { cx = x; cy += lh; } if (w.trim()) o.push(t0(cx, cy, w.trimEnd(), fs, { b })); cx += ww + sp; })); return { s: o.join(''), y: cy }; };
+    // Encabezado
+    { const o = [], nm = sbWrap(eduTxt(a.q.nombre || 'Atleta'), 24, W, true).slice(0, 2); let y = 14; o.push(t0(0, y, 'Programa de entrenamiento', 14, { b: true, c: DOC.accInk })); nm.forEach((l) => { y += 28; o.push(t0(0, y, l, 24, { b: true })); }); y += 22;
+      o.push(t0(0, y, sbWrap(`${meLab(a, M)} · ${fmtDate(M.ini)} – ${fmtDate(meEnd(M))} · ${M.sem} ${M.sem === 1 ? 'semana' : 'semanas'}`, 14, W, false)[0], 14, { c: MU })); bs.push({ h: y + 6, s: o.join('') }); }
+    // La semana: con días fijos, qué toca cada día; si se turnan, una fila por semana con el número del día.
+    const cw = (W - 6 * 6) / 7, ini = dow(M.ini), IX = new Map(days.map((x) => [x.d.id, x.i])), cell = (x, y, h, i, body) => `<rect x="${x.toFixed(1)}" y="${y}" width="${cw.toFixed(1)}" height="${h}" rx="7" fill="${i == null ? '#f4f4f3' : mixHex(meTone(i), '#ffffff', 0.8)}"/>${body}`;
+    if (!M.rot && Object.values(M.plan || {}).some((id) => IX.has(id))) {
+      const xs = [0, 1, 2, 3, 4, 5, 6].map((w) => { const i = IX.get((M.plan || {})[w]); return { w, i, ls: i == null ? [] : sbWrap(eduTxt(M.dias[i].name || ''), 12, cw - 14, false).slice(0, 7) }; }), h = 48 + 15 * Math.max(1, ...xs.map((x) => x.ls.length));
+      bs.push({ h, s: xs.map((x) => { const X = x.w * (cw + 6); return cell(X, 0, h, x.i, t0(X + 8, 17, DOW_S[x.w], 12, { c: MU }) + (x.i == null ? t0(X + 8, 37, 'Descanso', 14, { c: MU }) : t0(X + 8, 37, `Día ${x.i + 1}`, 15, { b: true, c: mixHex(meTone(x.i), '#000000', 0.55) }) + x.ls.map((l, k) => t0(X + 8, 54 + k * 15, l, 12)).join(''))); }).join('') });
+    } else if (M.rot && (M.dow || []).length) {
+      const mp = meMap(a, M), LX = 74, c2 = (W - LX - 6 * 5) / 7, rh = M.sem > 10 ? 20 : 24, o = [t0(0, 14, 'Los días se van turnando. Busca tu semana y mira qué día te toca:', 14)], y0 = 40;
+      [0, 1, 2, 3, 4, 5, 6].forEach((k) => o.push(t0(LX + k * (c2 + 5) + c2 / 2, y0, DOW_S[(ini + k) % 7], 12, { c: MU, a: 'middle' })));
+      for (let n = 1; n <= M.sem; n++) { const y = y0 + 8 + (n - 1) * (rh + 4); o.push(t0(0, y + rh / 2 + 5, `Semana ${n}`, 13, { b: true })); for (let k = 0; k < 7; k++) { const i = IX.get(mp[addDays(meWkIni(M, n), k)]), x = LX + k * (c2 + 5); o.push(`<rect x="${x.toFixed(1)}" y="${y}" width="${c2.toFixed(1)}" height="${rh}" rx="6" fill="${i == null ? '#f4f4f3' : mixHex(meTone(i), '#ffffff', 0.75)}"/>${i == null ? '' : t0(x + c2 / 2, y + rh / 2 + 5, `Día ${i + 1}`, 13, { b: true, a: 'middle', c: mixHex(meTone(i), '#000000', 0.55) })}`); } }
+      bs.push({ h: y0 + 8 + M.sem * (rh + 4), s: o.join('') });
+    }
+    // Una tabla por día
+    const C = dl ? { mu: 312, n: 462, dl: 520, r: 590, i: 660 } : { mu: 322, n: 498, r: 576, i: 656 }, EX = 40;
+    days.forEach(({ d, i, xs }) => {
+      const c = meTone(i), ink = mixHex(c, '#000000', 0.55), o = [], dn = M.rot ? '' : Object.entries(M.plan || {}).filter(([, v]) => v === d.id).map(([w]) => DOW_N[w].toLowerCase()).join(' y '), meta = `${dn ? `${dn} · ` : ''}unos ${dayMin(d)} min`; let y = 34;
+      const title = `Día ${i + 1}${d.name ? ` · ${d.name}` : ''}`, tl = sbWrap(eduTxt(title), 16, R - 14 - eduW(meta, 13, false) - 16, true); y = 14 + tl.length * 20;
+      o.push(`<path d="M0 ${y}V9a9 9 0 0 1 9-9h${W - 18}a9 9 0 0 1 9 9v${y - 9}Z" fill="${mixHex(c, '#ffffff', 0.72)}"/>`, ...tl.map((l, k) => t0(14, 22 + k * 20, l, 16, { b: true, c: ink })), t0(R, 22, meta, 13, { a: 'end' }));
+      y += 19; [['Ejercicio', EX], ['Trabaja', C.mu], ['Series', C.n, 1], ...(dl ? [['Descarga', C.dl, 1]] : []), ['Repeticiones', C.r, 1], ['RIR', C.i, 1]].forEach(([l, x, m]) => o.push(t0(x, y, l === 'Repeticiones' && dl ? 'Reps' : l, 12, { c: MU, ...(m ? { a: 'middle' } : {}) }))); y += 7;
+      const ssOf = (k) => xs[k] && xs[k].ss && xs[k + 1];
+      xs.forEach((it, k) => {
+        const e = exGet(it.ex), tag = [ssOf(k) || (k && ssOf(k - 1)) ? 'superserie' : '', it.op ? 'opcional' : ''].filter(Boolean).join(' · '), nl = sbWrap(eduTxt(prgNm(it)), 14, C.mu - EX - 12, true), ml = sbWrap(e ? e.m1.map((m) => TM_N[m]).join(', ') : eduTxt(it.slot || ''), 12.5, C.n - 30 - C.mu, false), h = Math.max(nl.length * 17 + (tag ? 15 : 0), ml.length * 15) + 11, b = y + 18;
+        o.push(`<line x1="0" x2="${W}" y1="${y}" y2="${y}" stroke="${LN}" stroke-width="1"/>`, t0(26, b, String(k + 1), 13, { c: MU, a: 'end' }), ...nl.map((l, j) => t0(EX, b + j * 17, l, 14, { b: true })), tag ? t0(EX, b + nl.length * 17 - 2, tag, 12, { c: DOC.accInk }) : '', ...ml.map((l, j) => t0(C.mu, b + j * 15, l, 12.5, { c: MU })),
+          t0(C.n, b, num(it.n) ? fmt(num(it.n)) : '—', 15, { b: true, a: 'middle' }), dl ? t0(C.dl, b, num(it.n) ? String(itN(M, it, M.sem)) : '—', 15, { a: 'middle' }) : '', t0(C.r, b, prgR(it), 15, { b: true, a: 'middle' }), t0(C.i, b, rirTxt(it) || '—', 14, { a: 'middle' }));
+        if (ssOf(k)) o.push(`<line x1="7" x2="7" y1="${y + 9}" y2="${y + h + 22}" stroke="${DOC.acc}" stroke-width="3.5" stroke-linecap="round"/>`);
+        y += h;
+      });
+      bs.push({ h: y, s: `<rect x="0.6" y="0.6" width="${W - 1.2}" height="${(y - 1.2).toFixed(1)}" rx="9" fill="#ffffff"/>${o.join('')}<rect x="0.6" y="0.6" width="${W - 1.2}" height="${(y - 1.2).toFixed(1)}" rx="9" fill="none" stroke="${LN}" stroke-width="1.2"/>` });
+    });
+    // Cómo leerlo: solo lo que aparece en este programa, y la progresión según la etapa.
+    { const st = (meStages(a, M).find((x) => x.s === stageOfDay(a, todayISO())) || meStages(a, M)[0] || {}).s, g = trGuideK(st), ex = days.flatMap((x) => x.xs).find((it) => num(it.i1) != null && num(it.i2) != null && num(it.i1) !== num(it.i2));
+      const L = [any((it) => num(it.i1) != null) ? `*RIR:* las repeticiones que te guardas. Con RIR 2 paras cuando todavía podrías hacer 2 más.${ex ? ` *${rirTxt(ex)}* es ${num(ex.i1)} en la primera serie y ${num(ex.i2) === 0 ? 'llegar al fallo' : num(ex.i2)} en la última.` : ''}` : '',
+        g === 'peak' ? '*Kilos:* esta semana no los subas ni llegues al fallo.' : `*Subir los kilos:* cuando en la primera serie llegues al máximo de repeticiones con el RIR indicado, sube los kilos la próxima vez.${g === 'loss' || g === 'prep' ? ' En esta etapa, repetir los mismos kilos y repeticiones ya es cumplir.' : ''}`,
+        days.some((x) => x.xs.some((it, k) => it.ss && x.xs[k + 1])) ? '*Superserie:* haz una serie de cada ejercicio unido por la línea azul, uno después del otro, y recién ahí descansa.' : '',
+        dl ? `*Descarga:* en la semana ${M.sem} haces menos series, las de esa columna, con los mismos kilos.` : ''].filter(Boolean);
+      let y = 27; const o = [t0(16, y, 'Cómo leer tu programa', 15, { b: true })]; L.forEach((l) => { const r = rich(l, 16, y + 23, 14, W - 32, 19); o.push(r.s); y = r.y; }); y += 15; bs.push({ h: y, s: `<rect width="${W}" height="${y}" rx="9" fill="#f4f4f3"/>${o.join('')}` }); }
+    const GAP = 14, HM = 996, pages = [[]]; bs.forEach((b) => { const p = pages[pages.length - 1], t = p.reduce((n, q) => n + q.h + GAP, 0); if (p.length && t + b.h > HM) pages.push([b]); else p.push(b); });
+    return pages.map((p) => { let y = 0; const body = p.map((b) => { const s = `<g transform="translate(0 ${y.toFixed(1)})">${b.s}</g>`; y += b.h + GAP; return s; }).join(''), H = y - GAP + 1, z = Math.min(1, HM / H); return { h: H * z, svg: prgSvg(W, H, z, `Programa de entrenamiento. ${body.replace(/<\/text>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}`, body) }; });
+  }
+  // Hojas para anotar: una por día del programa, con hasta 6 fechas por hoja.
+  function prgLog(a, M) {
+    const t = todayISO(), n0 = t < M.ini || t > meEnd(M) ? 1 : meWk(M, t); // en un mesociclo en curso, desde la semana de hoy
+    const W = PRG_LW, TX = '#15171b', MU = '#5b606b', LN = '#c9cdd4', ses = Array.from({ length: M.sem }, (_, k) => k + 1).filter((n) => n >= n0).flatMap((n) => meSes(a, M, n).map((x) => ({ ...x, n }))), t0 = (x, y, t, fs, o = {}) => pfT(x, y, eduTxt(t).replace(/\u00a0/g, ' '), fs, { b: false, c: TX, ...o }), out = [];
+    prgDays(M).forEach(({ d, i, xs }) => {
+      const all = ses.filter((x) => x.dia && x.dia.id === d.id), L = all.length ? all : Array.from({ length: M.sem - n0 + 1 }, (_, k) => ({ n: n0 + k, d: null })), np = Math.ceil(L.length / 6), per = Math.ceil(L.length / np), c = meTone(i), ink = mixHex(c, '#000000', 0.55);
+      for (let q = 0; q < np; q++) {
+        const cols = L.slice(q * per, q * per + per), X0 = 292, cw = (W - X0) / per, y0 = 66, hd = 40, rh = clamp((PRG_LH - y0 - hd) / xs.length, 38, 76), H = y0 + hd + rh * xs.length + 1, o = [];
+        o.push(t0(0, 20, sbWrap(eduTxt(`Día ${i + 1}${d.name ? ` · ${d.name}` : ''}`), 20, W * 0.6, true)[0], 20, { b: true, c: ink }), t0(W, 20, sbWrap(eduTxt(`${a.q.nombre || 'Atleta'} · ${meLab(a, M)}`), 14, W * 0.38, false)[0], 14, { a: 'end', c: MU }), t0(0, 46, 'Anota los kilos y las repeticiones de cada serie. Por ejemplo: 80 kg: 10, 9, 8', 14));
+        o.push(`<rect x="0" y="${y0}" width="${W.toFixed(1)}" height="${hd}" fill="${mixHex(c, '#ffffff', 0.72)}"/>`, t0(12, y0 + 25, 'Ejercicio', 14, { b: true }));
+        cols.forEach((x, k) => { const X = X0 + k * cw; o.push(t0(X + cw / 2, y0 + (x.d ? 17 : 25), `Semana ${x.n}`, 14, { b: true, a: 'middle' }), x.d ? t0(X + cw / 2, y0 + 33, `${DOW_S[dow(x.d)].toLowerCase()} ${fmtDate(x.d, true)}${meDl(M, x.n) ? ' · descarga' : ''}`, 12, { a: 'middle', c: MU }) : ''); });
+        xs.forEach((it, k) => { const y = y0 + hd + k * rh, nl = sbWrap(eduTxt(prgNm(it)), 14, X0 - 46, true).slice(0, 2), w = `${num(it.n) ? fmt(num(it.n)) : '—'} × ${prgR(it)}${rirTxt(it) ? ` · RIR ${rirTxt(it)}` : ''}`, yy = y + rh / 2 - (nl.length * 17 + 16) / 2 + 13;
+          o.push(t0(26, yy, String(k + 1), 13, { c: MU, a: 'end' }), ...nl.map((l, j) => t0(38, yy + j * 17, l, 14, { b: true })), t0(38, yy + nl.length * 17, w, 13, { c: MU }));
+          if (it.ss && xs[k + 1]) o.push(`<line x1="7" x2="7" y1="${(y + rh * 0.3).toFixed(1)}" y2="${(y + rh * 1.7).toFixed(1)}" stroke="${DOC.acc}" stroke-width="3.5" stroke-linecap="round"/>`); });
+        const gl = []; for (let k = 0; k <= xs.length; k++) gl.push(`M0 ${(y0 + hd + k * rh).toFixed(1)}H${W.toFixed(1)}`); for (let k = 0; k <= per; k++) gl.push(`M${(k === per ? W - 0.6 : X0 + k * cw).toFixed(1)} ${y0}V${(H - 1).toFixed(1)}`); gl.push(`M0.6 ${y0}V${(H - 1).toFixed(1)}`, `M0 ${y0 + 0.5}H${W.toFixed(1)}`); o.push(`<path d="${gl.join('')}" fill="none" stroke="${LN}" stroke-width="1.1"/>`);
+        const z = Math.min(1, PRG_LH / H); out.push({ h: H * z, svg: prgSvg(W, H, z, `Hoja para anotar, día ${i + 1}`, o.join('')) });
+      }
+    });
+    return out;
+  }
+  async function printProg() {
+    const a = A(), M = meCur(a); if (!M || !prgDays(M).length) { toast('Agrega al menos un ejercicio al programa.'); return; }
+    const name = a.q.nombre || 'Atleta', title = `Programa de entrenamiento · ${name}`, base = `programa-${slug(meLab(a, M))}-${slug(name)}`, ps = prgPages(a, M), ls = T.prgLog ? prgLog(a, M) : [];
+    await savePdf({ base, images: [], okMsg: 'Programa descargado en PDF.', failMsg: 'No se pudo descargar el programa.',
+      build: () => pdfDoc(pdfKit(), title, title, [...ps.map((p, i) => ({ svg: p.svg, width: PF.W, height: p.h * PF.W / TUT_W, ...(i ? { pageBreak: 'before' } : {}) })), ...ls.map((p) => ({ svg: p.svg, width: PDF_LAND_W, height: p.h * PDF_LAND_W / PRG_LW, pageBreak: 'before', pageOrientation: 'landscape' }))]),
+      fallback: () => deliverDoc({ body: [...ps, ...ls].map((p, i) => `<div class="${i ? 'pd-break' : ''}"><div class="pf"><div class="pf-plan">${p.svg}</div></div></div>`).join(''), title, fname: `${base}.html`, what: 'Programa descargado', fail: 'No se pudo descargar el programa.' }) });
+  }
+  // Barra del Programa: ver la hoja, con o sin las hojas para anotar, y descargar.
+  function prgBar(a, M) {
+    const ok = prgDays(M).length, dl = MODE !== 'sync' || cdownloads, n = ok && T.prgPrev ? prgPages(a, M).length + (T.prgLog ? prgLog(a, M).length : 0) : 0;
+    return `<div class="prg-bar no-print"><b>Imprimir el programa</b><label class="chip${T.prgLog ? '' : ' off'}"><input type="checkbox" data-action="prgLog" ${T.prgLog ? 'checked' : ''} ${ok ? '' : 'disabled'}><span class="box"></span>Con hojas para anotar los kilos</label><span class="spacer"></span>${n ? `<span class="muted small">${n} ${n === 1 ? 'hoja' : 'hojas'}</span>` : ''}
+      <button type="button" class="btn sm ghost" data-action="prgPrev" aria-pressed="${!!T.prgPrev}" ${ok ? '' : 'disabled'}>${ic('list', 14)} ${T.prgPrev ? 'Volver a editar' : 'Ver la hoja'}</button>
+      ${dl ? `<button type="button" class="btn sm" data-action="printProg" ${ok && !T.pdfBusy ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 14)} ${T.pdfBusy ? 'Generando PDF…' : 'Descargar PDF'}</button>` : ''}</div>`;
+  }
+  const prgView = (a, M) => `<div class="prg-sheets">${prgPages(a, M).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}${T.prgLog ? prgLog(a, M).map((p) => `<div class="tut-sheet land"><div class="tut-in">${p.svg}</div></div>`).join('') : ''}</div>`;
   const exOpts = (slot, cur) => { const xs = exLibOn(), ids = slot && EX_SLOT[slot] ? EX_SLOT[slot].split(' ') : [], a = ids.map((i) => xs.find((e) => e.id === i)).filter(Boolean), o = (e) => `<option value="${e.id}" ${e.id === cur ? 'selected' : ''}>${esc(e.name)}</option>`, C = cur && !xs.some((e) => e.id === cur) ? `<option value="${cur}" selected>${esc(exNm(cur))}</option>` : ''; return `${cur ? C : '<option value="" selected>Elegir ejercicio…</option>'}${a.length ? `<optgroup label="Para ${esc(slot.toLowerCase())}">${a.map(o).join('')}</optgroup>` : ''}${TM.map(([k, l]) => { const g = xs.filter((e) => e.m1[0] === k && !ids.includes(e.id)); return g.length ? `<optgroup label="${l}">${g.map(o).join('')}</optgroup>` : ''; }).join('')}`; };
   const exMus = (e) => (e ? `${e.m1.map((m) => `<i class="mu">${TM_N[m]}</i>`).join('')}${e.m2.map((m) => `<i class="mu h">½ ${TM_N[m]}</i>`).join('')}` : '');
   function progDay(a, M, d, i) {
@@ -4212,7 +4300,7 @@
     const xs = mesosOf(a), i = xs.indexOf(M), show = xs.slice(Math.max(0, i - 2), Math.max(0, i - 2) + 4), V = show.map(meVol), v = V[show.indexOf(M)], pr = M.prio || {}, mx = 30, ov = TM.filter(([k]) => v[k].mx > 11);
     return `<section class="card vol" id="vol-card"><div class="card-head">${chIc('chart')}<h3>Series por músculo</h3><span class="spacer"></span><span class="muted small">por semana</span></div><div class="card-body">
       ${bodyMap(v, pr)}
-      <table class="vt"><thead><tr><th>Músculo</th>${show.map((m) => `<th class="${m === M ? 'on' : ''}">${esc(meLab(a, m)).replace(/^Meso /, 'M')}</th>`).join('')}</tr></thead><tbody>${TM.map(([k, l]) => { const [, t] = volSt(v[k].n, pr[k]), c = volC(k, v[k].n, pr[k]); return `<tr title="${t}: ${v[k].xs.length ? [...new Set(v[k].xs.map(([id, w]) => `${exNm(id)}${w < 1 ? ' (½)' : ''}`))].join(', ') : 'ningún ejercicio lo trabaja'}"><td><button type="button" class="vp${pr[k] ? ' on' : ''}" data-action="mePrio" data-m="${k}" aria-pressed="${!!pr[k]}" title="Marcar como prioridad (1 o 2 músculos)">${ic('star', 13)}</button>${l}<small>${v[k].f ? `${f05(v[k].f)}×` : ''}</small><span class="vb"><i class="rg" style="left:${(10 / mx) * 100}%;width:${(10 / mx) * 100}%"></i><i class="b ${c}" style="width:${Math.min(100, (v[k].n / mx) * 100)}%"></i></span></td>${show.map((m, j) => `<td class="${m === M ? 'on' : ''}">${V[j][k].n ? f05(V[j][k].n) : '<span class="z">0</span>'}</td>`).join('')}</tr>`; }).join('')}</tbody></table>
+      <table class="vt"><thead><tr><th>Músculo</th>${show.map((m) => `<th class="${m === M ? 'on' : ''}" title="${esc(meLab(a, m))}">${esc(meLab(a, m)).replace(/^Meso /, 'M')}</th>`).join('')}</tr></thead><tbody>${TM.map(([k, l]) => { const [, t] = volSt(v[k].n, pr[k]), c = volC(k, v[k].n, pr[k]); return `<tr title="${t}: ${v[k].xs.length ? [...new Set(v[k].xs.map(([id, w]) => `${exNm(id)}${w < 1 ? ' (½)' : ''}`))].join(', ') : 'ningún ejercicio lo trabaja'}"><td><button type="button" class="vp${pr[k] ? ' on' : ''}" data-action="mePrio" data-m="${k}" aria-pressed="${!!pr[k]}" title="Marcar como prioridad (1 o 2 músculos)">${ic('star', 13)}</button>${l}<small>${v[k].f ? `${f05(v[k].f)}×` : ''}</small><span class="vb"><i class="rg" style="left:${(10 / mx) * 100}%;width:${(10 / mx) * 100}%"></i><i class="b ${c}" style="width:${Math.min(100, (v[k].n / mx) * 100)}%"></i></span></td>${show.map((m, j) => `<td class="${m === M ? 'on' : ''}">${V[j][k].n ? f05(V[j][k].n) : '<span class="z">0</span>'}</td>`).join('')}</tr>`; }).join('')}</tbody></table>
       ${ov.length ? `<div class="callout warn small">En un solo día hay más de 11 series de ${ov.map(([, l]) => l.toLowerCase()).join(' y ')}. Repártelas en otro día.</div>` : ''}
       <p class="hint">Cada serie cuenta 1 en el músculo principal y ½ en el secundario. La zona marcada va de 10 a 20; con menos de 4 casi no hay estímulo. La estrella marca una prioridad: ahí sirven 20 a 30, bajando los demás.</p></div></section>`;
   }
@@ -10856,6 +10944,7 @@
     supMove(el) { const L = A().supl, i = L.findIndex((q) => isPlain(q) && q.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; commit(); refocus(`[data-action="supMove"][data-id="${el.dataset.id}"][data-d="${el.dataset.d}"]:not(:disabled)`, `[data-action="supMove"][data-id="${el.dataset.id}"]:not(:disabled)`); },
     supImg(el) { const x = supList(A()).find((q) => q.id === el.dataset.id); if (!x) return; delete x.img; commit(); },
     supCatT() { T.supCat = !T.supCat; render(); },
+    prgPrev() { T.prgPrev = !T.prgPrev; render(); refocus('[data-action="prgPrev"]'); }, prgLog(el) { T.prgLog = el.checked; render(); refocus('[data-action="prgLog"]'); }, printProg() { printProg(); },
     supPrev() { T.supPrev = !T.supPrev; render(); },
     supCatDel(el) { const b = supBag(), x = supMine().find((q) => q.id === el.dataset.id); if (!x) return; confirmModal('Borrar del catálogo', `Se borrará <b>${esc(x.name)}</b> de tu catálogo. Las personas que ya lo tienen indicado lo conservan.`, () => { b.supCat = b.supCat.filter((q) => q !== x); closeModal(); commit(); }, 'Borrar'); },
     supNew() {
