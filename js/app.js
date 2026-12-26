@@ -3063,7 +3063,7 @@
     { k: 'hoy', n: 'Anillos de hoy', ic: 'target', col: 'var(--vz-2)', d: 'Lo que lleva cumplido en el día.', st: (a) => { const r = caRings(a); return r.length ? [1, r.map((x) => x.n).join(' · ')] : [0, 'Ningún anillo tiene meta', '#ca-rings']; } },
   ];
   const CA_MODS = [
-    { k: 'plan', n: 'Mi plan', s: 'Alimentación diaria', ic: 'utensils', col: 'var(--vz-3)', d: 'El Menú diario de cada tipo de día.', st: (a) => { const n = caMenus(a).length; return n ? [1, plu(n, 'tipo de día con menú', 'tipos de día con menú')] : [0, 'Falta el menú', 'plan/menu']; } },
+    { k: 'plan', n: 'Mi plan', s: 'Alimentación diaria', ic: 'utensils', col: 'var(--vz-3)', d: 'El Menú diario de cada tipo de día (en Población general, también sus porciones por grupo).', st: (a) => { const n = caMenus(a).length, q = porDays(a).length; if (!n && q) return [1, plu(q, 'tipo de día con porciones', 'tipos de día con porciones')]; return n ? [1, plu(n, 'tipo de día con menú', 'tipos de día con menú')] : [0, 'Falta el menú', 'plan/menu']; } },
     { k: 'entr', n: 'Mi entrenamiento', s: 'Ejercicios y kilos', ic: 'dumbbell', col: 'var(--vz-1)', ath: 1, d: 'Su programa y dónde anota kilos y repeticiones.', st: (a) => { const M = ((a.entr || {}).mesos || []).filter((m) => (m.dias || []).some((x) => (x.items || []).length)); return M.length ? [1, M[M.length - 1].name || 'Programa listo'] : [0, 'Falta el programa', 'entr']; } },
     { k: 'prog', n: 'Mi progreso', s: 'Peso y racha', ic: 'chart', col: 'var(--vz-4)', d: 'Su peso en el tiempo, frente a la meta de la etapa.', st: (a) => { const w = lastWeight(a); return w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Aún no hay pesajes', 'seg']; } },
     { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La lista que se arma sola con su menú.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
@@ -3100,6 +3100,8 @@
   function caPhone(a) {
     const nm = (PGX() ? pgName(a) : a.q.nombre || 'Sin nombre').split(/\s+/)[0], c = caNext(a), dt = caDay(a), R = caRings(a), lt = T.caLight, ap = caOf(a), d = c && parseISO(c.fecha);
     const mods = caMods(a).filter((m) => caShow(a, m)), tabs = caTabs(a).filter(([k]) => { const m = CA_MODS.find((x) => x.k === k); return caShow(a, m); }), many = R.length;
+    // «Mi plan» es la misma app de la persona (cliente/), con la copia que se publicaría: no usa la nube ni guarda nada.
+    if (T.caScr === 'plan') return caShow(a, CA_MODS[0]) ? `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in"><iframe class="ph-if" id="ca-if" src="cliente/index.html#vista" title="Mi plan, como lo ve la persona"></iframe></div></div>` : `<div class="callout">${caOn(a, 'plan') ? 'Falta el menú: cuando agregues comidas en el Menú diario, aquí verás «Mi plan».' : '«Mi plan» está apagado en «Qué lleva».'}</div>`;
     if (T.caScr && T.caScr !== 'ini') return caEntry(a, nm, lt);
     return `<div class="ph ${lt ? 'ph-l' : 'ph-d'}" aria-label="Vista previa de la app"><div class="ph-in">
       <div class="ph-top"><b class="ph-br">${esc((S.app && S.app.marca) || 'PrepCoach')}</b><span class="ph-aj">Ajustes</span></div>
@@ -3115,10 +3117,14 @@
       <div class="ph-nav">${[['inicio', 'Inicio', 'home']].concat(tabs).map(([k, l, i]) => `<span class="${k === 'inicio' ? 'on' : ''}">${k === 'inicio' ? CA_HOME : ic(i, 18)}<small>${l}</small></span>`).join('')}</div>
     </div></div>`;
   }
+  addEventListener('message', (e) => { // la vista previa pide sus datos
+    const f = $('#ca-if'); if (!f || e.source !== f.contentWindow || e.origin !== location.origin || e.data !== 'pcc-lista' || !A()) return;
+    const I = {}, pl = caSnap(A(), todayISO(), I); Object.keys(I).forEach((k) => { if (/^img\//.test(I[k])) I[k] = new URL(I[k], location.href).href; }); e.source.postMessage({ pl, I, tab: 'plan', tema: T.caLight ? 'claro' : 'oscuro' }, location.origin);
+  });
   const CA_HOME = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.500 12 4l9 7.500"/><path d="M5.500 9.800V20h13V9.800M10 20v-5.500h4V20"/></svg>';
 
   // Cómo entra la persona: iniciar sesión, aceptar el uso de sus datos y dejar la app en su pantalla de inicio.
-  const CA_SCR = [['ini', 'Inicio'], ['ent', 'Entrar'], ['ace', 'Aceptar'], ['ins', 'Instalar']];
+  const CA_SCR = [['ini', 'Inicio'], ['plan', 'Mi plan'], ['ent', 'Entrar'], ['ace', 'Aceptar'], ['ins', 'Instalar']];
   function caEntry(a, nm, lt) {
     const br = esc((S.app && S.app.marca) || 'PrepCoach'), k = T.caScr, li = (x) => `<li>${ic('check', 15)}<span>${x}</span></li>`;
     const body = { ent: `<div class="ph-mk">${ic('phone', 26)}</div><div class="ph-hi">Tu plan, en tu teléfono</div><p class="ph-wel">Entra con el correo que le diste a tu coach. La primera vez se crea tu cuenta.</p>
@@ -3141,8 +3147,31 @@
   const caPeople = () => S.athletes.concat((S.pg && S.pg.clients) || []).filter((x) => isPlain(x) && isPlain(x.app)), caFind = (id) => caPeople().find((x) => x.id === id) || null;
   const caPubOn = (a) => isPlain(caOf(a).pub) && !caOf(a).pub.off;
   const caDayOn = (a, d) => { const x = dayTypeFor(a, d); if (x && x.dt) return x.dt; const w = weekPlan(a); return (w && w.days[dow(d)]) || (a.dayTypes || [])[0] || null; };
+  // Mi plan: el menú de cada tipo de día tal como sale en su minuta (sin cálculos del coach). Las fotos van aparte (I: clave → imagen).
+  const caImgOk = (s) => /^data:image\//.test(String(s || '')) || /^img\//.test(String(s || '')); // una imagen de la nube aún sin bajar no se publica
+  const caImgK = (s) => fbHash(`${s.length}|${s.slice(0, 300)}|${s.slice((s.length / 2) | 0, ((s.length / 2) | 0) + 1500)}|${s.slice(-1500)}`);
+  function caMenu(a, I) {
+    const pg = PGX(), mac = docMac(a), gr = new Set(), sin = (s) => String(s || '').trim();
+    const row = (x) => { if (x.g) gr.add(x.g.id); return { n: x.n.replace(/^\+\s*/, ''), q: x.q, ...(x.q2 ? { q2: x.q2 } : {}), ...(x.g ? { g: [x.g.id, x.g.n] } : {}), ...(x.alts ? { o: x.alts.map(row) } : {}) }; };
+    const opt = (m, o) => { const r = minutaRows(o), im = caImgOk(optImage(o)) ? optImage(o) : '', t = mac ? optTotals(o) : null; let k = ''; if (im) { k = caImgK(im); if (I) I[k] = im; }
+      return { t: sin(o.title), ...(k ? { im: k } : {}), ...(isCurOpt(a, m, o) ? { act: 1 } : {}), ...(sin(o.notes) ? { nt: sin(o.notes) } : {}), ...(r.steps ? { st: r.steps.map((s) => ({ n: s.name, a: s.alts.map((x) => x.map(row)) })) } : { f: r.foods.map(row) }),
+        ...(r.por && r.por.length ? { por: r.por.map((x) => { gr.add(x.id); return [x.id, x.n]; }) } : {}), ...(t ? { mac: [t.kcal, t.p, pg ? t.g : t.c, pg ? t.c : t.g].map((v) => Math.round(v)) } : {}) }; };
+    const dias = (a.dayTypes || []).map((dt) => { const w = aguaDia(dt), tx = w.ml || w.meta ? aguaTxt(dt, w) : null;
+      return { c: minutaMeals(dt).map(({ m, opts }) => ({ i: m.id, n: sin(m.name) || 'Comida', h: sin(m.time), ...(sin(m.indic) ? { ind: sin(m.indic) } : {}), s: Math.max(0, opts.indexOf(optDelDia(m, opts))), o: opts.map((o) => opt(m, o)), ...(pg ? { p: Object.values(isPlain(m.por) ? m.por : {}).reduce((q, v) => q + (num(v) || 0), 0) } : {}) })),
+        ...(pg && ppTot(dt.meals).any ? { por: caPor(a, dt, gr) } : {}), ...(sin(dt.notes) ? { nt: sin(dt.notes) } : {}), ...(tx ? { ag: tx } : {}) }; });
+    const sup = supList(a).filter((x) => !x.off && sin(x.name)).map((x) => ({ n: sin(x.name), d: sin(x.dosis), m: sin(x.momento), c: sin(x.como), t: sin(x.nota) }));
+    const G = {}; if (pg) ixData(a).groups.forEach(({ g, rows }) => { if (gr.has(g.id) && !g.own) G[g.id] = { l: rows.map((f) => [f.name, ixQty(f)]) }; });
+    PG_GROUPS().forEach((g) => { if (pg && gr.has(g.id)) G[g.id] = { n: g.name, b: g.col[1], c: g.col[3] || g.col[2], l: (G[g.id] || {}).l || [] }; });
+    return { dias, sup, gr: G, pg: pg ? 1 : 0 };
+  }
+  // Población general: las porciones de cada grupo por tiempo de comida, las mismas de la hoja «Plan de alimentación» (porData).
+  function caPor(a, dt, gr) {
+    const d = porData(a, dt), D = dayDiff(a, dt), cel = (x) => d.gs.filter((g) => x.n[g.id]).map((g) => { gr.add(g.id); return [g.id, fPor(x.n[g.id])]; }), mac = (x) => (d.mac ? { mac: [x.kcal, x.p, x.g, x.c].map((v) => Math.round(v)) } : {});
+    return { r: d.rows.map((r) => ({ i: r.id, n: r.name, h: r.time, g: cel(r.x), ...(r.ap.length ? { ap: r.ap.map((x) => [x.f.name, apQty(x)]) } : {}), ...mac(r.x) })), t: cel(d.tot), ...mac(d.tot),
+      ...(D && D.any ? { dif: ddWords(D)[0].map((x) => (x.g ? (gr.add(x.g), { g: x.g }) : x)) } : {}) };
+  }
   // La copia que se publica: solo lo que se ve en su app. d0 = desde qué día va el calendario.
-  function caSnap(a, d0 = todayISO()) {
+  function caSnap(a, d0 = todayISO(), I) {
     const D = a.dayTypes || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
     const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k));
@@ -3151,21 +3180,33 @@
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
       dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
-      tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, pesa: (cs && cs.s.diasPeso) || [] };
+      ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
   // ¿Lo publicado es lo mismo que hay ahora? El calendario se compara de mañana en adelante (hoy puede cambiar con lo que ella anote).
   function caFresh(a) { const p = caOf(a).pub; if (!isPlain(p)) return false; const s = caSnap(a, p.d0), k = Math.max(0, daysBetween(p.d0, todayISO()) + 1); return p.h === caHash(s, caMail(a)) && String(p.cal).slice(k) === s.cal.slice(k); }
   const caCloud = () => (!fbOn() ? 'off' : FB.user && FB.db && FB.status !== 'denied' ? 'ok' : 'wait');
   async function caPublish(a) {
-    const F = FB.fs, m = caMail(a), s = caSnap(a), z = await fbEnc(JSON.stringify(s)), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p);
+    const F = FB.fs, m = caMail(a), I = {}, s = caSnap(a, todayISO(), I), z = await fbEnc(JSON.stringify(s)), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p);
     if (z.parts.length > 1) throw new Error('grande');
-    b.set(ref(), { correo: m, activo: true, nombre: s.nombre, at: F.serverTimestamp() }); b.set(ref('plan', 'main'), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); await b.commit();
+    // Las fotos van aparte (plan/img-<clave>), reducidas y solo las que aún no están; la clave cambia si cambia la foto.
+    const was = isPlain(caOf(a).pub) && Array.isArray(caOf(a).pub.img) ? caOf(a).pub.img : [], now = [];
+    for (const k of Object.keys(I)) { if (!was.includes(k)) { const d = await caFoto(I[k]); if (!d) continue; await F.setDoc(ref('plan', `img-${k}`), { v: 1, s: d }); } now.push(k); }
+    b.set(ref(), { correo: m, activo: true, nombre: s.nombre, at: F.serverTimestamp() }); b.set(ref('plan', 'main'), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() });
+    was.filter((k) => !I[k]).forEach((k) => b.delete(ref('plan', `img-${k}`))); await b.commit();
     const x = caFind(a.id) || a, p = caSet(x); if (isPlain(p.pub) && p.pub.mail !== m) delete p.acc; // otra cuenta: vuelve a aceptar
-    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), cal: s.cal, d0: s.d0, mail: m };
+    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
+  }
+  // Foto de una comida para el teléfono: JPEG de 900 px como máximo (≈ 100 KB). '' si no se puede leer.
+  async function caFoto(v) {
+    try {
+      const im = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = v; });
+      for (const [mx, q] of [[900, 0.8], [700, 0.7], [500, 0.6]]) { const s = Math.min(1, mx / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), x = c.getContext('2d'); c.width = Math.max(1, Math.round(im.naturalWidth * s)); c.height = Math.max(1, Math.round(im.naturalHeight * s)); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height); const d = c.toDataURL('image/jpeg', q); if (d.length < 700000) return d; }
+    } catch { /* imagen ilegible */ }
+    return '';
   }
   async function caWipe(id) { // borra todo lo suyo en la nube (al eliminar a la persona o cuando lo pide)
-    const F = FB.fs, r = await F.getDocs(F.collection(FB.db, 'clientes', id, 'registro')), L = r.docs.map((d) => d.ref).concat([['plan', 'main'], ['acuerdo', 'v1'], ['visto', 'v1'], []].map((p) => F.doc(FB.db, 'clientes', id, ...p)));
+    const F = FB.fs, [r, fo] = await Promise.all(['registro', 'plan'].map((c) => F.getDocs(F.collection(FB.db, 'clientes', id, c)))), L = r.docs.concat(fo.docs.filter((d) => d.id !== 'main')).map((d) => d.ref).concat([['plan', 'main'], ['acuerdo', 'v1'], ['visto', 'v1'], []].map((p) => F.doc(FB.db, 'clientes', id, ...p)));
     for (let i = 0; i < L.length; i += 400) { const b = F.writeBatch(FB.db); L.slice(i, i + 400).forEach((x) => b.delete(x)); await b.commit(); }
   }
   function caGone(x) { if (!isPlain(caOf(x).pub)) return; if (caCloud() !== 'ok') { toast('Su app sigue abierta: la nube no está conectada en este equipo. Quítale el acceso en Firebase › Firestore › clientes.'); return; } caWipe(x.id).then(() => toast('También se borró su app de la nube.'), () => toast('No se pudo borrar su app de la nube.')); }
