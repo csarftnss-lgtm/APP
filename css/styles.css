@@ -4014,6 +4014,7 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .gc-msg { margin: 0 0 10px; padding: 12px 14px; border-radius: 10px; background: var(--bg-2); font-size: 13.5px; line-height: 1.55; color: var(--text-2); white-space: pre-line; }
 .gc-bad { margin: 0; font-size: 13.5px; color: var(--bad); } .gc-bad:empty { display: none; }
 @media (max-width: 520px) { .gc-w { padding-left: 0; } .gc-w .dow-pick { gap: 4px; } }
+.gc-ol { margin: 8px 0 10px; padding-left: 20px; display: grid; gap: 4px; } .gc-ol + .btn { margin-left: 0; }
 .gc-dt { display: block; margin-top: 6px; color: var(--muted); overflow-wrap: anywhere; }
 @media print { .gc { display: none; } }
 
