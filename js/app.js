@@ -4552,8 +4552,170 @@
           <div class="seg"><button type="button" class="${yv ? '' : 'active'}" data-action="trView" data-v="m">Mes</button><button type="button" class="${yv ? 'active' : ''}" data-action="trView" data-v="y">Año</button></div></div>
         ${yv ? year() : month}${lg.html}
         ${yv ? '' : '<p class="hint">Toca un día para marcarlo. Los de borde punteado vienen de la etapa o del Menú diario.</p>'}</section>
-        ${yv ? '' : trPanel(a)}</div></div>`;
+        ${yv ? '' : trPanel(a)}</div></div>${gcCard(a)}`;
   }
+  // ---- Google Calendar (pedido del usuario; aprobado tras una simulación) ----
+  // Un calendario aparte por atleta, en la cuenta de Google del coach. Solo va de la app a Google. Cada día lleva: el menú (la opción 1 de cada
+  // comida: hora, alimentos y cantidades), el entrenamiento (ejercicios, series y repeticiones) o el descanso, el reporte de peso (los días de la
+  // etapa) y el de seguimiento (un día a la semana). Nunca van el peso, las kcal, los macros ni lo que responde el atleta.
+  // a.gcal (campo opcional, sin migración) = { id: calendario, acct: cuenta, at, food, prog, peso, seg, segDia, segH, pesoH, hasta, sent: { idEvento: 'hash|título' }, shared: [correo] }.
+  // El permiso (token) solo vive en memoria: se pide al tocar un botón y dura cerca de una hora.
+  const GC_DEF = { food: true, prog: true, peso: true, seg: true, segDia: 6, segH: '20:00', pesoH: '07:00', hasta: 'etapa' }, GC_API = 'https://www.googleapis.com/calendar/v3', GC_SC = 'https://www.googleapis.com/auth/calendar.', GC_MAX = 181;
+  const GC_COL = [[1, 121, 134, 203], [2, 51, 182, 121], [3, 142, 36, 170], [4, 230, 124, 115], [5, 246, 191, 38], [6, 244, 81, 30], [7, 3, 155, 229], [8, 97, 97, 97], [9, 63, 81, 181], [10, 11, 128, 67], [11, 213, 0, 0]]; // los 11 colores de Google
+  const GC_PESO = 'Pésate en ayunas, después de ir al baño y sin tomar agua, y envía tu peso.', GC_SEG = 'Envía tu reporte de la semana:\n• Adherencia, sueño, estrés, saciedad y energía en el entreno (de 0 a 5)\n• Pasos de la semana';
+  const GCX = { app: null, load: null, tok: null, at: 0, mail: '', acl: false, ask: false, busy: null, err: null };
+  const gcOf = (a) => ({ ...GC_DEF, ...(isPlain(a.gcal) ? a.gcal : {}) }), gcCol = (hex) => { const n = parseInt(String(hex || '').slice(1), 16) || 0, r = n >> 16, g = (n >> 8) & 255, b = n & 255; return String(GC_COL.reduce((m, x) => { const q = (x[1] - r) ** 2 + (x[2] - g) ** 2 + (x[3] - b) ** 2; return q < m[1] ? [x[0], q] : m; }, [8, 1e9])[0]); };
+  const gcHash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+  const gcClean = (s) => String(s == null ? '' : s).replace(/[<>]/g, ' ').replace(/[ \t]+/g, ' ').trim();
+  const gcName = (a) => { const n = String(a.q.nombre || 'Atleta').trim(), f = n.split(/\s+/)[0], rep = S.athletes.some((x) => x.id !== a.id && trNorm(String((x.q || {}).nombre || '').trim().split(/\s+/)[0]) === trNorm(f)); return `PrepCoach · ${rep ? n : f}`; };
+  const gcHour = (s) => { const m = String(s || '').trim().match(/^(\d{1,2})(?:[:.h]?(\d{2}))?$/i); return m && +m[1] < 24 && +(m[2] || 0) < 60 ? `${pad(+m[1])}:${m[2] || '00'}` : null; };
+  const gcEnd = (a, g) => { const t = todayISO(), c = currentStage(a), M = meAt(a, t), mx = addDays(t, GC_MAX), e = g.hasta === '4' ? addDays(t, 27) : g.hasta === 'prog' && M ? meEnd(M) : c && stageDated(c.s) && c.s.inicio <= t && c.s.fin >= t ? c.s.fin : addDays(t, 27); return e > mx ? mx : e; };
+  // Menú de un tipo de día: solo la opción 1 de cada comida (en una por pasos, la fuente ★ de cada lista).
+  const gcOpt1 = (m) => { const o = (m.options || [])[0]; if (!o) return []; const f = (l) => { const x = lineCalc(l); return { n: gcClean(x.f ? x.f.name : l.foodName), q: gcClean(lineQty(l)) }; }; return optLines(o).filter(lineHas).map(f).filter((x) => x.n); };
+  const gcMenu = (dt) => (dt.meals || []).map((m) => ({ m, fs: gcOpt1(m) })).filter((x) => x.fs.length).map(({ m, fs }) => `${gcClean(m.name) || 'Comida'}${gcClean(m.time) ? ` · ${gcClean(m.time)}` : ''}\n${fs.map((x) => `• ${x.n}${x.q ? ` · ${x.q}` : ''}`).join('\n')}`).join('\n\n');
+  const gcGaps = (a) => (a.dayTypes || []).map((dt) => ({ dt, no: (dt.meals || []).filter((m) => !gcOpt1(m).length).map((m) => m.name || 'Comida'), nq: (dt.meals || []).flatMap((m) => gcOpt1(m).filter((x) => !x.q).map((x) => x.n)) }));
+  function gcSesTx(a, d, x) {
+    const z = x.dia ? { M: x.M, dia: meDay(x.M, x.dia), n: meWk(x.M, d) } : x.of ? (() => { const f = trFind(a, x.of); return f && { M: f.M, dia: meDay(f.M, x.of), n: 0 }; })() : null; if (!z || !z.dia) return '';
+    return `${z.n && meDl(z.M, z.n) ? 'Semana de descarga: menos series, mismos kilos.\n' : ''}${z.dia.items.filter((it) => it.ex).map((it) => { const n = z.n ? itN(z.M, it, z.n) : num(it.n) || 0, r = repTx(it); return `• ${gcClean(exNm(it.ex))}${n ? ` · ${n} × ${r}` : r !== '—' ? ` · ${r}` : ''}`; }).join('\n')}`;
+  }
+  // Los eventos que debe tener el calendario, desde hoy. El id sale de la fecha y del tipo, así que un cambio actualiza el mismo evento
+  // y dos equipos nunca lo duplican. k: e = entrenamiento o descanso, f = menú, p = peso, s = seguimiento.
+  function gcEvents(a, g) {
+    const out = [], mn = new Map(), add = (d, k, t, ds, c, h) => { const e = { id: `pc${d.replace(/-/g, '')}${k}`, d, k, t, ds: ds.length > 7500 ? `${ds.slice(0, 7500)}…` : ds, c, h: h || '' }; e.x = gcHash([e.t, e.ds, gcCol(c), e.h].join('|')); out.push(e); };
+    for (let d = todayISO(), e = gcEnd(a, g); d <= e; d = addDays(d, 1)) {
+      const x = g.prog ? trDay(a, d) : null, dt = g.food ? planType(a, d) : null, s = stageOfDay(a, d);
+      if (x) add(d, 'e', x.k === 'd' ? 'Descanso' : gcClean(x.t) || (x.dia ? `Día ${x.di + 1}` : 'Entrenamiento'), x.k === 'd' ? '' : gcSesTx(a, d, x), x.k === 'd' ? '#616161' : trCol(x));
+      if (dt) { if (!mn.has(dt)) mn.set(dt, gcMenu(dt)); add(d, 'f', `Menú: ${gcClean(dt.name)}`, mn.get(dt), dcol(dt.color)); }
+      if (g.peso && s && (s.diasPeso || []).includes(dow(d))) add(d, 'p', 'Reporte de peso', GC_PESO, '#039be5', g.pesoH);
+      if (g.seg && dow(d) === g.segDia) add(d, 's', 'Reporte de seguimiento', GC_SEG, '#e67c73', g.segH);
+    }
+    return out;
+  }
+  const gcIdDay = (id) => `${id.slice(2, 6)}-${id.slice(6, 8)}-${id.slice(8, 10)}`, GC_ID = /^pc\d{8}[efps]$/, gcSentT = (v) => String(v || '').replace(/^[^|]*\|/, '');
+  // Qué cambió desde el último envío, en palabras: { n: días, rows: [{ l, from?, to }] }.
+  function gcDiff(a) {
+    const g = gcOf(a), sent = isPlain(g.sent) ? g.sent : {}, now = new Map(gcEvents(a, g).map((e) => [e.id, e])), t = todayISO(), days = new Set(), by = {}, det = new Map(), fut = Object.keys(sent).filter((i) => GC_ID.test(i) && gcIdDay(i) >= t), last = fut.map(gcIdDay).sort().pop() || '', nw = new Set(), out = new Set(), end = gcEnd(a, g);
+    now.forEach((e) => { const o = sent[e.id]; if (o && o.split('|')[0] === e.x) return; days.add(e.d); if (!o && e.d > last) { nw.add(e.d); return; } if (o && gcSentT(o) === e.t) { if (!det.has(e.t)) det.set(e.t, new Set()); det.get(e.t).add(e.d); return; } (by[e.d] = by[e.d] || []).push([o ? gcSentT(o) : '', e.t]); });
+    fut.forEach((i) => { if (now.has(i)) return; const d = gcIdDay(i); days.add(d); if (d > end) out.add(d); else (by[d] = by[d] || []).push([gcSentT(sent[i]), '']); });
+    const nd = (n) => `${n} ${n === 1 ? 'día' : 'días'}`, rows = Object.keys(by).sort().map((d) => ({ l: `${DOW_S[dow(d)].toLowerCase()} ${fmtDate(d, true)}`, from: by[d].map((x) => x[0]).filter(Boolean).join(' + '), to: by[d].map((x) => x[1]).filter(Boolean).join(' + ') || 'se quita' }));
+    det.forEach((ds, k) => rows.push({ l: nd(ds.size), to: `«${k}» cambió por dentro` })); if (nw.size) rows.push({ l: nd(nw.size), to: `se ${nw.size === 1 ? 'agrega' : 'agregan'}, hasta el ${fmtDate(end)}` }); if (out.size) rows.push({ l: nd(out.size), to: `se ${out.size === 1 ? 'quita' : 'quitan'} después del ${fmtDate(end)}` });
+    return { n: days.size, rows };
+  }
+  // ---- Google Calendar: permiso y llamadas ----
+  function gcLoad() {
+    if (window.PC_GC_EMU || GCX.app) return Promise.resolve();
+    if (!GCX.load) GCX.load = Promise.all(['app', 'auth'].map((x) => import(`${FB_SDK}firebase-${x}.js`))).then(([ap, au]) => {
+      // Una app de Firebase aparte y sin guardar la sesión: pedir el permiso del calendario no cambia la cuenta de la nube.
+      GCX.au = au; GCX.app = ap.initializeApp(FB_CFG, 'gcal'); GCX.auth = au.initializeAuth(GCX.app, { persistence: au.inMemoryPersistence, popupRedirectResolver: au.browserPopupRedirectResolver });
+    }).catch((e) => { GCX.load = null; throw e; });
+    return GCX.load;
+  }
+  const gcErr = (k, x) => Object.assign(new Error(k), { gc: k, x });
+  async function gcToken(a, acl) {
+    if (GCX.tok && Date.now() - GCX.at < 50 * 60000 && (!acl || GCX.acl)) { gcAcct(a); return; }
+    const emu = window.PC_GC_EMU; if (emu) { if (emu.fail) throw gcErr(emu.fail); Object.assign(GCX, { tok: emu.tok || 'prueba', at: Date.now(), mail: emu.mail || 'coach@example.com', acl: !!acl }); gcAcct(a); return; } // solo en las pruebas locales
+    try { await gcLoad(); } catch { throw gcErr('net'); }
+    const p = new GCX.au.GoogleAuthProvider(), hint = gcOf(a).acct || fbState().email || ''; p.addScope(`${GC_SC}app.created`); if (acl || GCX.acl) p.addScope(`${GC_SC}acls`);
+    p.setCustomParameters({ include_granted_scopes: 'true', ...(hint ? { login_hint: hint } : {}), ...(GCX.ask ? { prompt: 'consent' } : hint ? {} : { prompt: 'select_account' }) });
+    let r; try { r = await GCX.au.signInWithPopup(GCX.auth, p); } catch (e) { const c = (e && e.code) || ''; throw gcErr(/popup-blocked/.test(c) ? 'blocked' : /network/.test(c) ? 'net' : /unauthorized-domain/.test(c) ? 'domain' : 'popup'); }
+    const cr = GCX.au.GoogleAuthProvider.credentialFromResult(r); if (!cr || !cr.accessToken) throw gcErr('popup');
+    Object.assign(GCX, { tok: cr.accessToken, at: Date.now(), mail: r.user.email || '', acl: !!acl || GCX.acl, ask: false }); gcAcct(a);
+  }
+  // El calendario vive en la cuenta con que se creó: con otra, Google diría que no existe.
+  function gcAcct(a) { const own = gcOf(a).acct; if (own && GCX.mail && own.toLowerCase() !== GCX.mail.toLowerCase()) { GCX.tok = null; throw gcErr('acct', own); } }
+  async function gcApi(method, path, body) {
+    for (let i = 0; ; i++) {
+      let r; try { r = await fetch(`${GC_API}${path}`, { method, headers: { Authorization: `Bearer ${GCX.tok}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { if (i < 1) continue; throw gcErr('net'); }
+      if (r.ok) return r.status === 204 ? null : r.json().catch(() => null);
+      const j = await r.json().catch(() => ({})), e = j.error || {}, why = `${((e.errors || [])[0] || {}).reason || ''} ${e.status || ''} ${(e.details || []).map((x) => x.reason || '').join(' ')} ${e.message || ''}`;
+      if ((r.status === 429 || r.status >= 500 || (r.status === 403 && /rateLimit/i.test(why))) && i < 5) { await new Promise((ok) => setTimeout(ok, (window.PC_GC_EMU ? 5 : 700) * 2 ** i + Math.random() * 200)); continue; }
+      if (r.status === 401) { GCX.tok = null; throw gcErr('auth'); }
+      if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used/i.test(why)) throw gcErr('api');
+      if (r.status === 403 && /insufficient|SCOPE/i.test(why)) { GCX.tok = null; GCX.ask = true; throw gcErr('perm'); }
+      throw Object.assign(gcErr(r.status === 403 && /quota|limit/i.test(why) ? 'quota' : 'other', `${r.status} ${e.message || ''}`.trim()), { status: r.status });
+    }
+  }
+  const gcTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago'; } catch { return 'America/Santiago'; } };
+  function gcBody(e, tz) {
+    const m = e.h ? +e.h.slice(0, 2) * 60 + +e.h.slice(3) + 30 : 0, at = (x) => ({ dateTime: x, timeZone: tz });
+    const w = e.h ? { start: at(`${e.d}T${e.h}:00`), end: at(`${m >= 1440 ? addDays(e.d, 1) : e.d}T${pad(Math.floor(m / 60) % 24)}:${pad(m % 60)}:00`) } : { start: { date: e.d }, end: { date: addDays(e.d, 1) } };
+    return { status: 'confirmed', summary: e.t, description: e.ds, ...w, colorId: gcCol(e.c), transparency: 'transparent', reminders: { useDefault: false, overrides: [] }, extendedProperties: { private: { pc: e.x } } };
+  }
+  // Datos del atleta siempre desde S: mientras se envía, la nube pudo reemplazar el objeto o el coach pudo pasar a otro atleta.
+  const gcPut = (id, f) => { const a = S.athletes.find((x) => x.id === id); if (!a) return; if (!isPlain(a.gcal)) a.gcal = {}; f(a.gcal); save(); };
+  const gcSee = (id) => { if (route()[0] === 'entr' && S.activeId === id && !$('#modal-root .modal')) render(); };
+  function gcStep(n, tot) { if (GCX.busy) Object.assign(GCX.busy, { n, tot }); const el = $('#gc-prog'); if (el) { el.querySelector('i').style.width = `${tot ? Math.round((n / tot) * 100) : 0}%`; el.querySelector('span').textContent = tot ? `${n} de ${tot}` : 'Conectando…'; } }
+  async function gcRun(a, f, sh) {
+    if (GCX.busy) return false; const id = a.id; GCX.busy = { id, n: 0, tot: 0 }; GCX.err = null; gcSee(id);
+    try { await f(id); return true; } catch (e) { GCX.err = { id, k: e.gc || 'other', x: e.x || '', sh }; if (!e.gc) console.warn(e); return false; } finally { GCX.busy = null; gcSee(id); if (GCX.err && !(route()[0] === 'entr' && S.activeId === id)) toast('No se completó Google Calendar. Mira el aviso en Entrenamiento › Calendario.'); }
+  }
+  const gcSync = (a) => gcRun(a, async (id) => {
+    await gcToken(a); const g = gcOf(a), tz = gcTz(), want = new Map(gcEvents(a, g).map((e) => [e.id, e])), nm = gcName(a); let cal = g.id;
+    if (!cal) { const c = await gcApi('POST', '/calendars', { summary: nm, description: 'Creado por PrepCoach. Se actualiza desde la app.', timeZone: tz }); cal = c.id; gcPut(id, (q) => { q.id = cal; q.nm = nm; q.acct = GCX.mail; q.sent = {}; }); }
+    else if (g.nm !== nm) { await gcApi('PATCH', `/calendars/${encodeURIComponent(cal)}`, { summary: nm }).catch((e) => { throw e.status === 404 || e.status === 410 ? gcErr('gone', g.acct) : e; }); gcPut(id, (q) => { q.nm = nm; }); }
+    const base = `/calendars/${encodeURIComponent(cal)}/events`, have = new Map(); let pg = '';
+    do {
+      const r = await gcApi('GET', `${base}?maxResults=2500&showDeleted=true&timeMin=${encodeURIComponent(new Date(`${todayISO()}T00:00:00`).toISOString())}&fields=${encodeURIComponent('nextPageToken,items(id,status,summary,start,extendedProperties)')}${pg ? `&pageToken=${encodeURIComponent(pg)}` : ''}`).catch((e) => { throw e.status === 404 || e.status === 410 ? gcErr('gone', g.acct) : e; });
+      (r.items || []).forEach((x) => { if (GC_ID.test(x.id)) have.set(x.id, x); }); pg = r.nextPageToken || '';
+    } while (pg);
+    // Igual = mismo contenido y sin mover a mano en Google. Lo que el coach agregó por su cuenta en ese calendario no se toca.
+    const sent = {}, ops = [], same = (e, x) => x.status !== 'cancelled' && ((x.extendedProperties || {}).private || {}).pc === e.x && x.summary === e.t && (e.h ? String((x.start || {}).dateTime || '').length > 0 && new Date(x.start.dateTime).getTime() === new Date(`${e.d}T${e.h}:00`).getTime() : (x.start || {}).date === e.d);
+    want.forEach((e) => { const x = have.get(e.id), v = `${e.x}|${e.t}`; if (x && same(e, x)) { sent[e.id] = v; return; } ops.push(async () => { const b = gcBody(e, tz), one = `${base}/${e.id}`; const put = () => gcApi('PATCH', one, b), ins = () => gcApi('POST', base, { id: e.id, ...b });
+      if (x) await put().catch((er) => { if (er.status === 404) return ins(); throw er; }); else await ins().catch((er) => { if (er.status === 409) return put(); throw er; }); sent[e.id] = v; }); });
+    have.forEach((x, i) => { if (want.has(i) || x.status === 'cancelled' || gcIdDay(i) < todayISO()) return; sent[i] = `|${x.summary || ''}`; ops.push(async () => { await gcApi('DELETE', `${base}/${i}`).catch((er) => { if (er.status !== 404 && er.status !== 410) throw er; }); delete sent[i]; }); });
+    let k = 0, bad = null; const n = ops.length; gcStep(0, n);
+    await Promise.all([0, 1, 2, 3].map(async () => { while (ops.length && !bad) { const f = ops.shift(); try { await f(); gcStep(++k, n); } catch (e) { bad = bad || e; } } }));
+    gcPut(id, (q) => { q.sent = sent; if (!bad) q.at = `${new Date().toISOString().slice(0, 16)}Z`; }); if (bad) throw bad;
+    toast(g.id ? (n ? 'Google Calendar quedó al día.' : 'Google Calendar ya estaba al día.') : `Calendario «${nm}» creado.`);
+  });
+  // ---- Google Calendar: pantalla ----
+  const GC_CON = (p) => `https://console.cloud.google.com/${p}${p.includes('?') ? '&' : '?'}project=${FB_CFG.projectId}`, gcA = (p, t) => `<a href="${GC_CON(p)}" target="_blank" rel="noopener">${t}</a>`;
+  const GC_ENABLE = () => `${gcA('apis/library/calendar-json.googleapis.com', 'Abre esta página de Google')} con tu cuenta de siempre, toca <b>Habilitar</b> y espera un minuto`;
+  function gcErrHtml(a) {
+    const e = GCX.err; if (!e || e.id !== a.id) return ''; const own = esc(e.x || gcOf(a).acct || '');
+    const M = { api: ['Falta activar Google Calendar en tu cuenta (se hace una sola vez).', `${GC_ENABLE()}. Después vuelve aquí y toca «Reintentar».`], popup: ['No se completó el permiso de Google.', `Si cerraste la ventana, toca «Reintentar». Si Google dijo «Acceso bloqueado», agrega tu correo en «Usuarios de prueba» de ${gcA('auth/audience', 'esta página')}.`], blocked: ['El navegador bloqueó la ventana de Google.', 'Permite las ventanas emergentes de esta página y toca «Reintentar».'], perm: ['Falta un permiso.', 'En la ventana de Google, marca todas las casillas antes de continuar.'], acct: ['Entraste con otra cuenta de Google.', `Este calendario se creó con <b>${own}</b>. Toca «Reintentar» y elige esa cuenta.`], auth: ['El permiso de Google venció.', 'Toca «Reintentar» para darlo de nuevo.'], net: ['Sin conexión con Google.', 'Lo que alcanzó a enviarse quedó guardado. Reintenta cuando haya internet.'], quota: ['Google pidió esperar.', 'Se enviaron muchos eventos seguidos. Lo que alcanzó a enviarse quedó guardado: reintenta en unos minutos.'], domain: ['Falta autorizar el dominio de la app en Firebase.', ''], gone: ['No encontré el calendario en Google.', `Puede que lo hayas eliminado allá${own ? ` (cuenta ${own})` : ''}. Al crearlo de nuevo tendrás que volver a compartirlo.`], other: ['Google no aceptó el envío.', esc(e.x || '')] }[e.k] || ['No se completó.', ''];
+    return `<div class="callout warn gc-er"><b>${M[0]}</b> ${M[1]} ${e.k === 'gone' ? '<button type="button" class="btn xs" data-action="gcNew">Crear de nuevo</button>' : `<button type="button" class="btn xs" data-action="${e.sh ? 'gcShare' : 'gcSend'}">Reintentar</button>`}</div>`;
+  }
+  function gcCard(a) {
+    if (isClientView() || PGX()) return ''; const g = gcOf(a), busy = GCX.busy && GCX.busy.id === a.id ? GCX.busy : null, H = (t, p, b) => `<section class="card gc"><div class="gc-h">${chIc('cal')}<div class="gc-t"><h3>Google Calendar ${t}</h3><p>${p}</p></div>${b}</div>`;
+    const pr = busy ? `<div class="gc-pr" id="gc-prog" role="status"><div><i style="width:${busy.tot ? Math.round((busy.n / busy.tot) * 100) : 0}%"></i></div><span>${busy.tot ? `${busy.n} de ${busy.tot}` : 'Conectando…'}</span></div>` : gcErrHtml(a);
+    if (!g.id) return `${H('', 'Crea un calendario aparte para este atleta, con su menú, su entrenamiento y los días de reporte. Después se lo compartes y lo ve en su celular.', `<button type="button" class="btn primary" data-action="gcOpen" ${busy ? 'disabled' : ''}>Conectar</button>`)}${pr}</section>`;
+    setTimeout(() => gcLoad().catch(() => {}), 0); // la ventana de Google debe abrirse apenas se toca el botón
+    const D = gcDiff(a), sh = Array.isArray(g.shared) ? g.shared.length : 0, at = g.at ? new Date(g.at) : null, on = at ? isoLocal(at) : '';
+    return `${H(`<span class="pill ${D.n || !at ? 'warn' : 'ok'}">${D.n ? `${D.n} ${D.n === 1 ? 'día por enviar' : 'días por enviar'}` : at ? 'Al día' : 'Sin terminar'}</span>`, `<b>${esc(g.nm || gcName(a))}</b> · hasta el ${fmtDate(gcEnd(a, g))}${at ? ` · actualizado ${on === todayISO() ? 'hoy' : `el ${fmtDate(on, true)}`} a las ${pad(at.getHours())}:${pad(at.getMinutes())}` : ''}`,
+      `<div class="gc-b"><button type="button" class="btn sm ghost" data-action="gcOpen" ${busy ? 'disabled' : ''}>Qué se envía</button><button type="button" class="btn sm" data-action="gcShare" ${busy ? 'disabled' : ''}>${ic('link', 14)} ${sh ? `Compartido con ${sh} ${sh === 1 ? 'persona' : 'personas'}` : 'Compartir con el atleta'}</button><button type="button" class="btn sm ${D.n || !at ? 'primary' : ''}" data-action="gcSend" ${busy ? 'disabled' : ''}>Actualizar en Google</button></div>`)}${pr}
+      ${D.rows.length && !busy ? `<div class="gc-d"><h4>Por enviar</h4>${D.rows.slice(0, 6).map((x) => `<div><b>${x.l}</b><span>${x.from ? `<s>${esc(x.from)}</s> → ` : ''}${esc(x.to)}</span></div>`).join('')}${D.rows.length > 6 ? `<p class="hint">y ${D.rows.length - 6} cambios más</p>` : ''}</div>` : ''}</section>`;
+  }
+  const isoLocal = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  function gcDialog(foc) {
+    const a = A(), g = T.gc, ev = gcEvents(a, g), c = currentStage(a), M = meAt(a, todayISO()), s = c && c.s.inicio <= todayISO() && c.s.fin >= todayISO() ? c : null, dp = s ? (s.s.diasPeso || []) : [], by = {}; ev.forEach((e) => (by[e.d] = by[e.d] || []).push(e));
+    const ck = (k, l, h) => `<label class="gc-ck"><input type="checkbox" data-gc-k="${k}" ${g[k] ? 'checked' : ''}><span><b>${l}</b><small>${h}</small></span></label>`, hr = (k, l) => `<label>${l} <input class="input" inputmode="numeric" maxlength="5" data-gc-h="${k}" value="${esc(g[k])}"></label>`, hb = (k, l) => `<button type="button" class="${g.hasta === k ? 'active' : ''}" data-action="gcHasta" data-k="${k}">${l}</button>`;
+    const gp = g.food ? gcGaps(a) : [], no = gp.filter((x) => x.no.length), nq = gp.filter((x) => x.nq.length), first = !S.athletes.some((x) => isPlain(x.gcal) && x.gcal.id);
+    const html = `<div class="modal-head"><h3>Google Calendar · ${esc(a.q.nombre || 'Atleta')}</h3></div><div class="modal-body gc-m">
+      ${first ? `<div class="callout info"><b>Solo la primera vez:</b> ${GC_ENABLE()}. Al crear el calendario, Google te pedirá permiso. Es normal que avise que la app no está verificada: es tu propia app.</div>` : ''}
+      <div><h4>Qué se envía</h4>${ck('food', 'Alimentación de cada día', 'La opción 1 de cada comida: hora, alimentos y cantidades. Sin calorías ni macros.')}${ck('prog', 'Entrenamiento o descanso', 'Al tocar el día: ejercicios, series y repeticiones.')}${ck('peso', 'Días de reporte de peso', `${dp.length ? `${dp.map((d) => DOW_S[d].toLowerCase()).join(', ')} · ` : ''}los de cada etapa (Plan › Planificación)`)}
+        ${g.peso ? `<div class="gc-w">${hr('pesoH', 'Hora')}</div>` : ''}${ck('seg', 'Día de reporte de seguimiento', 'Una vez por semana.')}
+        ${g.seg ? `<div class="gc-w"><div class="dow-pick" role="group" aria-label="Día del reporte de seguimiento">${DOW_L.map((l, d) => `<button type="button" class="dow${g.segDia === d ? ' on' : ''}" aria-pressed="${g.segDia === d}" aria-label="${DOW_N[d]}" title="${DOW_N[d]}" data-action="gcDia" data-d="${d}">${l}</button>`).join('')}</div>${hr('segH', 'Hora')}</div>` : ''}</div>
+      ${no.length ? `<div class="callout warn"><b>La opción 1 está vacía en:</b> ${no.map((x) => `${esc(x.dt.name)} (${x.no.map(esc).join(', ')})`).join(' · ')}. Esas comidas no se envían.</div>` : ''}
+      ${nq.length ? `<div class="callout warn"><b>Sin «Cantidad indicada»:</b> ${nq.map((x) => `${esc(x.dt.name)} (${[...new Set(x.nq)].slice(0, 6).map(esc).join(', ')}${new Set(x.nq).size > 6 ? '…' : ''})`).join(' · ')}. Se envía solo el nombre.</div>` : ''}
+      <div><h4>Hasta cuándo</h4><div class="seg">${s ? hb('etapa', `Fin de E${s.i + 1}`) : ''}${M ? hb('prog', `Fin de ${esc(meLab(a, M))}`) : ''}${hb('4', '4 semanas')}</div><p class="hint">Hasta el ${fmtDate(gcEnd(a, g))}. Los días que ya pasaron quedan como están.</p></div>
+      <div><h4>Así quedan los próximos días</h4>${ev.length ? `<div class="gc-p">${Object.keys(by).slice(0, 7).map((d) => `<div><b>${DOW_S[dow(d)].toLowerCase()} ${fmtDate(d, true)}</b><span>${by[d].map((x) => `<i style="--c:${x.c}">${x.h ? `${x.h} ` : ''}${esc(x.t)}</i>`).join('')}</span></div>`).join('')}</div>` : '<p class="hint">Aún no hay nada que enviar: marca algo arriba o completa su calendario.</p>'}</div>
+      <p class="gc-n">${ic('info', 15)}<span><b>No se envían</b> el peso, las calorías, los macros ni lo que el atleta responde. Los cambios van de la app a Google; lo que muevas en Google no vuelve a la app.</span></p></div>
+      <div class="modal-foot">${gcOf(a).id ? '<button class="btn ghost danger" data-action="gcDel">Eliminar calendario</button><span class="spacer"></span>' : ''}<button class="btn ghost" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="gcGo" ${ev.length ? '' : 'disabled'}>${gcOf(a).id ? 'Guardar y actualizar' : `Crear el calendario · ${ev.length} eventos`}</button></div>`;
+    const m = $('#modal-root .modal'); if (foc && m) { const y = m.scrollTop; m.innerHTML = html; m.scrollTop = y; m.querySelector(foc)?.focus({ preventScroll: true }); } else { openModal(html, null, true); document.activeElement?.blur(); }
+  }
+  const gcMsg = (a) => { const g = gcOf(a), xs = [g.food ? 'tu menú' : '', g.prog ? 'tu entrenamiento' : '', g.peso || g.seg ? 'los días de reporte' : ''].filter(Boolean); return `Te compartí tu calendario «${g.nm || gcName(a)}» con ${xs.join(', ').replace(/, ([^,]*)$/, ' y $1')}.\n\n1. Abre el correo de Google y toca el enlace para agregarlo.\n2. En Google Calendar, revisa en el menú que esté marcado. Toca un día para ver el detalle.${g.peso || g.seg ? '\n3. Para que te avise de los reportes: Configuración › elige ese calendario › agrega una notificación a los eventos (no a los de todo el día).' : ''}`; };
+  function gcShareDlg() {
+    const a = A(), g = gcOf(a), xs = Array.isArray(g.shared) ? g.shared : [];
+    openModal(`<div class="modal-head"><h3>Compartir «${esc(g.nm || gcName(a))}»</h3></div><div class="modal-body gc-m">
+      ${xs.length ? `<div><h4>Lo pueden ver</h4>${xs.map((m) => `<div class="gc-s"><span>${esc(m)}</span><button type="button" class="btn xs ghost danger" data-action="gcUnshare" data-m="${esc(m)}">Quitar</button></div>`).join('')}</div><div><h4>Mensaje para el atleta</h4><p class="gc-msg">${esc(gcMsg(a))}</p><button type="button" class="btn sm" data-action="gcCopy">${ic('copy', 14)} Copiar mensaje</button></div>` : ''}
+      <div>${F(xs.length ? 'Agregar otro correo' : 'Correo de Google del atleta', '<input class="input" id="gc-mail" type="email" autocomplete="off" maxlength="120" placeholder="nombre@gmail.com">')}<p class="hint">Google le envía un correo con el enlace. Solo puede mirar: no puede cambiar nada.</p></div>
+      <label class="gc-ck"><input type="checkbox" id="gc-ok"><span><b>El atleta está de acuerdo</b><small>Su menú y su entrenamiento quedan en Google Calendar; quien mire su celular podría verlos.</small></span></label><p class="gc-bad" id="gc-bad" role="alert"></p></div>
+      <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Cerrar</button><button class="btn primary" data-action="gcShareOk">Compartir</button></div>`);
+  }
+  document.addEventListener('change', (ev) => { const ds = ev.target.dataset || {}; if (!T.gc || !$('#modal-root .gc-m')) return;
+    if (ds.gcK) { T.gc[ds.gcK] = ev.target.checked; gcDialog(`[data-gc-k="${ds.gcK}"]`); } else if (ds.gcH) { T.gc[ds.gcH] = gcHour(ev.target.value) || T.gc[ds.gcH]; const f = document.activeElement; setTimeout(() => { if ($('#modal-root .gc-m')) gcDialog(f && f.dataset && f.dataset.gcK ? `[data-gc-k="${f.dataset.gcK}"]` : '.gc-x'); }, 150); }
+  });
   // Marca el día elegido. Si queda igual a lo que ya se repite, no hace falta la marca.
   function trSet(k, t, dia) {
     const a = A(), E = trOf(a), d = trSel(), M = meAt(a, d); if (M && k === 'e' && !t) { delete E.dias[d]; if (!meMap(a, M)[d]) E.dias[d] = { k: 'e' }; commit(); return; }
@@ -11009,6 +11171,21 @@
     exOff() { const X = T.exF; if (!Array.isArray(S.ejer)) S.ejer = []; const o = S.ejer.find((e) => e.id === X.id); if (o) o.off = true; else S.ejer.push({ id: X.id, off: true }); closeModal(); commit(); toast('Ya no aparece al elegir. Los programas que lo usan no cambian.'); },
     exOn(el) { const o = S.ejer.find((e) => e.id === el.dataset.id); if (o) { delete o.off; if (Object.keys(o).length === 1) S.ejer = S.ejer.filter((e) => e !== o); } commit(); },
     trDiaSet(el) { const a = A(), E = trOf(a), d = trSel(), x = trDay(a, d), id = el.dataset.id, M = meAt(a, d); if (!M || !meDay(M, id)) { const z = trFind(a, id); if (!z) return; if (x && x.of === id) trSet('e', ''); else trSet('e', z.t, id); } else { if (x && x.dia === id && x.src === 'dia') delete E.dias[d]; else E.dias[d] = { k: 'e', dia: id }; commit(); } refocus(`[data-action="trDiaSet"][data-id="${id}"]`); },
+    // Google Calendar
+    gcOpen() { const a = A(), t = todayISO(), c = currentStage(a), s = c && c.s.inicio <= t && c.s.fin >= t; T.gc = gcOf(a); if ((T.gc.hasta === 'etapa' && !s) || (T.gc.hasta === 'prog' && !meAt(a, t))) T.gc.hasta = s ? 'etapa' : '4'; gcLoad().catch(() => {}); gcDialog(); },
+    gcDia(el) { T.gc.segDia = +el.dataset.d; gcDialog(`[data-action="gcDia"][data-d="${el.dataset.d}"]`); },
+    gcHasta(el) { T.gc.hasta = el.dataset.k; gcDialog(`[data-action="gcHasta"][data-k="${el.dataset.k}"]`); },
+    gcGo() { const a = A(), g = T.gc; document.querySelectorAll('#modal-root [data-gc-h]').forEach((x) => { g[x.dataset.gcH] = gcHour(x.value) || g[x.dataset.gcH]; }); gcPut(a.id, (q) => { Object.keys(GC_DEF).forEach((k) => { q[k] = g[k]; }); }); closeModal(); gcSync(a); },
+    gcSend() { gcSync(A()); },
+    gcNew() { const a = A(); gcPut(a.id, (q) => { ['id', 'nm', 'acct', 'at', 'sent', 'shared'].forEach((k) => delete q[k]); }); gcSync(a); },
+    gcDel() { const a = A(), g = gcOf(a); confirmModal('Eliminar el calendario', `Se eliminará <b>${esc(g.nm || gcName(a))}</b> de Google Calendar, también para quienes lo ven. En la app no se borra nada.`, () => { closeModal(); gcRun(a, async (id) => { await gcToken(a); await gcApi('DELETE', `/calendars/${encodeURIComponent(g.id)}`).catch((e) => { if (e.status !== 404 && e.status !== 410) throw e; }); gcPut(id, (q) => { ['id', 'nm', 'acct', 'at', 'sent', 'shared'].forEach((k) => delete q[k]); }); toast('Calendario eliminado de Google.'); }); }); },
+    gcShare() { GCX.err = null; gcLoad().catch(() => {}); gcShareDlg(); },
+    async gcShareOk() {
+      const a = A(), m = $('#gc-mail').value.trim().toLowerCase(), bad = !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m) ? 'Escribe un correo válido.' : (gcOf(a).shared || []).includes(m) ? 'Ese correo ya lo puede ver.' : !$('#gc-ok').checked ? 'Marca que el atleta está de acuerdo.' : ''; if (bad) { $('#gc-bad').textContent = bad; return; }
+      closeModal(); if (await gcRun(a, async (id) => { await gcToken(a, true); await gcApi('POST', `/calendars/${encodeURIComponent(gcOf(a).id)}/acl`, { role: 'reader', scope: { type: 'user', value: m } }).catch((e) => { throw e.status === 404 ? gcErr('gone') : e; }); gcPut(id, (q) => { q.shared = [...new Set([...(q.shared || []), m])]; }); toast('Calendario compartido.'); }, true) && S.activeId === a.id && route()[0] === 'entr') gcShareDlg();
+    },
+    async gcUnshare(el) { const a = A(), m = el.dataset.m; closeModal(); await gcRun(a, async (id) => { await gcToken(a, true); await gcApi('DELETE', `/calendars/${encodeURIComponent(gcOf(a).id)}/acl/${encodeURIComponent(`user:${m}`)}`).catch((e) => { if (e.status !== 404) throw e; }); gcPut(id, (q) => { q.shared = (q.shared || []).filter((x) => x !== m); }); toast('Ya no lo puede ver.'); }, true); },
+    gcCopy() { const v = gcMsg(A()), no = () => toast('No se pudo copiar: selecciona el texto y cópialo.'); try { navigator.clipboard.writeText(v).then(() => toast('Mensaje copiado.'), no); } catch { no(); } },
     trMeso(el) { T.trMe = el.dataset.id; T.trDi = null; A().ui.entrTab = 'prog'; T.trNew = false; commit(); window.scrollTo(0, 0); },
     trLog() { const a = A(), d = trSel(), M = meAt(a, d); if (!M) return; const n = meWk(M, d), s = meSes(a, M, n).find((x) => x.d === d); T.trMe = M.id; T.trWk = { id: M.id, n }; T.trSe = s ? s.key : null; T.trGrid = false; a.ui.entrTab = 'reg'; commit(); window.scrollTo(0, 0); },
     trPick(el) { T.trSel = el.dataset.d; T.trYm = el.dataset.d.slice(0, 7); render(); refocus(`.tr-d[data-d="${el.dataset.d}"]`); const p = $('#tr-panel'), r = p && p.getBoundingClientRect(); if (r && r.top > innerHeight - 160) p.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
@@ -11114,12 +11291,13 @@
       const src = S.athletes.find((x) => x.id === el.dataset.id); const c = clone(src);
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
+      delete c.gcal; // ni su calendario de Google
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
     delAthlete(el) {
       const x = S.athletes.find((a) => a.id === el.dataset.id);
-      confirmModal('Eliminar atleta', `Se eliminará <b>${esc(x.q.nombre || 'Sin nombre')}</b> con su cuestionario, planificación y seguimiento. Esta acción no se puede deshacer.`, () => {
+      confirmModal('Eliminar atleta', `Se eliminará <b>${esc(x.q.nombre || 'Sin nombre')}</b> con su cuestionario, planificación y seguimiento. Esta acción no se puede deshacer.${isPlain(x.gcal) && x.gcal.id ? ' Su calendario de Google no se elimina: si no lo quieres, bórralo antes en Entrenamiento › Calendario.' : ''}`, () => {
         S.athletes = S.athletes.filter((a) => a.id !== x.id);
         if (S.activeId === x.id) S.activeId = S.athletes[0]?.id || null;
         closeModal(); commit();
