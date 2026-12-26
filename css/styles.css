@@ -4139,3 +4139,9 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 }
 .launch-grid.lg-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 1100px) { .launch-grid.lg-6 { grid-template-columns: 1fr; } }
+
+/* Reportes de hoy (selección de usuarios) y ajustes de la app del cliente */
+.hy-l { list-style: none; margin: 0; padding: 0 20px 10px; } .hy-l li { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--border); }
+.hy-n { display: grid; min-width: 0; } .hy-n small, .hy-s small { color: var(--muted); font-size: 12.5px; } .hy-s { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .hy-s small { order: -1; }
+.hy-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
+.ca-row.ca-r2 { grid-template-columns: auto minmax(0, 1fr); }
