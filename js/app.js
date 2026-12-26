@@ -3183,6 +3183,14 @@
   }
   // Va en la copia publicada (caSnap) y no en plan/prog: un equipo con la versión anterior lo borraría cada vez que envía el progreso.
   const caReqs = (a) => { const e = Object.fromEntries(stagesOf(a).filter(stageDated).map((s) => [s.inicio, caReq(a, s)]).filter(([, L]) => L.length)); return Object.keys(e).length ? { ...(PGX() ? { pg: 1 } : {}), e } : null; };
+  // Gráfico de «Todo el proceso» en su app: qué lleva (a.app.gf; sin elegir, lo esencial). Va en la copia publicada, con las kcal de cada etapa si se muestran.
+  const CA_GF = () => [LG_DOTS, LG_MA7, LG_MA14, ['goal', 'Meta de cada etapa', '<i class="band"></i>'], ['marks', 'Inicio de etapa', '<i class="vmark"></i>'], ['kcal', 'Calorías del plan', '<i class="kstep"></i>'], ['pasos', 'Pasos por etapa', '<i class="pstep"></i>']];
+  const CA_GF0 = ['dots', 'ma7', 'goal', 'marks'], caGf = (a) => { const v = Array.isArray(caOf(a).gf) ? caOf(a).gf : CA_GF0; return WEIGHT_SERIES.some((k) => v.includes(k)) ? v : [...v, 'ma7']; };
+  function caGfData(a) {
+    const v = CA_GF().map((x) => x[0]).filter((k) => caGf(a).includes(k)), k = {};
+    if (v.includes('kcal')) stagesOf(a).filter(stageDated).forEach((s) => { const L = (a.dayTypes || []).map((dt) => [dt.name, dcol(dt.color), stageTargets(a, s, dt).kcal]).filter((x) => x[2] != null).map(([n, c, q]) => [n, c, Math.round(q)]); if (L.length) k[s.inicio] = L; });
+    return { v, ...(Object.keys(k).length ? { k } : {}) };
+  }
   // Reportes: los días de reporte de cada etapa (Plan › Planificación), la hora del recordatorio y el aviso por WhatsApp.
   const caRep = (a) => { const r = isPlain(caOf(a).rep) ? caOf(a).rep : {}; return { av: r.av || 'rep', h: gcHour(r.h) || '21:00' }; }, caWa = () => String((S.app && S.app.wa) || '').replace(/\D/g, ''), caWaOk = () => /^\d{10,15}$/.test(caWa()); // con código de país
   const caRepDay = (a, d) => { const s = stageOfDay(a, d); return !!s && (s.diasPeso || []).includes(dow(d)); };
@@ -3241,7 +3249,7 @@
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
       dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
-      ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
+      ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
   // ¿Lo publicado es lo mismo que hay ahora? El calendario se compara de mañana en adelante (hoy puede cambiar con lo que ella anote).
@@ -3488,6 +3496,10 @@ service cloud.firestore {
           ${caPst(a, 'peso') === 1 ? '<div class="callout warn small mt12">Sin su peso, el Panel no podrá decirte cómo va la etapa, salvo que lo anotes tú en el Registro diario.</div>' : ''}
           <p class="muted small" style="margin:12px 0 0">Se pone al día solo, sin publicar. Lo que ya anotó se conserva y vuelve a verse si lo activas de nuevo.</p>
         </div></section>
+        ${caPst(a, 'peso') === 0 ? `<section class="card mt16" id="ca-gf"><div class="card-head">${chIc('chart')}<h3>Gráfico de todo el proceso</h3></div><div class="card-body">
+          <p class="muted small" style="margin:0 0 12px">El de tu Panel, en su Mi progreso. Toca lo que quieres que vea.</p>
+          <div class="legend lg-pick ca-gf" role="group" aria-label="Qué lleva el gráfico de su app">${CA_GF().map(([k, n, i]) => { const on = caGf(a).includes(k); return `<button type="button" aria-pressed="${on}" data-action="caGf" data-k="${k}">${i}${n}</button>`; }).join('')}</div>
+        </div></section>` : ''}
         <section class="card mt16" id="ca-mac"><div class="card-head">${chIc('flame')}<h3>Calorías y macros</h3></div><div class="card-body">
           <div class="ca-row ca-r2">${caSw('caMac', 'et', caMacE(a), 'Mostrar kcal y macros de la etapa')}<span class="ca-t"><b>De cada etapa</b><span>Los requerimientos de cada tipo de día, en Mi progreso.${stagesOf(a).some((s) => stageDated(s) && caReq(a, s).length) ? '' : ' Aún no hay ninguno anotado en Planificación.'}</span></span></div>
           <div class="ca-row ca-r2">${caSw('caMac', 'me', caMacM(a), 'Mostrar kcal y macros del menú')}<span class="ca-t"><b>Del menú</b><span>Lo que aporta cada comida, en Mi plan.</span></span></div>
@@ -11621,6 +11633,7 @@ service cloud.firestore {
     caRacha() { const p = caSet(A()); if (p.racha === false) delete p.racha; else p.racha = false; commit(); $('[data-action="caRacha"]')?.focus({ preventScroll: true }); },
     caTab(el) { const a = A(), s = caTabs(a).map((t) => t[0]), k = el.dataset.k, i = s.indexOf(k); if (i >= 0) s.splice(i, 1); else if (s.length > 4) { toast('Caben hasta 5, además de Inicio: quita una primero.'); return; } else s.push(k); caSet(a).tabs = s; commit(); $(`[data-action="caTab"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caLight(el) { T.caLight = !!el.dataset.v; render(); },
+    caGf(el) { const a = A(), p = caSet(a), k = el.dataset.k, v = caGf(a), n = v.includes(k) ? v.filter((x) => x !== k) : [...v, k]; if (!WEIGHT_SERIES.some((x) => n.includes(x))) { toast('Deja al menos una línea del peso.'); return; } p.gf = n; caLive({ tab: 'prog', gv: 'all' }); commit(); $(`[data-action="caGf"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caMac(el) { const p = caSet(A()), k = el.dataset.k, on = el.getAttribute('aria-checked') === 'true'; p.mac = { ...(isPlain(p.mac) ? p.mac : {}), [k]: on ? 0 : 1 }; caLive({ tab: k === 'et' ? 'prog' : 'plan' }); commit(); $(`[data-action="caMac"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caAyer(el) { T.caAyer = el.dataset.v === '1'; render(); $(`[data-action="caAyer"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); },
     caAv(el) { const p = caSet(A()), v = el.dataset.v; p.rep = { ...(isPlain(p.rep) ? p.rep : {}), av: v }; caLive({ tab: 'reg' }); commit(); $(`[data-action="caAv"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
