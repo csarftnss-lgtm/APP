@@ -22,6 +22,7 @@ Forma de trabajar con el usuario:
 - Responde **siempre en español**, de forma concisa y explicando el porqué.
 - Si un pedido es ambiguo o tiene un problema de criterio, analízalo con ojo crítico y propone algo antes de implementarlo.
 - Al terminar, resume qué cambió y cómo probarlo en la app.
+- **Instrucciones paso a paso con detalle** (pedido del usuario, diciembre de 2026), sobre todo fuera de la app (Firebase, Google, el teléfono): pasos numerados con una sola acción cada uno, el enlace directo, el nombre exacto de cada botón, qué debe verse antes de tocarlo y después, qué hacer en cada caso posible y qué captura mandar si falla.
 
 ## 3. Flujo de cada cambio
 1. `git pull origin main`.
