@@ -3949,7 +3949,7 @@
   // Calendario de entrenamiento: a.entr = { dias: { 'aaaa-mm-dd': { k, t? } }, reg: [{ id, w, desde, k, t? }] } (campo opcional, sin migración).
   // k: 'e' entrenamiento | 'd' descanso; t: tipo de entrenamiento (Torso…). dias: un solo día. reg: se repite cada semana en ese día
   // (w: 0 = lunes) desde una fecha, sin término; vale la última que ya empezó, y k '' = dejó de repetirse. Así el calendario sirve
-  // para cualquier año sin volver a llenarlo. Lo que no se marcó sale de los días de entrenamiento de la etapa.
+  // para cualquier año sin volver a llenarlo. dia: entrenamiento del Programa (también fuera de su mesociclo). Lo que no se marcó sale de los días de entrenamiento de la etapa.
   const TR_TYPES = ['Torso', 'Pierna', 'Empuje', 'Tirón', 'Full body', 'Pecho', 'Espalda', 'Hombros', 'Brazos', 'Glúteos', 'Cardio'];
   const TR_TONES = ['#e9a262', '#3fae7a', '#9a86e8', '#e2638f', '#2fb3b8', '#d2b52f', '#5b8ff0', '#d8604a', '#b57a4a', '#c56bd0', '#7fb93a'], TR_OWN = ['#5fc4f0', '#f08fb0', '#4a8f8a', '#b0a878', '#7468c9'];
   const trNorm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -4466,12 +4466,15 @@
   // Dentro de un mismo dibujo, los días de cada mesociclo se arman una sola vez (render lo vacía antes de dibujar).
   let ME_C = null;
   const meMapC = (a, M) => { if (!ME_C) { ME_C = new Map(); queueMicrotask(() => { ME_C = null; }); } if (!ME_C.has(M)) ME_C.set(M, meMap(a, M)); return ME_C.get(M); };
+  // Un entrenamiento creado en cualquier mesociclo (para marcarlo también en una fecha fuera de su mesociclo).
+  const trNm = (z, i) => z.name || `Día ${i + 1}`, trFind = (a, id) => { for (const M of mesosOf(a)) { const i = meIx(M, id); if (i >= 0) return { M, di: i, t: trNm(M.dias[i], i) }; } return null; };
   function trMark(a, d) {
     const x = isPlain(a.entr) && isPlain(a.entr.dias) ? a.entr.dias[d] : null, M = meAt(a, d), id = M && M.dias.length ? meMapC(a, M)[d] : null, own = trK(x);
     if (id) { const i = meIx(M, id); return { k: 'e', t: M.dias[i].name || '', dia: id, di: i, src: own ? 'dia' : 'meso', M }; }
     if (!own && M && (M.rot || Object.values(M.plan || {}).some(Boolean))) return { k: 'd', t: '', src: 'meso', M };
-    if (own) return { k: x.k, t: x.k === 'e' ? x.t || '' : '', src: 'dia' };
-    const r = trRule(a, d); return trK(r) ? { k: r.k, t: r.k === 'e' ? r.t || '' : '', src: 'reg', desde: r.desde } : null;
+    const lab = (y) => { const z = y.k === 'e' && y.dia ? trFind(a, y.dia) : null; return { k: y.k, t: y.k !== 'e' ? '' : z ? z.t : y.t || '', ...(z ? { of: y.dia, di: z.di } : {}) }; };
+    if (own) return { ...lab(x), src: 'dia' };
+    const r = trRule(a, d); return trK(r) ? { ...lab(r), src: 'reg', desde: r.desde } : null;
   }
   // Lo que toca ese día: lo marcado aquí; si no, el calendario de alimentación (a mano); si no, los días de entrenamiento de la etapa.
   function trDay(a, d) {
@@ -4481,16 +4484,23 @@
   }
   // Tipo de día de la minuta que da este calendario (lo usan el calendario de alimentación, el Registro diario y el documento).
   const trDayType = (a, d) => { const m = trMark(a, d); if (!m) return null; const { train, rest } = trainRest(a); return m.k === 'e' ? train : rest; };
-  // Tipos para elegir: los de siempre y los que el coach ya escribió en cualquier atleta.
-  function trTypes(extra) {
-    const out = [...TR_TYPES], add = (t) => { const n = trName(t); if (n && !out.some((x) => trNorm(x) === trNorm(n))) out.push(n); };
-    S.athletes.forEach((a) => { if (!isPlain(a.entr)) return; Object.values(isPlain(a.entr.dias) ? a.entr.dias : {}).forEach((x) => isPlain(x) && add(x.t)); trRegs(a).forEach((r) => add(r.t)); }); add(extra); return out;
+  // Qué entrena: los entrenamientos creados en el Programa, con su nombre. Fuera de un mesociclo, los del más cercano y, plegados, los demás.
+  function trPickList(a, d, x) {
+    const Mz = meAt(a, d), inM = Mz && Mz.dias.length ? Mz : null, own = x.t && !x.dia && !x.of, far = (M) => (d < M.ini ? daysBetween(d, M.ini) : daysBetween(meEnd(M), d));
+    const list = (M) => `<div class="tr-chips tr-pd">${M.dias.map((z, i) => { const on = x.dia === z.id || x.of === z.id; return `<button type="button" class="tr-c${on ? ' on' : ''}" data-action="trDiaSet" data-id="${z.id}" aria-pressed="${on}" style="--dc:${meTone(i)}"><i></i><b>${esc(trNm(z, i))}</b>${z.name ? `<em>Día ${i + 1}</em>` : ''}</button>`; }).join('')}</div>`;
+    const xs = inM ? [inM] : mesosOf(a).filter((M) => M.dias.length).sort((p, q) => far(p) - far(q)), M = xs[0], rest = xs.slice(1);
+    return `<h4>¿Qué entrena?</h4>${M ? `<p class="tr-mz">${esc(meLab(a, M))} · ${fmtDate(M.ini)} al ${fmtDate(meEnd(M))}</p>${list(M)}` : '<p class="tr-mz">Aún no has creado entrenamientos para este atleta.</p><button type="button" class="btn primary tr-w" data-action="trTab" data-k="prog">Crear el programa</button>'}
+      ${x.dia ? `<button type="button" class="btn primary tr-w" data-action="trLog">${ic('edit', 15)} Abrir el registro</button>` : ''}
+      ${M && !inM ? `<p class="tr-out">Este día queda fuera de las fechas de ${esc(meLab(a, M))}: la marca se ve en el calendario, pero no se puede registrar. <button type="button" class="btn xs" data-action="trMeso" data-id="${M.id}">Cambiar sus fechas</button></p>` : ''}
+      ${rest.length ? `<details class="tr-ot"${rest.some((m) => meDay(m, x.of)) ? ' open' : ''}><summary>Entrenamientos de otros mesociclos</summary>${rest.map((m) => `<p class="tr-mz">${esc(meLab(a, m))} · ${fmtDate(m.ini)} al ${fmtDate(meEnd(m))}</p>${list(m)}`).join('')}</details>` : ''}
+      <details class="tr-ot"${own ? ' open' : ''}><summary>Otra actividad</summary>${own ? `<div class="tr-chips"><button type="button" class="tr-c on" data-action="trType" data-t="${esc(x.t)}" aria-pressed="true" style="--dc:${trTone(x.t)}"><i></i>${esc(x.t)}</button></div>` : ''}
+        <div class="tr-o"><input class="input" id="tr-other" maxlength="40" placeholder="Ej.: Cardio" aria-label="Otra actividad"><button type="button" class="btn sm" data-action="trOther">Agregar</button></div></details>`;
   }
   const trSel = () => T.trSel || todayISO(), trYm = () => T.trYm || trSel().slice(0, 7);
   const trWs = (d) => { const n = DOW_N[dow(d)].toLowerCase(); return /s$/.test(n) ? n : `${n}s`; }; // «lunes», «sábados»
   const trLong = (d) => `${DOW_N[dow(d)]} ${+d.slice(8)} de ${CAL_M[+d.slice(5, 7) - 1].toLowerCase()}`;
   const trLab = (x) => (!x ? '' : x.k === 'd' ? 'Descanso' : x.dia ? `Día ${x.di + 1}` : x.t || 'Entrenamiento');
-  const trCol = (x) => (x.dia ? meTone(x.di) : trTone(x.t));
+  const trCol = (x) => (x.dia || x.of ? meTone(x.di) : trTone(x.t));
   // Semana del cuestionario («Tipo de entrenamiento»), para no volver a escribirla.
   function trFromQ(a) {
     const t = (isPlain(a.q.semana) && a.q.semana.tipo) || {}, qe = qTrainDays(a.q);
@@ -4513,11 +4523,10 @@
     const when = n === 0 ? 'Hoy' : n === 1 ? 'Mañana' : n === -1 ? 'Ayer' : n > 0 ? `En ${n} días` : `Hace ${-n} días`, man = calType(a, d), mk = trMark(a, d), { rest } = trainRest(a);
     const from = !x ? 'Aún sin marcar.' : own ? 'Marcado solo para este día.' : x.src === 'reg' ? `Se repite todos los ${ws} desde el ${fmtDate(x.desde)}.` : x.src === 'meso' ? `Viene de ${esc(meLab(a, x.M))} (Programa).` : x.src === 'menu' ? 'Viene del calendario de alimentación (Menú diario).' : `Viene de los días de entrenamiento de E${i + 1} (Planificación).`;
     const kb = (k, l, icn) => `<button type="button" class="${x && x.k === k ? 'active' : ''}" data-action="trKind" data-k="${k}" aria-pressed="${!!x && x.k === k}">${ic(icn, 15)} ${l}</button>`;
-    const canRep = x && !(x.src === 'reg' || x.src === 'meso' || x.dia), Mz = meAt(a, d), hasM = Mz && Mz.dias.length;
+    const canRep = x && !(x.src === 'reg' || x.src === 'meso' || x.dia);
     return `<section class="card tr-p" id="tr-panel" aria-label="Día elegido"><div class="tr-ph"><span>${when} · ${d.slice(0, 4)}</span><h3>${trLong(d)}</h3><p>${s ? `E${i + 1} · ${esc(s.tipo)} · semana ${Math.floor(daysBetween(s.inicio, d) / 7) + 1}` : 'Fuera de las etapas'}</p></div>
       <div class="card-body"><div class="seg tr-k" role="group" aria-label="Tipo de día">${kb('e', 'Entrenamiento', 'dumbbell')}${kb('d', 'Descanso', 'moon')}</div>
-        ${x && x.k === 'e' ? `<div class="tr-ty">${hasM ? `<h4>Día del programa</h4><div class="tr-chips tr-pd">${Mz.dias.map((z, k) => `<button type="button" class="tr-c${x.dia === z.id ? ' on' : ''}" data-action="trDiaSet" data-id="${z.id}" aria-pressed="${x.dia === z.id}" style="--dc:${meTone(k)}"><i></i><span><b>Día ${k + 1}</b> ${esc(z.name || '')}</span></button>`).join('')}</div>${x.dia ? `<button type="button" class="btn primary tr-w" data-action="trLog">${ic('edit', 15)} Abrir el registro</button>` : ''}<details class="tr-ot"${x.dia ? '' : ' open'}><summary>Otra cosa este día</summary>` : '<h4>¿Qué entrena?</h4>'}<div class="tr-chips">${trTypes(x.t).map((t) => { const on = !x.dia && trNorm(t) === trNorm(x.t); return `<button type="button" class="tr-c${on ? ' on' : ''}" data-action="trType" data-t="${esc(t)}" aria-pressed="${on}" style="--dc:${trTone(t)}"><i></i>${esc(t)}</button>`; }).join('')}</div>
-          <div class="tr-o"><input class="input" id="tr-other" maxlength="40" placeholder="Otro, ej.: Pecho y tríceps" aria-label="Otro tipo de entrenamiento"><button type="button" class="btn sm" data-action="trOther">Agregar</button></div>${hasM ? '</details>' : ''}</div>` : ''}
+        ${x && x.k === 'e' ? `<div class="tr-ty">${trPickList(a, d, x)}</div>` : ''}
         <p class="tr-from">${from}</p>
         ${canRep ? `<button type="button" class="btn primary tr-w" data-action="trRepeat">${ic('swap', 15)} Repetir todos los ${ws}</button>` : ''}
         ${own ? `<button type="button" class="btn sm ghost tr-w" data-action="trClear">${rule && trK(rule) ? `Volver a lo de todos los ${ws}` : 'Quitar la marca de este día'}</button>` : ''}
@@ -4546,10 +4555,10 @@
         ${yv ? '' : trPanel(a)}</div></div>`;
   }
   // Marca el día elegido. Si queda igual a lo que ya se repite, no hace falta la marca.
-  function trSet(k, t) {
+  function trSet(k, t, dia) {
     const a = A(), E = trOf(a), d = trSel(), M = meAt(a, d); if (M && k === 'e' && !t) { delete E.dias[d]; if (!meMap(a, M)[d]) E.dias[d] = { k: 'e' }; commit(); return; }
-    const r = M ? null : trRule(a, d), x = { k, ...(k === 'e' && t ? { t } : {}) };
-    if (trK(r) && r.k === k && trNorm(r.t) === trNorm(x.t)) delete E.dias[d]; else E.dias[d] = x; commit();
+    const r = M ? null : trRule(a, d), x = { k, ...(k === 'e' && t ? { t } : {}), ...(k === 'e' && t && dia ? { dia } : {}) };
+    if (trK(r) && r.k === k && trNorm(r.t) === trNorm(x.t) && (r.dia || '') === (x.dia || '')) delete E.dias[d]; else E.dias[d] = x; commit();
   }
   const trDi = () => { const M = meCur(A()); return M.dias.find((d) => d.id === T.trDi) || M.dias[0]; };
   document.addEventListener('change', (ev) => { const el = ev.target, ds = el.dataset || {}; if (route()[0] !== 'entr') return;
@@ -10999,7 +11008,8 @@
     exSave() { const X = T.exF, n = $('#ef-n').value.trim(); if (!n) { $('#ef-n').focus(); return; } if (!X.m1.length) { toast('Elige al menos un músculo principal.'); return; } if (!Array.isArray(S.ejer)) S.ejer = []; const x = { id: X.id, name: n, k: $('#ef-k').value, m1: X.m1, m2: X.m2 }; if ($('#ef-b').checked) x.bw = X.bw || 1; else if (X.bw != null) x.bw = X.bw === 0 ? 0 : null; S.ejer = S.ejer.filter((e) => e.id !== X.id).concat(x); closeModal(); commit(); toast('Ejercicio guardado.'); },
     exOff() { const X = T.exF; if (!Array.isArray(S.ejer)) S.ejer = []; const o = S.ejer.find((e) => e.id === X.id); if (o) o.off = true; else S.ejer.push({ id: X.id, off: true }); closeModal(); commit(); toast('Ya no aparece al elegir. Los programas que lo usan no cambian.'); },
     exOn(el) { const o = S.ejer.find((e) => e.id === el.dataset.id); if (o) { delete o.off; if (Object.keys(o).length === 1) S.ejer = S.ejer.filter((e) => e !== o); } commit(); },
-    trDiaSet(el) { const a = A(), E = trOf(a), d = trSel(), x = trDay(a, d), id = el.dataset.id; if (x && x.dia === id && x.src === 'dia') delete E.dias[d]; else E.dias[d] = { k: 'e', dia: id }; commit(); refocus(`[data-action="trDiaSet"][data-id="${id}"]`); },
+    trDiaSet(el) { const a = A(), E = trOf(a), d = trSel(), x = trDay(a, d), id = el.dataset.id, M = meAt(a, d); if (!M || !meDay(M, id)) { const z = trFind(a, id); if (!z) return; if (x && x.of === id) trSet('e', ''); else trSet('e', z.t, id); } else { if (x && x.dia === id && x.src === 'dia') delete E.dias[d]; else E.dias[d] = { k: 'e', dia: id }; commit(); } refocus(`[data-action="trDiaSet"][data-id="${id}"]`); },
+    trMeso(el) { T.trMe = el.dataset.id; T.trDi = null; A().ui.entrTab = 'prog'; T.trNew = false; commit(); window.scrollTo(0, 0); },
     trLog() { const a = A(), d = trSel(), M = meAt(a, d); if (!M) return; const n = meWk(M, d), s = meSes(a, M, n).find((x) => x.d === d); T.trMe = M.id; T.trWk = { id: M.id, n }; T.trSe = s ? s.key : null; T.trGrid = false; a.ui.entrTab = 'reg'; commit(); window.scrollTo(0, 0); },
     trPick(el) { T.trSel = el.dataset.d; T.trYm = el.dataset.d.slice(0, 7); render(); refocus(`.tr-d[data-d="${el.dataset.d}"]`); const p = $('#tr-panel'), r = p && p.getBoundingClientRect(); if (r && r.top > innerHeight - 160) p.scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); },
     trNav(el) { const n = +el.dataset.n; T.trYm = fcShift(trYm(), T.trView === 'y' ? n * 12 : n); T.trSel = T.trYm === todayISO().slice(0, 7) ? todayISO() : `${T.trYm}-01`; render(); refocus(`[data-action="trNav"][data-n="${n}"]`); },
@@ -11012,7 +11022,7 @@
     trClear() { delete trOf(A()).dias[trSel()]; commit(); },
     trRepeat() {
       const a = A(), E = trOf(a), d = trSel(), w = dow(d), x = trDay(a, d); if (!x) return;
-      E.reg = E.reg.filter((r) => !(isPlain(r) && r.w === w && r.desde >= d)); E.reg.push({ id: uid(), w, desde: d, k: x.k, ...(x.k === 'e' && x.t ? { t: x.t } : {}) }); delete E.dias[d];
+      E.reg = E.reg.filter((r) => !(isPlain(r) && r.w === w && r.desde >= d)); E.reg.push({ id: uid(), w, desde: d, k: x.k, ...(x.k === 'e' && x.t ? { t: x.t } : {}), ...(x.of ? { dia: x.of } : {}) }); delete E.dias[d];
       const rest = Object.keys(E.dias).filter((q) => q > d && dow(q) === w && trK(E.dias[q])).length; commit(); toast(`${trLab(x)} todos los ${trWs(d)} desde el ${fmtDate(d)}.${rest ? ` ${rest === 1 ? 'Se mantiene 1 día que marcaste' : `Se mantienen ${rest} días que marcaste`} aparte.` : ''}`);
     },
     trStop() { const a = A(), E = trOf(a), d = trSel(), w = dow(d); E.reg = E.reg.filter((r) => !(isPlain(r) && r.w === w && r.desde >= d)); if (trK(trRule(a, d))) E.reg.push({ id: uid(), w, desde: d, k: '' }); commit(); toast(`Ya no se repite los ${trWs(d)} desde el ${fmtDate(d)}. Lo anterior queda igual.`); },
