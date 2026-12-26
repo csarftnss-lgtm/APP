@@ -4197,12 +4197,13 @@
   const prgDays = (M) => M.dias.map((d, i) => ({ d, i, xs: d.items.filter((it) => exGet(it.ex) || it.slot) })).filter((x) => x.xs.length);
   const prgNm = (it) => (exGet(it.ex) || {}).name || it.slot || 'Ejercicio', prgR = (it) => { const a = num(it.r1), b = num(it.r2); return a == null && b == null ? '—' : a == null || b == null || a === b ? `${a ?? b}` : `${a}–${b}`; };
   const prgSvg = (W, h, z, say, body) => { const ow = W === TUT_W ? PF.W : PDF_LAND_W; return `<svg xmlns="http://www.w3.org/2000/svg" width="${ow}" height="${+(h * z * ow / W).toFixed(2)}" viewBox="0 0 ${+W.toFixed(2)} ${+h.toFixed(2)}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(say)}">${body}</svg>`; };
-  function prgPages(a, M) {
+  function prgPages(a, M, doc = false) { // doc: en «Descargar planificación» (el título y el nombre ya van en el documento)
     const W = TUT_W, TX = '#15171b', MU = '#5b606b', LN = '#dcdfe4', R = W - 16, days = prgDays(M), any = (f) => days.some((x) => x.xs.some(f)), dl = !!M.dl && M.sem > 1, bs = [], t0 = (x, y, t, fs, o = {}) => pfT(x, y, eduTxt(t).replace(/\u00a0/g, ' '), fs, { b: false, c: TX, ...o });
     // Un texto con partes en negrita (*así*), cortado al ancho: devuelve renglones ya dibujados.
     const rich = (t, x, y, fs, max, lh) => { let cx = x, cy = y; const o = []; eduTxt(t).split('*').forEach((seg, k) => seg.split(/(?<= )/).forEach((w) => { if (!w) return; const b = k % 2 === 1, ww = eduW(w.trimEnd(), fs, b), sp = /\s$/.test(w) ? eduW(' ', fs, false) : 0; if (cx > x && cx + ww > x + max) { cx = x; cy += lh; } if (w.trim()) o.push(t0(cx, cy, w.trimEnd(), fs, { b })); cx += ww + sp; })); return { s: o.join(''), y: cy }; };
     // Encabezado
-    { const o = [], nm = sbWrap(eduTxt(a.q.nombre || 'Atleta'), 24, W, true).slice(0, 2); let y = 14; o.push(t0(0, y, 'Programa de entrenamiento', 14, { b: true, c: DOC.accInk })); nm.forEach((l) => { y += 28; o.push(t0(0, y, l, 24, { b: true })); }); y += 22;
+    if (doc) bs.push({ h: 20, s: t0(0, 15, sbWrap(`${meLab(a, M)} · ${fmtDate(M.ini)} – ${fmtDate(meEnd(M))} · ${M.sem} ${M.sem === 1 ? 'semana' : 'semanas'}`, 15, W, true)[0], 15, { b: true }) });
+    else { const o = [], nm = sbWrap(eduTxt(a.q.nombre || 'Atleta'), 24, W, true).slice(0, 2); let y = 14; o.push(t0(0, y, 'Programa de entrenamiento', 14, { b: true, c: DOC.accInk })); nm.forEach((l) => { y += 28; o.push(t0(0, y, l, 24, { b: true })); }); y += 22;
       o.push(t0(0, y, sbWrap(`${meLab(a, M)} · ${fmtDate(M.ini)} – ${fmtDate(meEnd(M))} · ${M.sem} ${M.sem === 1 ? 'semana' : 'semanas'}`, 14, W, false)[0], 14, { c: MU })); bs.push({ h: y + 6, s: o.join('') }); }
     // La semana: con días fijos, qué toca cada día; si se turnan, una fila por semana con el número del día.
     const cw = (W - 6 * 6) / 7, ini = dow(M.ini), IX = new Map(days.map((x) => [x.d.id, x.i])), cell = (x, y, h, i, body) => `<rect x="${x.toFixed(1)}" y="${y}" width="${cw.toFixed(1)}" height="${h}" rx="7" fill="${i == null ? '#f4f4f3' : mixHex(meTone(i), '#ffffff', 0.8)}"/>${body}`;
@@ -4239,8 +4240,8 @@
         days.some((x) => x.xs.some((it, k) => it.ss && x.xs[k + 1])) ? '*Superserie:* haz una serie de cada ejercicio unido por la línea azul, uno después del otro, y recién ahí descansa.' : '',
         dl ? `*Descarga:* en la semana ${M.sem} haces menos series, las de esa columna, con los mismos kilos.` : ''].filter(Boolean);
       let y = 27; const o = [t0(16, y, 'Cómo leer tu programa', 15, { b: true })]; L.forEach((l) => { const r = rich(l, 16, y + 23, 14, W - 32, 19); o.push(r.s); y = r.y; }); y += 15; bs.push({ h: y, s: `<rect width="${W}" height="${y}" rx="9" fill="#f4f4f3"/>${o.join('')}` }); }
-    const GAP = 14, HM = 996, pages = [[]]; bs.forEach((b) => { const p = pages[pages.length - 1], t = p.reduce((n, q) => n + q.h + GAP, 0); if (p.length && t + b.h > HM) pages.push([b]); else p.push(b); });
-    return pages.map((p) => { let y = 0; const body = p.map((b) => { const s = `<g transform="translate(0 ${y.toFixed(1)})">${b.s}</g>`; y += b.h + GAP; return s; }).join(''), H = y - GAP + 1, z = Math.min(1, HM / H); return { h: H * z, svg: prgSvg(W, H, z, `Programa de entrenamiento. ${body.replace(/<\/text>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}`, body) }; });
+    const GAP = 14, HM = (i) => (doc && !i ? EDU_H[0] : EDU_H[1]), pages = [[]]; bs.forEach((b) => { const p = pages[pages.length - 1], t = p.reduce((n, q) => n + q.h + GAP, 0); if (p.length && t + b.h > HM(pages.length - 1)) pages.push([b]); else p.push(b); });
+    return pages.map((p, i) => { let y = 0; const body = p.map((b) => { const s = `<g transform="translate(0 ${y.toFixed(1)})">${b.s}</g>`; y += b.h + GAP; return s; }).join(''), H = y - GAP + 1, z = Math.min(1, HM(i) / H); return { h: H * z, svg: prgSvg(W, H, z, `Programa de entrenamiento. ${body.replace(/<\/text>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()}`, body) }; });
   }
   // Hojas para anotar: una por día del programa, con hasta 6 fechas por hoja.
   function prgLog(a, M) {
@@ -4262,21 +4263,29 @@
     });
     return out;
   }
+  // ¿Con hojas para anotar? (a.ui.entrLog, campo opcional): vale para la pestaña y para «Descargar planificación».
+  const prgLogOn = (a) => !!(a.ui && a.ui.entrLog);
+  // Mesociclo que va en «Descargar planificación»: el de hoy; si no hay, el próximo; si no, el último. Solo en los atletas.
+  const docMeso = (a) => { if (PGX()) return null; const t = todayISO(), xs = mesosOf(a), M = meAt(a, t) || xs.find((m) => m.ini > t) || xs[xs.length - 1]; return M && prgDays(M).length ? M : null; };
+  const prgNodes = (ps, ls) => [...ps.map((p, i) => ({ svg: p.svg, width: PF.W, height: p.h * PF.W / TUT_W, ...(i ? { pageBreak: 'before' } : {}) })), ...ls.map((p) => ({ svg: p.svg, width: PDF_LAND_W, height: p.h * PDF_LAND_W / PRG_LW, pageBreak: 'before', pageOrientation: 'landscape' }))];
+  const prgWrap = (p) => `<div class="pf"><div class="pf-plan">${p.svg}</div></div>`;
+  const docProg = (a) => { const M = docMeso(a); return M ? { M, ps: prgPages(a, M, true), ls: prgLogOn(a) ? prgLog(a, M) : [] } : null; };
   async function printProg() {
     const a = A(), M = meCur(a); if (!M || !prgDays(M).length) { toast('Agrega al menos un ejercicio al programa.'); return; }
-    const name = a.q.nombre || 'Atleta', title = `Programa de entrenamiento · ${name}`, base = `programa-${slug(meLab(a, M))}-${slug(name)}`, ps = prgPages(a, M), ls = T.prgLog ? prgLog(a, M) : [];
+    const name = a.q.nombre || 'Atleta', title = `Programa de entrenamiento · ${name}`, base = `programa-${slug(meLab(a, M))}-${slug(name)}`, ps = prgPages(a, M), ls = prgLogOn(a) ? prgLog(a, M) : [];
     await savePdf({ base, images: [], okMsg: 'Programa descargado en PDF.', failMsg: 'No se pudo descargar el programa.',
-      build: () => pdfDoc(pdfKit(), title, title, [...ps.map((p, i) => ({ svg: p.svg, width: PF.W, height: p.h * PF.W / TUT_W, ...(i ? { pageBreak: 'before' } : {}) })), ...ls.map((p) => ({ svg: p.svg, width: PDF_LAND_W, height: p.h * PDF_LAND_W / PRG_LW, pageBreak: 'before', pageOrientation: 'landscape' }))]),
-      fallback: () => deliverDoc({ body: [...ps, ...ls].map((p, i) => `<div class="${i ? 'pd-break' : ''}"><div class="pf"><div class="pf-plan">${p.svg}</div></div></div>`).join(''), title, fname: `${base}.html`, what: 'Programa descargado', fail: 'No se pudo descargar el programa.' }) });
+      build: () => pdfDoc(pdfKit(), title, title, prgNodes(ps, ls)),
+      fallback: () => deliverDoc({ body: [...ps, ...ls].map((p, i) => `<div class="${i ? 'pd-break' : ''}">${prgWrap(p)}</div>`).join(''), title, fname: `${base}.html`, what: 'Programa descargado', fail: 'No se pudo descargar el programa.' }) });
   }
   // Barra del Programa: ver la hoja, con o sin las hojas para anotar, y descargar.
   function prgBar(a, M) {
-    const ok = prgDays(M).length, dl = MODE !== 'sync' || cdownloads, n = ok && T.prgPrev ? prgPages(a, M).length + (T.prgLog ? prgLog(a, M).length : 0) : 0;
-    return `<div class="prg-bar no-print"><b>Imprimir el programa</b><label class="chip${T.prgLog ? '' : ' off'}"><input type="checkbox" data-action="prgLog" ${T.prgLog ? 'checked' : ''} ${ok ? '' : 'disabled'}><span class="box"></span>Con hojas para anotar los kilos</label><span class="spacer"></span>${n ? `<span class="muted small">${n} ${n === 1 ? 'hoja' : 'hojas'}</span>` : ''}
+    const ok = prgDays(M).length, dl = MODE !== 'sync' || cdownloads, n = ok && T.prgPrev ? prgPages(a, M).length + (prgLogOn(a) ? prgLog(a, M).length : 0) : 0, D = docMeso(a), on = docOn(a, 'entr');
+    return `<div class="prg-bar no-print"><b>Imprimir el programa</b><label class="chip${prgLogOn(a) ? '' : ' off'}"><input type="checkbox" data-action="prgLog" ${prgLogOn(a) ? 'checked' : ''} ${ok ? '' : 'disabled'}><span class="box"></span>Con hojas para anotar los kilos</label><span class="spacer"></span>${n ? `<span class="muted small">${n} ${n === 1 ? 'hoja' : 'hojas'}</span>` : ''}
       <button type="button" class="btn sm ghost" data-action="prgPrev" aria-pressed="${!!T.prgPrev}" ${ok ? '' : 'disabled'}>${ic('list', 14)} ${T.prgPrev ? 'Volver a editar' : 'Ver la hoja'}</button>
-      ${dl ? `<button type="button" class="btn sm" data-action="printProg" ${ok && !T.pdfBusy ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 14)} ${T.pdfBusy ? 'Generando PDF…' : 'Descargar PDF'}</button>` : ''}</div>`;
+      ${dl ? `<button type="button" class="btn sm" data-action="printProg" ${ok && !T.pdfBusy ? '' : 'disabled'} aria-busy="${T.pdfBusy ? 'true' : 'false'}">${ic('down', 14)} ${T.pdfBusy ? 'Generando PDF…' : 'Descargar PDF'}</button>` : ''}
+      ${D ? `<div class="prg-doc"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="entr" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>${on ? `<span class="small muted">${D === M ? '' : `Va ${esc(meLab(a, D))}, no el que estás viendo: el documento lleva el mesociclo ${meAt(a, todayISO()) ? 'en curso' : D.ini > todayISO() ? 'que viene' : 'más reciente'}.`}</span><a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="entr">${ic('eye', 14)} Ver en la vista previa</a>` : ''}</div>` : ''}</div>`;
   }
-  const prgView = (a, M) => `<div class="prg-sheets">${prgPages(a, M).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}${T.prgLog ? prgLog(a, M).map((p) => `<div class="tut-sheet land"><div class="tut-in">${p.svg}</div></div>`).join('') : ''}</div>`;
+  const prgView = (a, M) => `<div class="prg-sheets">${prgPages(a, M).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}${prgLogOn(a) ? prgLog(a, M).map((p) => `<div class="tut-sheet land"><div class="tut-in">${p.svg}</div></div>`).join('') : ''}</div>`;
   const exOpts = (slot, cur) => { const xs = exLibOn(), ids = slot && EX_SLOT[slot] ? EX_SLOT[slot].split(' ') : [], a = ids.map((i) => xs.find((e) => e.id === i)).filter(Boolean), o = (e) => `<option value="${e.id}" ${e.id === cur ? 'selected' : ''}>${esc(e.name)}</option>`, C = cur && !xs.some((e) => e.id === cur) ? `<option value="${cur}" selected>${esc(exNm(cur))}</option>` : ''; return `${cur ? C : '<option value="" selected>Elegir ejercicio…</option>'}${a.length ? `<optgroup label="Para ${esc(slot.toLowerCase())}">${a.map(o).join('')}</optgroup>` : ''}${TM.map(([k, l]) => { const g = xs.filter((e) => e.m1[0] === k && !ids.includes(e.id)); return g.length ? `<optgroup label="${l}">${g.map(o).join('')}</optgroup>` : ''; }).join('')}`; };
   const exMus = (e) => (e ? `${e.m1.map((m) => `<i class="mu">${TM_N[m]}</i>`).join('')}${e.m2.map((m) => `<i class="mu h">½ ${TM_N[m]}</i>`).join('')}` : '');
   function progDay(a, M, d, i) {
@@ -9252,7 +9261,7 @@
     // Cabecera ordenada en un recuadro: a la izquierda qué se imprime (apartados y etapas), a la derecha cómo se imprime
     // (calorías y macros, «Actual ajustada» y notas), y arriba el resumen y el botón de descarga.
     const partIc = (k) => { if (/^(min|por):/.test(k)) { const dt = a.dayTypes.find((x) => x.id === k.slice(4)); return `<span class="sw" style="background:${dt ? dcol(dt.color) : 'var(--muted)'}"></span>`; }
-      return `<span class="mn-chip-ic">${ic(/^edu:/.test(k) ? 'grad' : { planif: 'target', cal: 'cal', leer: 'info', sup: 'pill', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', seg: 'chart' }[k] || 'list', 13)}</span>`; };
+      return `<span class="mn-chip-ic">${ic(/^edu:/.test(k) ? 'grad' : { planif: 'target', cal: 'cal', leer: 'info', sup: 'pill', fibra: 'leaf', compras: 'cart', inter: 'swap', dist: 'clock', entr: 'dumbbell', seg: 'chart' }[k] || 'list', 13)}</span>`; };
     const chip = (on, input, icon, l) => `<label class="chip mn-chip${on ? '' : ' off'}">${input}<span class="box">${on ? ic('check', 10) : ''}</span>${icon}${l}</label>`;
     const stages = (() => { const all = docStagesAll(a), off = docStageOff(a), nOnSt = all.filter((x) => !off.includes(x.s.id)).length;
       if (!((docOn(a, 'planif') || docOn(a, 'cal')) && all.length > 1)) return '';
@@ -9279,6 +9288,7 @@
               docMac(a) ? `Cada opción y cada día muestran sus kcal y macros.${menuStageNote(a) ? ` ${menuStageNote(a)}` : ''}` : 'El atleta solo ve los alimentos y sus cantidades, sin kcal ni macros.')}
             ${opt(docActual(a), `<input type="checkbox" data-action="docActual" ${docActual(a) ? 'checked' : ''}>`, `Opción 1 como «${CUR_SHORT}»`,
               docActual(a) ? `La 1.ª opción de cada comida sale como «Opción 1 · ${CUR_SHORT}» (${CUR_LABEL.toLowerCase()}) y el encabezado de la minuta explica qué significa. Si una comida no parte de su alimentación actual, desmárcala en su opción 1 del Menú diario.` : 'Ninguna opción sale marcada.')}
+            ${docMeso(a) && docOn(a, 'entr') ? opt(prgLogOn(a), `<input type="checkbox" data-action="prgLog" ${prgLogOn(a) ? 'checked' : ''}>`, 'Hojas para anotar los kilos', prgLogOn(a) ? `Después del programa (${esc(meLab(a, docMeso(a)))}) va una hoja horizontal por cada día de entrenamiento, desde la semana actual.` : `El programa (${esc(meLab(a, docMeso(a)))}) va solo, sin hojas para escribir.`) : ''}
             <div class="mn-opt mn-opt-notes${T.docNotes ? ' on' : ''}"><span class="mn-opt-ic">${ic('edit', 14)}</span><span class="mn-opt-t"><b>Notas que se imprimen</b><span class="small muted">${T.docNotes ? 'Toca una nota marcada en la vista previa para editarla, o «+» para agregarla. Se guarda en su lugar (Planificación, Menú diario o Distribución). Las marcas no salen en el PDF.' : 'Objetivos de cada etapa, notas de cada opción y del día en la minuta, e indicaciones, «Cómo organizarte» y «Tip» en la distribución.'}</span></span>
               <button type="button" class="btn sm${T.docNotes ? ' primary' : ''}" data-action="docNotesMode" aria-pressed="${!!T.docNotes}">${ic(T.docNotes ? 'check' : 'edit', 14)} ${T.docNotes ? 'Listo' : 'Editar notas'}</button></div>
           </div>
@@ -9590,7 +9600,7 @@
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['sup', 'Suplementación'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['sup', 'Suplementación'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['entr', 'Programa de entrenamiento'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -9599,7 +9609,7 @@
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Educación · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Educación · El día que cocinas']] : [])) : (k === 'leer' && !PGX()) || (k === 'sup' && !supOn(a).length) ? [] : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Educación · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Educación · El día que cocinas']] : [])) : (k === 'leer' && !PGX()) || (k === 'sup' && !supOn(a).length) || (k === 'entr' && !docMeso(a)) ? [] : [[k, l]]));
   }
   // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
   const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
@@ -9607,7 +9617,7 @@
   // Secciones que se imprimen, en orden y numeradas de nuevo (1, 2, 3…): { key, title, n }.
   function docSecs(a) {
     let n = 0;
-    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'sup' ? docOn(a, k) && supOn(a).length > 0 : k === 'edu' ? eduDocOn(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
+    return DOC_SECS.filter(([k]) => (k === 'min' ? docMinDays(a).length > 0 : k === 'por' ? docPorDays(a).length > 0 : k === 'leer' ? PGX() && docOn(a, k) : k === 'sup' ? docOn(a, k) && supOn(a).length > 0 : k === 'entr' ? docOn(a, k) && !!docMeso(a) : k === 'edu' ? eduDocOn(a).length > 0 : k === 'inter' ? docOn(a, k) && (PGX() ? ixHas(a) : EXCHANGES.length > 0) : docOn(a, k))).map(([key, title]) => ({ key, title, n: ++n }));
   }
   function planDocBody(a, imgOf, sheets = false) {
     if (sheets) MG_DW = [];
@@ -9670,7 +9680,7 @@
       : '<p class="pd-empty">Aún no hay registros de seguimiento.</p>';
     // Nota para el coach (no se imprime): en la vista previa va bajo la hoja, fuera de ella, para no ocupar lugar en la página.
     const segNote = any ? `<p class="pg-aside pd-screen-only"><span class="pd-screen-tag">No se imprime</span> Peso: promedio de los días registrados en la semana. % logrado: frente al promedio de los 7 días anteriores; si faltan pesajes se calcula con los que hay y el estado dice «Faltan pesajes» o «Faltan datos» (es una referencia). En las etapas de pérdida la meta es un rango de pérdida semanal: bajo el rango, lento; dentro, adecuado; sobre el rango, rápido. La semana 1 de una pérdida o ganancia es de ajuste y no se evalúa; la ganancia de masa muscular se evalúa al mes (4 semanas) y la recuperación post competencia, con el aumento acumulado. Escalas (0-5): promedio de los días anotados; en Estrés el valor alto es el desfavorable.</p>` : '';
-    const fibraHtml = fibHtml(a);
+    const fibraHtml = fibHtml(a), prog = docProg(a);
     const sec = (n, title, html, brk = true, key = '') => `<section class="pd-sec${brk ? ' pd-break' : ''}"${key ? ` id="pd-sec-${key}"` : ''}><div class="pd-sec-title"><span>${n}</span>${title}${key ? '<a class="pd-back" href="#pd-indice">Volver al índice</a>' : ''}</div>${html}</section>`;
     const cover = `<header class="pd-cover"><div><div class="pm-eyebrow">Planificación nutricional</div><h1>${esc(a.q.nombre || 'Atleta')}</h1></div>
         <div class="pd-meta">Generada el ${fmtDate(todayISO())}<br>${a.dayTypes.map((d) => esc(d.name)).join(' · ')}</div></header>`;
@@ -9718,11 +9728,12 @@
         // Educación: una sola portada (con las guías que se imprimen) y cada guía con su casilla y su número («8.1»).
         + (subs.edu.length ? `<div class="mn-part" data-part="edu">${frame(eduWrap(eduCover(eduDocOn(a), { mode: 'n' }).svg))}</div>` : '')
         + EDU_K.map((k) => { const i = eduDocOn(a).indexOf(k); return part(`edu:${k}`, `Educación · ${EDU[k].title}`, eduPages(a, k).map((p, j) => frame((j ? '' : `<div class="pd-sec-title"><span>${i < 0 ? '–' : `${N('edu')}.${i + 1}`}</span>${EDU[k].title}</div>`) + eduWrap(p.svg))).join('')) + (i >= 0 && dayHas(a, k) ? part('edu:prep2', 'Educación · El día que cocinas', eduPages(a, k, false, true).map((p) => frame(eduWrap(p.svg))).join('')) : ''); }).join('')
+        + (prog ? part('entr', 'Programa de entrenamiento', prog.ps.map((p, i) => frame(i ? prgWrap(p) : sec(N('entr'), 'Programa de entrenamiento', prgWrap(p), false))).join('') + prog.ls.map((p) => frame(prgWrap(p), true)).join('')) : '')
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
     // Documento para imprimir (respaldo en HTML si no se puede generar el PDF): solo los apartados marcados.
     const porHtml = porPages(a, docPorDays(a)).map((p, i) => `<div class="${i ? 'pd-break' : ''}">${porPageHtml(p, (dt) => `id="pd-por-${esc(dt.id)}"`)}</div>`).join('');
-    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, sup: supPages(a, (v) => imgOf(v) || '').map((p, i) => `<div class="${i ? 'pd-break' : ''}">${supWrap(p)}</div>`).join(''), fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist.join('') + notes, seg };
+    const html = { planif, cal: calHtml, por: porHtml, leer: PGX() ? [0, 1].map((n) => `<div class="${n ? 'pd-break' : ''}">${tutHtml(a, n, { img: (k) => imgOf(tutImg(k)) || '', num: num('leer') || '' })}</div>`).join('') : '', min: minutas, sup: supPages(a, (v) => imgOf(v) || '').map((p, i) => `<div class="${i ? 'pd-break' : ''}">${supWrap(p)}</div>`).join(''), fibra: fibraHtml, compras: shopSheet(a, true), inter: exchangeDocHtml(a), dist: dist.join('') + notes, entr: prog ? [...prog.ps, ...prog.ls].map((p, i) => `<div class="${i ? 'pd-break' : ''}">${prgWrap(p)}</div>`).join('') : '', seg };
     return cover + tocHtml((e, inner) => `<a href="#${esc(e.id)}">${inner}</a>`) + secs.map((x) => (x.key === 'edu' ? eduDocHtml(a, x.n) : sec(x.n, x.title, html[x.key], true, x.key))).join('');
   }
   // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
@@ -10494,7 +10505,8 @@
     // Plan de alimentación (Población general): 3 tipos de día por hoja vertical; la primera comparte hoja con el título.
     const por = docPorDays(a).length ? porPdfNodes(porPages(a, docPorDays(a)), (dt) => `por-${dt.id}`) : [];
     // Cada apartado parte en hoja nueva: horizontal la minuta, verticales los demás.
-    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, sup: supPdfNodes(a, imgOf), fibra: fibPdfNodes(a), compras, inter, dist, seg }, content = coverNodes().concat(tocNodes);
+    const prog = secs.some((x) => x.key === 'entr') ? docProg(a) : null;
+    const nodes = { planif, cal: calPdf, por, leer: secs.some((x) => x.key === 'leer') ? tutPdfNodes(a, imgOf, (secs.find((x) => x.key === 'leer') || {}).n) : [], min: minutas, sup: supPdfNodes(a, imgOf), fibra: fibPdfNodes(a), compras, inter, dist, entr: prog ? prgNodes(prog.ps, prog.ls) : [], seg }, content = coverNodes().concat(tocNodes);
     secs.forEach((x) => { if (x.key === 'edu') { content.push(...eduPdfNodes(a, x.n, secTitle)); return; } const st = secTitle(x.n, x.title, true, `sec-${x.key}`); st.pageOrientation = x.key === 'min' ? 'landscape' : 'portrait'; content.push(st, ...nodes[x.key]); });
     return pdfDoc(kit, `Planificación · ${name}`, `Planificación nutricional · ${name}`, content, true);
   }
@@ -10944,7 +10956,7 @@
     supMove(el) { const L = A().supl, i = L.findIndex((q) => isPlain(q) && q.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; commit(); refocus(`[data-action="supMove"][data-id="${el.dataset.id}"][data-d="${el.dataset.d}"]:not(:disabled)`, `[data-action="supMove"][data-id="${el.dataset.id}"]:not(:disabled)`); },
     supImg(el) { const x = supList(A()).find((q) => q.id === el.dataset.id); if (!x) return; delete x.img; commit(); },
     supCatT() { T.supCat = !T.supCat; render(); },
-    prgPrev() { T.prgPrev = !T.prgPrev; render(); refocus('[data-action="prgPrev"]'); }, prgLog(el) { T.prgLog = el.checked; render(); refocus('[data-action="prgLog"]'); }, printProg() { printProg(); },
+    prgPrev() { T.prgPrev = !T.prgPrev; render(); refocus('[data-action="prgPrev"]'); }, prgLog(el) { const a = A(); if (el.checked) a.ui.entrLog = true; else delete a.ui.entrLog; save(); render(); refocus('[data-action="prgLog"]'); }, printProg() { printProg(); },
     supPrev() { T.supPrev = !T.supPrev; render(); },
     supCatDel(el) { const b = supBag(), x = supMine().find((q) => q.id === el.dataset.id); if (!x) return; confirmModal('Borrar del catálogo', `Se borrará <b>${esc(x.name)}</b> de tu catálogo. Las personas que ya lo tienen indicado lo conservan.`, () => { b.supCat = b.supCat.filter((q) => q !== x); closeModal(); commit(); }, 'Borrar'); },
     supNew() {
@@ -11859,7 +11871,10 @@
       setTimeout(() => $('#m-note')?.focus(), 30);
     },
     // Desde Menú diario › Intercambio de porciones: abre Descargar planificación en su hoja.
-    exPreview(el, ev) { if (ev) ev.preventDefault(); const k = (el && el.dataset.k) || 'inter'; go('plan/minuta'); setTimeout(() => { const t = docPartEl(k); if (t) t.scrollIntoView({ block: 'start' }); }, 120); },
+    exPreview(el, ev) { if (ev) ev.preventDefault(); const k = (el && el.dataset.k) || 'inter'; go('plan/minuta');
+      // Las hojas se acomodan un momento después (letras, cortes): se vuelve a ubicar, salvo que la persona ya se haya movido.
+      let off = false; const stop = () => { off = true; }, ev3 = ['wheel', 'touchmove', 'keydown', 'pointerdown']; ev3.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+      [120, 450, 1000, 1800].forEach((ms, i) => setTimeout(() => { const t = !off && docPartEl(k); if (t) t.scrollIntoView({ block: 'start' }); if (i === 3) ev3.forEach((e) => window.removeEventListener(e, stop)); }, ms)); },
     docJump(el) { const t = docPartEl(el.dataset.k); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); },
     docAll(el) { const a = A(); a.ui.docOff = el.dataset.v === '1' ? [] : docParts(a).map(([k]) => k); save(); render(); },
 

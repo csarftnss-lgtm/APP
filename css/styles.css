@@ -3926,3 +3926,4 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .prg-sheets .tut-sheet.land { max-width: 1123px; padding: clamp(10px, 4%, 44px) clamp(10px, 4%, 48px); }
 @media (max-width: 560px) { .prg-bar .spacer { display: none; } .prg-bar b { flex-basis: 100%; } }
 .vt th:not(:first-child) { max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* un mesociclo con nombre largo no ensancha la tabla */
+.prg-doc { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 10px; border-top: 1px solid var(--border); }
