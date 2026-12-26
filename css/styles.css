@@ -192,24 +192,24 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 @media (min-width: 1101px) and (max-width: 1200px) {
   :is(#athlete-select, #pg-select) { min-width: 130px; max-width: 140px; }
 }
-/* Atleta (siete apartados, con Entrenamiento): las mismas etapas, pero empiezan antes. */
-@media (min-width: 1101px) and (max-width: 1970px) {
+/* Con el atleta o el usuario abierto (ocho y siete apartados): las mismas etapas, pero empiezan antes. */
+@media (min-width: 1101px) and (max-width: 2060px) {
   .topbar:has(.n7) { gap: 16px; padding: 0 18px; }
   .topbar:has(.n7) .topbar-right { gap: 8px; }
   .topbar:has(.n7) :is(.save-state .ss-t, .logout-btn span) { display: none; }
   .topbar:has(.n7) .save-state:not(.saving):not(.error) { display: none; }
   .topbar:has(.n7) .save-state.error .ss-t { display: inline; }
   .topbar:has(.n7) .gd-state:not(.gd-off):not(.gd-auth):not(.gd-conflict) .gd-t { display: none; }
-  .topbar:has(.n7) #athlete-select { min-width: 150px; max-width: 190px; }
+  .topbar:has(.n7) :is(#athlete-select, #pg-select) { min-width: 150px; max-width: 190px; }
 }
-@media (min-width: 1101px) and (max-width: 1740px) {
+@media (min-width: 1101px) and (max-width: 1830px) {
   .topbar:has(.n7) :is(.brand-text, .gd-state .gd-t) { display: none !important; }
-  .topbar:has(.n7) #athlete-select { min-width: 140px; max-width: 160px; }
+  .topbar:has(.n7) :is(#athlete-select, #pg-select) { min-width: 140px; max-width: 160px; }
 }
-@media (min-width: 1101px) and (max-width: 1335px) {
-  .topbar:has(.n7) #athlete-select { min-width: 130px; max-width: 140px; }
+@media (min-width: 1101px) and (max-width: 1420px) {
+  .topbar:has(.n7) :is(#athlete-select, #pg-select) { min-width: 130px; max-width: 140px; }
 }
-@media (min-width: 1101px) and (max-width: 1235px) {
+@media (min-width: 1101px) and (max-width: 1300px) {
   .topbar:has(.n7) { gap: 10px; padding: 0 14px; }
   .topbar:has(.n7) .topbar-right { gap: 4px; }
   .topbar:has(.n7) .na-t { display: none; }
@@ -222,17 +222,18 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
   .topbar .topbar-right { flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; min-width: 0; }
 }
 @media (max-width: 420px) { :is(#athlete-select, #pg-select) { max-width: 128px; } }
-/* Los apartados con el ícono arriba y el nombre abajo cuando no caben en una línea: hasta 1360 px (atleta, siete apartados: 1510 px). */
+/* Los apartados con el ícono arriba y el nombre abajo cuando no caben en una línea: hasta 1360 px (con siete u ocho apartados: 1600 px). */
 @media (max-width: 1360px) {
   .mainnav { gap: 5px; }
   .mainnav a { flex-direction: column; gap: 3px; height: 46px; padding: 0 9px; font-size: 12px; }
   .mainnav .mn-x { display: none; }
 }
-@media (max-width: 1510px) {
+@media (max-width: 1600px) {
   .mainnav.n7 { gap: 5px; }
   .mainnav.n7 a { flex-direction: column; gap: 3px; height: 46px; padding: 0 9px; font-size: 12px; }
   .mainnav.n7 .mn-x { display: none; }
 }
+@media (min-width: 1101px) and (max-width: 1200px) { .mainnav.n7 { gap: 3px; } .mainnav.n7 a { padding: 0 7px; } }
 
 /* ---------- Layout ---------- */
 /* La app usa todo el ancho de la ventana: al bajar el zoom del navegador, el contenido se amplía en vez de quedar
@@ -2554,7 +2555,7 @@ button.fi-mk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .dm-sticky .target-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } /* la barra fija siempre en una fila */
 
 /* Encabezado de recuadro: ícono en un cuadrito, título, texto de apoyo y botón ↗ */
-.card-head .ch-ic { flex: none; width: 30px; height: 30px; margin-right: -2px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); }
+:is(.card-head, .gc-h) .ch-ic { flex: none; width: 30px; height: 30px; margin-right: -2px; border-radius: 9px; display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--border); }
 .card-head .ch-go { flex: none; width: 32px; height: 32px; padding: 0; border-radius: 50%; color: var(--text-2); }
 .card-head .ch-go:hover { color: var(--text); }
 @media (pointer: coarse) { .card-head .ch-go { width: 40px; height: 40px; } }
