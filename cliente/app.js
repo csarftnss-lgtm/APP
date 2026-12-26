@@ -30,13 +30,16 @@
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+    swap: '<path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
+    drop: '<path d="M12 3c3.500 4.200 6 7.200 6 10.700a6 6 0 0 1-12 0C6 10.200 8.500 7.200 12 3z"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     home: '<path d="M3 11.500 12 4l9 7.500"/><path d="M5.500 9.800V20h13V9.800M10 20v-5.500h4V20"/>',
   };
   const ic = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.info}</svg>`;
 
   // v: pantalla; d: día que se anota; user, fic (ficha), pl (plan publicado), regs { fecha: registro }
-  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '' };
+  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, img: {}, hm: {}, pw: '' };
   let ap, au, fs, auth, db;
 
   // ---- Conexión ----
@@ -74,11 +77,16 @@
     X.sub2.push(fs.onSnapshot(ref('plan', 'main'), async (s) => {
       if (!s.exists()) { if (s.metadata.fromCache && navigator.onLine) return; X.v = 'sinplan'; draw(); return; }
       try { X.pl = JSON.parse(await decode(s.data())); if (X.v === 'carga' || X.v === 'aceptar' || X.v === 'sinplan') X.v = 'app'; } catch (e) { console.warn(e); X.v = 'fallo'; }
-      soft();
+      soft(); fotos();
     }, cut));
     const q = fs.query(fs.collection(db, 'clientes', X.id, 'registro'), fs.where(fs.documentId(), '>=', add(today(), -120)));
     X.sub2.push(fs.onSnapshot(q, { includeMetadataChanges: true }, (s) => { const r = {}; s.forEach((d) => { r[d.id] = d.data(); }); X.regs = r; X.st = s.metadata.hasPendingWrites ? 'pend' : 'ok'; soft(); }, cut));
     fs.setDoc(ref('visto', 'v1'), { at: fs.serverTimestamp() }).catch(() => {});
+  }
+  // Fotos de las comidas: cada una se baja una sola vez y queda en el teléfono (sirve sin internet). Su clave cambia si cambia la foto.
+  async function fotos() {
+    const id = X.id, M = X.pl && X.pl.menu; if (!M) return; const K = [...new Set(arr(M.dias).flatMap((d) => arr(d.c).flatMap((c) => c.o.map((o) => o.im))).filter(Boolean))].filter((k) => !X.img[k]);
+    for (const k of K) { const r = ref('plan', `img-${k}`); try { let d = await fs.getDocFromCache(r).catch(() => null); if (!d || !d.exists()) d = await fs.getDoc(r); if (X.id !== id) return; const s = d.exists() && d.data().s; if (/^data:image\/jpeg;base64,/.test(s)) { X.img[k] = s; if (X.tab === 'plan') soft(); } } catch { if (X.id !== id) return; } }
   }
   async function decode(d) {
     if (d.enc !== 'gz') return d.s;
@@ -88,12 +96,13 @@
   // ---- Su día ----
   const reg = (d) => (isO(X.regs[d]) ? X.regs[d] : {}), val = (d, k) => (X.wait[d] && k in X.wait[d] ? X.wait[d][k] : reg(d)[k]);
   const ani = (d, k) => { const w = X.wait[d] && X.wait[d].anillos; return Number((w && k in w ? w[k] : (reg(d).anillos || {})[k]) || 0); };
-  function dia(d) { // el tipo de día: lo que anotó si entrenó, el calendario publicado o la semana habitual
-    const p = X.pl, D = arr(p.dts), e = val(d, 'entreno'); if (!D.length) return null;
-    if (e === 'si' && D[p.tr]) return D[p.tr]; if (e === 'no' && D[p.re]) return D[p.re];
-    const n = Math.round((pd(d) - pd(p.d0)) / 864e5), c = n >= 0 ? String(p.cal || '')[n] : undefined;
-    return D[c === undefined || c === '-' ? arr(p.sem)[dow(d)] : +c] || D[0];
+  function diaI(d) { // la posición de su tipo de día: lo que anotó si entrenó, el calendario publicado o la semana habitual
+    const p = X.pl, D = arr(p.dts), e = val(d, 'entreno'); if (!D.length) return -1;
+    if (e === 'si' && D[p.tr]) return p.tr; if (e === 'no' && D[p.re]) return p.re;
+    const n = Math.round((pd(d) - pd(p.d0)) / 864e5), c = n >= 0 ? String(p.cal || '')[n] : undefined, q = c === undefined || c === '-' ? arr(p.sem)[dow(d)] : +c;
+    return D[q] ? q : 0;
   }
+  const dia = (d) => arr(X.pl.dts)[diaI(d)] || null;
   const RC = { por: '--c2', com: '--c2', agua: '--c4', sup: '--c3', pasos: '--c5' };
   const anillos = (d) => { const t = dia(d); return arr(X.pl.rg).map((r) => { const g = Number(((t && t.g) || {})[r.k]) || 0; if (!(g > 0)) return null; const v = r.k === 'pasos' ? Number(val(d, 'pasos')) || 0 : ani(d, r.k); return { ...r, g, v, pc: Math.min(100, (v / g) * 100) }; }).filter(Boolean); };
   const unid = (k, v) => (k === 'agua' ? fmt(v / 1000, v % 1000 ? (v % 100 ? 2 : 1) : 0) : fmt(v, v % 1 ? 1 : 0));
@@ -106,7 +115,7 @@
     X.st = 'pend'; clearTimeout(X.tm); X.tm = setTimeout(flush, 700); estado();
   }
   async function flush() {
-    clearTimeout(X.tm); if (!X.id) return; const W = X.wait; X.wait = {};
+    clearTimeout(X.tm); if (X.vista) return; if (!X.id) return; const W = X.wait; X.wait = {};
     for (const d of Object.keys(W)) {
       const o = { at: fs.serverTimestamp() }; Object.entries(W[d]).forEach(([k, v]) => { o[k] = v === null || v === '' ? fs.deleteField() : v; });
       const cur = X.regs[d] = { ...reg(d) }; Object.entries(W[d]).forEach(([k, v]) => { if (k === 'anillos') cur.anillos = { ...cur.anillos, ...v }; else if (v === null || v === '') delete cur[k]; else cur[k] = v; });
@@ -147,7 +156,51 @@
   const lbl = (d) => (d === today() ? 'Hoy' : d === add(today(), -1) ? 'Ayer' : DIAS[dow(d)]), larga = (d) => `${DIAS[dow(d)].toLowerCase()} ${pd(d).getDate()} de ${MES[pd(d).getMonth()]}`;
   const citaC = (c) => { const d = pd(c.f); return `<div class="c cita"><span class="day"><b>${d.getDate()}</b>${MES[d.getMonth()].slice(0, 3)}</span><span><small>${c.f === today() ? 'Hoy' : c.t0 || ''}</small><b>${DIAS[dow(c.f)]}${c.h ? `, ${esc(c.h)}` : ''}</b><span>${[c.m ? `${fmt(c.m)} min` : '', esc(c.t || '')].filter(Boolean).join(' · ')}</span></span></div>`; };
   const rings = (A) => { const w = A.length > 2 ? 11 : 13; return `<svg class="rings" viewBox="0 0 128 128" role="img" aria-label="${esc(A.map((x) => `${x.n}: ${Math.round(x.pc)} %`).join(', '))}">${A.map((x, i) => { const r = 58 - i * (w + 4), c = 2 * Math.PI * r, col = `var(${RC[x.k] || '--c4'})`; return `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${col}" stroke-opacity=".2" stroke-width="${w}"/>${x.pc > 0 ? `<circle cx="64" cy="64" r="${r}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${(c * x.pc / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 64 64)"/>` : ''}`; }).join('')}</svg>`; };
+  // ---- Mi plan ----
+  // Lo marcado como «Ya la comí» queda en este teléfono (los últimos 7 días); el avance va al anillo del día, que sí llega al coach.
+  const hechas = () => { if (X.vista) return X.hm; try { const v = JSON.parse(lsG('pcc-hecho') || '{}'); return isO(v) ? v : {}; } catch { return {}; } }, hecha = (d, i) => !!(hechas()[d] || {})[i];
+  const min = (h) => { const m = /(\d{1,2})(?:[:.h](\d{2}))?/.exec(h || ''); if (!m) return null; let x = +m[1]; if (/p\.?\s*m/i.test(h) && x < 12) x += 12; return x * 60 + +(m[2] || 0); };
+  function sigue(d, C) { if (d !== today()) return ''; const n = new Date(), t = n.getHours() * 60 + n.getMinutes() - 60, L = C.filter((c) => !hecha(d, c.i)); const c = L.find((x) => { const m = min(x.h); return m != null && m >= t; }) || (L.every((x) => min(x.h) == null) ? L[0] : null); return c ? c.i : ''; }
+  const grC = (g) => { const x = (X.pl.menu.gr || {})[g[0]]; if (!x) return ''; const t = `${g[1] ? `${esc(g[1])} ` : ''}${esc(g[0])}`, st = `style="background:${esc(x.b)};color:${esc(x.c)}"`; return arr(x.l).length ? `<button type="button" class="gc" data-a="grupo" data-k="${esc(g[0])}" data-n="${esc(g[1])}" ${st} aria-label="${t}: ver por qué cambiarlo">${t} ${ic('swap', 12)}</button>` : `<span class="gc" ${st}>${t}</span>`; };
+  // Lo que va entre paréntesis y el número con su palabra no se separan: «(260 g)», «400 g».
+  const junta = (q) => esc(String(q || '').replace(/\([^()]{1,18}\)/g, (x) => x.replace(/ /g, '\u00a0')).replace(/([\d½¼¾⅓⅔⅛⅜⅝⅞]) (?=[^\s(])/g, '$1\u00a0'));
+  const fila = (f, c = '') => `<div class="fd ${c}"><span>${esc(f.n)}${f.g ? `<br>${grC(f.g)}` : ''}</span><b>${junta(f.q)}${f.q2 ? `<small>${junta(f.q2)}</small>` : ''}</b></div>`;
+  function opcion(c, o) {
+    const im = o.im && X.img[o.im];
+    return `${im ? `<img class="fo" src="${esc(im)}" alt="${esc(o.t || c.n)}">` : ''}${o.t || o.act ? `<div class="on">${o.t ? `<b>${esc(o.t)}</b>` : ''}${o.act && c.o.length > 1 ? '<small>Lo que ya comes, ajustado a tu plan</small>' : ''}</div>` : ''}
+      ${o.st ? `<p class="at">Arma tu comida: sigue los pasos.</p>${o.st.map((s, n) => { const k = `${c.i}|${n}`, sel = X.ps[k]; return `<div class="pa"><div class="ph"><i>${n + 1}</i><b>${esc(s.n)}</b><small>${s.a.length > 1 ? `elige 1 de ${s.a.length}` : s.a[0].length > 1 ? 'todo junto' : ''}</small></div><div ${s.a.length > 1 ? `role="radiogroup" aria-label="${esc(s.n)}"` : ''}>${s.a.map((x, q) => (s.a.length > 1 ? `<div class="el${sel === q ? ' si' : ''}"><button type="button" class="lt" role="radio" aria-checked="${sel === q}" data-a="elige" data-k="${esc(k)}" data-n="${q}" aria-label="${esc(x.map((f) => f.n).join(' y '))}">${sel === q ? ic('check', 14) : String.fromCharCode(65 + q)}</button><span>${x.map((f) => fila(f)).join('')}</span></div>` : `<div class="el un">${x.map((f) => fila(f)).join('')}</div>`)).join('')}</div></div>`; }).join('')}`
+      : arr(o.f).map((f) => (f.o ? `<div class="rz"><small>Elige 1 de ${f.o.length + 1}</small>${fila(f)}${f.o.map((x) => `<em>o</em>${fila(x)}`).join('')}</div>` : fila(f))).join('')}
+      ${o.mac ? `<p class="mc">${[`${fmt(o.mac[0])} kcal`, `P ${fmt(o.mac[1])} g`, `${X.pl.menu.pg ? 'L' : 'C'} ${fmt(o.mac[2])} g`, `${X.pl.menu.pg ? 'C' : 'G'} ${fmt(o.mac[3])} g`].join(' · ')}</p>` : ''}${o.nt ? `<p class="no">${esc(o.nt)}</p>` : ''}`;
+  }
+  function comida(c, d, sg, mia) {
+    const k = c.i, si = mia && hecha(d, k), op = k in X.pa ? X.pa[k] : k === sg, n = Math.min(c.o.length - 1, k in X.po ? X.po[k] : c.s), o = c.o[n], res = o.t || arr(o.f).map((f) => f.n).join(', ') || arr(o.st).map((s) => s.n).join(' + ');
+    return `<section class="c ml${si ? ' ok' : ''}${op ? ' ab' : ''}"><button type="button" class="mh" data-a="abre" data-k="${esc(k)}" data-n="${op ? 0 : 1}" aria-expanded="${op}"><span class="mt">${si ? ic('check', 17) : esc(c.h || '·')}</span><span class="mn"><b>${esc(c.n)}</b><small>${esc(si ? 'Lista' : op && c.h ? (c.o.length > 1 ? `${c.o.length} opciones: elige una` : 'Tu comida') : res)}</small></span>${k === sg && !si ? '<em>Sigue</em>' : ''}<span class="cv">${ic('chevR', 17)}</span></button>
+      ${op ? `<div class="mb">${c.o.length > 1 ? `<div class="ot" role="group" aria-label="Opciones">${c.o.map((x, q) => `<button type="button" data-a="opc" data-k="${esc(k)}" data-n="${q}" aria-pressed="${q === n}">Opción ${q + 1}</button>`).join('')}</div>` : ''}${opcion(c, o)}${c.ind ? `<p class="no">${esc(c.ind)}</p>` : ''}
+        ${mia && d <= today() ? `<button type="button" class="bt ${si ? 'l' : ''}" data-a="comi" data-k="${esc(k)}">${si ? 'Desmarcar' : `${ic('check', 17)} Ya la comí`}</button>` : ''}</div>` : ''}</section>`;
+  }
+  // Porciones (Población general): cuántas de cada grupo lleva cada tiempo de comida, y el total del día.
+  function porciones(q) {
+    if (!q) return '<p class="wel">Este día aún no tiene porciones.</p>'; const G = X.pl.menu.gr, uni = (n) => (n === '1' || n === '0,5' || n === '0,25' ? 'porción' : 'porciones');
+    const gr = ([k, n], tot) => { const x = G[k] || {}, l = arr(x.l).length, h = `<b class="pn">${esc(n)}</b><span>${esc(x.n || k)}</span><i class="gc" style="background:${esc(x.b)};color:${esc(x.c)}">${esc(k)}</i>`; return l && !tot ? `<button type="button" class="pg" data-a="grupo" data-k="${esc(k)}" data-n="${esc(n)}" aria-label="${esc(`${n} ${uni(n)} de ${x.n}: ver alimentos`)}">${h}<span class="cv">${ic('chevR', 15)}</span></button>` : `<div class="pg">${h}<span class="cv"></span></div>`; };
+    const mac = (m) => (m ? `<p class="mc">${fmt(m[0])} kcal · P ${fmt(m[1])} g · L ${fmt(m[2])} g · C ${fmt(m[3])} g</p>` : '');
+    return `<p class="at">Toca un grupo para ver qué alimentos puedes elegir y cuánto es 1 porción.</p>${q.dif ? `<p class="av df">${q.dif.map((x) => (isO(x) ? `<i class="gc" style="background:${esc((G[x.g] || {}).b)};color:${esc((G[x.g] || {}).c)}">${esc(x.g)}</i>` : esc(x))).join(' ')}</p>` : ''}
+      ${q.r.map((r) => `<section class="c pr"><div class="h"><b>${esc(r.n)}</b>${r.h ? `<span class="go">${esc(r.h)}</span>` : ''}</div>${r.g.map((g) => gr(g) + (r.ap && g[0] === 'AP' ? `<div class="pa2">${r.ap.map(([n, c]) => `<div class="fd"><span>${esc(n)}</span><b>${junta(c)}</b></div>`).join('')}</div>` : '')).join('')}${mac(r.mac)}</section>`).join('')}
+      <section class="c pr tt"><div class="h"><b>Total del día</b></div>${q.t.map((g) => gr(g, true)).join('')}${mac(q.mac)}</section>`;
+  }
   const S = {
+    plan() {
+      const p = X.pl, M = p.menu; if (!M) return `${head('Mi plan')}<div class="c so">${ic('utensils', 26)}<b>Tu menú viene en camino</b><span>Aparecerá aquí en cuanto tu coach lo publique.</span></div>`;
+      const hayP = M.dias.some((x) => x.por), hayM = M.dias.some((x) => arr(x.c).length), vp = hayP && (!hayM || X.pw === 'por');
+      const D = arr(p.dts), d = X.pd || today(), i0 = diaI(d), i = X.pt != null && M.dias[X.pt] ? X.pt : i0, q = M.dias[i] || { c: [] }, mia = i === i0, sg = mia ? sigue(d, q.c) : '', w = mia && d === today() && arr(p.rg).some((x) => x.k === 'agua') ? anillos(d).find((x) => x.k === 'agua') : null, nh = q.c.filter((c) => mia && hecha(d, c.i)).length;
+      return `${head('Mi plan')}${hayP && hayM ? `<div class="vs" role="group" aria-label="Qué ver"><button type="button" data-a="pver" data-k="" aria-pressed="${!vp}">Menú</button><button type="button" data-a="pver" data-k="por" aria-pressed="${vp}">Porciones</button></div>` : ''}<div class="sm7" role="group" aria-label="Días">${Array.from({ length: 7 }, (_, n) => add(today(), n - 1)).map((x) => { const t = D[diaI(x)]; return `<button type="button" data-a="pdia" data-k="${x}" aria-pressed="${x === d}" aria-label="${larga(x)}${t ? `, ${esc(t.n)}` : ''}"><small>${x === today() ? 'Hoy' : DIAS[dow(x)].slice(0, 3)}</small><b>${pd(x).getDate()}</b><i style="background:${t ? esc(t.col) : 'none'}"></i></button>`; }).join('')}</div>
+      <div class="pt"><b>${d === today() ? 'Hoy' : d === add(today(), -1) ? 'Ayer' : d === add(today(), 1) ? 'Mañana' : DIAS[dow(d)]} toca ${esc(D[i0] ? D[i0].n : '')}</b><small>${vp ? '' : nh ? `${nh} de ${q.c.length} listas` : `${q.c.length} comidas`}</small></div>
+      ${D.length > 1 ? `<div class="ot tp" role="group" aria-label="Tipo de día">${D.map((t, n) => (arr((M.dias[n] || {}).c).length || (M.dias[n] || {}).por ? `<button type="button" data-a="ptipo" data-k="${n}" aria-pressed="${n === i}"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</button>` : '')).join('')}</div>` : ''}
+      ${mia ? '' : `<p class="av">Estás mirando ${vp ? 'las porciones' : 'el menú'} de ${esc(D[i].n)}. ${d === today() && (i === p.tr || i === p.re) ? `Si hoy te tocó ese día, <button type="button" class="lk" data-a="cambia" data-k="${i}">úsalo hoy</button>.` : ''}</p>`}
+      ${vp ? porciones(q.por) : q.c.map((c) => comida(c, d, sg, mia)).join('') || '<p class="wel">Este día aún no tiene menú.</p>'}
+      ${vp ? '' : `${q.ag ? `<div class="c ag"><span class="ic" style="--m:var(--c4)">${ic('drop', 17)}</span><span><b>Agua</b>${w ? `<strong>${unid('agua', w.v)} <small>/ ${unid('agua', w.g)} L</small></strong>` : ''}<span>${esc(q.ag[0])} ${esc(q.ag[1])}</span></span>${w ? '<button type="button" class="va" data-a="vaso" aria-label="Sumar un vaso de agua">+ vaso</button>' : ''}</div>` : ''}
+      ${arr(M.sup).length ? `<div class="c"><div class="h"><b>Suplementos</b></div>${M.sup.map((s) => `<div class="su"><b>${esc(s.n)}</b><span>${[s.d, s.m].filter(Boolean).map(esc).join(' · ')}</span>${s.c || s.t ? `<small>${[s.c, s.t].filter(Boolean).map(esc).join(' ')}</small>` : ''}</div>`).join('')}</div>` : ''}
+      ${q.nt ? `<div class="c"><div class="h"><b>Notas del día</b></div><p class="no">${esc(q.nt)}</p></div>` : ''}`}`;
+    },
     inicio() {
       const p = X.pl, t = dia(today()), A = p.hoy ? anillos(today()) : [], c = p.cita && arr(p.citas).filter((x) => x.f >= today()).sort((a, b) => (a.f + a.h < b.f + b.h ? -1 : 1))[0], n = p.racha ? racha() : 0, all = A.length && A.every((x) => x.v >= x.g);
       return `${head(`Hola, ${esc(p.nombre)}`, esc(p.hi))}${c ? citaC({ ...c, t0: 'Próxima cita' }) : ''}
@@ -191,15 +244,25 @@
   async function run(f) { X.busy = true; X.err = ''; X.msg = ''; draw(); try { await f(); } catch (e) { console.warn(e.code || e); X.err = ERR(e); } X.busy = false; draw(); }
   const go = (k) => { X.tab = k; draw(); if ($('#body')) $('#body').scrollTop = 0; };
   const A = {
-    recargar: () => location.reload(), ir: (e) => { if (X.st !== 'mal') flush(); if (e.dataset.k === 'reg') X.d = today(); go(e.dataset.k); history.pushState({ t: e.dataset.k }, ''); }, hoy: () => { X.d = today(); go('reg'); history.pushState({ t: 'reg' }, ''); },
+    recargar: () => location.reload(), ir: (e) => { if (X.st !== 'mal') flush(); if (e.dataset.k === 'reg') X.d = today(); go(e.dataset.k); if (!X.vista) history.pushState({ t: e.dataset.k }, ''); }, hoy: () => { X.d = today(); go('reg'); if (!X.vista) history.pushState({ t: 'reg' }, ''); },
     modo: (e) => { X.mode = e.dataset.k; X.err = X.msg = ''; draw(); },
     google: () => run(async () => { const p = new au.GoogleAuthProvider(), m = window.PC_FB_EMU; if (m && m.email) { await au.signInWithCredential(auth, au.GoogleAuthProvider.credential(JSON.stringify({ sub: 'u-' + m.email, email: m.email, email_verified: true }))); return; } p.setCustomParameters({ prompt: 'select_account' }); await au.signInWithPopup(auth, p); }),
     yaverifique: () => run(async () => { await X.user.reload(); if (!auth.currentUser.emailVerified) { X.err = 'Todavía no aparece confirmado. Abre el enlace del correo.'; return; } await auth.currentUser.getIdToken(true); X.user = auth.currentUser; X.v = 'carga'; ficha(); }),
     reenviar: () => run(async () => { await au.sendEmailVerification(auth.currentUser); X.msg = 'Listo, lo enviamos de nuevo.'; }),
     aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); return; } run(async () => { await fs.setDoc(ref('acuerdo', ACUERDO), { at: fs.serverTimestamp(), texto: 'privacidad-2026-12' }); }); },
-    salir: async () => { await flush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
-    tema: (e) => { document.documentElement.dataset.tema = e.dataset.k; lsS('pcc-tema', e.dataset.k); const m = $('meta[name=theme-color]'); if (m) m.content = e.dataset.k === 'claro' ? '#f4f4f2' : '#0e0e10'; draw(); },
+    salir: async () => { await flush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { localStorage.removeItem('pcc-hecho'); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
+    tema: (e) => { document.documentElement.dataset.tema = e.dataset.k; if (!X.vista) lsS('pcc-tema', e.dataset.k); const m = $('meta[name=theme-color]'); if (m) m.content = e.dataset.k === 'claro' ? '#f4f4f2' : '#0e0e10'; draw(); },
     instalar: async () => { const i = X.inst; X.inst = null; i.prompt(); await i.userChoice.catch(() => 0); draw(); },
+    pver: (e) => { X.pw = e.dataset.k; draw(); foco(e); },
+    pdia: (e) => { X.pd = e.dataset.k; X.pt = null; X.pa = {}; draw(); foco(e); }, ptipo: (e) => { X.pt = +e.dataset.k; X.pa = {}; draw(); foco(e); },
+    cambia: (e) => { const p = X.pl, n = +e.dataset.k; put(today(), 'entreno', n === p.tr ? 'si' : n === p.re ? 'no' : null); X.pt = null; draw(); },
+    abre: (e) => { X.pa[e.dataset.k] = e.dataset.n === '1'; draw(); const n = R.querySelector(`.mh[data-k="${CSS.escape(e.dataset.k)}"]`); if (n) n.focus({ preventScroll: true }); },
+    opc: (e) => { X.pa[e.dataset.k] = true; X.po[e.dataset.k] = +e.dataset.n; draw(); foco(e); }, elige: (e) => { const k = e.dataset.k, n = +e.dataset.n; if (X.ps[k] === n) delete X.ps[k]; else X.ps[k] = n; draw(); foco(e); },
+    comi: (e) => { const d = X.pd || today(), k = e.dataset.k, M = X.pl.menu, c = M.dias[diaI(d)].c.find((x) => x.i === k), H = hechas(), on = !hecha(d, k), rk = M.pg ? 'por' : 'com', r = anillos(d).find((x) => x.k === rk), u = M.pg ? c.p || 0 : 1;
+      const h = H[d] || (H[d] = {}); if (on) h[k] = 1; else delete h[k]; Object.keys(H).forEach((x) => { if (x < add(today(), -7)) delete H[x]; }); if (!X.vista) lsS('pcc-hecho', JSON.stringify(H));
+      if (r && u) put(d, rk, Math.max(0, Math.min(on ? Math.max(r.g, r.v) : 99, Math.round((r.v + (on ? u : -u)) * 100) / 100)), true); X.pa = {}; draw(); },
+    vaso: (e) => { const g = (anillos(today()).find((q) => q.k === 'agua') || {}).g || 0, x = ani(today(), 'agua'); put(today(), 'agua', x < g && x + 200 > g ? g : Math.min(15000, x + 200), true); draw(); foco(e); },
+    grupo: (e) => hoja(e.dataset.k, e.dataset.n),
     dia: (e) => { flush(); X.d = add(X.d, +e.dataset.k); draw(); },
     paso: (e) => { const k = e.dataset.k, up = +e.dataset.d > 0, st = k === 'agua' ? 200 : 1, x = ani(X.d, k), g = (anillos(X.d).find((q) => q.k === k) || {}).g || 0;
       const v = Math.max(0, Math.min(k === 'agua' ? 15000 : 99, up ? (x < g && x + st > g ? g : x + st) : (Math.ceil(x / st) - 1) * st)); // de a uno, sin saltarse la meta (p. ej., 6,5 porciones)
@@ -207,8 +270,15 @@
     entreno: (e) => { const k = e.dataset.k; put(X.d, 'entreno', val(X.d, 'entreno') === k ? null : k); draw(); foco(e); },
     esc: (e) => { const n = +e.dataset.d; put(X.d, e.dataset.k, val(X.d, e.dataset.k) === n ? null : n); draw(); foco(e); },
   };
+  // Cambiar un alimento por otro de su grupo (Población general): la lista de Intercambio de porciones de ese grupo.
+  function hoja(k, n) {
+    const g = X.pl.menu.gr[k], w = document.createElement('dialog'), una = !n || n === '1'; w.className = 'hj';
+    w.innerHTML = `<div class="hh"><span class="gc" style="background:${esc(g.b)};color:${esc(g.c)}">${esc(k)}</span><b>${esc(g.n)}</b><button type="button" aria-label="Cerrar">${ic('x', 18)}</button></div>
+      <p>${una ? 'Tu comida lleva <b>1 porción</b>. Puedes cambiarla por <b>una</b> de estas:' : `Tu comida lleva <b>${esc(n)} porciones</b>. Cada cantidad de esta lista es <b>1 porción</b>: ${/^\d+$/.test(n) ? `suma ${esc(n)}, iguales o distintas` : `multiplícala por ${esc(n)}`}.`}</p><div class="hl">${g.l.map(([a, q]) => `<div class="fd"><span>${esc(a)}</span><b>${junta(q)}</b></div>`).join('')}</div>`;
+    w.addEventListener('click', (ev) => { if (ev.target === w || ev.target.closest('button')) w.close(); }); w.addEventListener('close', () => w.remove()); document.body.append(w); w.showModal();
+  }
   const foco = (e) => { const s = Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join(''), n = $(s); if (n) n.focus({ preventScroll: true }); };
-  R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (e && A[e.dataset.a]) A[e.dataset.a](e); });
+  R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (e && X.vista && /^(salir|instalar|recargar)$/.test(e.dataset.a)) return; if (e && A[e.dataset.a]) A[e.dataset.a](e); });
   R.addEventListener('submit', (ev) => { ev.preventDefault(); const f = ev.target, m = f.mail.value.trim(), p = f.pass ? f.pass.value : ''; X.mail = m; if (!m || (f.pass && !p)) { X.err = 'Completa los datos.'; draw(); return; }
     if (X.mode === 'crear' && p.length < 8) { X.err = 'La clave debe tener al menos 8 caracteres.'; draw(); return; }
     run(async () => { if (X.mode === 'crear') { const c = await au.createUserWithEmailAndPassword(auth, m, p); await au.sendEmailVerification(c.user); } else if (X.mode === 'olvido') { await au.sendPasswordResetEmail(auth, m); X.mode = 'entrar'; X.msg = 'Si ese correo tiene cuenta, te llegará un enlace.'; } else await au.signInWithEmailAndPassword(auth, m, p); }); });
@@ -219,6 +289,7 @@
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); X.inst = e; if (X.tab === 'ajustes') draw(); });
   addEventListener('online', estado); addEventListener('offline', estado);
   let D0 = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else if (D0 !== today()) { if (X.d === D0) X.d = today(); D0 = today(); draw(); } }); // pasó la medianoche
-  if ('serviceWorker' in navigator && !window.PC_FB_EMU) navigator.serviceWorker.register('sw.js').catch(() => {});
-  start();
+  if ('serviceWorker' in navigator && !window.PC_FB_EMU && location.hash !== '#vista') navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Dentro de PrepCoach («Así se ve»): recibe la copia por mensaje, no usa la nube ni guarda nada.
+  if (location.hash === '#vista' && parent !== window) { X.vista = true; addEventListener('message', (e) => { if (e.origin !== location.origin || !e.data || !isO(e.data.pl)) return; X.pl = e.data.pl; X.img = e.data.I || {}; X.v = 'app'; if (e.data.tab) X.tab = e.data.tab; if (e.data.tema) document.documentElement.dataset.tema = e.data.tema; draw(); }); draw(); parent.postMessage('pcc-lista', location.origin); } else start();
 })();
