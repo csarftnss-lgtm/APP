@@ -4078,6 +4078,13 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .ca-rgb.on { border-color: rgb(var(--accent-rgb) / .55); background: var(--accent-soft); color: var(--text-2); }
 .ca-rgb.on b, .ca-rgb.on em { color: var(--text); }
 .ca-rgb.on i { opacity: 1; }
+.ca-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 18px; margin: 0 0 8px; padding: 0 0 14px; list-style: none; border-bottom: 1px solid var(--border); font-size: 13px; }
+.ca-key b, .ca-key span { display: block; } .ca-key span { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.ca-use { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.ca-use > .ca-t { flex: 1 1 200px; } .ca-use .seg { flex: none; max-width: 100%; } .ca-use .seg button { font-size: 13px; padding: 6px 11px; }
+.ca-use.is-off .ca-t b { color: var(--muted); text-decoration: line-through; }
+.ca-use .seg button:last-child.active { background: var(--text); color: var(--bg); }
+@media (max-width: 560px) { .ca-use .seg { width: 100%; flex-wrap: nowrap; } .ca-use .seg button { flex: 1 1 auto; justify-content: center; padding: 6px 7px; font-size: 12.5px; white-space: nowrap; } }
 .ca-ct { display: grid; grid-template-columns: 1fr .7fr .8fr 1.7fr auto; gap: 10px; align-items: end; padding: 10px 0; border-bottom: 1px solid var(--border); }
 .ca-ct:first-child { padding-top: 0; }
 .ca-ct:last-child { border-bottom: 0; padding-bottom: 0; }
