@@ -4610,14 +4610,14 @@
     }).catch((e) => { GCX.load = null; throw e; });
     return GCX.load;
   }
-  const gcErr = (k, x) => Object.assign(new Error(k), { gc: k, x });
+  const gcErr = (k, x, det) => Object.assign(new Error(k), { gc: k, x, det }); // det = lo que respondió Google, para el aviso
   async function gcToken(a, acl) {
     if (GCX.tok && Date.now() - GCX.at < 50 * 60000 && (!acl || GCX.acl)) { gcAcct(a); return; }
     const emu = window.PC_GC_EMU; if (emu) { if (emu.fail) throw gcErr(emu.fail); Object.assign(GCX, { tok: emu.tok || 'prueba', at: Date.now(), mail: emu.mail || 'coach@example.com', acl: !!acl }); gcAcct(a); return; } // solo en las pruebas locales
     try { await gcLoad(); } catch { throw gcErr('net'); }
     const p = new GCX.au.GoogleAuthProvider(), hint = gcOf(a).acct || fbState().email || ''; p.addScope(`${GC_SC}app.created`); if (acl || GCX.acl) p.addScope(`${GC_SC}acls`);
     p.setCustomParameters({ include_granted_scopes: 'true', ...(hint ? { login_hint: hint } : {}), ...(GCX.ask ? { prompt: 'consent' } : hint ? {} : { prompt: 'select_account' }) });
-    let r; try { r = await GCX.au.signInWithPopup(GCX.auth, p); } catch (e) { const c = (e && e.code) || ''; throw gcErr(/popup-blocked/.test(c) ? 'blocked' : /network/.test(c) ? 'net' : /unauthorized-domain/.test(c) ? 'domain' : 'popup'); }
+    let r; try { r = await GCX.au.signInWithPopup(GCX.auth, p); } catch (e) { const c = (e && e.code) || ''; throw gcErr(/popup-blocked/.test(c) ? 'blocked' : /network/.test(c) ? 'net' : /unauthorized-domain/.test(c) ? 'domain' : 'popup', '', c); }
     const cr = GCX.au.GoogleAuthProvider.credentialFromResult(r); if (!cr || !cr.accessToken) throw gcErr('popup');
     Object.assign(GCX, { tok: cr.accessToken, at: Date.now(), mail: r.user.email || '', acl: !!acl || GCX.acl, ask: false }); gcAcct(a);
   }
@@ -4628,11 +4628,12 @@
       let r; try { r = await fetch(`${GC_API}${path}`, { method, headers: { Authorization: `Bearer ${GCX.tok}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }); } catch { if (i < 1) continue; throw gcErr('net'); }
       if (r.ok) return r.status === 204 ? null : r.json().catch(() => null);
       const j = await r.json().catch(() => ({})), e = j.error || {}, why = `${((e.errors || [])[0] || {}).reason || ''} ${e.status || ''} ${(e.details || []).map((x) => x.reason || '').join(' ')} ${e.message || ''}`;
+      const inf = (e.details || []).find((x) => x.reason) || {}, prj = ((inf.metadata || {}).consumer || '').replace('projects/', '') || (/project (\d{6,})/.exec(e.message || '') || [])[1] || '', det = [r.status, inf.reason || ((e.errors || [])[0] || {}).reason || e.status || '', prj ? `proyecto ${prj}` : ''].filter(Boolean).join(' · ');
       if ((r.status === 429 || r.status >= 500 || (r.status === 403 && /rateLimit/i.test(why))) && i < 5) { await new Promise((ok) => setTimeout(ok, (window.PC_GC_EMU ? 5 : 700) * 2 ** i + Math.random() * 200)); continue; }
-      if (r.status === 401) { GCX.tok = null; throw gcErr('auth'); }
-      if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used/i.test(why)) throw gcErr('api');
-      if (r.status === 403 && /insufficient|SCOPE/i.test(why)) { GCX.tok = null; GCX.ask = true; throw gcErr('perm'); }
-      throw Object.assign(gcErr(r.status === 403 && /quota|limit/i.test(why) ? 'quota' : 'other', `${r.status} ${e.message || ''}`.trim()), { status: r.status });
+      if (r.status === 401) { GCX.tok = null; throw gcErr('auth', '', det); }
+      if (r.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used/i.test(why)) throw gcErr('api', '', det);
+      if (r.status === 403 && /insufficient|SCOPE/i.test(why)) { GCX.tok = null; GCX.ask = true; throw gcErr('perm', '', det); }
+      throw Object.assign(gcErr(r.status === 403 && /quota|limit/i.test(why) ? 'quota' : 'other', `${r.status} ${e.message || ''}`.trim(), det), { status: r.status });
     }
   }
   const gcTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Santiago'; } catch { return 'America/Santiago'; } };
@@ -4647,7 +4648,7 @@
   function gcStep(n, tot) { if (GCX.busy) Object.assign(GCX.busy, { n, tot }); const el = $('#gc-prog'); if (el) { el.querySelector('i').style.width = `${tot ? Math.round((n / tot) * 100) : 0}%`; el.querySelector('span').textContent = tot ? `${n} de ${tot}` : 'Conectando…'; } }
   async function gcRun(a, f, sh) {
     if (GCX.busy) return false; const id = a.id; GCX.busy = { id, n: 0, tot: 0 }; GCX.err = null; gcSee(id);
-    try { await f(id); return true; } catch (e) { GCX.err = { id, k: e.gc || 'other', x: e.x || '', sh }; if (!e.gc) console.warn(e); return false; } finally { GCX.busy = null; gcSee(id); if (GCX.err && !(route()[0] === 'entr' && S.activeId === id)) toast('No se completó Google Calendar. Mira el aviso en Entrenamiento › Calendario.'); }
+    try { await f(id); return true; } catch (e) { const n = new Date(); GCX.err = { id, k: e.gc || 'other', x: e.x || '', sh, det: e.gc ? e.det || '' : String(e.message || '').slice(0, 160), at: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}` }; if (!e.gc) console.warn(e); return false; } finally { GCX.busy = null; gcSee(id); if (GCX.err && !(route()[0] === 'entr' && S.activeId === id)) toast('No se completó Google Calendar. Mira el aviso en Entrenamiento › Calendario.'); }
   }
   const gcSync = (a) => gcRun(a, async (id) => {
     await gcToken(a); const g = gcOf(a), tz = gcTz(), want = new Map(gcEvents(a, g).map((e) => [e.id, e])), nm = gcName(a); let cal = g.id;
@@ -4673,8 +4674,8 @@
   const GC_ENABLE = () => `${gcA('apis/library/calendar-json.googleapis.com', 'Abre esta página de Google')} con tu cuenta de siempre, toca <b>Habilitar</b> y espera un minuto`;
   function gcErrHtml(a) {
     const e = GCX.err; if (!e || e.id !== a.id) return ''; const own = esc(e.x || gcOf(a).acct || '');
-    const M = { api: ['Falta activar Google Calendar en tu cuenta (se hace una sola vez).', `${GC_ENABLE()}. Después vuelve aquí y toca «Reintentar».`], popup: ['No se completó el permiso de Google.', `Si cerraste la ventana, toca «Reintentar». Si Google dijo «Acceso bloqueado», agrega tu correo en «Usuarios de prueba» de ${gcA('auth/audience', 'esta página')}.`], blocked: ['El navegador bloqueó la ventana de Google.', 'Permite las ventanas emergentes de esta página y toca «Reintentar».'], perm: ['Falta un permiso.', 'En la ventana de Google, marca todas las casillas antes de continuar.'], acct: ['Entraste con otra cuenta de Google.', `Este calendario se creó con <b>${own}</b>. Toca «Reintentar» y elige esa cuenta.`], auth: ['El permiso de Google venció.', 'Toca «Reintentar» para darlo de nuevo.'], net: ['Sin conexión con Google.', 'Lo que alcanzó a enviarse quedó guardado. Reintenta cuando haya internet.'], quota: ['Google pidió esperar.', 'Se enviaron muchos eventos seguidos. Lo que alcanzó a enviarse quedó guardado: reintenta en unos minutos.'], domain: ['Falta autorizar el dominio de la app en Firebase.', ''], gone: ['No encontré el calendario en Google.', `Puede que lo hayas eliminado allá${own ? ` (cuenta ${own})` : ''}. Al crearlo de nuevo tendrás que volver a compartirlo.`], other: ['Google no aceptó el envío.', esc(e.x || '')] }[e.k] || ['No se completó.', ''];
-    return `<div class="callout warn gc-er"><b>${M[0]}</b> ${M[1]} ${e.k === 'gone' ? '<button type="button" class="btn xs" data-action="gcNew">Crear de nuevo</button>' : `<button type="button" class="btn xs" data-action="${e.sh ? 'gcShare' : 'gcSend'}">Reintentar</button>`}</div>`;
+    const M = { api: ['Falta activar Google Calendar en tu cuenta (se hace una sola vez).', `${GC_ENABLE()}. Después vuelve aquí y toca «Reintentar». Si ya dice «API habilitada», Google puede tardar unos minutos en aplicarlo.`], popup: ['No se completó el permiso de Google.', `Si cerraste la ventana, toca «Reintentar». Si Google dijo «Acceso bloqueado», agrega tu correo en «Usuarios de prueba» de ${gcA('auth/audience', 'esta página')}.`], blocked: ['El navegador bloqueó la ventana de Google.', 'Permite las ventanas emergentes de esta página y toca «Reintentar».'], perm: ['Falta un permiso.', 'En la ventana de Google, marca todas las casillas antes de continuar.'], acct: ['Entraste con otra cuenta de Google.', `Este calendario se creó con <b>${own}</b>. Toca «Reintentar» y elige esa cuenta.`], auth: ['El permiso de Google venció.', 'Toca «Reintentar» para darlo de nuevo.'], net: ['Sin conexión con Google.', 'Lo que alcanzó a enviarse quedó guardado. Reintenta cuando haya internet.'], quota: ['Google pidió esperar.', 'Se enviaron muchos eventos seguidos. Lo que alcanzó a enviarse quedó guardado: reintenta en unos minutos.'], domain: ['Falta autorizar el dominio de la app en Firebase.', ''], gone: ['No encontré el calendario en Google.', `Puede que lo hayas eliminado allá${own ? ` (cuenta ${own})` : ''}. Al crearlo de nuevo tendrás que volver a compartirlo.`], other: ['Google no aceptó el envío.', esc(e.x || '')] }[e.k] || ['No se completó.', ''];
+    return `<div class="callout warn gc-er"><b>${M[0]}</b> ${M[1]} ${e.k === 'gone' ? '<button type="button" class="btn xs" data-action="gcNew">Crear de nuevo</button>' : `<button type="button" class="btn xs" data-action="${e.sh ? 'gcShare' : 'gcSend'}">Reintentar</button>`}<small class="gc-dt">Intento de las ${e.at}${e.det ? ` · respuesta de Google: ${esc(e.det)}` : ''}</small></div>`;
   }
   function gcCard(a) {
     if (isClientView() || PGX()) return ''; const g = gcOf(a), busy = GCX.busy && GCX.busy.id === a.id ? GCX.busy : null, H = (t, p, b) => `<section class="card gc"><div class="gc-h">${chIc('cal')}<div class="gc-t"><h3>Google Calendar ${t}</h3><p>${p}</p></div>${b}</div>`;
