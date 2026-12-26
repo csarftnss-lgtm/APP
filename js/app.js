@@ -115,6 +115,7 @@
     ruler: '<path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="m7.5 12.5 2 2M10.5 9.5l2 2M13.5 6.5l2 2"/>',
     scale: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8.2 10a5 5 0 0 1 7.6 0L13 12.4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    home: '<path d="M3 11 12 3.500 21 11"/><path d="M5.500 9.500V20.500h13V9.500M10 20.500v-6h4v6"/>',
     phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     drop: '<path d="M12 3c3.500 4.200 6 7.300 6 10.700a6 6 0 0 1-12 0C6 10.300 8.500 7.200 12 3Z"/>',
@@ -2743,6 +2744,8 @@
     $('#dl-foods').innerHTML = L.map((f) => `<option value="${esc(f.name)}">${esc(f.porcion || (f.gpp ? f.gpp + ' ' + gU(f) : ''))}</option>`).join('');
   }
 
+  // Ícono y color de cada apartado de la barra superior: los mismos de su tarjeta en el resumen.
+  const NAV_IC = { inicio: ['people', 'var(--text-2)'], atleta: ['home', 'var(--text-2)'], pg: ['home', 'var(--text-2)'], cuestionario: ['clip', 'var(--accent)'], plan: ['target', 'var(--c-c)'], comp: ['trophy', 'var(--vz-5)'], entr: ['dumbbell', 'var(--vz-1)'], seg: ['chart', 'var(--ok)'] };
   function renderHeader() {
     const [r0] = route();
     if (!CLIENT && !AUTH) { $('#mainnav').innerHTML = ''; $('#topbar-right').innerHTML = themeBtn(); return; }
@@ -2763,7 +2766,7 @@
       : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['entr', 'Entrenamiento'], ['seg', 'Seguimiento']]);
     const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
     $('#mainnav').classList.toggle('n7', nav.length > 6); // el atleta tiene un apartado más: la barra se compacta antes
-    $('#mainnav').innerHTML = nav.map(([k, l]) => `<a href="#/${k}" class="${navOn(k) ? 'active' : ''}">${k === 'inicio' ? ic('chevL', 14) + ' ' : ''}${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</a>`).join('');
+    $('#mainnav').innerHTML = nav.map(([k, l]) => { const on = navOn(k), [n, c] = NAV_IC[k.replace('pg/', '')]; return `<a href="#/${k}" class="${on ? 'active' : ''}"${on ? ' aria-current="page"' : ''} style="--nc:${c}">${ic(n, 17)}<span>${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</span></a>`; }).join('');
     // Si el menú se desplaza (celular), el apartado abierto queda a la vista.
     const mn = $('#mainnav'), on = mn.querySelector('a.active');
     if (on && mn.scrollWidth > mn.clientWidth) { const m = mn.getBoundingClientRect(), o = on.getBoundingClientRect(); if (o.left < m.left || o.right > m.right) mn.scrollLeft += o.left - m.left - (m.width - o.width) / 2; }

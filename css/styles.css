@@ -110,12 +110,20 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .brand-text { color: var(--text-2); letter-spacing: -.01em; }
 .brand-text b { color: var(--text); font-weight: 600; }
 /* min-width 0 + scroll propio: si aun así no cupiera, el menú se desplaza por dentro y la página no se sale de la pantalla */
-.mainnav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.mainnav { display: flex; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* Cada apartado es un botón: fondo, borde y el ícono con el color de su tarjeta en el resumen (--nc). El abierto, en negativo. */
 .mainnav a {
-  padding: 7px 12px; border-radius: 10px; color: var(--muted); font-weight: 500; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: 38px; padding: 0 12px;
+  border: 1px solid var(--border-2); border-radius: var(--r-chip); background: var(--surface-2);
+  color: var(--text); font-size: 13.5px; font-weight: 500; line-height: 1.15; white-space: nowrap;
 }
-.mainnav a:hover { color: var(--text); background: var(--surface-2); }
-.mainnav a.active { color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-2); }
+.mainnav a svg { flex: none; color: var(--nc); }
+[data-pc-theme="light"] .mainnav a:not(.active) svg { color: color-mix(in srgb, var(--nc) 74%, #000); } /* los tonos claros se perdían sobre blanco */
+.mainnav a:hover { background: var(--surface-3); border-color: var(--nc); }
+.mainnav a:active { transform: translateY(1px); }
+.mainnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.mainnav a.active { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
+.mainnav a.active svg { color: inherit; }
 .topbar-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 /* El selector de atleta no crece con el nombre más largo de la lista (los nombres largos se cortan) */
 :is(#athlete-select, #pg-select) { width: auto; min-width: 180px; max-width: 240px; height: 34px; text-overflow: ellipsis; }
@@ -161,15 +169,14 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
 .fb-diff { margin-bottom: 12px; }
 @media (max-width: 560px) { .fb-rec { flex-direction: column; align-items: stretch; } }
 /* Barra superior en pantallas medianas (portátiles, tablets en horizontal): se compacta por etapas antes de salirse.
-   Hasta 1630 px: «Salir» y la nube quedan como íconos (con su texto al pasar el mouse); la nube mantiene el texto cuando
+   Hasta 1840 px: «Salir» y la nube quedan como íconos (con su texto al pasar el mouse); la nube mantiene el texto cuando
    pide algo (activar, entrar o elegir datos). «Guardado» solo aparece mientras guarda (punto ámbar) o si falla
    (rojo, con su texto): un punto verde suelto junto a la nube parecía decir que la nube estaba al día.
-   Hasta 1430 px se ocultan también el nombre de la app y el texto de la nube (entrar y elegir datos siguen avisados
+   Hasta 1600 px se ocultan también el nombre de la app y el texto de la nube (entrar y elegir datos siguen avisados
    en la vista; activar, en el título del botón). */
-@media (max-width: 1630px) {
+@media (max-width: 1840px) {
   .topbar { gap: 16px; padding: 0 18px; }
   .topbar-right { gap: 8px; }
-  .mainnav a { padding: 7px 10px; }
   .save-state .ss-t, .logout-btn span { display: none; }
   .save-state:not(.saving):not(.error) { display: none; }
   .save-state.error .ss-t { display: inline; }
@@ -177,42 +184,34 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
   .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: inline; }
   :is(#athlete-select, #pg-select) { min-width: 150px; max-width: 190px; }
 }
-@media (max-width: 1430px) {
+@media (max-width: 1600px) {
   .brand-text, .gd-state.gd-off .gd-t, .gd-state.gd-auth .gd-t, .gd-state.gd-conflict .gd-t { display: none; }
   :is(#athlete-select, #pg-select) { min-width: 140px; max-width: 160px; }
 }
-/* De 1101 a 1200 px caben los seis apartados: menos espacio entre ellos y «Cuestionario» sin «inicial». */
+/* De 1101 a 1200 px, el selector va más angosto. */
 @media (min-width: 1101px) and (max-width: 1200px) {
-  .mainnav { gap: 2px; }
-  .mainnav a { padding: 7px 8px; }
-  .mainnav .mn-x { display: none; }
   :is(#athlete-select, #pg-select) { min-width: 130px; max-width: 140px; }
 }
 /* Atleta (siete apartados, con Entrenamiento): las mismas etapas, pero empiezan antes. */
-@media (min-width: 1101px) and (max-width: 1790px) {
+@media (min-width: 1101px) and (max-width: 1970px) {
   .topbar:has(.n7) { gap: 16px; padding: 0 18px; }
   .topbar:has(.n7) .topbar-right { gap: 8px; }
-  .mainnav.n7 a { padding: 7px 10px; }
   .topbar:has(.n7) :is(.save-state .ss-t, .logout-btn span) { display: none; }
   .topbar:has(.n7) .save-state:not(.saving):not(.error) { display: none; }
   .topbar:has(.n7) .save-state.error .ss-t { display: inline; }
   .topbar:has(.n7) .gd-state:not(.gd-off):not(.gd-auth):not(.gd-conflict) .gd-t { display: none; }
   .topbar:has(.n7) #athlete-select { min-width: 150px; max-width: 190px; }
 }
-@media (min-width: 1101px) and (max-width: 1550px) {
+@media (min-width: 1101px) and (max-width: 1740px) {
   .topbar:has(.n7) :is(.brand-text, .gd-state .gd-t) { display: none !important; }
   .topbar:has(.n7) #athlete-select { min-width: 140px; max-width: 160px; }
 }
 @media (min-width: 1101px) and (max-width: 1335px) {
-  .mainnav.n7 { gap: 2px; }
-  .mainnav.n7 a { padding: 7px 8px; }
-  .mainnav.n7 .mn-x { display: none; }
   .topbar:has(.n7) #athlete-select { min-width: 130px; max-width: 140px; }
 }
 @media (min-width: 1101px) and (max-width: 1235px) {
   .topbar:has(.n7) { gap: 10px; padding: 0 14px; }
   .topbar:has(.n7) .topbar-right { gap: 4px; }
-  .mainnav.n7 a { padding: 7px 6px; font-size: 13px; }
   .topbar:has(.n7) .na-t { display: none; }
 }
 @media (max-width: 1100px) { .gd-state .gd-t { display: none !important; } }
@@ -223,6 +222,17 @@ h1, h2, h3, h4 { margin: 0; letter-spacing: -.01em; }
   .topbar .topbar-right { flex: 1 1 0; flex-wrap: wrap; justify-content: flex-end; row-gap: 4px; min-width: 0; }
 }
 @media (max-width: 420px) { :is(#athlete-select, #pg-select) { max-width: 128px; } }
+/* Los apartados con el ícono arriba y el nombre abajo cuando no caben en una línea: hasta 1360 px (atleta, siete apartados: 1510 px). */
+@media (max-width: 1360px) {
+  .mainnav { gap: 5px; }
+  .mainnav a { flex-direction: column; gap: 3px; height: 46px; padding: 0 9px; font-size: 12px; }
+  .mainnav .mn-x { display: none; }
+}
+@media (max-width: 1510px) {
+  .mainnav.n7 { gap: 5px; }
+  .mainnav.n7 a { flex-direction: column; gap: 3px; height: 46px; padding: 0 9px; font-size: 12px; }
+  .mainnav.n7 .mn-x { display: none; }
+}
 
 /* ---------- Layout ---------- */
 /* La app usa todo el ancho de la ventana: al bajar el zoom del navegador, el contenido se amplía en vez de quedar
@@ -1048,7 +1058,6 @@ ul.steps { padding-left: 18px; }
   .brand-text, .save-state { display: none; }
   :is(#athlete-select, #pg-select) { min-width: 140px !important; max-width: 200px; }
   .mainnav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
-  .mainnav a { padding: 7px 9px; }
   .topbar-right { gap: 6px; flex: none; }
   .logout-btn span { display: none; }
   .home-sections { grid-template-columns: 1fr; }
@@ -1068,7 +1077,7 @@ ul.steps { padding-left: 18px; }
 }
 @media (max-width: 560px) {
   .app { padding: 18px 16px 60px; }
-  .topbar { padding: 0 12px; gap: 8px; }
+  .topbar { padding: 6px 12px; gap: 8px; }
   .topbar-right { gap: 4px; }
   :is(#athlete-select, #pg-select) { min-width: 0 !important; max-width: 150px; }
   .topbar-right .btn.primary { padding: 0 8px; }
@@ -1392,7 +1401,6 @@ html, .table-wrap, .week-table-wrap, .modal, .food-dd { scrollbar-color: var(--b
   .meal-chev { width: 40px; height: 40px; }
   .wk-fold { width: 32px; height: 32px; }
   .pass-eye { width: 40px; height: 36px; }
-  .mainnav a { padding-block: 10px; }
 }
 
 /* =====================================================================
