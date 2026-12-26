@@ -2666,6 +2666,23 @@ tr.today .bul-t .mk, tr.is-sel .bul-t .mk { box-shadow: 0 0 0 2px var(--surface-
   .us-list.us-ath { border-top: 0; }
 }
 
+/* Quién puede entrar a su app (selección de usuarios). */
+.ac-card { margin-top: 18px; padding: 22px; display: grid; gap: 16px; container: acs / inline-size; }
+.ac-card .us-title { flex: 1; }
+.ac-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
+.ac-row { display: grid; grid-template-columns: auto minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 118px 118px 158px; align-items: center; gap: 14px; padding: 12px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.ac-who { min-width: 0; display: grid; gap: 1px; justify-items: start; } .ac-who > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ac-who > span { font-size: 13px; color: var(--muted); }
+.ac-n { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 600; line-height: 1.35; text-align: left; cursor: pointer; } .ac-n:hover { text-decoration: underline; }
+.ac-row.is-cur { background: var(--accent-soft, color-mix(in srgb, var(--accent) 12%, transparent)); box-shadow: inset 3px 0 0 var(--accent); }
+.ac-me { font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent-text); } .ac-row.is-cur .avatar, .ac-row.is-cur .ac-n { opacity: 1; }
+.ac-g { color: var(--text-2); } .ac-s { display: grid; gap: 3px; justify-items: start; } .ac-s small, .ac-v small { font-size: 12px; color: var(--muted); } .ac-v { display: grid; white-space: nowrap; }
+.ac-b { justify-self: end; } .ac-row.is-off .avatar, .ac-row.is-off .ac-n { opacity: .65; }
+@container acs (max-width: 939px) {
+  .ac-row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px 12px; } .ac-g { display: none; } .ac-s { justify-items: end; }
+  .ac-v { grid-column: 2; display: flex; gap: 6px; align-items: baseline; } .ac-b { grid-column: 2 / -1; justify-self: start; margin-top: 4px; }
+}
+@media (max-width: 560px) { .ac-card { padding: 18px 16px; } .ac-row { padding: 12px 0; } .ac-row.is-cur { margin: 0 -8px; padding: 12px 8px; } .ac-card .us-head { flex-wrap: wrap; } .ac-card .us-title { flex-basis: 60%; } .ac-b .btn { height: 40px; } }
+
 /* Avisos: fondo suave y un ícono al comienzo según el tipo (neutro, info, atención, problema). */
 .callout:not(.gd-banner):not(.callout-edit):not(.row):not(.plain) { position: relative; padding-left: 42px; }
 .callout:not(.gd-banner):not(.callout-edit):not(.row):not(.plain)::before {
