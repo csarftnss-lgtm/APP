@@ -3142,7 +3142,7 @@
   // En Firestore, clientes/<id de la persona>: { correo, activo, nombre, at }, con plan/main (la copia publicada), acuerdo/v1 (cuándo
   // aceptó), visto/v1 (última visita) y registro/<fecha> (lo que anota). La persona solo lee lo suyo y solo escribe sus registros:
   // lo garantizan las reglas de Firestore (caReglas), que el coach pega en su consola. Nada de «units» queda a su alcance.
-  // a.app.pub = { at, h, cal, d0, mail, off? } (lo último que se publicó) y a.app.acc (cuándo aceptó).
+  // a.app.pub = { at, h, hp, sv, cal, d0, mail, off? } (lo último que se publicó) y a.app.acc (cuándo aceptó).
   const CA_DIAS = 120, CA_LINK = () => location.origin + location.pathname.replace(/[^/]*$/, '') + 'cliente/';
   const caMail = (a) => String(caOf(a).mail || '').trim().toLowerCase(), caMailOk = (m) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m);
   const caPeople = () => S.athletes.concat((S.pg && S.pg.clients) || []).filter((x) => isPlain(x) && isPlain(x.app)), caFind = (id) => caPeople().find((x) => x.id === id) || null;
@@ -3262,8 +3262,22 @@
       ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
-  // ¿Lo publicado es lo mismo que hay ahora? El calendario se compara de mañana en adelante (hoy puede cambiar con lo que ella anote).
-  function caFresh(a) { const p = caOf(a).pub; if (!isPlain(p)) return false; const s = caSnap(a, p.d0), k = Math.max(0, daysBetween(p.d0, todayISO()) + 1); return p.h === caHash(s, caMail(a)) && String(p.cal).slice(k) === s.cal.slice(k); }
+  // ¿Lo publicado es lo mismo que hay ahora? Se comparan los datos, no los toques: activar y desactivar algo no cuenta como cambio.
+  // Por partes (pub.hp), para decir qué cambió. CA_SV: súbelo si caSnap cambia de forma, así una mejora de la app no parece un cambio del coach.
+  const CA_SV = 1, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', dts: 'Tipos de día y sus comidas', rg: 'Anillos de hoy', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
+  function caParts(s, m) {
+    const { v, marca, d0, cal, mods, menu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, ...otro } = s;
+    return Object.fromEntries(Object.entries({ mods, menu, dts: dts.map(({ g, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => x.g)], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
+  }
+  // null: al día · []: distinto, pero se publicó con una versión anterior y no se sabe en qué · [nombres]: lo que cambió
+  function caDif(a) {
+    const p = caOf(a).pub, s = caSnap(a, p.d0), m = caMail(a), k = Math.max(0, daysBetween(p.d0, todayISO()) + 1), cal = String(p.cal).slice(k) === s.cal.slice(k); // el calendario, de mañana en adelante: hoy puede cambiar con lo que ella anote
+    const old = S.app && S.app.marca, same = p.h === caHash(s, m) || (!!old && p.h === caHash({ ...s, marca: old }, m)); // marca: el nombre de arriba, que ya no se usa
+    if (same) return cal ? null : [CA_PT.sem];
+    if (!isPlain(p.hp) || p.sv !== CA_SV) return [];
+    const n = caParts(s, m), L = Object.keys(CA_PT).filter((x) => n[x] !== p.hp[x] || (x === 'sem' && !cal)).map((x) => CA_PT[x]); return L.length ? L : null;
+  }
+  const caFresh = (a) => isPlain(caOf(a).pub) && !caDif(a);
   const caCloud = () => (!fbOn() ? 'off' : FB.user && FB.db && FB.status !== 'denied' ? 'ok' : 'wait');
   async function caPublish(a) {
     const F = FB.fs, m = caMail(a), I = {}, s = caSnap(a, todayISO(), I), z = await fbEnc(JSON.stringify(s)), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p);
@@ -3274,7 +3288,7 @@
     b.set(ref(), { correo: m, activo: true, nombre: s.nombre, at: F.serverTimestamp() }); b.set(ref('plan', 'main'), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() });
     was.filter((k) => !I[k]).forEach((k) => b.delete(ref('plan', `img-${k}`))); await b.commit();
     const x = caFind(a.id) || a, p = caSet(x); if (isPlain(p.pub) && p.pub.mail !== m) delete p.acc; // otra cuenta: vuelve a aceptar
-    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
+    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), hp: caParts(s, m), sv: CA_SV, cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
   }
   // Foto de una comida para el teléfono: JPEG de 900 px como máximo (≈ 100 KB). '' si no se puede leer.
   async function caFoto(v) {
@@ -3452,18 +3466,18 @@ service cloud.firestore {
       <button type="button" class="btn sm primary" data-action="caSetupOk">Ya lo hice</button></div>`;
   }
   function caLinkCard(a, nm) {
-    const one = esc(nm.split(/\s+/)[0]), m = caMail(a), ml = caMailOk(m), p = caOf(a).pub, on = caPubOn(a), cl = caCloud(), [sc, st] = caState(a), fr = on && caFresh(a), v = (T.caVis || {})[a.id], dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
+    const one = esc(nm.split(/\s+/)[0]), m = caMail(a), ml = caMailOk(m), p = caOf(a).pub, on = caPubOn(a), cl = caCloud(), [sc, st] = caState(a), df = on ? caDif(a) : null, fr = on && !df, v = (T.caVis || {})[a.id], dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
     const dup = ml && caPeople().find((x) => x !== a && caPubOn(x) && x.app.pub.mail === m), last = caLast(a), ready = caReg() > 0;
     if (on && cl === 'ok' && (!v || Date.now() - v.t > 60000)) setTimeout(() => caAcc(a.id), 0);
     const stp = (n, t, d, ok, x = '') => `<li class="${ok ? 'is-on' : ''}"><i>${ok ? ic('check', 13) : n}</i><div><b>${t}</b><span>${d}</span>${x}</div></li>`;
     const pt = (y, L) => `<ul class="ca-pt ${y ? 'y' : 'n'}">${L.map((x) => `<li>${ic(y ? 'check' : 'x', 14)}<span>${x}</span></li>`).join('')}</ul>`;
     const need = !ready ? 'Primero completa los pasos de arriba.' : cl === 'off' ? 'Necesita la nube: actívala en este equipo.' : cl === 'wait' ? 'Entra a la nube con tu cuenta para publicar.' : !ml ? 'Falta su correo.' : '';
-    const pb = cl === 'off' && ready ? '<button type="button" class="btn sm" data-action="cloudMenu">Activar la nube</button>' : `<button type="button" class="btn sm ${on && fr ? '' : 'primary'}" data-action="caPub" ${need || T.caBusy ? 'disabled' : ''}>${T.caBusy ? 'Publicando…' : p && p.off ? 'Volver a dar acceso' : on ? 'Publicar cambios' : 'Publicar'}</button>`;
+    const pb = cl === 'off' && ready ? '<button type="button" class="btn sm" data-action="cloudMenu">Activar la nube</button>' : `<button type="button" class="btn sm ${on && fr ? '' : 'primary'}" data-action="caPub" ${need || T.caBusy || fr ? 'disabled' : ''}>${T.caBusy ? 'Publicando…' : p && p.off ? 'Volver a dar acceso' : fr ? 'Todo publicado' : on ? 'Publicar cambios' : 'Publicar'}</button>`;
     return `<section class="card mt16" id="ca-con"><div class="card-head">${chIc('link')}<h3>Cómo se conecta</h3><span class="spacer"></span><span class="pill ${sc}">${st}</span></div><div class="card-body">
           ${caSetup()}
           <ol class="ca-st">
             ${stp(1, 'Anota su correo', 'Es la llave: solo esa cuenta puede entrar, aunque otra persona tenga el enlace.', ml, `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email" autocapitalize="off"' })}</div>${dup ? `<div class="callout warn small mt8">Ese correo ya se usa en la app de ${esc(dup.q && dup.q.nombre ? dup.q.nombre : pgName(dup))}. Con él se abre solo la que publiques al último.</div>` : ''}`)}
-            ${stp(2, 'Publica su app', on ? `${fr ? 'Al día' : '<b class="ca-wn">Hay cambios sin publicar</b>'} · publicada el ${dt(p.at)}` : 'Se envía una copia de lo que activaste arriba. Si después cambias el plan, no lo ve hasta que publiques.', on && fr, `<div class="ca-bt">${pb}${need ? `<small>${need}</small>` : ''}</div>`)}
+            ${stp(2, 'Publica su app', on ? `${fr ? 'Al día' : '<b class="ca-wn">Hay cambios sin publicar</b>'} · publicada el ${dt(p.at)}${fr ? '' : `<br>${df.length ? `Cambió: ${esc(df.join(' · '))}.` : 'La publicaste con una versión anterior de la app y puede ser solo eso. Publica una vez: desde ahí te diré aquí qué cambió.'}`}` : 'Se envía una copia de lo que activaste arriba. Si después cambias el plan, no lo ve hasta que publiques.', on && fr, `<div class="ca-bt">${pb}${need ? `<small>${need}</small>` : ''}</div>`)}
             ${stp(3, 'Envíale el enlace', 'Es el mismo enlace para todos. Cada persona ve lo suyo al entrar.', on && !!caOf(a).acc, `<div class="ca-bt">${on ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Hola, ${nm.split(/\s+/)[0]}. Aquí está tu plan: ${CA_LINK()}\nEntra con este correo: ${m}\nPuedes dejarla como app desde Ajustes.`)}">${ic('send', 14)} Enviar por WhatsApp</a>` : `<button type="button" class="btn sm" disabled>${ic('send', 14)} Enviar por WhatsApp</button>`}<button type="button" class="btn sm ghost" data-action="caCopy" ${on ? '' : 'disabled'}>${ic('copy', 14)} Copiar enlace</button></div>`)}
             ${stp(4, `${one} entra y acepta`, caOf(a).acc && on ? `Aceptó el ${dt(caOf(a).acc)}.${v && v.vis ? ` Última visita: ${dt(v.vis)}.` : ''}${last ? ` Último día anotado: ${fmtDate(last)}.` : ''}` : 'La primera vez acepta el uso de sus datos. Aquí verás la fecha y su última visita.', on && !!caOf(a).acc)}
           </ol>
