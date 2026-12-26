@@ -4146,3 +4146,8 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .hy-n { display: grid; min-width: 0; } .hy-n small, .hy-s small { color: var(--muted); font-size: 12.5px; } .hy-s { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; } .hy-s small { order: -1; }
 .hy-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; }
 .ca-row.ca-r2 { grid-template-columns: auto minmax(0, 1fr); }
+
+/* Aviso en un teléfono con «Sitio para computador» activado (wideNote) */
+#wide-note { padding: 14px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border-2); font-size: 15px; line-height: 1.45; }
+#wide-note p { margin: 4px 0 6px; color: var(--text-2); } #wide-note ol { margin: 0 0 12px; padding-left: 20px; }
+@media print { #wide-note { display: none !important; } }

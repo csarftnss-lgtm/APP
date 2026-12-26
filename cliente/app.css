@@ -8,10 +8,14 @@ body { color: var(--tx); font: 400 15px/1.45 Inter, system-ui, -apple-system, sa
 button, input, textarea { font: inherit; color: inherit; }
 button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
-#app { height: 100dvh; display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
+#app { height: calc(100dvh / var(--z, 1)); display: flex; flex-direction: column; max-width: 560px; margin: 0 auto; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 14px) 20px 12px; border-bottom: 1px solid var(--bd); }
 .top b { font-size: 17px; font-weight: 700; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top h1 { font-size: 21px; margin: 0; min-width: 0; } .top .lk { flex: none; }
+.nv { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 12px 9px 20px; background: color-mix(in srgb, var(--ac) 18%, var(--bg)); border-bottom: 1px solid var(--bd); font-size: 14px; font-weight: 600; }
+.nv button { flex: none; border: 0; border-radius: 8px; padding: 8px 13px; background: var(--ac); color: var(--ai); font-size: 13.5px; font-weight: 600; cursor: pointer; } .nv button:disabled { opacity: .7; }
 .body { flex: 1; overflow-y: auto; padding: 20px 16px 28px; -webkit-overflow-scrolling: touch; }
+.body > :first-child { margin-top: 0; }
 .en { padding: 32px 24px calc(env(safe-area-inset-bottom, 0px) + 32px); }
 .mid { flex: 1; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--mu); }
 .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--bd); border-top-color: var(--ac); animation: g 1s linear infinite; }
@@ -138,7 +142,7 @@ h1 + .c { margin-top: 14px; }
 .ag { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; } .ag > span:nth-child(2) { display: grid; font-size: 13.5px; color: var(--t2); } .ag b { font-size: 15px; color: var(--tx); } .ag strong { font-size: 18px; color: var(--tx); } .ag strong small { font-size: 13px; font-weight: 500; color: var(--mu); }
 .va { min-height: 44px; padding: 0 13px; border: 1px solid var(--bd); border-radius: 11px; background: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer; }
 .su { display: grid; padding: 10px 0; font-size: 14px; color: var(--t2); } .su + .su { border-top: 1px solid var(--bd); } .su b { font-size: 15px; color: var(--tx); font-weight: 600; } .su small { font-size: 13px; color: var(--mu); }
-.hj { width: 100%; max-width: 560px; max-height: 82dvh; margin: auto auto 0; padding: 0; border: 1px solid var(--bd); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sf); color: var(--tx); overflow: hidden; } .hj[open] { display: flex; flex-direction: column; } .hj::backdrop { background: rgb(0 0 0 / .55); }
+.hj { width: 100%; max-width: 560px; max-height: calc(82dvh / var(--z, 1)); margin: auto auto 0; padding: 0; border: 1px solid var(--bd); border-bottom: 0; border-radius: 18px 18px 0 0; background: var(--sf); color: var(--tx); overflow: hidden; } .hj[open] { display: flex; flex-direction: column; } .hj::backdrop { background: rgb(0 0 0 / .55); }
 .hh { display: flex; align-items: center; gap: 10px; padding: 12px 10px 4px 16px; } .hh .gc { margin: 0; } .hh b { font-size: 16px; min-width: 0; } .hh button { margin-left: auto; width: 44px; height: 44px; border: 0; background: none; display: grid; place-content: center; cursor: pointer; flex: none; }
 .hj > p { margin: 0; padding: 0 16px 10px; font-size: 14px; color: var(--t2); } .hl { overflow-y: auto; padding: 0 16px calc(env(safe-area-inset-bottom, 0px) + 18px); border-top: 1px solid var(--bd); }
 .vs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 14px 0 0; border: 1px solid var(--bd); border-radius: 12px; background: var(--sf); } .vs button { min-height: 40px; border: 0; border-radius: 9px; background: none; font-size: 14.5px; cursor: pointer; }

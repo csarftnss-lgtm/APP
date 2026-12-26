@@ -2593,6 +2593,16 @@
   }
   const ssGet = (k) => { try { return sessionStorage.getItem(k); } catch { return null; } };
   const ssSet = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* bloqueado */ } };
+  // Teléfono con «Sitio para computador» activado: el navegador ignora el ancho que pide la página, la dibuja a unos 980 px y todo se ve
+  // diminuto. Aquí solo se avisa cómo quitarlo (la app del cliente, más simple, se ajusta sola: ancho() en cliente/app.js).
+  function wideNote() {
+    const a = Math.min(screen.width, screen.height), h = /^landscape/.test((screen.orientation && screen.orientation.type) || '') || innerWidth > innerHeight, r = document.documentElement.clientWidth / (h ? Math.max(screen.width, screen.height) : a), o = document.getElementById('wide-note');
+    if (o) o.remove(); if (!(navigator.maxTouchPoints > 0 && a > 0 && a <= 600 && r >= 1.5) || ssGet('prepcoach-wide')) return;
+    const ios = /iphone|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    document.body.insertAdjacentHTML('afterbegin', `<div id="wide-note" role="status" style="zoom:${r}"><b>¿Se ve muy chico?</b><p>Tu navegador muestra la versión para computador. Para verla al tamaño del teléfono:</p><ol>${(ios ? ['Toca el botón que está junto a la dirección de la página.', 'Toca «Solicitar sitio web móvil».'] : ['Toca el menú ⋮, arriba a la derecha.', 'Desmarca «Sitio de escritorio» (o «Sitio para ordenadores»).']).map((x) => `<li>${x}</li>`).join('')}</ol><button type="button" class="btn sm">Dejarla así</button></div>`);
+    document.querySelector('#wide-note button').onclick = () => { ssSet('prepcoach-wide', '1'); wideNote(); };
+  }
+  wideNote(); let wideT = 0; window.addEventListener('resize', () => { clearTimeout(wideT); wideT = setTimeout(wideNote, 300); });
   let AUTH = lsGet(AUTH_KEY) === AUTH_HASH || ssGet(AUTH_KEY) === AUTH_HASH;
   let ROLE_PENDING = false; // en el Artifact, mientras se averigua si quien abre es el dueño o un cliente
   const PRO_NAME = 'Cesar';
@@ -3053,7 +3063,7 @@
   }
   // ---- App del cliente (rutas app y pg/app): qué lleva y cómo se conectará la app de la persona ----
   // Datos: a.app = { off: { módulo: 1 }, ord: [módulos], hi, rings: [anillos], racha: false, tabs: [pestañas],
-  // citas: [{ id, fecha, hora, min, tipo }], mail, pub, acc, pOff: { peso: 1 | 2 } } y S.app = { marca, reglas } (todas las personas). Campos opcionales, sin migración.
+  // citas: [{ id, fecha, hora, min, tipo }], mail, pub, acc, pOff: { peso: 1 | 2 } } y S.app = { reglas, wa } (todas las personas; marca, de antes, ya no se usa). Campos opcionales, sin migración.
   const caOf = (a) => (isPlain(a.app) ? a.app : {}), caSet = (a) => (isPlain(a.app) ? a.app : (a.app = {}));
   const CA_HI = 'Aquí puedes ver tu plan, registrar tu peso y revisar tu progreso.', CA_CITA = 'Control nutricional';
   const caP = () => (PGX() ? 'pg/' : '');
@@ -3244,7 +3254,7 @@
     const D = a.dayTypes || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
     const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k));
-    return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: (S.app && S.app.marca) || 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
+    return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
       mods: on.map((m) => ({ k: m.k, n: m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
@@ -3513,7 +3523,7 @@ service cloud.firestore {
           ${cit.length ? cit.map(({ c, i }) => `<div class="ca-ct${c.fecha && c.fecha < todayISO() ? ' is-past' : ''}">${F('Fecha', D(`app.citas.${i}.fecha`))}${F('Hora', I(`app.citas.${i}.hora`, { ph: '10:30', live: true }))}${F('Duración', suffix(I(`app.citas.${i}.min`, { num: true, live: true, ph: '45' }), 'min'))}${F('Motivo', I(`app.citas.${i}.tipo`, { ph: CA_CITA, live: true }))}<button type="button" class="btn sm ghost icon" data-action="caCitaDel" data-id="${c.id}" aria-label="Eliminar cita">${ic('trash', 15)}</button></div>`).join('') : '<p class="muted" style="margin:0">Aún no hay citas. La próxima aparecerá arriba en la app.</p>'}
         </div></section>
         <section class="card mt16"><div class="card-head">${chIc('edit')}<h3>Textos y barra de abajo</h3></div><div class="card-body">
-          <div class="grid g2">${F('Nombre que aparece arriba', I('@app.marca', { ph: 'PrepCoach', live: true }), 'Es el mismo para todas las personas.')}${F('Bienvenida', TA('app.hi', { rows: 2, ph: CA_HI, attrs: 'data-live' }), 'Solo para esta persona.')}</div>
+          ${F('Bienvenida', TA('app.hi', { rows: 2, ph: CA_HI, attrs: 'data-live' }), 'Va bajo «Hola» y el nombre. Solo para esta persona.')}
           <div class="ca-lb mt12">Barra de abajo <small>Inicio y hasta 5 más</small></div>
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll().map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
