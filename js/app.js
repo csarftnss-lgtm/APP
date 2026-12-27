@@ -5012,7 +5012,7 @@ service cloud.firestore {
     const nS = d.items.reduce((t, it) => t + (num(it.n) || 0), 0);
     return `<div class="pr-h"><div class="field">${I(`${P}.name`, { ph: 'Nombre del día, ej.: Torso', attrs: 'data-rr aria-label="Nombre del día"' })}</div><span class="muted">${dys} · ${d.items.length} ejercicios · ${fmt(nS)} series · unos ${dayMin(d)} min</span><span class="spacer"></span><button type="button" class="btn sm ghost danger" data-action="meDayDel">Eliminar día</button></div>
       <div class="pr-t"><table><thead><tr><th></th><th>Ejercicio</th><th>Series</th><th>Repeticiones de cada serie</th><th title="Repeticiones en reserva: las que todavía podría hacer al parar">RIR</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
-      <div class="pr-f"><button type="button" class="btn sm" data-action="itAdd">${ic('plus', 14)} Ejercicio</button>${d.items.length > 3 ? '<button type="button" class="btn sm ghost" data-action="itPairs" title="Une los ejercicios 1-2, 3-4 y 5-6">Superseries 1-2, 3-4, 5-6</button>' : ''}${Object.keys(M.prio || {}).length ? '<button type="button" class="btn sm ghost" data-action="itPrio">Sumar 1 serie a la prioridad</button>' : ''}</div>`;
+      <div class="pr-f"><button type="button" class="btn sm" data-action="itAdd">${ic('plus', 14)} Ejercicio</button>${d.items.length ? `<button type="button" class="btn sm" data-action="itCopy">${ic('copy', 14)} Copiar a otro día</button>` : ''}${d.items.length > 3 ? '<button type="button" class="btn sm ghost" data-action="itPairs" title="Une los ejercicios 1-2, 3-4 y 5-6">Superseries 1-2, 3-4, 5-6</button>' : ''}${Object.keys(M.prio || {}).length ? '<button type="button" class="btn sm ghost" data-action="itPrio">Sumar 1 serie a la prioridad</button>' : ''}</div>`;
   }
   // Los músculos que casi siempre trabajan de forma indirecta no se marcan en rojo por tener pocas series.
   const volC = (k, n, p) => { const c = volSt(n, p)[0]; return c === 'bad' && !p && ['ant', 'abd', 'add', 'abu', 'lum'].includes(k) ? 'z' : c; };
@@ -11845,6 +11845,30 @@ service cloud.firestore {
     itDel(el) { const d = trDi(), k = +el.dataset.k, it = d.items[k]; d.items.splice(k, 1); commit(); toast(`${exNm(it.ex)}: quitado.`); },
     itMove(el) { const d = trDi(), k = +el.dataset.k, j = k + +el.dataset.d; [d.items[k], d.items[j]] = [d.items[j], d.items[k]]; commit(); refocus(`[data-action="itMove"][data-k="${j}"][data-d="${el.dataset.d}"]:not([disabled])`); },
     itSs(el) { const it = trDi().items[+el.dataset.k]; if (it.ss) delete it.ss; else it.ss = true; commit(); refocus(`[data-action="itSs"][data-k="${el.dataset.k}"]`); },
+    // Copiar los ejercicios de un día a otros del mismo mesociclo o a uno nuevo. Cada copia lleva sus propias ids: lo registrado
+    // en la app se guarda por id de ejercicio, así cada día conserva sus kilos.
+    itCopy() {
+      const a = A(), M = meCur(a), d = trDi(), i = M.dias.indexOf(d); if (!d || !d.items.length) return;
+      const logs = (x) => Object.keys((a.entr || {}).log || {}).filter((k) => k.startsWith(`${x.id}_`)).length, others = M.dias.map((x, k) => ({ x, k })).filter((o) => o.x !== d), full = others.some((o) => o.x.items.length);
+      const row = (v, k, nm, now, mut) => `<label class="pw-cp"><input type="checkbox" class="pw-cp-in" value="${v}"><span><span class="sw" style="background:${meTone(k)}"></span> <b>Día ${k + 1}</b>${nm ? ` · ${esc(nm)}` : ''}</span><span class="pw-cp-now${mut ? ' muted' : ''}">${now}</span></label>`;
+      const nEj = (n) => `${n} ${n === 1 ? 'ejercicio' : 'ejercicios'}`, nm = `Día ${i + 1}${d.name ? ` · ${d.name}` : ''}`;
+      promptModal(`Copiar los ejercicios de «${esc(nm)}»`, `<div class="callout small">Se copian sus ${nEj(d.items.length)} con series, repeticiones, RIR y superseries. Después, cada día se cambia por separado.</div>
+        <div class="row mt12" style="justify-content:space-between;gap:8px"><span class="label" style="margin:0">Copiar a</span>${others.length > 1 ? '<button type="button" class="btn xs" data-action="pwCopyAll">Marcar todos</button>' : ''}</div>
+        <div class="pw-cp-list mt8">${others.map(({ x, k }) => { const n = logs(x); return row(x.id, k, x.name, x.items.length ? `${nEj(x.items.length)}${n ? `<br><span class="muted">${n} ${n === 1 ? 'sesión registrada' : 'sesiones registradas'}</span>` : ''}` : 'vacío', !x.items.length); }).join('')}</div>
+        <div class="pw-cp-list mt8"><label class="pw-cp"><input type="checkbox" id="it-cp-new" value="new"><span>${ic('plus', 14)} <b>Un día nuevo</b></span><span class="pw-cp-now muted">será el Día ${M.dias.length + 1}</span></label></div>
+        ${full ? `<div class="label mt12">Si el día ya tiene ejercicios</div><div class="pw-cp-list mt8"><label class="pw-cp"><input type="radio" name="it-cp-m" value="add" checked><span><b>Agregarlos al final</b></span><span class="pw-cp-now muted">conserva los que tiene</span></label><label class="pw-cp"><input type="radio" name="it-cp-m" value="rep"><span><b>Reemplazarlos</b></span><span class="pw-cp-now muted">quita los que tiene</span></label></div>
+        ${others.some((o) => logs(o.x)) ? '<p class="hint mt8">Si reemplazas los ejercicios de un día con sesiones registradas, los kilos anotados en los que se quitan dejan de verse.</p>' : ''}` : ''}`, () => {
+        const ids = [...document.querySelectorAll('#modal-root .pw-cp-in:checked')].map((x) => x.value), nw = !!($('#it-cp-new') || {}).checked, rep = ($('input[name="it-cp-m"]:checked') || {}).value === 'rep';
+        if (!ids.length && !nw) { toast('Marca al menos un día.'); return; }
+        const cp = () => d.items.map((it, k) => { const z = { ...JSON.parse(JSON.stringify(it)), id: uid() }; if (k === d.items.length - 1) delete z.ss; return z; });
+        const ts = M.dias.filter((x) => ids.includes(x.id));
+        ts.forEach((x) => { if (rep || !x.items.length) x.items = cp(); else { delete x.items[x.items.length - 1].ss; x.items.push(...cp()); } if (!x.name && d.name) x.name = d.name; });
+        if (nw) { const x = { id: uid(), name: d.name || '', items: cp() }; M.dias.push(x); ts.push(x); }
+        if (ts.length === 1) T.trDi = ts[0].id;
+        closeModal(); commit(); refocus(ts.length === 1 ? `.pr-d [data-id="${ts[0].id}"]` : '[data-action="itCopy"]');
+        toast(`Ejercicios del Día ${i + 1} copiados a ${ts.map((x) => `Día ${M.dias.indexOf(x) + 1}`).join(', ').replace(/, ([^,]+)$/, ' y $1')}.${nw && !M.rot ? ' Asígnale al nuevo un día de la semana arriba.' : ''}`);
+      }, 'Copiar');
+    },
     itPairs() { const xs = trDi().items; const on = !(xs[0] || {}).ss; xs.forEach((it, i) => { if (on && i < 6 && i % 2 === 0 && xs[i + 1]) it.ss = true; else delete it.ss; }); commit(); },
     itPrio() { const M = meCur(A()), pr = M.prio || {}; let n = 0; trDi().items.forEach((it) => { const e = exGet(it.ex); if (e && e.m1.some((m) => pr[m]) && (num(it.n) || 0) < 5) { it.n = (num(it.n) || 0) + 1; n++; } }); commit(); toast(n ? `1 serie más en ${n} ${n === 1 ? 'ejercicio' : 'ejercicios'} de este día.` : 'Este día no tiene ejercicios de los músculos con prioridad.'); },
     lgWk(el) { const a = A(), M = meCur(a), t = todayISO(), n0 = T.trWk && T.trWk.id === M.id ? T.trWk.n : clamp(meWk(M, t), 1, M.sem), cur = (T.trSe || '').split('_')[0]; T.trWk = { id: M.id, n: n0 + +el.dataset.n }; T.trSe = cur ? `${cur}_${T.trWk.n}` : null; render(); refocus(`[data-action="lgWk"][data-n="${el.dataset.n}"]:not([disabled])`); },
