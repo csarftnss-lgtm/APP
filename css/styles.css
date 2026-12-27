@@ -4151,3 +4151,23 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 #wide-note { padding: 14px 16px; background: var(--surface-2); border-bottom: 1px solid var(--border-2); font-size: 15px; line-height: 1.45; }
 #wide-note p { margin: 4px 0 6px; color: var(--text-2); } #wide-note ol { margin: 0 0 12px; padding-left: 20px; }
 @media print { #wide-note { display: none !important; } }
+
+/* Quién necesita atención, respuesta de la semana y qué comidas cumple */
+.sm-l { container: sml / inline-size; padding-bottom: 0 !important; } .sm-l li { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; }
+.sm-why { display: flex; flex-wrap: wrap; gap: 6px; } .sm-why small { color: var(--muted); font-size: 13px; } .sm-why .pill { white-space: normal; }
+.sm-f { padding: 4px 20px 0; } .sm-f summary { cursor: pointer; padding: 10px 0; color: var(--text-2); font-size: 14px; border-top: 1px solid var(--border); } .sm-f summary b { color: var(--text); margin-left: 4px; } .sm-f .hy-l { padding: 0; }
+.sm-m { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; } .sm-t { font-weight: 600; font-size: 14px; margin: 18px 0 8px; } .sm-t:first-child { margin-top: 0; }
+.sm-q { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 12px; } .sm-q div { padding: 10px 12px; display: grid; align-content: start; } .sm-q div + div { border-left: 1px solid var(--border); } .sm-q b { font-size: 17px; white-space: nowrap; } .sm-q small, .sm-an small, .sm-re small { color: var(--muted); font-size: 12px; }
+.sm-c { display: grid; grid-template-columns: 128px 1fr 56px; gap: 10px; align-items: center; font-size: 13.5px; padding: 4px 0; } .sm-c b { text-align: right; font-weight: 600; white-space: nowrap; } .sm-b { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; } .sm-b i { display: block; height: 100%; background: var(--vz-3); border-radius: 4px; } .sm-b i.lo { background: var(--vz-2); }
+.sm-an { padding: 7px 0; } .sm-an + .sm-an { border-top: 1px solid var(--border); } .sm-an small { display: block; } .sm-an b { font-weight: 600; } .sm-an p { margin: 2px 0 0; color: var(--text-2); }
+.sm-e { display: grid; gap: 12px; align-content: start; } .sm-e .field { display: grid; gap: 6px; } .sm-i { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; } .sm-e textarea { resize: vertical; width: 100%; height: auto; min-height: 176px; padding: 10px 12px; line-height: 1.5; } .sm-e .sm-f { padding: 0; } .sm-e p { margin: 0; }
+.sm-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); gap: 16px; align-items: start; } .sm-lo { margin: 0 0 12px; }
+.sm-gr { display: grid; grid-template-columns: minmax(84px, 1fr) repeat(14, minmax(0, 22px)) 48px; gap: 4px; align-items: center; margin-bottom: 5px; font-size: 13.5px; } .sm-gr i, .sm-lg i { aspect-ratio: 1; border-radius: 5px; display: grid; place-items: center; font-style: normal; } .sm-gr b { text-align: right; } .sm-gr b.lo { color: var(--vz-2); } .sm-gh i { font-size: 11.5px; color: var(--muted); } .sm-gh i.hy { color: var(--text); font-weight: 700; }
+.g1 { background: color-mix(in srgb, var(--vz-3) 32%, transparent); color: var(--vz-3); } .g2 { background: color-mix(in srgb, var(--vz-2) 55%, transparent); } .g0 { border: 1px solid var(--border-2); } .gn { background: var(--surface-2); opacity: .5; }
+.sm-lg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 0 6px; font-size: 13px; color: var(--text-2); } .sm-lg span { display: inline-flex; gap: 6px; align-items: center; } .sm-lg i { width: 18px; }
+.sm-re { margin-top: 8px; padding: 11px 13px; border-radius: 11px; background: rgb(var(--accent-rgb) / .1); } .sm-re small { display: block; } .sm-re p { margin: 3px 0 0; color: var(--text-2); } .sm-w + .sm-w { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 16px; }
+@media (max-width: 760px) { .sm-m { grid-template-columns: minmax(0, 1fr); } .sm-m .sm-e { order: -1; } .sm-q { grid-template-columns: 1fr 1fr; } .sm-q div:nth-child(3) { border-left: 0; } .sm-q div:nth-child(n + 3) { border-top: 1px solid var(--border); } .sm-l li { grid-template-columns: minmax(0, 1fr) auto; } .sm-why { grid-column: 1 / -1; grid-row: 2; } .sm-gr { gap: 2px; grid-template-columns: 78px repeat(14, minmax(0, 1fr)) 42px; font-size: 12.5px; } .sm-gr i { border-radius: 3px; } .sm-gr svg { width: 9px; } }
+
+/* App del cliente › Qué lleva: las guías de Educación que ve */
+.ca-eds { grid-column: 3 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; } .ca-eds .ca-ch { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 760px) { .ca-eds { grid-column: 1 / -1; grid-row: 3; } }
