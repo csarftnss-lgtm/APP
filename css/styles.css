@@ -2071,6 +2071,7 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .pw-cp-list { display: grid; gap: 4px; max-height: 50vh; overflow: auto; }
 .pw-cp { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; font-size: 13.5px; }
 .pw-cp:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.pw-cp .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
 .pw-cp-now { font-size: 12.5px; text-align: right; }
 .pw-old { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 12px 0 0; }
 /* Peak week · preguntas y respuestas: cada una es una tarjeta (número, pregunta, respuesta en párrafos y tabla opcional). */
