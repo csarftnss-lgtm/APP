@@ -782,6 +782,7 @@
       const fresh = migrateAthlete(obj);
       if (i >= 0) S.athletes[i] = fresh; else S.athletes.push(fresh);
     }
+    paDedupe(S); // alguien pasado de Atletas a Población general (o al revés) en otro equipo
     FB.chS = true;
   }
   function fbDrop(id) {
@@ -852,7 +853,7 @@
       const remCh = hR !== undefined && hR !== hB, locCh = hL !== hB;
       if (!remCh) { if (!locCh) return; push = L || 'del'; }
       else if (!locCh || (!L && !R.del)) { if (R.del) fbDrop(id); else fbApply(id, JSON.parse(rj)); fbSetBase(id, R.del ? null : rj); return; }
-      else if (R.del) { if (!L) { fbSetBase(id, null); return; } push = L; } // se borró allá y aquí cambió: se conserva
+      else if (R.del) { if (!L) { fbSetBase(id, null); return; } FB.mvB = { ...FB.mvB, [id]: FB.base[id] }; push = L; } // se borró allá y aquí cambió: se conserva
       else {
         const ctx = { n: 0, pick: fbPick(id, R) };
         const m = merge3(FB.base[id] != null ? JSON.parse(FB.base[id]) : undefined, JSON.parse(L.json), JSON.parse(rj), ctx);
@@ -1535,7 +1536,7 @@
   // ---- Selector de alimentos (los menús, los reemplazos, las opciones por pasos y el Recetario) ---- El alimento es un botón (foodBtn, data-food =
   // ruta de su línea). Al tocarlo se abre un panel con su buscador, aparte del alimento puesto: nada cambia hasta elegir otro (Esc lo deja como
   // estaba). Atletas: primero los que ya usa su plan. Población general: por grupo, con su color, y lo que le falta a la comida.
-  const FD = { el: null, key: null, items: [], idx: 0, q: '', g: '' };
+  const FD = { el: null, key: null, items: [], idx: 0, q: '', g: '', al: null, nh: 0 };
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const foodBtn = (path, name, bad, { cls = '', ph = 'Buscar alimento…', label = 'Alimento' } = {}) => `<button type="button" class="cell food-b${cls ? ` ${cls}` : ''}${bad ? ' invalid' : ''}${name ? '' : ' em'}" data-food="${path}" aria-haspopup="dialog" aria-expanded="false" aria-label="${label}: ${name ? `${esc(name)}. Cambiar` : 'elegir'}"${bad ? ' title="No está en la Base de alimentos: se imprime, pero no suma al aporte"' : ''}>${name ? esc(name) : ph}</button>`;
   // Buscar: todas las palabras, en cualquier orden; acepta plurales («huevos»), «yogurt», faltas de ortografía
@@ -1575,13 +1576,14 @@
   function fdOpen(key, o = {}) {
     fdClose(); const line = getP(key), btn = document.querySelector(`[data-food="${key}"]`); if (!line || !btn) return;
     const pg = PGX(), txt = !line.foodId && String(line.foodName || '').trim(), q = o.q || (txt && foodSearch(txt).length ? txt : '');
-    Object.assign(FD, { key, q, g: '', idx: 0, view: lastView, was: [line.foodId || null, line.foodName || ''], undo: o.undo || null, back: o.back || '', use: fdUsed(), need: [] }); FD.need = fdNeed();
+    Object.assign(FD, { key, q, g: '', idx: 0, view: lastView, was: [line.foodId || null, line.foodName || ''], undo: o.undo || null, back: o.back || '', use: fdUsed(), need: [] }); FD.need = fdNeed(); const me = A(), chk = me && key[0] !== '@' && !isClientView() && (alMemo(me).items.length || alMemo(me).no.length); FD.al = chk ? me : null; FD.nh = chk ? FOODS().filter((f) => alCant(me, f)).length : 0; // alergias de la persona (en el editor del Recetario no: la receta es para todos)
     const e = FD.el = document.createElement('div'); e.id = 'food-dd'; e.className = `food-dd${pg ? ' pg' : ''}`; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Elegir alimento');
     e.innerHTML = `<div class="fd-s">${ic('search', 20)}<input id="fd-q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${pg ? 'Escribe el alimento o elige un grupo' : 'Escribe el alimento'}" aria-label="Buscar alimento" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="fd-l"><button type="button" data-fd="x" aria-label="Cerrar sin cambiar">${ic('x', 18)}</button></div>
       ${FD.need.length ? `<div class="fd-n"><span>Le falta a esta comida:</span>${FD.need.map(([g, n]) => `<button type="button" data-fd="g" data-g="${g.id}">${gChip(g.id, null, 'xs')} ${fPor(n)}</button>`).join('')}</div>` : ''}
+      ${FD.nh ? `<label class="fd-oc"><input type="checkbox" id="fd-oc" ${T.algHide ? 'checked' : ''}>Ocultar ${FD.nh === 1 ? '1 alimento' : `${FD.nh} alimentos`} que no puede comer</label>` : ''}
       <div class="fd-b">${pg ? '<div class="fd-r" role="group" aria-label="Grupos de alimentos"></div>' : ''}<div class="fd-l" id="fd-l" role="listbox" aria-label="Alimentos"></div></div>
       <div class="fd-k" aria-hidden="true"><span><b>↑ ↓</b> moverse</span><span><b>Enter</b> elegir</span><span><b>Esc</b> dejar el que estaba</span></div>`;
-    e.addEventListener('click', fdClick); e.addEventListener('keydown', fdKey); e.addEventListener('input', (ev) => { if (ev.target.id === 'fd-q') { FD.q = ev.target.value; fdList(); } });
+    e.addEventListener('click', fdClick); e.addEventListener('keydown', fdKey); e.addEventListener('input', (ev) => { if (ev.target.id === 'fd-q') { FD.q = ev.target.value; fdList(); } else if (ev.target.id === 'fd-oc') { T.algHide = ev.target.checked; fdList(); } });
     e.addEventListener('mousemove', (ev) => { const t = ev.target.closest('[data-k]'); if (t && +t.dataset.k !== FD.idx) fdAt(+t.dataset.k); });
     document.body.appendChild(e); btn.setAttribute('aria-expanded', 'true'); btn.classList.add('on');
     fdPos(true); const i = e.querySelector('#fd-q'); i.value = q; fdList(true); i.focus({ preventScroll: true }); if (q === txt) i.select();
@@ -1594,14 +1596,14 @@
     e.classList.toggle('low', h < 400); if (first) { const o = r.bottom + h + 18 - window.innerHeight; if (o > 0) window.scrollBy({ top: o, behavior: 'instant' }); }
   }
   function fdList(first) {
-    const e = FD.el, pg = PGX(), cur = (getP(FD.key) || {}).foodId, R = foodSearch(FD.q, FD.use), q = FD.q.trim(), of = (f) => (pgGrp(f.grp) || {}).id || '-', L = FD.g ? R.filter((r) => of(r.f) === FD.g) : R, sec = [], M = MKS();
+    const e = FD.el, pg = PGX(), cur = (getP(FD.key) || {}).foodId, hd = FD.al && FD.nh && T.algHide ? (f) => f.id !== cur && alCant(FD.al, f) : null, R0 = foodSearch(FD.q, FD.use), R = hd ? R0.filter((r) => !hd(r.f)) : R0, out = R0.length - R.length, q = FD.q.trim(), of = (f) => (pgGrp(f.grp) || {}).id || '-', L = FD.g ? R.filter((r) => of(r.f) === FD.g) : R, sec = [], M = MKS();
     if (pg) {
       const by = {}, n = {}, gs = [...ppGroups(), { id: '-', name: 'Sin grupo' }]; L.forEach((r) => (by[of(r.f)] = by[of(r.f)] || []).push(r)); R.forEach((r) => { n[of(r.f)] = (n[of(r.f)] || 0) + 1; });
       const G = gs.filter((g) => by[g.id]); if (q) G.sort((a, b) => by[a.id][0].sc - by[b.id][0].sc);
       G.forEach((g) => { const c = g.col || []; sec.push([`<div class="fd-h g" style="--gb:${c[1] || 'var(--surface-3)'};--gi:${c[3] || c[2] || 'var(--text)'}">${g.id === '-' ? '' : `${g.id} · `}${esc(g.name)}<small>${g.id === '-' ? '' : g.own ? 'cada uno con su aporte' : g.kcal ? `1 porción: ${fmt(g.kcal)} kcal · ${M.map(([k, , l]) => `${l} ${fmt(g[k], 1)}`).join(' · ')}` : 'sin calorías'}</small></div>`, by[g.id], g]); });
       e.querySelector('.fd-r').innerHTML = [`<button type="button" class="all" data-fd="g" data-g="" aria-pressed="${!FD.g}"><span>Todos</span><em>${R.length}</em></button>`, ...gs.filter((g) => g.id !== '-' || n['-']).map((g) => `<button type="button" data-fd="g" data-g="${g.id}" aria-pressed="${FD.g === g.id}" class="${n[g.id] ? '' : 'z'}">${g.id === '-' ? '<span class="gx-chip">—</span>' : gChip(g.id)}<span class="nm">${esc(g.name)}</span><em>${n[g.id] || 0}</em></button>`)].join('');
     } else if (!q) {
-      const by = {}, u = FOODS().filter((f) => FD.use[f.id]).sort((a, b) => FD.use[b.id] - FD.use[a.id] || a.name.localeCompare(b.name, 'es')), top = u.slice(0, 15);
+      const by = {}, u = FOODS().filter((f) => FD.use[f.id] && !(hd && hd(f))).sort((a, b) => FD.use[b.id] - FD.use[a.id] || a.name.localeCompare(b.name, 'es')), top = u.slice(0, 15);
       if (top.length) sec.push([`<div class="fd-h">${u.length > top.length ? 'Los que más usas en su plan' : 'Los que ya usas en su plan'}</div>`, top.map((f) => ({ f, mk: [] }))]);
       R.sort((a, b) => a.f.name.localeCompare(b.f.name, 'es')).forEach((r) => { const c = (norm(r.f.name).trim()[0] || '#').toUpperCase(); (by[c] = by[c] || []).push(r); });
       Object.keys(by).sort().forEach((c) => sec.push([`<div class="fd-h">${esc(c)}</div>`, by[c]]));
@@ -1610,12 +1612,13 @@
     const row = (r, g) => {
       const f = r.f, own = !g || g.own || g.id === '-' || Math.abs((+f.kcal || 0) - g.kcal) > 1 || M.some(([x]) => Math.abs((+f[x] || 0) - g[x]) > 0.5), i = k++;
       const por = ixWhole(f) ? esc(ixQty(f)) : [...new Set([f.porcion || (f.gpp ? '' : 'Por unidad'), f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''].map((x) => String(x).trim()).filter(Boolean))].map(esc).join(' · ');
-      return `<div class="fd-i${own ? '' : ' cp'}${i === FD.idx ? ' active' : ''}" role="option" id="fd-o${i}" aria-selected="${i === FD.idx}" data-k="${i}" data-fid="${f.id}"${g ? ` style="--gb:${(g.col || [])[1] || 'transparent'}"` : ''}><div><b>${fdMark(f.name, r.mk)}</b><small>${por}${f.id === cur ? '<span class="now">el que está ahora</span>' : ''}</small>${own ? `<small class="mm">${macTxt(f)}</small>` : ''}</div>${own ? `<span class="k">${fmt(f.kcal)}<i> kcal</i></span>${M.map(([x, c]) => `<span class="${c}">${fmt(f[x], 1)}</span>`).join('')}` : ''}</div>`;
+      return `<div class="fd-i${own ? '' : ' cp'}${i === FD.idx ? ' active' : ''}" role="option" id="fd-o${i}" aria-selected="${i === FD.idx}" data-k="${i}" data-fid="${f.id}"${g ? ` style="--gb:${(g.col || [])[1] || 'transparent'}"` : ''}><div><b>${fdMark(f.name, r.mk)}</b><small>${por}${f.id === cur ? '<span class="now">el que está ahora</span>' : ''}</small>${own ? `<small class="mm">${macTxt(f)}</small>` : ''}</div>${own ? `<span class="k">${fmt(f.kcal)}<i> kcal</i></span>${M.map(([x, c]) => `<span class="${c}">${fmt(f[x], 1)}</span>`).join('')}` : ''}${FD.al ? ((w) => (w.length ? `<div class="fd-w">${w.map(alTag).join('')}</div>` : ''))(alLive(FD.al, f)) : ''}</div>`;
     };
     const l = e.querySelector('.fd-l'), cols = pg ? '' : `<div class="fd-c" aria-hidden="true"><span>1 porción</span><span>Kcal</span>${M.map(([, , x]) => `<span>${x}</span>`).join('')}</div>`, hasG = R.length && FD.g;
     l.innerHTML = FD.items.length ? `${q ? `<p class="fd-t" role="status">${FD.items.length === 1 ? '1 alimento' : `${FD.items.length} alimentos`}${FD.g && FD.g !== '-' ? ` en ${FD.g}` : ''}</p>` : ''}${cols}${sec.map(([h, rs, g]) => h + rs.map((r) => row(r, g)).join('')).join('')}`
       : !FOODS().length ? `<div class="fd-0"><b>La base de alimentos${pg ? ' de Población general' : ''} está vacía</b>Agrega alimentos en Base de alimentos para elegirlos en el menú.</div>`
       : hasG ? `<div class="fd-0"><b>Nada en ${FD.g === '-' ? 'Sin grupo' : FD.g}</b>${R.length === 1 ? 'Hay 1' : `Hay ${R.length}`} en otros grupos.<div><button type="button" class="btn sm" data-fd="g" data-g="">Ver en todos los grupos</button></div></div>`
+      : out ? `<div class="fd-0"><b>${out === 1 ? 'El que coincide no lo puede comer' : `Los ${out} que coinciden no los puede comer`}</b>Están ocultos por su alergia o intolerancia.<div><button type="button" class="btn sm" data-fd="oc">Mostrarlos</button></div></div>`
       : !q ? `<div class="fd-0"><b>Aún no hay alimentos en este grupo</b></div>`
       : `<div class="fd-0"><b>«${esc(q)}» no está en tu base</b>${FD.was[1] ? `${esc(FD.was[1])} sigue igual hasta que elijas otro.` : 'Puedes crearlo o dejarlo solo escrito.'}<div><button type="button" class="btn sm" data-fd="new">Crearlo en la Base de alimentos</button><button type="button" class="btn sm" data-fd="txt">Usarlo solo como texto, sin aporte</button></div></div>`;
     const a = l.querySelector('.active'); if (first && FD.idx && a) l.scrollTop = a.offsetTop - l.clientHeight / 2 + a.offsetHeight / 2; else l.scrollTop = 0;
@@ -1626,15 +1629,15 @@
     FD.idx = i; a.classList.add('active'); a.setAttribute('aria-selected', 'true'); FD.el.querySelector('#fd-q').setAttribute('aria-activedescendant', `fd-o${i}`); if (scroll) a.scrollIntoView({ block: 'nearest' });
   }
   function fdClick(ev) {
-    ev.stopPropagation(); const it = ev.target.closest('[data-fid]'), b = ev.target.closest('[data-fd]'); if (it) { fdPick(foodById(it.dataset.fid)); return; } if (!b) return;
+    ev.stopPropagation(); const it = ev.target.closest('[data-fid]'), b = ev.target.closest('[data-fd]'); if (it) { fdPick(foodById(it.dataset.fid), it); return; } if (!b) return;
     const v = b.dataset.fd; if (v === 'x') fdShut(); else if (v === 'g') { FD.g = b.dataset.g === FD.g ? '' : b.dataset.g; fdList(); const r = FD.el.querySelector(`.fd-r [aria-pressed="true"]`); if (r) r.scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (window.innerWidth > 700) FD.el.querySelector('#fd-q').focus(); }
-    else if (v === 'txt') fdPick({ id: null, name: FD.q.trim() }); else if (v === 'new') fdNew();
+    else if (v === 'txt') fdPick({ id: null, name: FD.q.trim() }); else if (v === 'new') fdNew(); else if (v === 'cfn') { b.closest('.fd-cf').remove(); FD.el.querySelector('#fd-q').focus(); } else if (v === 'cfy') fdPick(foodById(b.dataset.id)); else if (v === 'oc') { T.algHide = false; FD.el.querySelector('#fd-oc').checked = false; fdList(); }
   }
   function fdKey(ev) {
     ev.stopPropagation(); const k = ev.key, q = ev.target.id === 'fd-q', n = FD.items.length; if (ev.isComposing) return;
     if (k === 'Escape') { ev.preventDefault(); fdShut(); }
     else if ((k === 'ArrowDown' || k === 'ArrowUp') && n) { ev.preventDefault(); fdAt((FD.idx + (k === 'ArrowDown' ? 1 : -1) + n) % n, true); }
-    else if (k === 'Enter' && q) { ev.preventDefault(); if (matchMedia('(pointer: coarse)').matches && window.innerWidth <= 700 && n !== 1) ev.target.blur(); else if (n) fdPick(FD.items[FD.idx]); } // en el celular, «Buscar» solo guarda el teclado
+    else if (k === 'Enter' && q) { ev.preventDefault(); if (matchMedia('(pointer: coarse)').matches && window.innerWidth <= 700 && n !== 1) ev.target.blur(); else if (n) fdPick(FD.items[FD.idx], FD.el.querySelector('.fd-l .active')); } // en el celular, «Buscar» solo guarda el teclado
     else if (k === 'Tab') { const L = [...FD.el.querySelectorAll('input, button')].filter((x) => x.offsetParent), i = L.indexOf(document.activeElement); if (ev.shiftKey ? i <= 0 : i === L.length - 1) { ev.preventDefault(); L[ev.shiftKey ? L.length - 1 : 0].focus(); } }
   }
   function fdClose() {
@@ -1645,8 +1648,10 @@
   function fdShut() { const { key, undo, back } = FD; fdClose(); if (undo && undo()) { save(); render(); if (back) $(back)?.focus({ preventScroll: true }); } else document.querySelector(`[data-food="${key}"]`)?.focus({ preventScroll: true }); }
   const fdMoved = (line, was) => !line || (line.foodId || null) !== was[0] || (line.foodName || '') !== was[1]; // cambió en otro equipo mientras se elegía
   function fdPut(key, f) { const line = getP(key); line.foodId = f.id; line.foodName = f.name; save(); render(); const r = document.querySelector(`[data-food="${key}"]`)?.closest('tr, .sp-line'), por = f.id && r && r.querySelector('[data-bind$=".porciones"]'); if (por) { por.focus({ preventScroll: true }); por.select(); } else document.querySelector(`[data-food="${key}"]`)?.focus({ preventScroll: true }); }
-  function fdPick(f) {
-    if (!f || !FD.key) return; const { key, was } = FD; fdClose();
+  function fdPick(f, row) { // row: la fila tocada. Si tiene su alergia, antes pregunta ahí mismo
+    if (!f || !FD.key) return; const bad = row && FD.al && f.id !== (getP(FD.key) || {}).foodId && alLive(FD.al, f)[0]; if (bad && bad.c === 'bad') {
+      FD.el.querySelectorAll('.fd-cf').forEach((x) => x.remove()); row.insertAdjacentHTML('afterend', `<div class="fd-cf" role="alertdialog" aria-label="Tiene su alergia"><p>${ic('alert', 17)}<span>${esc(f.name)}. ${esc(bad.t)}</span></p><div><button type="button" class="btn sm primary" data-fd="cfn">Elegir otro</button><button type="button" class="btn sm" data-fd="cfy" data-id="${f.id}">Usarlo igual</button></div></div>`);
+      const c = row.nextElementSibling; c.scrollIntoView({ block: 'nearest' }); c.querySelector('button').focus({ preventScroll: true }); return; } const { key, was } = FD; fdClose();
     if (fdMoved(getP(key), was)) { render(); toast('Este menú cambió en otro equipo. Elige el alimento de nuevo.'); return; } fdPut(key, f);
   }
   // «Crearlo en la Base de alimentos»: abre «Nuevo alimento» con el nombre escrito; al guardarlo queda puesto en su línea y se vuelve al menú.
@@ -1664,6 +1669,125 @@
     const f = foodById(l.foodId); const por = num(l.porciones) ?? 0;
     if (!f) return { f: null, kcal: 0, p: 0, c: 0, g: 0, gramos: null };
     return { f, kcal: f.kcal * por, p: f.p * por, c: f.c * por, g: f.g * por, gramos: f.gpp ? f.gpp * por : null };
+  }
+  // ---- Alergias y lo que evita ---- Sale de lo escrito en el Cuestionario (q.tend.alergias; no hay otro dato): alOf lo lee y alPut lo escribe.
+  // Avisa en el menú, los reemplazos, el selector, el Recetario, los AP, los suplementos y antes de publicar. Reconoce los alimentos por su
+  // nombre: es una ayuda, en los envasados manda la etiqueta. Lo que el coach marca como seguro para esa persona va en a.para.ok.
+  // si: lo contiene · tal: puede llevarlo · poca: casi no tiene (según alergia o intolerancia) · sin: versión sin lactosa · no, nunca: no aplica.
+  const AL_PREP = /cangreburguer|panqueque|pizza|salsa para fideos|mono balls|aderezo|salteado|sofrito/, AL_BAR = /\bbarra|barrita|cereal bar|twenty/; // preparaciones: depende de sus ingredientes
+  const AL_R = {
+    Lactosa: { no: /bebida vegetal|vegetal loncoleche|notmilk|notshake|vegan|crema de arroz|mantequilla de mani|helado de agua|manteca|^aceite|proteina notco|notsquare|cacao/,
+      si: /\bleche|loncoleche|yogur|queso|quesillo|ricota|manjar|crema (de leche|acida|chantilly)|mantequilla|\bhelado|soprole|\bwhey|suero de leche|caseina|milo protein|sahne/, poca: /parmesano|cheddar|chedar|gauda|gouda/,
+      tal: /chocolate|alfajor|galleta|galleton|queque|dona\b|granola|margarina|vienesa|salchicha|jamon|mortadela|hamb|pate\b|pan de molde|\bmolde|pan (pita|de hamburguesa)|milo|chocapic|proteina vegetal|muesli|natur\b|pure de papa|humitas/, bar: 1, sin: /sin lactosa|zero lacto/ },
+    Gluten: { si: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita|centeno|pumpernickel|^fideo|galleta|galleton|tortilla|rapidita|cus ?cus|harina de trigo|harina tostada|semola|\bmote\b|seitan|muesli|granola|cereal(es)? |cheerios|chocapic|zucaritas|trix|milo\b|alfajor|queque|dona\b|salsa de soya/,
+      poca: /galletas de (arroz|maiz|chuno)|tortilla para tacos|natur\b|cereal bar/, nunca: /mote de maiz/, tal: /\bavena|vienesa|salchicha|longaniza|prieta|mortadela|jamon|hamb|pate\b|carne vegetal|soya texturizada|humitas|chocolate|helado|crema de arroz|papas? fritas|doritos|salsa de tomate|ketchup|proteina vegetal|cabritas/, bar: 1 },
+    Huevo: { si: /huevo|\bclaras?\b|mayonesa|queque|dona\b/, tal: /alfajor|galleton|galletas \(|pan de hamburguesa|chantilly|helado|hamb/, bar: 1 },
+    'Maní': { si: /\bmani\b/, tal: /frutos secos|sahne|granola|muesli|chocolate|alfajor|galletas \(|galleton|almendra|castanas|\bnuez|nueces|avellana|pistacho|helado/, bar: 1 },
+    'Frutos secos': { si: /almendra|\bnuez|nueces|avellana|pistacho|castanas|frutos secos|sahne/, tal: /\bmani\b|granola|muesli|chocolate|bebida vegetal|vegetal loncoleche|natur\b|alfajor|galletas \(|galleton|helado|queque/, bar: 1 },
+    Pescado: { si: /atun|jurel|merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|cojinova|sardina|trucha|\bsierra|pescado|fish oil/, tal: /colageno/ },
+    Mariscos: { si: /chorito|camaron|jaiba|cholga|ostra|almeja|piure|\blocos\b|gamba|navajuela|marisco/ },
+    Soya: { si: /\bsoya(?!, etc)|\bsoja|tofu|tempeh/, poca: /aceite/, tal: /carne vegetal|hamb|vienesa|salchicha|longaniza|mortadela|jamon|margarina|vegetal loncoleche|proteina vegetal|bebida vegetal|not mayo|chocolate|pan de molde|\bmolde|pan de hamburguesa|galleta|pate\b|granola|alfajor|queque|dona\b/, bar: 1 },
+  };
+  // Lo que no le gusta, por la clave de la frecuencia de consumo (CU_F).
+  const AL_G = { pan: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita/, cer: /avena|cereal|cheerios|chocapic|zucaritas|muesli|granola/, arr: /^arroz/, pas: /fideo|pasta/, pap: /\bpapa|pure de papa/, leg: /garbanzo|lenteja|poroto(?!s verdes)|habas|arveja/, pol: /pollo/, vac: /vacuno|posta|filete|lomo|churrasco|carne molida|carne magra/, cdo: /cerdo|costillar/,
+    pes: /merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|trucha|sierra|cojinova/, atu: /atun/, jur: /jurel/, emb: /jamon|vienesa|salchicha|longaniza|mortadela|prieta|pate/, lac: /leche|yogur|queso|quesillo|ricota/, pal: /palta/, fse: /almendra|nuez|nueces|avellana|pistacho|castanas|frutos secos|mani\b/, bve: /bebida vegetal|notmilk|notshake/, sna: /barra|barrita|galleta|cereal bar|alfajor|snack/, beb: /bebida(?! vegetal)|jugo|gatorade|powerade/ };
+  const AL_ID = [['Soya', /\bsoya|\bsoja/], ['Lactosa', /lactosa|\bleches?\b|lacteo|caseina|\baplv\b|\bquesos?\b/], ['Gluten', /gluten|celiac|\btrigo/], ['Huevo', /huevo|\bclaras?\b/], ['Maní', /\bmani(es)?\b|cacahuate/], ['Frutos secos', /frutos? secos?|\bnuez|\bnueces|almendra|avellana|pistacho|\bcastanas? de caju/], ['Pescado', /pescado|\batun|salmon|merluza|reineta|jurel|sardina|trucha/], ['Mariscos', /marisco|camaron|chorito|crustaceo|molusco|jaiba|\bostra|almeja|langost|\bgambas?\b/]];
+  // Un alérgeno que no está en la tabla («Kiwi») se busca por sus palabras en el nombre del alimento.
+  const alWords = (t) => { const L = norm(t).split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !/^(del?|las?|los|con|sin|una?|por|que|muy|tipo)$/.test(w)); return L.length && L.length < 5 ? L.map((w) => new RegExp(`\\b(${[...new Set(fdForms(w))].join('|')})(s|es)?\\b`)) : null; };
+  const AL_MEM = new Map();
+  function alLevel(name, x) { // 2 = lo contiene; 1 = puede llevarlo; 0 = no
+    const key = `${x.k || '~' + x.n}|${x.t}|${name}`; let v = AL_MEM.get(key); if (v !== undefined) return v; if (AL_MEM.size > 20000) AL_MEM.clear();
+    const n = norm(name), r = AL_R[x.k];
+    v = (() => {
+      if (!r) { const w = alWords(x.n); return w && w.every((q) => q.test(n)) ? 2 : 0; }
+      if (x.k !== 'Pescado' && x.k !== 'Mariscos' && AL_PREP.test(n)) return (x.k === 'Huevo' && /huevo|panqueque/.test(n)) || (x.k === 'Lactosa' && /queso/.test(n)) ? 2 : /salteado|sofrito/.test(n) ? 0 : 1;
+      if (r.sin && r.sin.test(n)) return x.t === 'Alergia' ? 2 : 0; // la alergia es a la proteína de la leche: «sin lactosa» no sirve
+      if ((r.no && r.no.test(n)) || (r.nunca && r.nunca.test(n)) || /helado de agua/.test(n)) return 0;
+      if (r.poca && r.poca.test(n)) return x.k === 'Lactosa' && x.t === 'Alergia' ? 2 : 1;
+      if (r.si.test(n)) return 2; if (/^(leche|bebida)/.test(n) && /chocolate/.test(n)) return 0;
+      return (r.tal && r.tal.test(n)) || (r.bar && AL_BAR.test(n)) ? 1 : 0;
+    })(); AL_MEM.set(key, v); return v;
+  }
+  // Lo que respondió: st 'falta' (sin responder), 'si' (dijo que sí, sin decir a qué), 'no' o 'list'; items [{ k: de la tabla o '', n: nombre, t: tipo }];
+  // no: lo que no le gusta o evita [{ n, re }].
+  const alNeg = (n) => /^(no\b(?! (tolero|puedo|como|consumo))|ningun|nada\b|sin\b|-+$|—|n\/a|negativo)/.test(n);
+  function alOf(a) {
+    const q = (a && a.q) || {}, tx = vstr((q.tend || {}).alergias).trim(), items = []; let last = '', cut = 0;
+    tx.split(/[,;\n]+|\.(?:\s|$)|\s+(?:y|e|pero|más|mas)\s+/i).map((s) => s.trim()).filter(Boolean).forEach((s) => {
+      const n = norm(s), hit = AL_ID.find(([, re]) => re.test(/leche de (almendra|soya|coco)/.test(n) ? n.replace('leche de ', '') : n)), t = /intoler|no tolero|cae mal|caen mal|hincha|gases|diarrea/.test(n) ? 'Intolerancia' : /alerg|anafil|celiac/.test(n) ? 'Alergia' : '';
+      if (alNeg(n) || /^s[ií]$/.test(n)) { cut++; return; } if (t) last = t;
+      let nm = s.replace(/\([^)]*\)/g, ' ').replace(/^.*?\b(al[eé]rgic[oa]s?|alergias?|intolerantes?|intolerancias?|no tolero|no puedo comer|no como|cae mal|caen mal|hinchan?)\b(\s+(leve|severa|grave|alta|bien|muy bien|mucho))?\s*/i, '').replace(/^(a|al|con|de)\s+/i, '').replace(/^(la|el|los|las)\s+/i, '').replace(/^prote[ií]na de (la )?/i, '').replace(/\s+/g, ' ').trim();
+      if (!nm && !hit) { cut++; return; } if (hit && (!nm || norm(nm).length > 24 || /^(lactosa|leche|lacteos?|gluten|huevos?|mani|frutos? secos?|pescados?|mariscos?|soya|soja|celia)/.test(norm(nm)))) nm = hit[0];
+      const x = { k: hit ? hit[0] : '', n: ucF(nm), t: t || last || 'Alergia' }; if (!items.some((y) => norm(y.n) === norm(x.n))) items.push(x);
+    });
+    const no = [], F = q.frec || {}, seen = new Set(); Object.keys(CU_F).forEach((k) => { const l = CU_F[k].replace(/ \(.*/, ''); if (norm((F[slug(CU_F[k])] || {}).frec) === 'no me gusta') { no.push({ n: l, re: [AL_G[k]].filter(Boolean) }); seen.add(norm(l)); } });
+    vstr((q.tend || {}).noGusta).split(/[,;\n]+|\.(?:\s|$)|\s+(?:y|e|ni)\s+/i).map((s) => s.trim().replace(/^(el|la|los|las|no me gustan?|odio|evito)\s+/i, '')).filter(Boolean).forEach((s) => {
+      const n = norm(s); if (seen.has(n) || alNeg(n) || n.split(/\s+/).length > 3) return; const re = alWords(s); if (re) { no.push({ n: ucF(s), re }); seen.add(n); } });
+    return { st: items.length ? 'list' : !tx ? 'falta' : cut && /^s[ií]\b/i.test(tx) ? 'si' : 'no', items, no };
+  }
+  const alTx = (items) => (items.length ? items.map((x) => `${x.n} (${x.t.toLowerCase()})`).join(', ') : 'No');
+  function alPut(a, items) { if (!isPlain(a.q.tend)) a.q.tend = {}; const t = vstr(a.q.tend.alergias).trim(); if (t && t !== alTx(alOf(a).items)) paW(a, 'esc').al = t; a.q.tend.alergias = alTx(items); }
+  // Sus palabras: lo que hay escrito, si no es una lista ordenada, o lo que había antes de que el coach la corrigiera.
+  const alRaw = (a) => { const t = vstr((a.q.tend || {}).alergias).trim(); return t && t !== alTx(alOf(a).items) && !/^(no|s[ií])$/i.test(t) ? t : (isPlain(a.para) && isPlain(a.para.esc) && a.para.esc.al) || ''; };
+  const alMilk = (x) => x.k === 'Lactosa' && x.t === 'Alergia', alNm = (x) => (alMilk(x) ? 'leche' : lcF(x.n)); // la alergia es a la leche; la intolerancia, a la lactosa
+  const alA = (x) => `${x.t} ${alMilk(x) ? 'a la leche' : x.n === 'Lactosa' ? 'a la lactosa' : ['Gluten', 'Huevo', 'Maní'].includes(x.n) ? `al ${lcF(x.n)}` : `a ${lcF(x.n)}`}`;
+  const alKey = (x, id) => `${slug(x.n)}${x.t === 'Alergia' ? '.A' : ''}:${id}`, alId = (f, nm) => (f ? f.id : `n_${norm(nm).trim()}`), alOks = (a) => (isPlain(a.para) && isPlain(a.para.ok) ? a.para.ok : {});
+  const AL_RK = { bad: 0, wa: 1, rv: 2, mu: 3 };
+  // Avisos de un alimento para esa persona, del más grave al más leve: { c: bad | wa | rv | mu, g: etiqueta, t: texto, key, ok: el coach lo marcó como seguro }.
+  // f: alimento de la base; nm: nombre escrito; more: otros nombres del mismo producto (suplementos).
+  function alWarn(a, f, nm = '', more = []) {
+    const N = [f ? f.name : String(nm || '').trim(), ...more].filter(Boolean); if (!a || !a.q || !N.length) return [];
+    const A0 = alMemo(a), ok = alOks(a), id = alId(f, N[0]), L = [], put = (c, g, t, key) => L.push({ c, g, t, key, ok: !!ok[key] });
+    A0.items.forEach((x) => { const l = Math.max(...N.map((n) => alLevel(n, x))); if (!l) return;
+      if (l === 2) put(x.t === 'Alergia' ? 'bad' : 'wa', `${x.t}: ${alNm(x)}`, `${x.t}: contiene ${alNm(x)}.`, alKey(x, id)); else put('rv', 'Revisa la etiqueta', `Puede llevar ${alNm(x)}: revisa la etiqueta${AL_PREP.test(norm(N[0])) ? ' o tu receta' : ''}.`, alKey(x, id)); });
+    A0.no.forEach((d) => { if (d.re.length && N.some((n) => d.re.every((r) => r.test(norm(n))))) put('mu', 'No le gusta', 'Dijo que no le gusta o prefiere evitarlo.', `gusto:${id}`); });
+    return L.sort((x, y) => AL_RK[x.c] - AL_RK[y.c]);
+  }
+  let AL_C = null; // lo leído del cuestionario, mientras no cambie el texto
+  function alMemo(a) { const q = a.q, k = `${a.id}|${vstr((q.tend || {}).alergias)}|${vstr((q.tend || {}).noGusta)}|${Object.keys(CU_F).map((x) => ((q.frec || {})[slug(CU_F[x])] || {}).frec || '').join('/')}`; if (!AL_C || AL_C.k !== k) AL_C = { k, v: alOf(a) }; return AL_C.v; }
+  const alLive = (a, f, nm, more) => alWarn(a, f, nm, more).filter((w) => !w.ok), alCant = (a, f) => alWarn(a, f).some((w) => !w.ok && (w.c === 'bad' || w.c === 'wa')); // alCant: no lo puede comer
+  const alFirst = (a) => esc(cueFirst(a));
+  const alTag = (w) => `<span class="al-tag ${w.c}">${esc(w.g)}</span>`;
+  // Aviso bajo un alimento del menú (path: ruta de su línea). En el editor del Recetario no va: la receta es para todos.
+  function alHtml(l, path) {
+    const a = A(); if (!a || path[0] === '@' || isClientView()) return ''; const f = foodById(l.foodId), W = alWarn(a, f, l.foodName); if (!W.length) return '';
+    const L = W.filter((w) => !w.ok), w = L[0], d = `data-p="${path}"`;
+    if (!w) return W.some((x) => x.c !== 'mu') ? `<div class="al-w mu">${ic('check', 15)}<span>Lo marcaste como seguro para ${alFirst(a)}.</span><button type="button" class="al-lk" data-action="alOk" ${d}>Volver a avisar</button></div>` : '';
+    return `<div class="al-w ${w.c}">${ic(w.c === 'mu' ? 'info' : 'alert', 15)}<span>${[...new Set(L.filter((x) => x.c !== 'mu' || w.c === 'mu').map((x) => x.t))].map(esc).join(' ')}</span>${w.c === 'mu' ? '' : `<button type="button" class="al-lk" data-action="alCh" ${d}>Cambiarlo</button>`}${w.c === 'bad' ? '<button type="button" class="al-lk" data-action="alList">¿No corresponde? Corrige la lista</button>' : `<button type="button" class="al-lk" data-action="alOk" ${d}>Está bien para ${alFirst(a)}</button>`}</div>`;
+  }
+  const alTr = (l, path, cols) => { const h = alHtml(l, path); return h ? `<tr class="al-tr no-print"><td colspan="${cols}">${h}</td></tr>` : ''; };
+  // Alimentos del menú por revisar (todos los tipos de día, con sus reemplazos y los productos AP): { dt, i, oi, m, nm, w }.
+  function alFlags(a) {
+    const out = [], seen = new Set(); if (!Array.isArray(a.dayTypes) || !alMemo(a).items.length) return out;
+    a.dayTypes.forEach((dt) => (dt.meals || []).forEach((m, i) => {
+      const put = (f, nm, oi) => { const w = alLive(a, f, nm)[0], n = f ? f.name : nm, k = [dt.id, i, oi, n].join('|'); if (w && w.c !== 'mu' && !seen.has(k)) { seen.add(k); out.push({ dt, i, oi, m: String(m.name || '').trim() || `Comida ${i + 1}`, nm: n, w }); } };
+      (m.options || []).forEach((o, oi) => optAllLines(o).forEach((x) => put(foodById(x.foodId), String(x.foodName || '').trim(), oi)));
+      if (PGX()) apOf(m).forEach((x) => put(x.f, '', -1));
+    })); return out.sort((x, y) => AL_RK[x.w.c] - AL_RK[y.w.c]);
+  }
+  // Etiquetas de una receta: qué alimentos suyos no calzan con esta persona.
+  function alRecTags(a, r) {
+    const seen = new Set(), L = []; if (!a || isClientView()) return ''; optAllLines(r).forEach((l) => { const f = foodById(l.foodId), w = alLive(a, f, l.foodName)[0], nm = f ? f.name : l.foodName; if (w && !seen.has(nm)) { seen.add(nm); L.push([w, nm]); } });
+    return L.length ? `<span class="al-tags">${L.sort((x, y) => AL_RK[x[0].c] - AL_RK[y[0].c]).slice(0, 4).map(([w, n]) => `<span>${alTag(w)} ${esc(n)}</span>`).join('')}${L.length > 4 ? `<span>y ${L.length - 4} más</span>` : ''}</span>` : '';
+  }
+  const alSup = (a, x) => { const d = x.k ? supDef(x.k) : supFind(x.name || x.cual || ''); return alLive(a, null, x.name || x.cual || (d && d.name) || '', d ? [d.name] : []).filter((w) => w.c !== 'mu'); }; // suplementos
+  // App del cliente › «Antes de publicar»: alergias sin responder, alimentos por revisar y qué hojas no se adaptan solas.
+  function alPub(a) {
+    if (isClientView()) return ''; const A0 = alMemo(a), F = alFlags(a), ask = A0.st === 'falta' || A0.st === 'si', pg = PGX(), out = pg && A0.items.length ? ixData(a).out : 0;
+    const it = (c, t, s, b = '') => `<li><span style="color:var(--${c})">${ic(c === 'ok' ? 'check' : 'alert', 17)}</span><div><b>${t}</b><p>${s}</p></div>${b}</li>`, has = a.dayTypes.some((d) => d.meals.some(paFull));
+    return `<section class="card mt16 al-pub" id="ca-antes"><div class="card-head">${chIc('check')}<h3>Antes de publicar</h3></div><ul>
+      ${ask ? it('bad', A0.st === 'si' ? 'Tiene una alergia o intolerancia, pero no dijo a qué' : 'No sabes si tiene alergias', A0.st === 'si' ? 'Pregúntale antes de que siga su menú.' : 'No respondió esa pregunta.', `<a class="btn sm" target="_blank" rel="noopener" href="${esc(paWa(a, [A0.st === 'si' ? 'a qué alimento tienes alergia o intolerancia' : PA_QAL]))}">Pedírselo</a>`) : ''}
+      ${F.slice(0, 8).map((x, i) => it(x.w.c === 'bad' ? 'bad' : 'warn', `${esc(x.nm)} en ${esc(x.m)}`, `${esc(x.dt.name)}${x.oi >= 0 && (x.dt.meals[x.i].options || []).length > 1 ? ` · opción ${x.i + 1}.${x.oi + 1}` : ''} · ${esc(x.w.t)}`, `<button type="button" class="btn sm" data-action="alGo" data-n="${i}" aria-label="Ir a ${esc(x.nm)} en ${esc(x.m)}">Ir</button>`)).join('')}${F.length > 8 ? it('warn', `Y ${F.length - 8} más por revisar`, 'Están marcados en el Menú diario.', `<button type="button" class="btn sm" data-action="alGo" data-n="8">Ir</button>`) : ''}
+      ${A0.items.length && !F.length ? it('ok', has ? 'El menú no tiene alimentos con su alergia o intolerancia' : 'Su menú aún está vacío', `${has ? 'Revisado contra' : 'Al armarlo te aviso de'}: ${esc(joinY(A0.items.map(alNm)))}. En los envasados manda la etiqueta.`) : A0.st === 'no' ? it('ok', 'No tiene alergias ni intolerancias', 'Es lo que respondió en su cuestionario.') : ''}
+      ${out ? it('ok', 'Intercambio de porciones', `Su hoja sale sin ${out === 1 ? 'el alimento que lo contiene' : `los ${out} alimentos que lo contienen`}.`) : ''}
+      ${A0.items.length ? it('warn', 'Educación y Fibra diaria', 'Sus ejemplos son los mismos para todos: pueden nombrar alimentos que no puede comer.') : ''}
+      ${it('ok', 'Qué anota en su app', `${esc(paApp(a))}.`)}</ul></section>`;
+  }
+  // Franja del Menú diario: qué evita y cuántos alimentos hay por revisar.
+  function alBar(a, dt) {
+    if (isClientView()) return ''; const L = alMemo(a), F = alFlags(a), ask = L.st === 'falta' || L.st === 'si'; if (!L.items.length && !L.no.length && !(ask && isPlain(a.cue) && a.cue.fin)) return '';
+    const by = a.dayTypes.map((d) => [d, F.filter((x) => x.dt === d).length]).filter((x) => x[1]), t = [...L.items.map(alA), L.no.length ? `${L.items.length ? 'no' : 'No'} le gusta: ${joinY(L.no.map((x) => lcF(x.n)))}` : ''].filter(Boolean).join(' · ');
+    return `<div class="card al-bar no-print${F.some((x) => x.w.c === 'bad') ? ' bad' : ''}" role="status">${ic('alert', 18)}<div><b>${ask ? (L.st === 'si' ? 'Dijo que tiene una alergia o intolerancia, pero no a qué' : 'No respondió si tiene alergias') : esc(t)}</b>${ask && t ? `<span>${esc(t)}</span>` : ''}${F.length ? `<span>${F.length} ${F.length === 1 ? 'alimento' : 'alimentos'} por revisar${by.length > 1 || by[0][0] !== dt ? `: ${joinY(by.map(([d, n]) => `${n} en ${esc(d.name)}`))}` : ' en este menú'}</span>` : ''}</div>${F.length ? '<button type="button" class="btn sm" data-action="alGo">Ver</button>' : ask ? '<button type="button" class="btn sm" data-action="alList">Confirmarlo</button>' : ''}</div>`;
   }
   // ---- Medida casera, gramos y porciones (Población general) ----
   // En Población general cada alimento de la base es 1 porción de intercambio: porción en g o ml (gpp) y medida casera
@@ -2727,7 +2851,7 @@
     // Entrenamiento está apagado en este atleta (por ejemplo, al cambiar de atleta desde ahí): se vuelve a su resumen.
     if (AUTH && ready && !isClientView() && route()[0] === 'entr' && !entrOn(A())) { curRoute = 'atleta'; lsSet('prepcoach-route', 'atleta'); }
     // Un usuario de Población general que existía antes del Plan recibe el suyo al abrir el Plan o el Seguimiento.
-    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg' || route()[1] === 'app') && pgPlan(pgActive())) save();
+    if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg' || route()[1] === 'app' || (route()[1] === 'cuestionario' && pgActive() && paFin(pgActive()))) && pgPlan(pgActive())) save();
     // Lo copiado en los atletas no se pega en Población general ni al revés: sus bases de alimentos son distintas.
     if (clip && !!clip.pg !== PGX() && route()[0] !== 'inicio') clip = null;
     renderHeader();
@@ -3472,7 +3596,7 @@
     const L = caPeople().filter((a) => caCueOn(a) && !(a.cue && a.cue.fin && caPubOn(a))); if (!L.length) return ''; const pg = (a) => S.pg.clients.includes(a), rk = { ok: 0, slow: 1, '': 2, warn: 3 }, R = L.filter((a) => a.cue && a.cue.fin).length;
     L.sort((x, y) => rk[cueSt(x)[0]] - rk[cueSt(y)[0]] || cuePc(y) - cuePc(x) || smNm(x).localeCompare(smNm(y), 'es'));
     return `<section class="card ac-card mt16" id="ca-cues"><div class="us-head" style="--lc:var(--vz-1)"><span class="lc-ic">${ic('clip', 22)}</span><div class="us-title"><h2>Cuestionarios</h2><p class="small muted">Quién respondió y a quién recordarle.</p></div>${R ? `<div class="hy-r"><span class="pill ok">${R === 1 ? '1 listo' : `${R} listos`}</span></div>` : ''}</div>
-      <ul class="hy-l">${L.map((a) => { const [c, t] = cueSt(a); return `<li><span class="hy-n"><b>${esc(smNm(a))}</b><small>${pg(a) ? 'Población general' : 'Atleta'}</small></span>${cueSeg(a)}<span class="cue-ls"><span class="pill ${c}">${t}</span></span><span class="cue-lb">${a.cue && a.cue.fin ? '' : `<a class="btn sm ghost" target="_blank" rel="noopener" href="${cueWa(a)}">${caOf(a).acc ? 'Recordar' : 'Enviar enlace'}</a>`}<button type="button" class="btn sm ${c === 'ok' ? 'primary' : ''}" data-action="cueGo" data-id="${a.id}">Ver respuestas</button></span></li>`; }).join('')}</ul></section>`;
+      <ul class="hy-l">${L.map((a) => { const f = paFin(a), n = f && Array.isArray(a.dayTypes) ? paCnt(a).p : f ? 1 : 0, [c, t0] = cueSt(a), t = f && !n ? 'Revisado' : t0, A0 = f && alMemo(a); return `<li><span class="hy-n"><b>${esc(smNm(a))}</b><small>${pg(a) ? 'Población general' : 'Atleta'}</small></span>${f ? `<span class="cue-tx">${!Array.isArray(a.dayTypes) ? 'Sugerencias por revisar' : n ? paN(n, 'sugerencia por revisar', 'sugerencias por revisar') : 'Sugerencias revisadas'}<small${A0.st === 'no' ? '' : ' class="wn"'}>${A0.st === 'list' ? esc(A0.items.map(alA).join(' · ')) : A0.st === 'no' ? 'Sin alergias' : A0.st === 'si' ? 'Tiene alergia, pero no dijo a qué' : 'No respondió por alergias'}</small></span>` : cueSeg(a)}<span class="cue-ls"><span class="pill ${c}">${t}</span></span><span class="cue-lb">${a.cue && a.cue.fin ? '' : `<a class="btn sm ghost" target="_blank" rel="noopener" href="${cueWa(a)}">${caOf(a).acc ? 'Recordar' : 'Enviar enlace'}</a>`}<button type="button" class="btn sm ${n ? 'primary' : ''}" data-action="cueGo" data-id="${a.id}">${n ? 'Planificar' : f ? 'Ver' : 'Ver respuestas'}</button></span></li>`; }).join('')}</ul></section>`;
   }
   // ---- Mi entrenamiento ---- El programa del mesociclo en curso (o el próximo) va en la copia publicada (caEnt); las fechas de cada
   // sesión, lo anotado y sus veces anteriores, aparte (plan/ent, caEntH), y se ponen al día solos.
@@ -3858,7 +3982,7 @@ service cloud.firestore {
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll(a).map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
         <div class="mt16">${cueCard(a, true)}</div>
-        ${caLinkCard(a, nm)}
+        ${alPub(a)}${caLinkCard(a, nm)}
         ${gcCard(a)}
       </div>
       <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
@@ -4305,6 +4429,231 @@ service cloud.firestore {
   }
 
   // =====================================================================
+  // Cuestionario › Para planificar
+  // =====================================================================
+  // Cada sugerencia sale de una respuesta y muestra lo que el plan tiene hoy; nada cambia hasta «Usar». Se guarda en a.para (opcional, sin
+  // migración): u[clave] = { s: firma de lo sugerido al usarla, v: firma de lo que dejó, was: lo que había }, no[clave] = firma de la que no
+  // usó, ok = alimentos seguros para la persona (alKey), esc.al = lo que había escrito de sus alergias. El estado se calcula siempre con los datos reales del plan (paSt). La firma no lleva
+  // fechas. No depende de la ruta (PGX), salvo las cuentas de alimentos: la selección de usuarios también la usa.
+  const PA_FAC = [[1.2, 'Sentado y sin ejercicio'], [1.375, '1 a 3 entrenamientos, trabajo sentado'], [1.55, '3 a 5 entrenamientos, o de pie todo el día'], [1.725, '6 a 7 entrenamientos y trabajo de pie'], [1.9, 'Dos sesiones al día y trabajo intenso']];
+  const PA_RI = { mod: ['Moderado', '0,5 a 1 % por semana', 'deficit', 0.5], cons: ['Conservador', '0,3 a 0,5 % por semana', 'deficit', 0.4], nov: ['Principiante', '1 a 2 % al mes', 'volumen', 1.5], int: ['Intermedio', '0,5 a 1,5 % al mes', 'volumen', 1], adv: ['Avanzado', 'hasta 0,5 % al mes', 'volumen', 0.5], man: ['Mantener el peso', '', 'mantenimiento', 0] };
+  const PA_TIP = ['Pérdida de grasa', 'Mini cut', 'Mantenimiento', 'Ganancia de masa muscular', 'Recomposición', 'Preparación competencia'];
+  const paRit = (t) => (t === PA_TIP[3] ? ['nov', 'int', 'adv'] : LOSS_TYPES.includes(t) ? ['mod', 'cons'] : ['man']);
+  const paO = (a, b) => (isPlain(a.para) && isPlain(a.para[b]) ? a.para[b] : {}), paW = (a, b) => { const p = isPlain(a.para) ? a.para : (a.para = {}); return isPlain(p[b]) ? p[b] : (p[b] = {}); };
+  const paT = (a) => (T.pa && T.pa.id === a.id ? T.pa : (T.pa = { id: a.id, op: '', ed: {}, ver: '' }));
+  const paN = (n, x, y) => `${n} ${n === 1 ? x : y}`, paDs = (L) => joinY(L.map((d) => WEEK[d].toLowerCase())), paF = (v) => String(v).replace('.', ',');
+  const paPg = (a) => S.pg.clients.includes(a), paLs = (a) => (paPg(a) ? 'pg' : 'at'), paLn = (k) => (k === 'at' ? 'Atletas' : 'Población general');
+  const paImc = (a) => { const e = eff(a); return e.peso && e.altura ? e.peso / (e.altura / 100) ** 2 : null; };
+  const paTd = (q) => { const n = qTrainDays(q).length; return q.entrena === 'No' ? 0 : n || null; }; // días que entrena (null: no se sabe)
+  const paSue = (q) => { const v = num(vstr(q.sueno).replace(/[^\d.,]+/g, ' ').trim().split(' ')[0]); return v != null && v <= 24 ? v : null; }, paEst = (q) => num(q.estres5), paLento = (q) => (paSue(q) != null && paSue(q) < 6) || (paEst(q) != null && paEst(q) >= 4);
+  const paFree = (a) => stagesOf(a).filter(stageDated).length <= 1 && ![...Object.values(a.tracking.daily || {}), ...Object.values(a.tracking.weeks || {})].some((x) => isPlain(x) && Object.keys(x).length); // aún no parte: no hay nada anotado
+  const paFood = (a) => Array.isArray(a.dayTypes) && a.dayTypes.some((dt) => dt.meals.some(paFull)), paFull = (m) => !!(m.options || []).some((o) => !optEmpty(o)) || Object.values(isPlain(m.por) ? m.por : {}).some((v) => num(v)) || (Array.isArray(m.ap) && m.ap.length > 0);
+  const paPick = (o, ks) => Object.fromEntries(ks.filter((k) => o[k] !== undefined).map((k) => [k, clone(o[k])])), paPut = (o, was, ks) => ks.forEach((k) => { if (was[k] === undefined) delete o[k]; else o[k] = clone(was[k]); });
+  const paCalc = (a, rq) => reqCalc({ ...a, req: { ...a.req, ...rq } }), paTxt = (v) => vstr(v).trim();
+  // Comidas: reemplaza la lista de un tipo de día por L [{ n, h, id?, p? }]. Las del mismo nombre siguen siendo las mismas (con sus opciones y
+  // porciones); lo que tenían las que salen pasa a la del mismo nombre o a la de la hora más cercana.
+  function paMeals(dt, L) {
+    const old = dt.meals.slice(), used = new Set(), free = (f) => old.find((m) => !used.has(m) && f(m)), n = L.length, base = Math.floor(100 / n);
+    const out = L.map((x) => ({ x, m: x.id ? free((m) => m.id === x.id && used.add(m)) : null }));
+    out.forEach((o) => { if (!o.m) o.m = free((m) => norm(m.name).trim() === norm(o.x.n).trim() && used.add(m)) || null; });
+    dt.meals = out.map(({ x, m }, i) => { const z = m || newMeal(x.n, x.h, 0); if (!m && x.id) z.id = x.id; const p = x.p || Array(3).fill(base + (i < 100 - base * n ? 1 : 0)); Object.assign(z, { name: x.n, time: x.h, pP: p[0], pC: p[1], pG: p[2] }); return z; });
+    old.filter((m) => !used.has(m) && (paFull(m) || m.indic)).forEach((m) => {
+      const t = hhmm(m.time), D = dt.meals, k = D.find((x) => norm(x.name).trim() === norm(m.name).trim()) || D.slice().sort((x, y) => Math.abs((hhmm(x.time) ?? 720) - (t ?? 720)) - Math.abs((hhmm(y.time) ?? 720) - (t ?? 720)))[0];
+      m.options.filter((o) => !optEmpty(o)).forEach((o) => addOptToMeal(k, o)); if (m.ej && !k.ej) { k.ej = m.ej; if (m.ej2) k.ej2 = m.ej2; }
+      if (isPlain(m.por)) { k.por = isPlain(k.por) ? k.por : {}; Object.entries(m.por).forEach(([g, v]) => { if (num(v)) k.por[g] = (num(k.por[g]) || 0) + num(v); }); } if (Array.isArray(m.ap)) k.ap = (Array.isArray(k.ap) ? k.ap : []).concat(m.ap); if (m.indic && !k.indic) k.indic = m.indic;
+    });
+  }
+  const paComs = (dt) => dt.meals.map((m) => ({ n: String(m.name || '').trim(), h: String(m.time || '').trim() })), paComF = (dt) => [trainMeals(), restMeals()].some((T0) => stable(T0.map((m) => [m.name, m.time])) === stable(paComs(dt).map((x) => [x.n, x.h])));
+  const PA_CAL = ['objetivo', 'pctDef', 'pctVol', 'volUnit', 'pctMant'], PA_ST = ['tipo', 'rango', 'nivel', 'objetivo', 'inicio', 'fin', 'rmin', 'rmax', 'gmin', 'gmax'];
+  const paE1 = (a) => stagesOf(a).find(stageDated) || stagesOf(a)[0] || null;
+  const paRate = (s) => (LOSS_TYPES.includes(s.tipo) ? s.rango || '—' : MUSCLE_GAIN.includes(s.tipo) ? s.nivel || '—' : num(s.objetivo) ? 'obj' : 'man'), paRn = (r) => (PA_RI[r] && r !== 'man' ? ` · ${PA_RI[r][0].toLowerCase()}` : r === 'pers' ? ' · ritmo propio' : '');
+  const paEt = (e) => `${e.t}${paRn(e.r)}`, paCoc = (v) => { const L = v.map((x, d) => [x, d]).filter((x) => x[0]).map(([x, d]) => `${WEEK[d].toLowerCase()} de ${x === 1 ? 'día' : 'noche'}`); return L.length ? joinY(L) : 'ningún día'; };
+  const paRq = (r) => ({ objetivo: PA_RI[r][2], ...(PA_RI[r][2] === 'deficit' ? { pctDef: PA_RI[r][3] } : PA_RI[r][2] === 'volumen' ? { pctVol: PA_RI[r][3], volUnit: 'mes' } : { pctMant: 0 }) });
+  const paSupHas = (a, x) => supList(a).some((y) => (x.d && (y.k === x.d.k || (supFind(y.name) || {}).k === x.d.k)) || norm(y.name).trim() === norm(x.cual).trim());
+  const PA_AP = [['peso', 'Peso', 'el peso', 'balanza', 'No', 'no tiene balanza'], ['pasos', 'Pasos', 'los pasos', 'pasosCon', 'No los mido', 'no mide sus pasos'], ['per', 'Perímetros', 'los perímetros', 'cinta', 'No', 'no tiene cinta de medir']];
+  // Cada sugerencia: sug (null = falta la respuesta), now (lo que tiene el plan), sig (para comparar), fab (sigue como viene de fábrica),
+  // put (la aplica y devuelve lo que había), back (lo repone); t título, w por qué, n lo que hay hoy, e «Cambiar», al avisos.
+  const PA = {
+    modo: { i: 'people', c: 'var(--accent)', d: 'Forma de trabajar',
+      sug(a) { const q = a.q, p = (q.tend || {}).pesar, D = Array.isArray(q.deportes) ? q.deportes : []; if (!Q_OP.pesar.includes(p) || (Array.isArray(a.dayTypes) && !paFree(a) && !paO(a, 'u').modo)) return null; return p === Q_OP.pesar[0] ? 'at' : p === Q_OP.pesar[1] ? 'pg' : q.gramera === 'Sí' && (D.includes(Q_DEP[0]) || D.includes(Q_DEP[1])) ? 'at' : 'pg'; },
+      now: paLs, sig: (v) => v, fab: () => true, t: (v) => (v === 'at' ? 'Atletas: con gramos' : 'Población general: con porciones'), n: (v) => `Está en ${paLn(v)}`,
+      w(a) { const q = a.q, p = q.tend.pesar, g = q.gramera === 'No' ? ' y no tiene balanza de cocina' : q.gramera === 'Sí' ? ' y tiene balanza de cocina' : ''; return `${p === Q_OP.pesar[2] ? 'Prefiere que decidas tú' : p === Q_OP.pesar[1] ? 'Prefiere usar porciones' : 'Prefiere pesar su comida'}${g}.`; },
+      al: (a) => (paFood(a) ? [['wa', 'Ya hay alimentos en su menú: al cambiar de lista habría que rehacerlo.']] : []) },
+    fac: { i: 'calc', c: 'var(--accent)', d: 'Requerimientos',
+      sug(a) { const q = a.q, i = Q_OP.trabajo.indexOf(q.trabajo), n = paTd(q); if (i < 0 || n == null || a.req.getBase) return null; return PA_FAC[[[0, 1, 2, 3], [1, 2, 2, 3], [2, 3, 3, 3]][i][n ? (n < 4 ? 1 : n < 6 ? 2 : 3) : 0]][0]; },
+      now: (a) => num(a.req.factor) ?? 1.55, sig: String, fab: (v) => v === 1.55, put(a, v) { const was = a.req.factor; a.req.factor = v; return was; }, back(a, was) { a.req.factor = was; },
+      t: (v) => `Factor de actividad ${paF(v)}`, w(a, v) { const n = paTd(a.q), g = paCalc(a, { factor: v }).get; return `${a.q.trabajo} y ${n ? `entrena ${paN(n, 'día', 'días')} por semana` : 'no entrena'}.${g != null ? ` Gasto estimado: ${fmt(g)} kcal al día.` : ''}`; },
+      n: (v) => `${paF(v)}${v === 1.55 ? ' (de fábrica)' : ''}`, e: (a, v) => `<div class="pa-op">${PA_FAC.map(([x, t]) => `<button type="button" id="pa-f-${String(x).replace('.', '')}" data-action="paSet" data-v="${x}" aria-pressed="${x === v}"><b>${paF(x)}</b><span>${t}</span></button>`).join('')}</div>` },
+    eta: { i: 'target', c: 'var(--c-c)', d: 'Planificación',
+      sug(a) {
+        const q = a.q, m = (q.motivo || [])[0], n = paTd(q), i = paImc(a); if (!Q_MOTIVO.includes(m) || (!paFree(a) && !paO(a, 'u').eta)) return null;
+        const t = m === Q_MOTIVO[0] ? (i != null && i < 18.5 ? PA_TIP[2] : PA_TIP[0]) : m === Q_MOTIVO[1] && n !== 0 ? PA_TIP[3] : PA_TIP[2];
+        return { t, r: t === PA_TIP[0] ? (paLento(q) ? 'cons' : 'mod') : t === PA_TIP[3] ? { [QI_NIVEL[0]]: 'nov', [QI_NIVEL[2]]: 'adv' }[q.nivel] || 'int' : 'man', ini: addDays(mondayOf(todayISO()), 7), sem: 12 };
+      },
+      now(a) { const s = paE1(a); return s ? { t: s.tipo, r: paRate(s), ini: s.inicio, sem: stageDated(s) ? Math.round((daysBetween(s.inicio, s.fin) + 1) / 7) : null, s } : { t: '', r: '', ini: '', sem: null }; }, sig: (e) => `${e.t}|${e.r}`,
+      fab: (e, a) => !e.s || (e.t === PA_TIP[0] && e.r === 'mod' && e.ini === cfgOf(a).inicio && e.sem === 12 && !Object.values(e.s.reqs || {}).some((x) => isPlain(x) && Object.values(x).some((v) => v != null && v !== '')) && !(e.s.objetivos || []).some((o) => String(o || '').trim())),
+      put(a, v) {
+        const L = stagesOf(a); let s = paE1(a); if (!s) { s = newStage('Pérdida de grasa', { diasPeso: [0, 2, 5], pasos: 10000 }); L.push(s); } const was = { id: s.id, st: paPick(s, PA_ST), rq: paPick(a.req, PA_CAL) }, t0 = s.tipo;
+        s.tipo = v.t; if (LOSS_TYPES.includes(v.t)) s.rango = v.r; else if (MUSCLE_GAIN.includes(v.t)) s.nivel = v.r; else s.objetivo = 0; s.inicio = v.ini; s.fin = addDays(v.ini, 7 * v.sem - 1);
+        const o = t0 !== v.t && L.find((x) => x !== s && x.tipo === v.t && !x.inicio && !x.fin && !(x.objetivos || []).some((z) => String(z || '').trim()) && !Object.keys(x.reqs || {}).length); if (o) { o.tipo = t0; was.sw = o.id; } // la etapa vacía de ese tipo queda con el que tenía E1
+        Object.assign(a.req, paRq(v.r)); return was;
+      },
+      back(a, was) { const s = stagesOf(a).find((x) => x.id === was.id), o = was.sw && stagesOf(a).find((x) => x.id === was.sw); if (s) { if (o && !o.inicio) o.tipo = s.tipo; paPut(s, was.st, PA_ST); } paPut(a.req, was.rq, PA_CAL); },
+      t: paEt, n: (e, a) => (e.t ? `${paEt(e)}${e.ini ? `, desde el ${fmtDate(e.ini, true)}` : ', sin fechas'}${e.sem ? `, ${e.sem} sem.` : ''}${PA.eta.fab(e, a) ? ' (de fábrica)' : ''}` : 'Sin etapa'),
+      w(a, e) {
+        const q = a.q, m = (q.motivo || [])[0], i = paImc(a), { rc, d, x } = paKc(a, e), sl = paSue(q), es = paEst(q);
+        const o = m === Q_MOTIVO[1] && paTd(q) === 0 ? 'Busca ganar músculo, pero no entrena: solo con alimentación no alcanza.' : m === Q_MOTIVO[0] && i != null && i < 18.5 ? `Pidió bajar grasa, pero su IMC es ${fmt(i, 1)}.` : `Busca «${Object.keys(CU_OB).find((k) => CU_OB[k] === m) || m}».`;
+        const why = [sl != null && `duerme ${fmt(sl, sl % 1 ? 1 : 0)} h`, es != null && `su estrés es ${es} de 5`].filter(Boolean).join(' y ');
+        return `${esc(o)}${e.r === 'cons' && paLento(q) ? ` ${ucF(why)}: por eso el ritmo suave.` : PA_RI[e.r][1] ? ` ${ucF(PA_RI[e.r][1])}.` : ''} Parte el ${fmtDate(e.ini)}, ${paN(e.sem, 'semana', 'semanas')}.${rc.obj != null ? `<br>Para partir: <b>${fmt(Math.round(rc.obj / 10) * 10)} kcal</b> al día${d ? ` (${d > 0 ? '+' : '−'}${fmt(Math.abs(d))} frente a su gasto)` : ''}${x ? `, con el factor ${paF(x)} de arriba` : ''}. Queda en la calculadora de Requerimientos.` : ''}`;
+      },
+      al(a, e) {
+        const L = [], { rc } = paKc(a, e), i = paImc(a), loss = LOSS_TYPES.includes(e.t); if (rc.obj != null && rc.tmb != null && rc.obj < rc.tmb) L.push(['bad', `Queda bajo su metabolismo basal (${fmt(rc.tmb)} kcal). Usa un ritmo más suave.`]);
+        if (loss && i != null && i < 18.5) L.push(['bad', 'Su IMC está bajo 18,5: no corresponde un déficit.']); if (a.q.balanza === 'No') L.push(['wa', 'No tiene balanza: el ritmo no se puede medir con el peso. Usa los perímetros.']);
+        const s = paE1(a); if (s && Object.values(s.reqs || {}).some((x) => isPlain(x) && Object.values(x).some((v) => v != null && v !== ''))) L.push(['mu', 'Los requerimientos que ya anotaste en la etapa se conservan: revísalos.']); return L;
+      },
+      e: (a, e) => `<div class="pa-fl"><label>Tipo de etapa<select class="select" id="pa-t" data-pa="t">${PA_TIP.map((t) => `<option${t === e.t ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Ritmo<select class="select" id="pa-r" data-pa="r">${paRit(e.t).map((r) => `<option value="${r}"${r === e.r ? ' selected' : ''}>${PA_RI[r][0]}${PA_RI[r][1] ? `: ${PA_RI[r][1]}` : ''}</option>`).join('')}</select></label><label>Parte el<input class="input" type="date" id="pa-i" data-pa="ini" value="${e.ini}"></label><label>Semanas<input class="input" type="number" min="1" max="52" id="pa-s" data-pa="sem" value="${e.sem}"></label></div>` },
+    com: { i: 'utensils', c: 'var(--ok)', d: 'Menú diario',
+      sug(a) {
+        let last = 0; const L = (Array.isArray(a.q.rec) ? a.q.rec : []).filter((r) => isPlain(r) && (paTxt(r.horario) || paTxt(r.ej1) || paTxt(r.ej2))).map((r) => { let t = hhmm(r.horario); const h = t == null ? '' : `${pad((t / 60) | 0)}:${pad(t % 60)}`; if (t == null) t = last + 0.1; else if (t < 240) t += 1440; last = t; return { n: paTxt(r.comida) || 'Otra comida', h, t }; });
+        return L.length > 1 && L.filter((x) => x.h).length > 1 ? L.sort((x, y) => x.t - y.t).map(({ n, h }) => ({ n, h })) : null;
+      },
+      now: (a) => a.dayTypes.map(paComs), sig: (v) => (Array.isArray(v[0]) ? (new Set(v.map((L) => stable(L))).size === 1 ? stable(v[0]) : stable(v)) : stable(v)), fab: (v, a) => a.dayTypes.every(paComF),
+      put(a, v) { const was = a.dayTypes.map((dt) => ({ id: dt.id, L: dt.meals.map((m) => ({ id: m.id, n: m.name, h: m.time, p: [m.pP, m.pC, m.pG] })) })); a.dayTypes.forEach((dt) => paMeals(dt, v)); return was; },
+      back(a, was) { was.forEach((w) => { const dt = a.dayTypes.find((x) => x.id === w.id); if (dt && w.L.length) paMeals(dt, w.L); }); },
+      t: (L) => paN(L.length, 'comida', 'comidas'), w: (a, L) => `${L.map((x) => `${esc(x.n)}${x.h ? ` ${x.h}` : ''}`).join(' · ')}<br>Son las de su recordatorio de 24 h, para ${joinY(a.dayTypes.map((d) => esc(d.name)))}.`,
+      n: (v, a) => (PA.com.fab(v, a) ? '5 comidas de fábrica, la misma hora para todos' : [...new Set(a.dayTypes.map((dt) => `${dt.name}: ${paN(dt.meals.length, 'comida', 'comidas')}`))].join(' · ')), al: (a) => (paFood(a) ? [['mu', 'Los alimentos que ya pusiste se conservan: pasan a la comida del mismo nombre o de la hora más cercana.']] : []),
+      e: (a, L) => `${L.map((x, i) => `<div class="pa-m"><input class="input" id="pa-n${i}" data-pa="n" data-i="${i}" value="${esc(x.n)}" aria-label="Nombre de la comida ${i + 1}"><input class="input" type="time" id="pa-h${i}" data-pa="h" data-i="${i}" value="${x.h}" aria-label="Hora de ${esc(x.n)}"><button type="button" class="btn icon ghost" data-action="paMealDel" data-i="${i}" aria-label="Quitar ${esc(x.n)}"${L.length < 2 ? ' disabled' : ''}>${ic('x', 15)}</button></div>`).join('')}<button type="button" class="btn sm" id="pa-ma" data-action="paMealAdd">${ic('plus', 14)} Agregar comida</button>` },
+    sup: { i: 'pill', c: 'var(--vz-5)', d: 'Suplementación',
+      sug(a) { const L = supTakes(a).map((x) => x.cual.trim()); return L.length && a.q.supl !== 'No' ? L : null; }, now: (a) => supTakes(a).filter((x) => paSupHas(a, x)).map((x) => x.cual.trim()), sig: (L) => stable(L.map(norm).sort()), fab: () => true,
+      put(a, v) { const ids = []; supTakes(a).forEach((x) => { if (v.includes(x.cual.trim()) && !paSupHas(a, x)) ids.push(supFromTake(a, x).id); }); return ids; }, back(a, ids) { a.supl = supList(a).filter((x) => !ids.includes(x.id)); },
+      t: (L) => (L.length ? `Ya toma ${joinY(L.map(lcF))}` : 'No traer ninguno'), w: (a) => `${supTakes(a).map((x) => esc([x.cual.trim(), [x.cantidad, x.horario, x.dia].map(paTxt).filter(Boolean).join(', ')].filter(Boolean).join(': '))).join(' · ')}.`, n: (v, a) => { const L = supList(a).map((x) => x.name); return L.length ? joinY(L) : 'Ninguno en su plan'; },
+      al: (a, L) => supTakes(a).filter((x) => L.includes(x.cual.trim())).flatMap((x) => alSup(a, x).slice(0, 1).map((w) => [w.c === 'bad' ? 'bad' : 'wa', `${esc(x.cual.trim())}. ${esc(w.t)}`])),
+      e: (a, L) => `<div class="pa-dy">${supTakes(a).map((x) => `<button type="button" id="pa-x${x.i}" data-action="paSupT" data-v="${esc(x.cual.trim())}" aria-pressed="${L.includes(x.cual.trim())}">${esc(x.cual.trim())}</button>`).join('')}</div>` },
+    coc: { i: 'grad', c: 'var(--vz-1)', d: 'Educación › Meal prep',
+      sug(a) { const q = isPlain(a.q.cocina) ? a.q.cocina : {}, v = DOW_L.map((_, d) => (+q[d] === 1 || +q[d] === 2 ? +q[d] : 0)), D = v.map((x, d) => (x ? d : -1)).filter((d) => d >= 0); if (!D.length) return null; if (D.length <= PREP_MAX) return v;
+        let best = null; for (let m = 1; m < 128; m++) { const L = D.filter((d) => m & (1 << d)); if (L.length !== PREP_MAX || L.reduce((s, d) => s | (1 << d), 0) !== m) continue; const g = L.map((d, i) => (L[(i + 1) % L.length] - d + 7) % 7 || 7), k = Math.max(...g); if (!best || k < best.k) best = { k, L }; } return v.map((x, d) => (best.L.includes(d) ? x : 0)); }, // el Meal prep admite 4 días: los más repartidos
+      now: (a) => prepDias(a), sig: (v) => v.join(''), fab: (v, a) => !(isPlain(a.prep) && Array.isArray(a.prep.dias)), put(a, v) { const was = isPlain(a.prep) ? a.prep.dias : undefined; a.prep = { ...(isPlain(a.prep) ? a.prep : {}), dias: v.slice() }; return was || null; }, back(a, was) { if (!isPlain(a.prep)) return; if (was) a.prep.dias = was; else delete a.prep.dias; },
+      t: (v) => `Cocina ${paCoc(v)}`, w(a) { const n = Object.values(isPlain(a.q.cocina) ? a.q.cocina : {}).filter((x) => +x).length; return n > PREP_MAX ? `Marcó ${n} días para cocinar y el Meal prep admite ${PREP_MAX}: van los más repartidos.` : 'Son los días que marcó para cocinar.'; }, n: (v, a) => ucF(paCoc(v)) + (PA.coc.fab(v, a) ? ' (de fábrica)' : ''),
+      e: (a, v) => `<div class="pa-dy">${v.map((x, d) => `<button type="button" id="pa-c${d}" data-action="paCoc" data-d="${d}" aria-pressed="${!!x}" aria-label="${WEEK[d]}: ${x ? (x === 1 ? 'de día' : 'de noche') : 'no cocina'}">${DOW_S[d]}${x ? `<small>${x === 1 ? 'día' : 'noche'}</small>` : ''}</button>`).join('')}</div><p class="pa-h">Toca un día: de día, de noche o no cocina.</p>` },
+    lib: { i: 'leaf', c: 'var(--vz-1)', d: 'Educación › Comidas libres',
+      sug(a) { const v = (Array.isArray(a.q.libre) ? a.q.libre : []).filter((d) => Number.isInteger(d) && d >= 0 && d < 7).sort((x, y) => x - y); return v.length ? v : null; }, now: (a) => libreDias(a).slice().sort((x, y) => x - y), sig: (v) => v.join(''), fab: (v, a) => !(isPlain(a.libre) && Array.isArray(a.libre.dias)),
+      put(a, v) { const was = isPlain(a.libre) ? a.libre.dias : undefined; a.libre = { ...(isPlain(a.libre) ? a.libre : {}), dias: v.slice() }; return was || null; }, back(a, was) { if (!isPlain(a.libre)) return; if (was) a.libre.dias = was; else delete a.libre.dias; },
+      t: (v) => `${v.length > 1 ? 'Comidas libres' : 'Comida libre'}: ${paDs(v)}`, w(a) { const f = paTxt((a.q.tend || {}).fuera).split(':')[0].trim(); return `${(a.q.libre || []).length > 1 ? 'Esos días' : 'Ese día'} se junta a comer.${f && f !== 'Nunca' && f.length < 40 ? ` Come fuera ${esc(lcF(f))}.` : ''}`; }, n: (v, a) => ucF(paDs(v)) + (PA.lib.fab(v, a) ? ' (de fábrica)' : ''),
+      al: (a, v) => (v.length > 2 ? [['mu', `Son ${v.length} comidas libres por semana: revisa si calza con su objetivo.`]] : []), e: (a, v) => `<div class="pa-dy">${DOW_S.map((d, i) => `<button type="button" id="pa-l${i}" data-action="paLib" data-d="${i}" aria-pressed="${v.includes(i)}" aria-label="${WEEK[i]}">${d}</button>`).join('')}</div>` },
+    app: { i: 'phone', c: 'var(--vz-4)', d: 'App del cliente',
+      sug(a) { const o = PA.app.now(a); let any = false; PA_AP.forEach(([k, , , f, no]) => { const v = paTxt(a.q[f]); if (v) { any = true; o[k] = v !== no; } }); return any ? o : null; }, now: (a) => Object.fromEntries(PA_AP.map(([k]) => [k, caPst(a, k) !== 1])), sig: (v) => PA_AP.map(([k]) => (v[k] ? 1 : 0)).join(''), fab: (v, a) => !(isPlain(caOf(a).pOff) && Object.keys(caOf(a).pOff).length),
+      put(a, v) { const p = caSet(a), was = isPlain(p.pOff) ? { ...p.pOff } : null, o = { ...(was || {}) }; PA_AP.forEach(([k]) => { if (!v[k]) o[k] = 1; else if (o[k] && o[k] !== 2) delete o[k]; }); if (Object.keys(o).length) p.pOff = o; else delete p.pOff; return was; }, back(a, was) { const p = caSet(a); if (was) p.pOff = was; else delete p.pOff; },
+      t: (v) => { const L = PA_AP.filter(([k]) => !v[k]).map((x) => x[2]); return L.length ? `En su app no anota ${joinY(L).replace(/ y (?=[^y]*$)/, ' ni ')}` : 'En su app anota todo'; }, w: (a) => `${ucF(PA_AP.filter(([, , , f, no]) => a.q[f] === no).map((x) => x[5]).join(', ')) || 'Tiene cómo medir todo'}.`, n: (v, a) => (PA.app.fab(v, a) ? 'Anota todo (de fábrica)' : paApp(a)),
+      e: (a, v) => `<div class="pa-dy">${PA_AP.map(([k, n]) => `<button type="button" id="pa-a${k}" data-action="paAppT" data-k="${k}" aria-pressed="${!!v[k]}">${n}</button>`).join('')}</div><p class="pa-h">Marcado: lo anota en su app.</p>` },
+  };
+  const PA_K = Object.keys(PA), paApp = (a) => `Anota ${joinY(PA_AP.filter(([k]) => caPst(a, k) !== 1).map((x) => x[1].toLowerCase()).concat(caPst(a, 'esc') !== 1 ? ['escalas'] : [], caPst(a, 'ham') !== 1 ? ['hambre'] : [])) || 'solo sus comidas'}`;
+  // kcal con que partiría la etapa: lo mismo que dará la calculadora. Si el factor sugerido aún no se usa, se cuenta con él (x).
+  function paKc(a, e) { const f = paSt(a, 'fac'), x = f === 'pend' || f === 'chg' ? paVal(a, 'fac') : null, rc = paCalc(a, { ...paRq(e.r), ...(x != null ? { factor: x } : {}) }); return { rc, x, d: rc.obj != null && rc.get != null ? Math.round((rc.obj - rc.get) / 10) * 10 : 0 }; }
+  // na: falta la respuesta · same: ya calza · pend · used · no · chg: cambió su respuesta · had: ya lo configuró el coach.
+  function paSt(a, k) {
+    const D = PA[k]; if (!Array.isArray(a.dayTypes) && k !== 'modo') return 'na'; const s = D.sug(a), rec = paO(a, 'u')[k]; if (s == null) return rec ? 'used' : 'na';
+    const sg = D.sig(s), n = D.now(a), fab = D.fab(n, a); if (rec) return rec.s === sg || D.sig(n) === sg || (k === 'eta' && !paFree(a)) ? 'used' : 'chg';
+    if (D.sig(n) === sg && !(k === 'eta' && fab)) return 'same'; if (paO(a, 'no')[k] === sg) return 'no'; return fab ? 'pend' : 'had';
+  }
+  const paVal = (a, k) => { const e = T.pa && T.pa.id === a.id ? T.pa.ed[k] : undefined; return e !== undefined ? e : PA[k].sug(a); };
+  const paFin = (a) => isPlain(a.cue) && !!a.cue.fin, paCnt = (a) => { const E = PA_K.map((k) => [k, paSt(a, k)]).filter((x) => x[1] !== 'na' && x[1] !== 'same'), p = E.filter(([, s]) => s === 'pend' || s === 'chg' || (s === 'had' && paFin(a))).length; return { E, n: E.length, p }; }; // lo que ya configuró el coach solo cuenta si la persona respondió en su app
+  const paTab = (a) => { const t = T.qTab && T.qTab[a.id]; return t || (paFin(a) && Array.isArray(a.dayTypes) && paCnt(a).p ? 'p' : 'r'); };
+  const paTabs = (a, tab) => { const c = Array.isArray(a.dayTypes) ? paCnt(a).p : 0; return `<div class="pa-tabs no-print"><div class="seg" role="group" aria-label="Vista del cuestionario">${[['p', `Para planificar${c ? `<span class="seg-n">${c}</span>` : ''}`], ['r', 'Respuestas']].map(([k, l]) => `<button type="button" class="${tab === k ? 'active' : ''}" data-action="paTab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div></div>`; };
+  const paAl = ([c, t]) => `<div class="pa-al ${c}">${ic(c === 'mu' ? 'info' : 'alert', 15)}<span>${t}</span></div>`;
+  function paUse(a, k, v = paVal(a, k)) { const D = PA[k], u = paW(a, 'u'), old = u[k], was = D.put(a, v), n = paW(a, 'no'); delete n[k]; u[k] = { s: D.sig(D.sug(a) ?? v), v: D.sig(D.now(a)), was: old ? (k === 'sup' ? old.was.concat(was) : old.was) : was }; const t = paT(a); delete t.ed[k]; if (t.op === k) t.op = ''; }
+  function paRow(a, k) {
+    const D = PA[k], st = paSt(a, k), t = paT(a); if (st === 'na' || st === 'same') return ''; const now = D.now(a), bt = (act, l, c = 'ghost', id = '') => `<button type="button" class="btn sm ${c}"${id ? ` id="pa-u-${k}"` : ''} data-action="${act}" data-k="${k}">${l}</button>`;
+    if (st === 'used') return `<div class="pa-row us" id="pa-${k}"><span class="pa-ic">${ic('check', 16)}</span><div><b>${esc(ucF(D.t(now)))}</b> <span class="pa-d">${D.d}</span></div><div class="pa-a">${k === 'eta' && !paFree(a) ? '' : bt('paUndo', 'Deshacer', 'ghost', 1)}</div></div>`;
+    if (st === 'no') return `<div class="pa-row us no" id="pa-${k}"><span class="pa-ic">${ic('x', 16)}</span><div><b>No usada: ${esc(D.t(D.sug(a)))}</b> <span class="pa-d">${D.d}</span></div><div class="pa-a">${bt('paBack', 'Volver a verla', 'ghost', 1)}</div></div>`;
+    const mine = st !== 'pend', s = D.sug(a), v = mine ? s : paVal(a, k), op = t.op === k && D.e && !mine, L = D.al ? D.al(a, v) : [];
+    return `<div class="pa-row" id="pa-${k}"><span class="pa-ic" style="--k:${D.c}">${ic(D.i, 16)}</span><div><span class="pa-d">${D.d}</span>${mine ? ` <span class="al-tag ${st === 'chg' ? 'wa' : ''}">${st === 'chg' ? 'Cambió su respuesta' : 'Ya la configuraste'}</span>` : ''}<b>${esc(ucF(D.t(v)))}</b><p class="pa-w">${D.w(a, v)}</p>${L.map(paAl).join('')}</div>
+      <div class="pa-n"><span>${mine ? 'Tú dejaste' : 'Ahora'}</span>${esc(D.n(now, a))}</div>
+      <div class="pa-a">${mine ? bt(k === 'modo' ? 'paMove' : 'paUse', `Usar la ${st === 'chg' ? 'nueva' : 'sugerida'}`, 'primary', 1) + bt('paKeep', 'Dejar la mía') : `${bt(k === 'modo' ? 'paMove' : 'paUse', k === 'modo' ? 'Pasar' : 'Usar', 'primary', 1)}<div>${D.e ? `<button type="button" class="btn sm ghost" id="pa-o-${k}" data-action="paOpen" data-k="${k}" aria-expanded="${!!op}">Cambiar</button>` : ''}${bt('paNo', 'No usar')}</div>`}</div>
+      ${op ? `<div class="pa-ed">${D.e(a, v)}<div class="pa-ef"><div class="pa-es">${stable(v) !== stable(s) ? `<p>Distinto de lo sugerido (${esc(D.t(s))}).</p><button type="button" class="al-lk" data-action="paSug" data-k="${k}">Volver a lo sugerido</button>` : '<p>Es lo sugerido según sus respuestas.</p>'}</div><button type="button" class="btn sm primary" data-action="paUse" data-k="${k}">Usar así</button></div></div>` : ''}</div>`;
+  }
+  // Pone al día los textos de una fila sin redibujar sus campos: escribir y pasar al campo siguiente (o tocar «Usar así») no se corta.
+  function paSync(a, k) { const o = document.getElementById(`pa-${k}`), t = document.createElement('div'); t.innerHTML = paRow(a, k); const n = t.firstElementChild, x = o && o.querySelector('.pa-es'), y = n && n.querySelector('.pa-es'); if (x && y) { o.children[1].replaceWith(n.children[1]); x.replaceWith(y); } }
+  // Lo que ya pasó solo del cuestionario al plan, o que ya estaba como conviene.
+  function paAuto(a) {
+    const q = a.q, e = eff(a), L = [], D = qTrainDays(q), st = stepsFromQ(a), k1 = [e.peso && `${fmt(e.peso, 1)} kg`, e.altura && `${fmt(e.altura)} cm`, e.edad != null && `${e.edad} años`, !e.sinSexo && e.sexo.toLowerCase(), e.grasa != null && `${fmt(e.grasa, 1)} % de grasa`].filter(Boolean);
+    if (k1.length) L.push([k1.join(', '), 'Requerimientos']); if (st != null) L.push([`${fmt(st)} pasos al día${!paTxt(q.pasos) && q.pasosEst ? ` (estimado: «${q.pasosEst}»)` : ''}`, 'Requerimientos']);
+    if (D.length && !paDif(a)) L.push([`Entrena ${paDs(D)}`, 'Días de Entrenamiento y Descanso']); else if (q.entrena === 'No') L.push(['No entrena', 'Semana del menú']);
+    const cs = !paFree(a) && !paO(a, 'u').eta && currentStage(a); if (cs) L.push([`${ucF(cs.s.tipo)}, desde el ${fmtDate(cs.s.inicio)}`, 'Etapa en curso']);
+    PA_K.forEach((k) => { if (paSt(a, k) === 'same' && k !== 'app') L.push([k === 'modo' ? `${PA.modo.n(paLs(a))}, como conviene` : ucF(PA[k].t(PA[k].now(a))), `${PA[k].d}${k === 'modo' ? '' : ': ya estaba así'}`]); }); return L;
+  }
+  const paDif = (a) => { const D = qTrainDays(a.q), wp = weekPlan(a); if (!D.length || !wp || (wp.src !== 'stage' && wp.src !== 'own')) return null; const { train } = trainRest(a), P0 = wp.days.map((x, d) => (x === train ? d : -1)).filter((d) => d >= 0); return P0.join() === D.join() ? null : { D, P: P0, src: wp.src }; };
+  const paCaf = (q) => { const t = norm((q.tend || {}).cafeina); let n = 0; t.replace(/(\d+)\s*(caf|te\b|tes\b|(bebidas? )?energ|pre)/g, (_, c, w) => { n += +c * (w[0] === 'c' ? 90 : w[0] === 't' ? 50 : w[0] === 'p' ? 200 : 80); }); return n; };
+  function paPres(a) {
+    const L = [], q = a.q, i = paImc(a), D = Array.isArray(q.deportes) ? q.deportes : [], cf = paCaf(q), sl = paSue(q), es = paEst(q), no = (k) => { const x = (q.frec || {})[slug(CU_F[k])] || {}; return x.consume === 'No'; }, df = paDif(a);
+    if (i != null && (i < 18.5 || i >= 30)) L.push(['warn', `IMC ${fmt(i, 1)}`, i < 18.5 ? 'Bajo el rango saludable.' : 'Revisa si conviene trabajar junto a su médico.']);
+    if (cf > 400) L.push(['warn', `Cerca de ${fmt(cf)} mg de cafeína al día`, 'Sobre los 400 mg que se aconsejan como máximo en adultos sanos.']);
+    if (paLento(q)) L.push(['warn', ucF([sl != null && `duerme ${fmt(sl, sl % 1 ? 1 : 0)} h`, es != null && `su estrés es ${es} de 5`].filter(Boolean).join(' y ')), 'Pocos cambios a la vez.']);
+    if (df) L.push(['warn', 'Sus días de entrenamiento no son los del plan', `Respondió ${paDs(df.D)}. ${df.src === 'own' ? 'La semana de Requerimientos' : 'Su etapa'} tiene ${df.P.length ? paDs(df.P) : 'solo descanso'}: cámbialo ahí si corresponde.`]);
+    if (no('atu') && no('jur')) L.push(['muted', 'Come poco pescado', 'Revisa el omega 3 en Suplementación.']);
+    if (paPg(a) && (q.motivo || []).includes(Q_MOTIVO[2]) && D.some((x) => ['Correr', 'Ciclismo', 'Natación', 'Triatlón'].includes(x)) && !(a.comp || []).length) L.push(['muted', 'Hace resistencia y quiere rendir', 'Si ya tiene una competencia, agrégala en Competencias.']);
+    if (D.includes(Q_DEP[1])) L.push(['muted', 'Compite en culturismo', 'Cuando tenga fecha, crea la etapa Preparación competencia.']); return L;
+  }
+  // Lo que falta responder: [como lo lee el coach, como se le pregunta a la persona].
+  function paFalta(a) {
+    const q = a.q, e = eff(a), t = q.tend || {}, al = alMemo(a).st, L = [], add = (c, x, y) => { if (c) L.push([x, y]); }, ib = q.inbody === Q_OP.inbody[0];
+    add(!(q.motivo || []).length, 'Qué busca', 'qué buscas lograr'); add(e.edad == null, 'Fecha de nacimiento', 'tu fecha de nacimiento'); add(e.sinSexo, 'Sexo', 'tu sexo'); add(!e.altura, 'Estatura', 'tu estatura'); add(!e.peso, 'Peso', 'tu peso');
+    add(al === 'falta', 'Si tiene alergias o intolerancias', PA_QAL); add(al === 'si', 'A qué tiene alergia o intolerancia', 'a qué alimento tienes alergia o intolerancia'); add(ib && !q.inbodyFecha, 'Fecha de su InBody', 'la fecha de tu InBody'); add(ib && e.grasa == null, 'Porcentaje de grasa', 'tu porcentaje de grasa');
+    add(!q.trabajo, 'Si trabaja sentado o de pie', 'si en el día pasas más tiempo sentado o de pie'); add(!paTxt(q.pasos) && !q.pasosEst, 'Cuánto camina', 'cuánto caminas al día'); add(!paTxt(q.sueno), 'Cuántas horas duerme', 'cuántas horas duermes');
+    if (paTd(q) == null) add(true, ...(q.entrena === 'Sí' ? ['Qué días entrena', 'qué días entrenas'] : ['Si entrena y qué días', 'si entrenas y qué días']));
+    add(!PA.com.sug(a), 'Qué come en un día normal, con los horarios', 'qué comes en un día normal, con los horarios'); add(!paTxt(t.noGusta) && !Object.values(q.frec || {}).some((x) => isPlain(x) && x.consume), 'Alimentos que come y los que prefiere evitar', 'qué alimentos comes y cuáles prefieres evitar'); add(!Q_OP.pesar.includes(t.pesar), 'Si prefiere pesar su comida o usar porciones', 'si prefieres pesar tu comida o usar porciones'); return L;
+  }
+  const PA_QAL = 'si tienes alergias o intolerancias', paWa = (a, L) => `https://wa.me/?text=${encodeURIComponent(`Hola, ${cueFirst(a)}. Para armar tu plan me falta que ${caCueOn(a) ? 'respondas en tu app' : 'me cuentes'}: ${joinY(L)}.${caCueOn(a) ? ' Lo que ya respondiste sigue guardado.' : ''}`)}`;
+  // Alergias y lo que evita: el mismo dato del cuestionario, con los alimentos que reconoce en la base de esta persona.
+  function alCard(a) {
+    const A0 = alMemo(a), t = paT(a), ok = alOks(a), n0 = alFirst(a), B = FOODS(), nn = paN, ch = (k, l, on, i) => `<button type="button" class="${on ? 'active' : ''}" id="al-t${i}${k[0]}" data-action="alType" data-i="${i}" data-v="${k}" aria-pressed="${on}">${l}</button>`;
+    const li = (x, L, h) => (L.length ? `<h4>${h} (${L.length})</h4>${L.map((f) => { const k = alKey(x, f.id), s = !!ok[k]; return `<label><input type="checkbox" data-action="alFood" data-k="${esc(k)}"${s ? '' : ' checked'}><span${s ? ' class="off"' : ''}>${esc(f.name)}</span></label>`; }).join('')}` : '');
+    const row = (x, i) => { const c = B.filter((f) => alLevel(f.name, x) === 2), p = B.filter((f) => alLevel(f.name, x) === 1), o = t.ver === x.n, s = c.concat(p).filter((f) => ok[alKey(x, f.id)]).length;
+      return `<div class="al-i"><div class="al-h"><b>${esc(x.n)}</b><div class="seg sm" role="group" aria-label="Tipo de ${esc(x.n)}">${['Alergia', 'Intolerancia'].map((y) => ch(y, y, x.t === y, i)).join('')}</div><button type="button" class="btn xs icon ghost" data-action="alDel" data-i="${i}" aria-label="Quitar ${esc(x.n)}" title="Quitar">${ic('x', 14)}</button></div>
+        <p>${c.length ? nn(c.length, 'alimento de tu base lo contiene', 'alimentos de tu base lo contienen') : 'Ningún alimento de tu base lo contiene'}${p.length ? ` y ${p.length} ${p.length === 1 ? 'puede' : 'pueden'} llevarlo` : ''}${s ? ` · ${nn(s, 'marcado como seguro', 'marcados como seguros')}` : ''}.</p>${x.k && norm(x.k) !== norm(x.n) ? `<p class="muted">Se revisa como ${lcF(x.k)}.</p>` : ''}${alMilk(x) ? '<p class="muted">Como alergia se trata como alergia a la leche: también avisa en los productos sin lactosa.</p>' : ''}
+        ${c.length + p.length ? `<button type="button" class="al-lk" id="al-v${i}" data-action="alSee" data-v="${esc(x.n)}" aria-expanded="${o}">${o ? 'Ocultar la lista' : 'Ver y corregir la lista'}</button>` : ''}${o ? `<div class="al-li" tabindex="0" role="group" aria-label="Alimentos con ${esc(alNm(x))}">${li(x, c, 'Lo contiene')}${li(x, p, 'Puede llevarlo: revisar la etiqueta')}</div><p class="muted">Quita la marca de los que ${n0} sí puede comer.</p>` : ''}</div>`; };
+    const none = '<button type="button" class="btn sm" data-action="alNone">Me dijo que no tiene</button>';
+    return `<section class="card al-card" id="al-card"><div class="card-head">${chIc('alert')}<h3>Alergias y lo que evita</h3></div>
+      ${A0.st === 'falta' ? `<div class="al-i">${paAl(['bad', '<b>No respondió si tiene alergias.</b> Confírmalo antes de armar su menú.'])}<div class="mt8">${none}</div></div>` : A0.st === 'si' ? `<div class="al-i">${paAl(['bad', '<b>Dijo que tiene una alergia o intolerancia, pero no a qué.</b> Pregúntale y agrégala aquí.'])}<div class="mt8">${none}</div></div>` : A0.st === 'no' ? '<div class="al-i"><p>Respondió que no tiene alergias ni intolerancias.</p></div>' : ''}
+      ${alRaw(a) ? `<div class="al-i"><p class="muted">Escribió: «${esc(alRaw(a))}»</p></div>` : ''}${A0.items.map(row).join('')}${A0.no.length ? `<div class="al-i"><p><b>No le gusta:</b> ${esc(joinY(A0.no.map((x) => lcF(x.n))))}.</p></div>` : ''}
+      <div class="al-i"><select class="select" id="al-add" data-al-add aria-label="Agregar alergia o intolerancia"><option value="">Agregar una alergia…</option>${Object.keys(AL_R).filter((k) => !A0.items.some((x) => norm(x.n) === norm(k))).map((k) => `<option>${k}</option>`).join('')}<option value="*">Otra…</option></select><p class="muted">Avisa en el menú, los reemplazos, el Recetario y los suplementos. Reconoce los alimentos por su nombre: en los envasados manda la etiqueta.</p></div></section>`;
+  }
+  function paView(a, pg) {
+    const q = a.q, nm = esc(cueFirst(a)), has = cueHas(q) || Object.keys(q.tend || {}).some((k) => paTxt(q.tend[k])), C = isPlain(a.cue) ? a.cue : {};
+    if (!has) return `<section class="card card-pad pa-empty">${ic('clip', 26)}<b>Aún no hay respuestas</b><p>Cuando ${nm} responda su cuestionario, o lo completes tú en «Respuestas», aquí verás qué conviene poner en su plan y de qué respuesta sale.</p><button type="button" class="btn sm" data-action="paTab" data-v="r">Ir a «Respuestas»</button></section>`;
+    const c = paCnt(a), done = c.E.filter(([, s]) => s === 'used' || s === 'no').length, all = c.E.filter(([k, s]) => s === 'pend' && k !== 'modo').length, pr = paPres(a), fa = paFalta(a), auto = paAuto(a), T0 = q.tend || {}, P0 = q.peri || {}, tr = q.entrena !== 'No', rows = PA_K.map((k) => paRow(a, k)).join('');
+    const ct = [['Su objetivo', q.motivoDetalle], ['Antes de entrenar', tr && P0.antes], ['Después de entrenar', tr && P0.despues], ['En días de descanso', q.recDifDet], ['Cuando come fuera', T0.fuera !== 'Nunca' && T0.fuera], ['Algo más', q.extra]].filter((x) => paTxt(x[1] || ''));
+    return `<section class="card pa-st"><div><b>${c.p ? `${paN(c.p, 'sugerencia', 'sugerencias')} por revisar` : c.n ? 'Listo: ya puedes armar su menú' : 'Sin sugerencias por ahora'}</b><p>${c.p ? 'Cada una sale de una respuesta. Nada cambia en su plan hasta que tocas «Usar».' : c.n ? 'Puedes volver aquí cuando quieras. Si corrige una respuesta, te aviso.' : 'Aparecen a medida que hay respuestas en el cuestionario.'}${C.r && !C.fin ? ` Todavía está respondiendo${cuePc(a) ? ` (${cuePc(a)} %)` : ''}: pueden cambiar.` : ''}</p></div>${all > 1 ? `<button type="button" class="btn" data-action="paAll">Usar las ${all} sugeridas</button>` : c.p ? '' : `<a class="btn primary" href="#/${pg ? 'pg/' : ''}plan/menu">Ir al menú diario</a>`}${c.n ? `<div class="pa-bar" role="img" aria-label="${done} de ${c.n} revisadas"><i style="width:${Math.round(done / c.n * 100)}%"></i></div>` : ''}</section>
+      <div class="pa-g"><div class="pa-c1"><section class="card"><div class="card-head">${chIc('target')}<h3>Sugerencias para su plan</h3>${c.n ? `<span class="sub">${done} de ${c.n}</span>` : ''}</div>${rows}${auto.length ? `<div class="pa-auto"><h4>Esto ya quedó listo solo</h4><ul>${auto.map(([x, y]) => `<li>${ic('check', 15)}<span>${esc(x)} <em>· ${esc(y)}</em></span></li>`).join('')}</ul></div>` : ''}</section>${pg ? '' : entrSwitch(a)}</div>
+        <div class="pa-c2">${alCard(a)}${pr.length ? `<section class="card"><div class="card-head">${chIc('eye')}<h3>Ten presente</h3></div>${pr.map(([k, t, s]) => `<div class="pa-av"><i style="background:var(--${k})"></i><div><b>${esc(t)}</b><p>${esc(s)}</p></div></div>`).join('')}</section>` : ''}
+        ${ct.length ? `<section class="card"><div class="card-head">${chIc('edit')}<h3>Lo que te contó</h3></div>${ct.map(([x, y]) => `<div class="pa-kv"><span>${x}</span>${esc(paTxt(y))}</div>`).join('')}</section>` : ''}
+        ${fa.length ? `<section class="card"><div class="card-head">${chIc('clip')}<h3>Falta que responda</h3></div><div class="al-i"><p>${fa.map((x) => esc(x[0])).join(' · ')}</p><a class="btn sm mt8" target="_blank" rel="noopener" href="${esc(paWa(a, fa.map((x) => x[1])))}">${ic('send', 14)} Pedírselo por WhatsApp</a></div></section>` : ''}</div></div>`;
+  }
+  // ---- Pasar a una persona de Atletas a Población general, o al revés ---- El mismo objeto (y su id) cambia de lista, así siguen su cuestionario,
+  // su seguimiento y el acceso a su app. El menú parte vacío: cada lista tiene su base de alimentos. a.mv = { a: lista, t: cuándo } resuelve
+  // el choque si otro equipo la tenía en la lista anterior (paDedupe).
+  function paMove(a, to, keep) {
+    const pg0 = paPg(a); if ((to === 'pg') === pg0) return false; if (!Array.isArray(a.dayTypes)) pgPlan(a); const was = { ...(paFood(a) ? { dt: clone(a.dayTypes) } : {}), ...(Object.keys(a.compras || {}).length ? { compras: clone(a.compras) } : {}), ...(a.entrVer != null ? { ev: a.entrVer } : {}) };
+    a.dayTypes.forEach((dt) => dt.meals.forEach((m) => { m.options = [newOption()]; m.sel = 0; m.active = 0; ['por', 'ap', 'ej', 'ej2', 'listo', 'actOk'].forEach((k) => delete m[k]); })); a.compras = {}; delete a.exIdeas; if (isPlain(a.para)) delete a.para.ok; if (isPlain(a.ui)) a.ui.menuView = 'dia';
+    if (keep && Array.isArray(keep.dt)) a.dayTypes = clone(keep.dt); if (keep && isPlain(keep.compras)) a.compras = clone(keep.compras);
+    a.mv = { a: to, t: Date.now() };
+    if (to === 'pg') { S.athletes = S.athletes.filter((x) => x !== a); a.nombre = a.q.nombre || a.nombre || 'Sin nombre'; if (!a.creado) a.creado = a.createdAt || todayISO(); a.entrVer = 0; S.pg.clients.push(a); S.pg.activeId = a.id; if (S.activeId === a.id) S.activeId = S.athletes[0] ? S.athletes[0].id : null; }
+    else { S.pg.clients = S.pg.clients.filter((x) => x !== a); if (!a.createdAt) a.createdAt = a.creado || todayISO(); if (!isPlain(a.portal)) a.portal = newPortal(); if (!paTxt(a.q.nombre)) a.q.nombre = a.nombre || ''; if (keep && keep.ev != null) a.entrVer = keep.ev; S.athletes.push(a); S.activeId = a.id; if (S.pg.activeId === a.id) S.pg.activeId = null; }
+    if (fbOn()) { const st = fbState(); st.touch[`a_${a.id}`] = Date.now(); st.touch.root = Date.now(); fbPersist(); }
+    const r = curRoute.replace(/^pg\//, ''); curRoute = 'inicio'; save(); go(to === 'pg' ? `pg/${r}` : r); return was;
+  }
+  // La misma persona en las dos listas (un equipo la pasó mientras otro la editaba): queda la última que se pasó, con lo anotado en la otra.
+  function paDedupe(s = S) {
+    const C = s.pg && Array.isArray(s.pg.clients) ? s.pg.clients : [], ids = new Set(C.filter(isPlain).map((c) => c.id)); let n = 0;
+    s.athletes.filter((x) => ids.has(x.id)).forEach((x) => {
+      const y = C.find((c) => c && c.id === x.id), tx = num((x.mv || {}).t) || 0, ty = num((y.mv || {}).t) || 0; if (!tx && !ty) return; const w = ty >= tx ? y : x, l = w === y ? x : y, ctx = { n: 0, pick: 'loc' };
+      let b = {}; try { const id = `a_${x.id}`, j = w === y ? (FB.mvB || {})[id] || (FB.base || {})[id] : (FB.base || {}).root, o = j ? JSON.parse(j) : {}; b = (w === y ? o : o.pg.clients.find((c) => c.id === x.id)) || {}; } catch (e) { b = {}; } // última versión acordada: así se conserva lo que cada equipo cambió
+      const bt = isPlain(b.tracking) ? b.tracking : {}, jt = (B, W, L, k) => { const v = merge3(B[k], W[k], L[k], ctx); if (v !== undefined) W[k] = v; };
+      ['q', 'cue', 'app'].forEach((k) => jt(b, w, l, k)); if (isPlain(w.tracking) && isPlain(l.tracking)) ['daily', 'weeks', 'rev'].forEach((k) => jt(bt, w.tracking, l.tracking, k));
+      if (w === y) { s.athletes.splice(s.athletes.indexOf(x), 1); if (s.activeId === x.id) s.activeId = s.athletes[0] ? s.athletes[0].id : null; } else { C.splice(C.indexOf(y), 1); if (s.pg.activeId === y.id) s.pg.activeId = null; } n++;
+    }); return n;
+  }
+
+  // =====================================================================
   // Vista — cuestionario inicial
   // =====================================================================
   // El mismo cuestionario sirve para el atleta activo y para el usuario elegido de Población general (qCtx): cambia de dónde
@@ -4312,6 +4661,7 @@ service cloud.firestore {
   function viewQ() {
     const { o: a, p: P, r: qr, pg } = qCtx(), q = a.q;
     if (T.qImp && T.qImp.aid === a.id) return qImpView(a, pg);
+    const vw = isClientView() ? '' : paTab(a); if (vw === 'p') T.qTab = { ...T.qTab, [a.id]: vw }; // no se cambia sola al revisar la última sugerencia
     const qa = (path, label, rows = 2) => F(label, TA(path, { rows }));
     const radios = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="radio" name="${path}" data-bind="${path}" value="${esc(o)}" ${getP(path) === o ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
     const checks = (path, opts) => `<div class="chips">${opts.map((o) => `<label class="chip"><input type="checkbox" data-bind="${path}" data-multi value="${esc(o)}" ${(getP(path) || []).includes(o) ? 'checked' : ''}><span class="box"></span>${esc(o)}</label>`).join('')}</div>`;
@@ -4425,11 +4775,13 @@ service cloud.firestore {
         <span class="ns-go">${ic('arrowR', 20)}</span>
       </a>`}`;
 
-    return `
+    const head = `
     <div class="page-head">
       <div><div class="eyebrow">${pg ? 'Población general · ' : ''}Sección 01</div><div class="page-title">Cuestionario inicial</div><div class="page-sub">${esc(pg ? pgName(a) : q.nombre || 'Atleta')} · completa la información base antes de iniciar la planificación.</div></div>
-      <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/${pg ? 'pg/' : ''}plan/req">Ir a requerimientos →</a></div>
-    </div>
+      <div class="row no-print">${isClientView() || vw === 'p' ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' || vw === 'p' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn${vw === 'p' ? '' : ' primary'}" href="#/${pg ? 'pg/' : ''}plan/req">Ir a requerimientos →</a></div>
+    </div>${vw ? paTabs(a, vw) : ''}`;
+    if (vw === 'p') return head + paView(a, pg);
+    return `${head}
     ${T.qUndo && T.qUndo.aid === a.id ? `<div class="callout ok row qi-done no-print" role="status"><div>${ic('check', 16)} Se completaron <b>${T.qUndo.n}</b> respuestas desde «${esc(T.qUndo.file)}»${T.qUndo.ed ? ` (${T.qUndo.ed} ${T.qUndo.ed === 1 ? 'editada' : 'editadas'} en la revisión)` : ''}. Revisa las marcadas como ajustadas o para revisar.</div><span class="spacer"></span><button class="btn sm" data-action="qImpUndo">Deshacer</button><button class="btn sm ghost icon" data-action="qImpUndoHide" aria-label="Cerrar aviso">${ic('x', 14)}</button></div>` : ''}
     ${cueCard(a)}
     <div class="q-layout${sbCollapsed ? ' q-collapsed' : ''}">
@@ -4787,6 +5139,7 @@ service cloud.firestore {
     return `<section class="card cp-c cp-lt">${cpHead(4, 'Línea de tiempo', '', btn)}<div class="card-body">
       ${!w ? '<div class="callout info">Falta el peso: anótalo en «Peso para la pauta» para generar la propuesta.</div>' : ''}
       ${old ? '<div class="callout warn">Cambiaste el evento, los ajustes, los productos o las metas después de generar. Lo de abajo sigue como estaba: genera la propuesta de nuevo para actualizarlo.</div>' : ''}
+      ${ds.length && alMemo(a).items.length ? `<div class="callout warn">Los ejemplos de comidas y los productos no consideran su ${esc(joinY(alMemo(a).items.map((x) => lcF(alA(x)))))}: revísalos.</div>` : ''}
       ${ds.length ? ds.map(day).join('') : `<div class="cp-none"><p>La app arma los días previos y el día del evento, con horas, porciones, alimentos y productos. Después puedes cambiar todo.</p></div>`}
       <button class="btn sm ghost cp-addd" data-action="cpDayAdd">${ic('plus', 14)} Agregar un día previo</button>
       <details class="cp-ref"><summary>Fuentes de los rangos</summary><ul>${CP_REF.map(([x, d]) => `<li>${x} <a href="https://doi.org/${d}" target="_blank" rel="noopener">doi.org/${d}</a></li>`).join('')}</ul><p class="small muted">Las proteínas y los lípidos de cada momento, el reparto de porciones y el horario de los productos son una propuesta para revisar.</p></details></div></section>`;
@@ -6240,7 +6593,7 @@ service cloud.firestore {
     ${daySeg(a, `${dt.meals.length && dt.meals.every((m) => collapsed.has(m.id))
       ? `<button class="btn sm ghost" data-action="expandAll">${ic('arrowDown', 14)} Expandir todas</button>`
       : `<button class="btn sm ghost" data-action="collapseAll">${ic('arrowUp', 14)} Contraer todas</button>`}`, true)}
-    ${reqMissing(a, dt, ms)}
+    ${reqMissing(a, dt, ms)}${alBar(a, dt)}${!isClientView() && paFin(a) && paSt(a, 'com') === 'pend' ? ((L) => `<div class="card al-bar cl no-print">${ic('clock', 18)}<div><b>Estas comidas son las de fábrica</b><span>${alFirst(a)} hace ${L.length}, con otros horarios: ${esc(L.map((x) => [x.n, x.h].filter(Boolean).join(' ')).join(' · '))}.</span></div><button type="button" class="btn sm" data-action="paUse" data-k="com">Usar las suyas</button></div>`)(PA.com.sug(a)) : ''}
     <div class="menu-sticky">
     <section class="card day-summary" aria-label="Total diario">
       <div class="row ds-head"><div class="ds-title"><b>${esc(dt.name)} · total del día</b><span class="muted small ds-sub">Suma de las opciones principales (★) frente a los requerimientos de la etapa elegida · adecuación</span></div>${stagePick}</div>${ddLine(a, dt, 'ds')}${(() => { const c = curCheck(a), t = c.tot.find((x) => x.dt === dt), n = c.df.filter((x) => x.dt === dt).map((x) => x.name); return t ? `<div class="cw-l"><b>Con la opción actual: ${fmt(t.cur)} kcal.</b> En ${esc(joinY(n))} la ★ no es la actual, que es la que se compra y se cocina.</div>` : ''; })()}
@@ -6283,7 +6636,7 @@ service cloud.firestore {
             return `<div class="sp-line pgf-sp">${food}
             <div class="sp-line2"><span class="sp-n pgf-n">${c.gram}</span><span class="pgf-med">${c.med}</span><span class="sp-n pgf-por">${c.por}</span>
               ${(it.foods || []).length > 1 ? `<span class="sp-mv no-print">${lineMove(ip, li, it.foods.length, fName)}</span>` : ''}${del}</div>
-            <div class="pgf-ind">${c.ind}</div></div>`; }
+            <div class="pgf-ind">${c.ind}</div>${alHtml(l, lp)}</div>`; }
           return `<div class="sp-line">
             ${food}
             <div class="sp-line2">
@@ -6292,7 +6645,7 @@ service cloud.firestore {
               ${y.f && y.f.gpp ? `<span class="sp-n"><input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${y.f.gpp}" value="${y.gramos != null ? r1(y.gramos) : ''}" placeholder="g" aria-label="Gramos"><small>g</small></span>` : ''}
               ${(it.foods || []).length > 1 ? `<span class="sp-mv no-print">${lineMove(ip, li, it.foods.length, fName)}</span>` : ''}
               <button class="btn xs ghost icon danger no-print" data-action="delLine" data-p="${ip}" data-i="${li}" title="Quitar alimento" aria-label="Quitar alimento">${ic('x', 12)}</button>
-            </div></div>`;
+            </div>${alHtml(l, lp)}</div>`;
         }).join('');
         const d = !on && ref ? v - ref[mk] : null;
         return `<div class="sp-src${on ? ' on' : ''}">
@@ -6379,7 +6732,7 @@ service cloud.firestore {
       const seg = !z.f || z.why === 'main' || z.why === 'qty' ? '' : `<span class="alt-by">Misma cantidad en <span class="seg alt-seg" role="group" aria-label="Misma cantidad en">${B.map(([b, t]) => `<button type="button" class="${b === z.by ? 'active' : ''}" aria-pressed="${b === z.by}" data-action="altBy" ${da} data-v="${b}">${t}</button>`).join('')}${z.by === 'hand' ? `<span class="alt-hand">${ic('edit', 11)} A mano</span>` : ''}</span></span>`;
       const dif = !ok ? '' : eq ? `<b class="alt-ok">${ic('check', 12)} Mismo aporte que ${nm}</b>` : `<span class="alt-dif">Frente a ${nm}: ${KS.map((q) => `<span>${ML[q]} ${diffTag(z.x[q] - main[q], q === 'kcal' ? 0 : 1, q === 'kcal' ? '' : ' g', nm)}</span>`).join('')}</span>`;
       const stale = altStale(z) ? `<div class="alt-stale" role="status"><span>${ic('info', 13)} Cambió la cantidad: escribiste «${esc(String(al.cantidad).trim())}» y ahora corresponde <b>${esc(auto || '—')}</b>.</span><button type="button" class="btn xs" data-action="altAuto" ${da}>Usar ${esc(auto || 'la calculada')}</button><button type="button" class="btn xs ghost" data-action="altKeep" ${da}>Mantener mi texto</button></div>` : '';
-      return `${row}<tr class="alt-cmp no-print"><td colspan="${cols}"><div class="alt-c"><span class="alt-tag">${ic('swap', 12)} Reemplazo de ${nm}</span>${why ? `<span class="muted">${why}</span>` : ''}${seg}${dif}${ok ? `<span class="muted">${z.by === 'hand' ? `Si cambias ${nm}, sigue en proporción` : 'Se ajusta solo'} · no suma al aporte</span>` : ''}${stale}</div></td></tr>`;
+      return `${row}${alTr(al, ap, cols)}<tr class="alt-cmp no-print"><td colspan="${cols}"><div class="alt-c"><span class="alt-tag">${ic('swap', 12)} Reemplazo de ${nm}</span>${why ? `<span class="muted">${why}</span>` : ''}${seg}${dif}${ok ? `<span class="muted">${z.by === 'hand' ? `Si cambias ${nm}, sigue en proporción` : 'Se ajusta solo'} · no suma al aporte</span>` : ''}${stale}</div></td></tr>`;
     }).join('');
   }
   function pgFoodsTable(op, o, tot, extraFoot = '', extraBtns = '', after = '') {
@@ -6389,7 +6742,7 @@ service cloud.firestore {
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
         <td class="pad0 c-food">${foodBtn(lp, fName, !x.f && fName)}</td>
         <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td><td class="c-qty pgf-ind">${c.ind}</td>
-        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${altRows(l, op, li, fName, 7)}`;
+        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${alTr(l, lp, 7)}${altRows(l, op, li, fName, 7)}`;
     }).join('');
     return `<div class="table-wrap pgf-wrap">
           <table class="t foods-table pgf-t">
@@ -6436,7 +6789,7 @@ service cloud.firestore {
         <td class="pad0 c-n">${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0' })}</td>
         <td class="pad0 c-n">${x.f && x.f.gpp ? `<input class="cell num" inputmode="decimal" data-grams="${lp}" data-gpp="${x.f.gpp}" value="${x.gramos != null ? r1(x.gramos) : ''}" placeholder="g">` : '<span class="muted small" style="padding:0 8px">unidad</span>'}</td>
         <td class="m kc">${fmt(x.kcal)}</td><td class="m kp">${fmt(x.p, 1)}</td><td class="m kcarb">${fmt(x.c, 1)}</td><td class="m kg">${fmt(x.g, 1)}</td>
-        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${altRows(l, op, li, fName, 11)}`;
+        <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${alTr(l, lp, 11)}${altRows(l, op, li, fName, 11)}`;
     }).join('');
     return `<div class="table-wrap fds-wrap">
           <table class="t foods-table">
@@ -6451,6 +6804,16 @@ service cloud.firestore {
         <div class="no-print row-btns fds-btns"><button class="btn sm" data-action="addLine" data-p="${op}">${ic('plus', 14)} Agregar alimento</button>${extraBtns}${ALT_HINT(lines)}</div>`;
   }
   const ddMeal = (a, dt, m) => { const D = dayDiff(a, dt), x = D && D.by[m.id], ks = x ? Object.keys(x.d) : []; return ks.length ? `<span class="dd-m" title="Porciones de esta comida comparadas con ${esc(D.ref.name)}">${x.tw ? `${ks.map((id) => ddChip(id, x.d[id])).join(' ')}` : `<span>solo en ${esc(dt.name)}</span>`}</span>` : ''; };
+  // Lo que la persona come hoy en esa comida (recordatorio de 24 h, por el nombre) y cuál va antes y después de entrenar. Solo para el coach.
+  function mealToday(a, m) {
+    if (isClientView()) return ''; const n = norm(m.name).trim(), r = n && (Array.isArray(a.q.rec) ? a.q.rec : []).find((x) => isPlain(x) && norm(x.comida).trim() === n), L = r ? [r.ej1, r.ej2].map(paTxt).filter(Boolean) : []; if (!L.length) return '';
+    const off = collapsed.has('menu-hoy'); return `<div class="me-hoy no-print${off ? ' off' : ''}"><button type="button" data-action="menuHoy" data-m="${m.id}" aria-expanded="${!off}" title="${off ? 'Mostrar' : 'Ocultar'} lo que come hoy, en todas las comidas">${ic(off ? 'chevR' : 'arrowDown', 14)} Come hoy</button>${off ? '' : L.map((x, i) => `<span><small>${L.length > 1 ? `Ejemplo ${i + 1}` : 'Su ejemplo'}</small>${esc(x)}</span>`).join('')}</div>`;
+  }
+  function mealTrain(a, dt, m) {
+    const h = isClientView() || a.q.entrena === 'No' ? null : hhmm(a.q.entHora); if (h == null || trainRest(a).train !== dt || dt.meals.some((x) => /entren/i.test(x.name || ''))) return '';
+    const T0 = dt.meals.map((x) => [x, hhmm(x.time)]).filter((x) => x[1] != null), pre = T0.filter((x) => x[1] <= h).pop(), post = T0.find((x) => x[1] >= h + 45 && x !== pre), pd2 = `${pad((h / 60) | 0)}:${pad(h % 60)}`;
+    return pre && pre[0] === m ? `<span class="al-tag ac no-print">Antes de entrenar (${pd2})</span>` : post && post[0] === m ? '<span class="al-tag ac no-print">Después de entrenar</span>' : '';
+  }
   function mealCard(a, dt, di, m, i, t) {
     const mi = `dayTypes.${di}.meals.${i}`;
     const oi = clamp(m.active || 0, 0, m.options.length - 1), o = m.options[oi], op = `${mi}.options.${oi}`;
@@ -6478,7 +6841,7 @@ service cloud.firestore {
         <button type="button" class="meal-chev" aria-expanded="${!col}" aria-label="${col ? 'Mostrar' : 'Ocultar'} ${esc(m.name)}" title="${col ? 'Mostrar comida' : 'Ocultar comida'}">${ic('arrowDown', 16)}</button>
         <span class="meal-idx">${pad(i + 1)}</span>
         <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta">
-          <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}</div></div>
+          <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label><input class="meal-time-in" id="mt-${m.id}" data-bind="${mi}.time" data-live value="${esc(m.time || '')}" placeholder="Agregar hora" autocomplete="off" aria-label="Hora de ${esc(m.name || `la comida ${i + 1}`)}" title="Hora de la comida (ej.: 08:00): se edita aquí y se actualiza en Distribución y la minuta">${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}${mealTrain(a, dt, m)}</div></div>
         <span class="spacer"></span>
         ${ddMeal(a, dt, m)}
         <div class="meal-target">
@@ -6491,7 +6854,7 @@ service cloud.firestore {
         </span>` : ''}
         <button type="button" class="btn sm ghost icon danger no-print" data-action="delMeal" data-i="${i}" title="Eliminar esta comida" aria-label="Eliminar ${esc(m.name)}">${ic('trash', 15)}</button>
       </div>
-      <div class="meal-content" ${col ? 'hidden' : ''}>
+      <div class="meal-content" ${col ? 'hidden' : ''}>${mealToday(a, m)}
       <div class="opt-tabs">
         ${m.options.map((x, k) => `<button class="opt-tab ${k === oi ? 'active' : ''}" data-action="viewOpt" data-m="${mi}" data-k="${k}">${k === m.sel ? '<span class="star">★</span>' : ''}Opción ${i + 1}.${k + 1}${isSteps(x) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}${isCurOpt(a, m, x) ? ` <span class="opt-steps-tag opt-cur-tag" title="${CUR_LABEL}: así se marca en la minuta">actual</span>` : ''}</button>`).join('')}
         <button class="btn xs ghost" data-action="addOpt" data-m="${mi}">${ic('plus', 13)} Opción</button>
@@ -6798,11 +7161,12 @@ service cloud.firestore {
   function ixData(a) {
     const pos = new Map(); PG_GROUPS().forEach((g) => g.items.forEach((it, k) => pos.set(it[0], k)));
     const L = FOODS().map((f, i) => ({ f, k: pos.has(f.id) ? pos.get(f.id) : 1e6 + i })).filter((x) => isPlain(x.f) && String(x.f.name || '').trim());
-    const by = (ex) => L.filter((x) => x.f.ex === ex).sort((x, y) => x.k - y.k).map((x) => x.f);
+    const al = alMemo(a).items, okA = alOks(a), no = (f) => al.some((x) => alLevel(f.name, x) === 2 && !okA[alKey(x, f.id)]), out = al.length ? L.filter((x) => (x.f.ex === 'L' || x.f.ex === 'S') && no(x.f)).length : 0; // sin los que tienen su alergia o intolerancia
+    const by = (ex) => L.filter((x) => x.f.ex === ex && !(out && no(x.f))).sort((x, y) => x.k - y.k).map((x) => x.f);
     const lst = by('L'), groups = PG_GROUPS().map((g) => ({ g, rows: lst.filter((f) => pgCode(f.grp) === g.id) })).filter((x) => x.rows.length);
     const sos = by('S'), sg = [...new Set(sos.map((f) => pgCode(f.grp)))], sosG = sg.length === 1 ? pgGrp(sg[0]) : null;
     const all = recipesOf(), ideas = (Array.isArray(a.exIdeas) ? a.exIdeas : []).map((id) => all.find((r) => r.id === id)).filter(Boolean);
-    return { groups, sos, sosG, ideas };
+    return { groups, sos, sosG, ideas, out };
   }
   const ixHas = (a) => { const d = ixData(a); return !!(d.groups.length || d.sos.length); };
   const ixIdea = (r) => { const t = optTotals(r); return { cat: recCat(r), name: String(r.name || '').trim() || 'Sin nombre', kcal: t.kcal, p: t.p, por: pgPorOf(optLines(r)) }; };
@@ -6829,7 +7193,7 @@ service cloud.firestore {
     return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="inter" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
       <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview">${ic('eye', 14)} Ver en la vista previa</a>
       <span class="small muted">${on ? 'Va después de la Lista de compras, en su propia hoja.' : 'Este usuario no la recibe en el documento.'}</span></div>
-    <div class="callout info small mt12 no-print">Es la hoja que recibe la persona. Las tablas salen de la <a href="#/plan/alimentos">Base de alimentos</a>: los alimentos con «Lista» en la columna «Pestaña» (y los «S.O.S.»), con su nombre, medida y porción tal como estén ahí. Las ideas de recetas se eligen para cada usuario.</div>
+    <div class="callout info small mt12 no-print">Es la hoja que recibe la persona. Las tablas salen de la <a href="#/plan/alimentos">Base de alimentos</a>: los alimentos con «Lista» en la columna «Pestaña» (y los «S.O.S.»), con su nombre, medida y porción tal como estén ahí. Las ideas de recetas se eligen para cada usuario.${d.out ? ` <b>${d.out === 1 ? 'Queda fuera 1 alimento' : `Quedan fuera ${d.out} alimentos`}</b> por ${esc(joinY(alMemo(a).items.map((x) => lcF(alA(x)))))}.` : ''}</div>
     <div class="ix-wrap"><div class="ix-sheet">
       <h2>Porciones de intercambio</h2><div class="ix-bar"></div>
       <p class="ix-intro">${ixB(IX_INTRO)}</p>
@@ -7087,6 +7451,8 @@ service cloud.firestore {
     const has = supList(a).map((x) => x.k || (supFind(x.name) || {}).k), takes = supTakes(a).map((x) => x.d && x.d.k);
     return out.filter((x) => !has.includes(x.k)).map((x) => ({ ...x, d: supDef(x.k), takes: takes.includes(x.k) }));
   }
+  // Trae al plan un suplemento que ya toma (t: de supTakes).
+  const supFromTake = (a, t) => { if (!Array.isArray(a.supl)) a.supl = []; const x = { id: uid(), ...(t.d ? { k: t.d.k } : {}), name: t.cual, dosis: t.cantidad || '', momento: [t.horario, t.dia].filter(Boolean).join(' · '), como: t.d ? t.d.como : '', marca: t.marca || '', nota: '' }; a.supl.push(x); return x; };
   const supTakes = (a) => ((a.q || {}).suplementos || []).filter((x) => isPlain(x) && String(x.cual || '').trim()).map((x, i) => ({ ...x, i, d: supFind(x.cual) }));
   // ---- Hoja para la persona: un solo dibujo para la pestaña, la vista previa, el HTML y el PDF ----
   const SUP_TIP = 'Acompañan tu comida, no la reemplazan. Si tomas medicamentos, estás embarazada o algo te cae mal, avísame antes de seguir.';
@@ -7127,12 +7493,13 @@ service cloud.firestore {
         <div class="sup-f">${f('Suplemento', 'name', 'Ej.: Creatina monohidrato')}${f('Cuánto', 'dosis', 'Ej.: 1 scoop (25 g)')}${f('Cuándo', 'momento', 'Ej.: después de entrenar')}${f('Cómo', 'como', 'Ej.: con 1 vaso de agua')}${f('Marca', 'marca', 'Opcional')}
           <div class="sup-w">${F('Nota para esta persona', TA(`${P}.nota`, { cls: 'textarea sup-ta', rows: 1, ph: 'Ej.: reemplaza 1 porción de CBG en la colación' }))}</div>
           <div class="sup-w">${F('¿Para qué?', `<textarea class="textarea sup-ta" rows="1" data-bind="${P}.para" placeholder="En simple, para qué le sirve">${esc(supPara(x))}</textarea>`)}</div></div>
-        ${ap ? `<p class="sup-ap"><b>1 porción:</b> ${ap}</p>` : ''}${d && d.ojo ? `<p class="sup-ojo">${ic('eye', 13)}<span><b>Solo para ti:</b> ${d.ojo}</span></p>` : ''}</div></article>`;
+        ${alSup(a, x).map((w) => `<div class="al-w ${w.c}">${ic('alert', 15)}<span>${esc(w.t)}</span></div>`).join('')}${ap ? `<p class="sup-ap"><b>1 porción:</b> ${ap}</p>` : ''}${d && d.ojo ? `<p class="sup-ojo">${ic('eye', 13)}<span><b>Solo para ti:</b> ${d.ojo}</span></p>` : ''}</div></article>`;
   }
   function viewSupl(a) {
     const L = supList(a), nOn = supOn(a).length, on = docOn(a, 'sup'), who = PGX() ? 'esta persona' : 'este atleta', tk = supTakes(a), hs = supHints(a), mine = supMine(), w = cpPeso(a), has = (k) => L.some((x) => x.k === k), ks = supOn(a).map((x) => x.k);
     const warn = [ks.includes('fe') && ks.includes('ca') ? 'Tiene hierro y calcio: sepáralos al menos 2 horas, porque el calcio baja la absorción del hierro.' : '', ks.includes('mul') && ['vd', 'fe', 'zn', 'mg', 'ca', 'b12'].some((k) => ks.includes(k)) ? 'Tiene un multivitamínico y además vitaminas o minerales sueltos: revisa en las etiquetas que no se repitan.' : '', ks.includes('ome') && ks.includes('alg') ? 'Tiene fish oil y algas: los dos aportan omega 3, basta con uno.' : ''].filter(Boolean);
-    const row = (d, id) => `<li data-sup-n="${esc(supNorm(d.name))}">${supDot(d)}<span><b>${esc(d.name)}</b><em>${supCt(d)} · ${esc(typeof d.dosis === 'function' ? d.dosis(w.v) : d.dosis || supAp(d.ap) || 'sin cantidad')}</em></span>${d.id ? `<button type="button" class="btn xs ghost danger icon" data-action="supCatDel" data-id="${d.id}" aria-label="Borrar ${esc(d.name)} del catálogo" title="Borrar del catálogo">${ic('trash', 13)}</button>` : ''}<button type="button" class="btn xs icon" data-action="supAdd" data-k="${id}" aria-label="Agregar ${esc(d.name)}" title="Agregar">${ic(has(id) ? 'check' : 'plus', 14)}</button></li>`;
+    const supTg = (d) => ((w) => (w.length ? ` ${alTag(w[0])}` : ''))(alSup(a, { k: d.k, name: d.name }));
+    const row = (d, id) => `<li data-sup-n="${esc(supNorm(d.name))}">${supDot(d)}<span><b>${esc(d.name)}</b>${supTg(d)}<em>${supCt(d)} · ${esc(typeof d.dosis === 'function' ? d.dosis(w.v) : d.dosis || supAp(d.ap) || 'sin cantidad')}</em></span>${d.id ? `<button type="button" class="btn xs ghost danger icon" data-action="supCatDel" data-id="${d.id}" aria-label="Borrar ${esc(d.name)} del catálogo" title="Borrar del catálogo">${ic('trash', 13)}</button>` : ''}<button type="button" class="btn xs icon" data-action="supAdd" data-k="${id}" aria-label="Agregar ${esc(d.name)}" title="Agregar">${ic(has(id) ? 'check' : 'plus', 14)}</button></li>`;
     return `<div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="sup" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
       ${nOn ? `<a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="sup">${ic('eye', 14)} Ver en la vista previa</a>` : ''}
       <button type="button" class="btn sm ghost" data-action="supPrev" aria-pressed="${!!T.supPrev}" ${nOn ? '' : 'disabled'}>${ic('list', 14)} ${T.supPrev ? 'Volver a editar' : 'Ver la hoja'}</button>
@@ -7146,7 +7513,7 @@ service cloud.firestore {
       <aside class="sup-s">
         <section class="card sup-tk"><div class="card-body"><h4>Ya toma <span>según el cuestionario</span></h4>${tk.length ? `<ul>${tk.map((x) => `<li><span><b>${esc(x.cual)}</b><em>${esc([x.cantidad, x.horario, x.dia, x.marca].filter(Boolean).join(' · ') || 'Sin más datos')}</em></span>${x.d && has(x.d.k) ? '<em class="sup-ok">En la lista</em>' : `<button type="button" class="btn xs" data-action="supTake" data-i="${x.i}">${ic('plus', 13)} Traer</button>`}</li>`).join('')}</ul>` : `<p>${(a.q.suplementos || []).length && Object.keys(a.q.frec || {}).length ? 'Anotó que no toma suplementos.' : 'No hay suplementos anotados.'}</p>`}</div></section>
         <section class="card"><div class="card-head">${chIc('info')}<h3>Sugerencias</h3></div><div class="card-body"><p class="hint sup-hh">Según el cuestionario${PGX() ? ', la etapa y sus competencias' : ' y la etapa'}. La decisión final es tuya.</p>
-          ${hs.length ? hs.map((h) => `<div class="sup-hint"><div>${supDot(h.d)}<b>${esc(h.d.name)}</b><button type="button" class="btn xs icon" data-action="supAdd" data-k="${h.k}" aria-label="Agregar ${esc(h.d.name)}" title="Agregar">${ic('plus', 14)}</button></div><p>${esc(h.t)}${h.takes ? ' <em>Ya lo toma.</em>' : ''}</p></div>`).join('') : `<p class="small muted">${L.length ? 'No hay más sugerencias con los datos que tiene.' : 'Completa el cuestionario y la etapa para ver sugerencias.'}</p>`}</div></section>
+          ${hs.length ? hs.map((h) => `<div class="sup-hint"><div>${supDot(h.d)}<b>${esc(h.d.name)}</b>${supTg(h.d)}<button type="button" class="btn xs icon" data-action="supAdd" data-k="${h.k}" aria-label="Agregar ${esc(h.d.name)}" title="Agregar">${ic('plus', 14)}</button></div><p>${esc(h.t)}${h.takes ? ' <em>Ya lo toma.</em>' : ''}</p></div>`).join('') : `<p class="small muted">${L.length ? 'No hay más sugerencias con los datos que tiene.' : 'Completa el cuestionario y la etapa para ver sugerencias.'}</p>`}</div></section>
         <section class="card sup-new"><div class="card-body"><p>¿Un gel, bebida o sales que no está en el catálogo?</p><button type="button" class="btn sm" data-action="supNew">${ic('plus', 14)} Nuevo producto con aporte</button></div></section>
         <section class="card"><button type="button" class="sup-cath" data-action="supCatT" aria-expanded="${!!T.supCat}"><b>Catálogo</b><span>${SUP.length + mine.length}</span>${ic('chevR', 16)}</button>
           ${T.supCat ? `<div class="card-body sup-cat"><input class="input" type="search" data-sup-q placeholder="Buscar en el catálogo" aria-label="Buscar en el catálogo">
@@ -7688,7 +8055,7 @@ service cloud.firestore {
       return `<button type="button" class="rp-item" data-action="pickRecipe" data-id="${r.id}" data-m="${mi}" data-text="${esc(recipeText(r))}">
         ${r.image ? `<img class="rp-img" src="${imgSrc(r.image)}" alt="" loading="lazy">` : `<span class="rp-img rp-noimg" aria-hidden="true">${ic('book', 18)}</span>`}
         <span class="rp-main"><span class="rp-name">${esc(r.name || 'Sin nombre')}${isSteps(r) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</span>
-          <span class="rp-foods">${foods.length ? esc(foods.slice(0, 5).join(' · ')) + (foods.length > 5 ? ` y ${foods.length - 5} más` : '') : 'Sin alimentos'}</span></span>
+          <span class="rp-foods">${foods.length ? esc(foods.slice(0, 5).join(' · ')) + (foods.length > 5 ? ` y ${foods.length - 5} más` : '') : 'Sin alimentos'}</span>${alRecTags(a, r)}</span>
         <span class="rp-mac"><b class="kc">${fmt(x.kcal)} kcal</b><span>${macTxt(x, 0)}</span>${PGX() ? `<span class="rp-por">${porChips(pgPorOf(optLines(r)), 'xs')}</span>` : ''}</span>
         <span class="rp-add">${ic('plus', 14)} Agregar</span></button>`; };
     const group = (g, mine) => `<section class="rp-group"><h4>${esc(g.name)}${mine ? ' <span class="muted">· este tiempo de comida</span>' : ''} <span class="muted">(${g.items.length})</span></h4>${g.items.map(item).join('')}</section>`;
@@ -7806,7 +8173,7 @@ service cloud.firestore {
           <div class="rec-name">${esc(r.name || 'Sin nombre')}${isSteps(r) ? ' <span class="opt-steps-tag">por pasos</span>' : ''}</div>
           <div class="rec-mac"><span class="kc"><b>${fmt(t.kcal)}</b> kcal</span><span>${macTxt(t, 0)}</span></div>
           ${pc ? `<div class="rec-por" title="Porciones de intercambio de la receta, por grupo">${pc}</div>` : ''}
-          ${fl ? `<ul class="rec-foods">${fl}${foods.length > 6 ? `<li class="muted">y ${foods.length - 6} más…</li>` : ''}</ul>` : '<div class="muted small">Sin alimentos.</div>'}
+          ${fl ? `<ul class="rec-foods">${fl}${foods.length > 6 ? `<li class="muted">y ${foods.length - 6} más…</li>` : ''}</ul>` : '<div class="muted small">Sin alimentos.</div>'}${alRecTags(a, r)}
           ${String(r.notes || '').trim() ? `<div class="rec-notes">${esc(String(r.notes).trim().slice(0, 180))}${String(r.notes).trim().length > 180 ? '…' : ''}</div>` : ''}
         </div>
         <div class="rec-actions">
@@ -12045,7 +12412,10 @@ service cloud.firestore {
     caRules() { const v = caReglas(String((FB.user && FB.user.email) || '').toLowerCase()), no = () => { openModal(`<div class="modal-head"><h3>Copia las reglas</h3><button class="btn sm ghost icon" data-action="closeModal" aria-label="Cerrar">${ic('x')}</button></div><div class="modal-body"><p>Selecciona todo el texto y cópialo.</p><textarea class="textarea" rows="14" readonly>${esc(v)}</textarea></div>`); }; if (!FB.user) return; try { navigator.clipboard.writeText(v).then(() => toast('Reglas copiadas: pégalas en Firestore › Reglas.'), no); } catch { no(); } },
     caSetupOk() { S.app = isPlain(S.app) ? S.app : {}; S.app.reglas = CA_RULES; commit(); },
     caCopy() { const v = CA_LINK(), no = () => toast(v); try { navigator.clipboard.writeText(v).then(() => toast('Enlace copiado.'), no); } catch { no(); } },
-    async caPub() { const a = A(); if (T.caBusy) return; T.caBusy = true; render(); try { await caPublish(a); toast('Publicado: ya lo puede ver en su app.'); save(); caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo publicar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
+    async caPub(el) {
+      const a = A(); if (T.caBusy) return; const F = caOn(a, 'plan') && !(el && el.dataset.si) ? alFlags(a).filter((x) => x.w.c === 'bad') : [];
+      if (F.length) { openModal(`<div class="modal-head"><h3>Hay alimentos con su alergia</h3></div><div class="modal-body"><p style="margin-top:0">${F.slice(0, 6).map((x) => `<b>${esc(x.nm)}</b> (${esc(x.m)}, ${esc(x.dt.name)})`).join(', ')}${F.length > 6 ? ` y ${F.length - 6} más` : ''}.</p><p class="muted">${alFirst(a)} lo verá en su app tal como está.</p></div><div class="modal-foot"><button class="btn ghost" data-action="caPub" data-si="1">Publicar igual</button><button class="btn primary" data-action="alGo" data-n="0">Corregir el menú</button></div>`); return; }
+      if (el && el.dataset.si) closeModal(); T.caBusy = true; render(); try { await caPublish(a); toast('Publicado: ya lo puede ver en su app.'); save(); caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo publicar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
     caOff(el) { const id = (el && el.dataset.id) || A().id, a = caAny(id); if (!a) return; const n = esc(((S.athletes.includes(a) ? a.q.nombre : pgName(a)) || 'esta persona').split(/\s+/)[0]); confirmModal(`Quitar el acceso a ${n}`, 'Su app dejará de abrir en cuanto su teléfono tenga internet, y el enlace ya no le servirá. Lo que anotó sigue en tu Seguimiento, y puedes volver a darle acceso cuando quieras.', () => { closeModal(); caSetOn(id, false); }, 'Quitar acceso'); },
     caBack(el) { const id = el.dataset.id, a = caAny(id); if (!a) return; const pb = caOf(a).pub, p = pb || caOf(a).cue || {}, x = ((T.caAcs || {}).D || {})[id]; confirmModal('Volver a dar acceso', `Podrá entrar otra vez con <b>${esc((x && x.correo) || p.mail || '')}</b> y ${pb ? `verá lo último que publicaste${p.at ? `, del ${fmtDate(isoLocal(new Date(p.at)), true)}` : ''}. Si su plan cambió, publícalo de nuevo en su App del cliente` : 'seguir respondiendo su cuestionario'}.`, () => { closeModal(); caSetOn(id, true); }, 'Dar acceso'); },
     caAcsGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; save(); go(at ? 'app' : 'pg/app'); },
@@ -12055,7 +12425,7 @@ service cloud.firestore {
     async cueSend() { const a = A(); if (T.caBusy) return; T.caBusy = true; render(); try { await cueSend(a); toast('Listo: envíale el enlace por WhatsApp.'); save(); T.caAcs = null; caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo enviar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
     cueStop() { const a = A(), fin = !!(a.cue && a.cue.fin); confirmModal(fin ? 'Cerrar el cuestionario' : 'Cancelar el envío', `${caPubOn(a) ? 'El cuestionario deja de verse en su app; lo demás sigue igual.' : 'Su app deja de abrir hasta que le publiques el plan o se lo envíes de nuevo.'} Las respuestas que ya llegaron se conservan.`, async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para cambiarlo.'); return; } const F = FB.fs, pub = caPubOn(a); try { if (!pub) await F.updateDoc(F.doc(FB.db, 'clientes', a.id), { activo: false }); await F.deleteDoc(F.doc(FB.db, 'clientes', a.id, 'plan', 'cue')); const x = caFind(a.id); if (x) { delete x.app.cue; if (!pub) delete x.app.acc; } T.caAcs = null; save(); caListen(); toast(fin ? 'Cuestionario cerrado.' : 'Envío cancelado.'); } catch (e) { console.warn(e); toast('No se pudo cambiar. Revisa tu internet e inténtalo de nuevo.'); } render(); }, fin ? 'Cerrar' : 'Cancelar el envío'); },
     cueSee() { const a = A(); T.cueSee = a.id; const r = PGX() ? 'pg/app' : 'app'; caLive({ cq: 1 }); if (curRoute !== r) go(r); else render(); setTimeout(() => { caLive({ cq: 1 }); $('#ca-if')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80); },
-    cueGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; save(); go(at ? 'cuestionario' : 'pg/cuestionario'); },
+    cueGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; const a = caAny(id); T.qTab = { ...T.qTab, [id]: a && paFin(a) ? 'p' : 'r' }; save(); go(at ? 'cuestionario' : 'pg/cuestionario'); },
     cuePrev() { const a = qCtx().o || A(), C = a && a.cue; if (!C || !isPlain(C.prev)) return; const q = a.q; a.q = C.prev; C.prev = q; if (C.pvOn) delete C.pvOn; else C.pvOn = 1; commit(); },
     qDayT(el) { // días para cocinar (1 de día, 2 de noche) y días en que sale a comer
       const q = qCtx().o.q, { k, v } = el.dataset, d = +el.dataset.d; if (k === 'cocina') { const c = isPlain(q.cocina) ? { ...q.cocina } : {}; if (c[d] === +v) delete c[d]; else c[d] = +v; q.cocina = c; } else { const L = Array.isArray(q[k]) ? q[k] : []; q[k] = L.includes(d) ? L.filter((x) => x !== d) : [...L, d].sort((x, y) => x - y); }
@@ -12176,10 +12546,7 @@ service cloud.firestore {
       const x = d ? { id: uid(), k: d.k || d.id, name: d.name, dosis: v(d.dosis), momento: v(d.momento), como: v(d.como), marca: d.marca || '', nota: '', ...(isPlain(d.ap) ? { ap: { ...d.ap } } : {}) } : { id: uid(), name: '', dosis: '', momento: '', como: '', marca: '', nota: '' };
       a.supl.push(x); commit(); supShow(x.id, !d); if (d) toast(`${d.name} se agregó a la lista.`);
     },
-    supTake(el) {
-      const a = A(), t = supTakes(a).find((x) => x.i === +el.dataset.i); if (!t) return; if (!Array.isArray(a.supl)) a.supl = [];
-      const x = { id: uid(), ...(t.d ? { k: t.d.k } : {}), name: t.cual, dosis: t.cantidad || '', momento: [t.horario, t.dia].filter(Boolean).join(' · '), como: t.d ? t.d.como : '', marca: t.marca || '', nota: '' }; a.supl.push(x); commit(); supShow(x.id);
-    },
+    supTake(el) { const a = A(), t = supTakes(a).find((x) => x.i === +el.dataset.i); if (!t) return; const x = supFromTake(a, t); commit(); supShow(x.id); },
     supDel(el) { const a = A(), x = supList(a).find((q) => q.id === el.dataset.id); if (!x) return; confirmModal('Quitar suplemento', `Se quitará <b>${esc(x.name || 'el suplemento sin nombre')}</b> de la lista. Si solo quieres pausarlo, desmarca «Activo».`, () => { a.supl = a.supl.filter((q) => q !== x); closeModal(); commit(); }, 'Quitar'); },
     supAct(el) { const x = supList(A()).find((q) => q.id === el.dataset.id); if (!x) return; if (x.off) delete x.off; else x.off = true; commit(); },
     supMove(el) { const L = A().supl, i = L.findIndex((q) => isPlain(q) && q.id === el.dataset.id), j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= L.length) return; [L[i], L[j]] = [L[j], L[i]]; commit(); refocus(`[data-action="supMove"][data-id="${el.dataset.id}"][data-d="${el.dataset.d}"]:not(:disabled)`, `[data-action="supMove"][data-id="${el.dataset.id}"]:not(:disabled)`); },
@@ -12257,7 +12624,7 @@ service cloud.firestore {
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
-      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.cue; } delete c.cue; delete c.tracking.rev; // ni la cuenta ni las citas de su app
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; delete c.tracking.rev; // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
@@ -12391,7 +12758,52 @@ service cloud.firestore {
     qImpUndo() { const U = T.qUndo, a = qCtx().o; if (!U || !a || U.aid !== a.id) return; a.q = U.q; T.qUndo = null; commit(); toast('Se deshizo la importación: el cuestionario quedó como antes.'); },
     qImpUndoHide() { T.qUndo = null; render(); },
     // Ir a una sección del cuestionario (el del atleta o el de Población general, según el enlace).
-    goQ(el, ev) { ev.preventDefault(); const r = (el.getAttribute('href') || '#/cuestionario').slice(2); if (curRoute !== r) go(r); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
+    // ---- Cuestionario › Para planificar ----
+    paTab(el) { const { o: a, pg } = qCtx(), v = el.dataset.v; T.qTab = { ...T.qTab, [a.id]: v }; if (v === 'p' && pg && pgPlan(a)) save(); render(); },
+    paUse(el) { const { o: a } = qCtx(), k = el.dataset.k, D = PA[k]; if (!D || !D.put || PA[k].sug(a) == null) return; const mine = paSt(a, k) !== 'pend'; paUse(a, k, mine ? D.sug(a) : paVal(a, k)); commit(); toast(`${D.d}: ${lcF(D.t(D.now(a)))}`); refocus(`#pa-u-${k}`); },
+    paAll() { const { o: a } = qCtx(); let n = 0; PA_K.forEach((k) => { if (k !== 'modo' && paSt(a, k) === 'pend') { paUse(a, k); n++; } }); commit(); toast(`${n} sugerencias aplicadas. Puedes deshacer cada una.`); },
+    paNo(el) { const { o: a } = qCtx(), k = el.dataset.k, t = paT(a); paW(a, 'no')[k] = PA[k].sig(PA[k].sug(a)); delete t.ed[k]; if (t.op === k) t.op = ''; commit(); refocus(`#pa-u-${k}`); },
+    paBack(el) { const { o: a } = qCtx(), k = el.dataset.k; delete paW(a, 'no')[k]; commit(); refocus(`#pa-u-${k}`); },
+    paKeep(el) { const { o: a } = qCtx(), k = el.dataset.k, sg = PA[k].sig(PA[k].sug(a)), u = paO(a, 'u')[k]; if (u) u.s = sg; else paW(a, 'no')[k] = sg; commit(); toast('Queda como la tenías.'); refocus(`#pa-u-${k}`); },
+    paOpen(el) { const t = paT(qCtx().o), k = el.dataset.k; t.op = t.op === k ? '' : k; render(); refocus(`#pa-o-${k}`); },
+    paSug(el) { const a = qCtx().o, k = el.dataset.k; delete paT(a).ed[k]; render(); refocus(`#pa-o-${k}`); },
+    paUndo(el) {
+      const { o: a } = qCtx(), k = el.dataset.k, D = PA[k], u = paO(a, 'u')[k]; if (!u) return;
+      const go1 = () => { closeModal(); delete paW(a, 'u')[k]; if (k === 'modo') { paMove(a, u.v === 'pg' ? 'at' : 'pg', u.was); toast(`Volvió a ${paLn(paLs(a))}.`); return; } D.back(a, u.was); syncTimeline(a); commit(); refocus(`#pa-u-${k}`); };
+      if (k === 'modo' && paFood(a)) confirmModal(`Volver a ${paLn(u.v === 'pg' ? 'at' : 'pg')}`, 'El menú que armaste en esta lista se pierde, porque cada lista tiene su propia base de alimentos. Si antes tenía otro menú, vuelve ese.', go1, 'Volver');
+      else if (k !== 'modo' && k !== 'sup' && D.sig(D.now(a)) !== u.v) confirmModal('Lo cambiaste después', `Tocaste «Usar» y después lo modificaste en ${esc(D.d)}. Si lo deshaces, vuelve a como estaba antes de usar la sugerencia.`, go1, 'Deshacer'); else go1();
+    },
+    paSet(el) { const a = qCtx().o; paT(a).ed.fac = +el.dataset.v; render(); refocus(`#${el.id}`); },
+    paMealAdd() { const a = qCtx().o, L = clone(paVal(a, 'com')); L.push({ n: 'Colación', h: '' }); paT(a).ed.com = L; render(); refocus(`#pa-n${L.length - 1}`); },
+    paMealDel(el) { const a = qCtx().o, L = clone(paVal(a, 'com')), i = +el.dataset.i; if (L.length < 2) return; L.splice(i, 1); paT(a).ed.com = L; render(); refocus(`#pa-n${Math.min(i, L.length - 1)}`); },
+    paSupT(el) { const a = qCtx().o, L = clone(paVal(a, 'sup')), v = el.dataset.v, i = L.indexOf(v); if (i >= 0) L.splice(i, 1); else L.push(v); paT(a).ed.sup = supTakes(a).map((x) => x.cual.trim()).filter((x) => L.includes(x)); render(); refocus(`#${el.id}`); },
+    paCoc(el) { const a = qCtx().o, v = clone(paVal(a, 'coc')), d = +el.dataset.d; if (!v[d] && v.filter(Boolean).length >= PREP_MAX) { toast(`El Meal prep admite hasta ${PREP_MAX} días.`); return; } v[d] = (v[d] + 1) % 3; if (!v.some(Boolean)) { toast('Deja al menos un día para cocinar.'); v[d] = 1; } paT(a).ed.coc = v; render(); refocus(`#${el.id}`); },
+    paLib(el) { const a = qCtx().o, v = clone(paVal(a, 'lib')), d = +el.dataset.d, i = v.indexOf(d); if (i >= 0) { if (v.length === 1) { toast('Deja al menos un día.'); return; } v.splice(i, 1); } else v.push(d); paT(a).ed.lib = v.sort((x, y) => x - y); render(); refocus(`#${el.id}`); },
+    paAppT(el) { const a = qCtx().o, v = clone(paVal(a, 'app')), k = el.dataset.k; v[k] = !v[k]; paT(a).ed.app = v; render(); refocus(`#${el.id}`); },
+    paMove() {
+      const { o: a } = qCtx(), to = PA.modo.sug(a), n = esc(cueFirst(a)); if (!to || to === paLs(a)) return;
+      const li = [`Su cuestionario, sus alergias y lo que ya usaste de este panel.`, caOpen(a) ? `El acceso a su app: ${n} sigue con el mismo enlace y no tiene que hacer nada.${caPubOn(a) ? ' Cuando su menú esté listo, publica los cambios.' : ''}` : ''].filter(Boolean), no = [`Su menú parte vacío: cada lista tiene su propia base de alimentos y su recetario.`, a.gcal && a.gcal.id ? 'Su Google Calendar deja de actualizarse desde aquí: solo está en Atletas.' : ''].filter(Boolean);
+      confirmModal(`Pasar a ${n} a ${paLn(to)}`, `<p style="margin-top:0">${to === 'pg' ? 'Armarás su menú con porciones de intercambio.' : 'Armarás su menú con gramos.'}</p><b>Se conserva</b><ul class="pa-ml">${li.map((x) => `<li>${x}</li>`).join('')}</ul><b>Cambia</b><ul class="pa-ml">${no.map((x) => `<li>${x}</li>`).join('')}</ul>`, () => {
+        closeModal(); T.qTab = { ...T.qTab, [a.id]: 'p' }; const u = paW(a, 'u'); u.modo = { s: to, v: to, was: null }; delete paW(a, 'no').modo; const was = paMove(a, to); if (was) { u.modo.was = was; save(); toast(`${cueFirst(a)} ahora está en ${paLn(to)}.`); } }, `Pasar a ${paLn(to)}`);
+    },
+    // ---- Alergias y lo que evita ----
+    alType(el) { const a = qCtx().o, L = clone(alOf(a).items), x = L[+el.dataset.i]; if (!x) return; x.t = el.dataset.v; alPut(a, L); commit(); refocus(`#${el.id}`); },
+    alDel(el) { const a = qCtx().o, i = +el.dataset.i, x = alOf(a).items[i]; if (!x) return; confirmModal(`Quitar ${esc(lcF(x.n))}`, `Se quita de su cuestionario y el menú deja de avisar por ${esc(alNm(x))}.`, () => { closeModal(); alPut(a, alOf(a).items.filter((y, j) => j !== i)); commit(); refocus('#al-add'); }, 'Quitar'); },
+    alNone() { const a = qCtx().o; alPut(a, []); commit(); toast('Anotado en su cuestionario: no tiene alergias.'); refocus('#al-add'); },
+    alSee(el) { const t = paT(qCtx().o); t.ver = t.ver === el.dataset.v ? '' : el.dataset.v; render(); refocus(`#${el.id}`); },
+    alFood(el) { const a = qCtx().o, k = el.dataset.k, ok = paW(a, 'ok'), y = ($('.al-li') || {}).scrollTop || 0; if (el.checked) delete ok[k]; else ok[k] = 1; commit(); const l = $('.al-li'); if (l) l.scrollTop = y; refocus(`.al-li [data-k="${k}"]`); },
+    alOk(el) { const a = A(), p = el.dataset.p, l = getP(p); if (!l) return; const f = foodById(l.foodId), W = alWarn(a, f, l.foodName), L = W.filter((w) => !w.ok), ok = paW(a, 'ok'); if (L.length) L.forEach((w) => { ok[w.key] = 1; }); else W.forEach((w) => { delete ok[w.key]; }); commit(); toast(L.length ? `Ya no avisa de «${f ? f.name : l.foodName}» para ${cueFirst(a)}.` : `Vuelve a avisar de «${f ? f.name : l.foodName}».`); refocus(`[data-food="${p}"]`); },
+    alCh(el) { fdOpen(el.dataset.p); },
+    alList() { const a = A(), x = alMemo(a).items[0]; T.qTab = { ...T.qTab, [a.id]: 'p' }; paT(a).ver = x ? x.n : ''; if (!Array.isArray(a.dayTypes)) pgPlan(a); go('cuestionario'); setTimeout(() => { const c = $('#al-card'); if (c) c.scrollIntoView({ block: 'center' }); }, 60); },
+    // Lleva al alimento por revisar: el n de la lista o, con «Ver», el siguiente (parte por el tipo de día a la vista).
+    alGo(el) {
+      const a = A(), all = alFlags(a), cur = activeDay(a), F = el.dataset.n != null ? all : [...all.filter((x) => x.dt === cur), ...all.filter((x) => x.dt !== cur)], id = (x) => [x.dt.id, x.i, x.oi, x.nm].join('|'); closeModal(); if (!F.length) return;
+      const j = el.dataset.n != null ? +el.dataset.n : F.findIndex((x) => id(x) === T.alAt) + 1, x = F[j % F.length], m = x.dt.meals[x.i]; T.alAt = id(x); a.activeDay = x.dt.id; a.ui.menuView = x.oi < 0 ? 'porciones' : 'dia'; if (x.oi >= 0) { m.active = x.oi; collapsed.delete(m.id); saveCollapsed(); } save();
+      if ((planRoute() || [])[0] === 'menu') render(); else go('plan/menu');
+      setTimeout(() => { const c = document.getElementById(`meal-${m.id}`), w = c && [...c.querySelectorAll('.al-w:not(.mu)')].find((y) => { const b = y.querySelector('[data-p]'), l = b && getP(b.dataset.p), f = l && foodById(l.foodId); return l && (f ? f.name : l.foodName) === x.nm; }), t = w || c || $('.pp-apr'); if (t) { t.scrollIntoView({ block: 'center' }); const r = t.closest('tr, .sp-line') || t; r.classList.add('mv-flash'); const b = w && w.querySelector('button'); if (b) b.focus({ preventScroll: true }); } }, 60);
+    },
+    menuHoy(el) { const y = el.getBoundingClientRect().top, m = el.dataset.m; if (collapsed.has('menu-hoy')) collapsed.delete('menu-hoy'); else collapsed.add('menu-hoy'); saveCollapsed(); render(); const b = $(`.me-hoy [data-m="${m}"]`); if (b) { window.scrollBy({ top: b.getBoundingClientRect().top - y, behavior: 'instant' }); b.focus({ preventScroll: true }); } },
+    goQ(el, ev) { ev.preventDefault(); const r = (el.getAttribute('href') || '#/cuestionario').slice(2), id = /^pg/.test(r) ? S.pg.activeId : S.activeId, x = caAny(id), p = x && paTab(x) === 'p'; if (p) T.qTab = { ...T.qTab, [id]: 'r' }; if (curRoute !== r) go(r); else if (p) render(); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
     print() { window.print(); },
     toggleQDay(el) {
       const q = qCtx().o.q, d = +el.dataset.d, on = qTrainDays(q);
@@ -12716,7 +13128,7 @@ service cloud.firestore {
       const cur = new Map(apOf(m).map((x) => [x.f.id, x.n])), all = FOODS().filter((f) => isPlain(f) && (cur.has(f.id) || pgCode(f.grp) === 'AP'));
       const list = [...all.filter((f) => cur.has(f.id)), ...all.filter((f) => !cur.has(f.id))], nm = String(m.name || '').trim() || `Comida ${i + 1}`;
       const item = (f) => `<div class="ap-i${cur.has(f.id) ? ' on' : ''}" data-id="${esc(f.id)}" data-text="${esc(normTxt(f.name))}">
-        <div class="ap-n"><b>${esc(f.name)}</b><span class="small muted">${esc(ixQty(f) || '1 porción')} · <span class="kc">${fmt(f.kcal)} kcal</span> · ${macTxt(f, 1)}</span></div>
+        <div class="ap-n"><b>${esc(f.name)}</b><span class="small muted">${esc(ixQty(f) || '1 porción')} · <span class="kc">${fmt(f.kcal)} kcal</span> · ${macTxt(f, 1)}</span>${((w) => (w.length ? `<span class="al-tags">${w.map(alTag).join('')}</span>` : ''))(alLive(a, f))}</div>
         <div class="ap-q"><button type="button" class="btn xs icon" data-action="apStep" data-d="-1" aria-label="Menos ${esc(f.name)}">−</button><input class="input ap-in" inputmode="decimal" autocomplete="off" placeholder="0" value="${fPor(cur.get(f.id) || 0)}" aria-label="Porciones de ${esc(f.name)}"><button type="button" class="btn xs icon" data-action="apStep" data-d="1" aria-label="Más ${esc(f.name)}">+</button></div></div>`;
       openModal(`<div class="modal-head"><h3>Altos en proteína (AP) · ${esc(nm)}</h3><div class="muted small">Cada producto suma su propio aporte. Anota cuántas porciones van (1 = la medida que dice cada uno).</div></div>
         <div class="modal-body">${list.length ? `<input class="input" type="search" data-ap-search placeholder="Buscar producto…" aria-label="Buscar producto alto en proteína" autocomplete="off">
@@ -13377,6 +13789,16 @@ service cloud.firestore {
     show('Usuario o contraseña incorrectos.');
     $('#login-pass').value = ''; $('#login-pass').focus();
   });
+  // Cuestionario › Para planificar: campos de «Cambiar» y «Agregar una alergia». Quedan en T.pa hasta «Usar así».
+  document.addEventListener('change', (ev) => {
+    const el = ev.target, k = el.dataset && el.dataset.pa; if (el.hasAttribute && el.hasAttribute('data-al-add')) {
+      const a = qCtx().o, v = el.value, add = (n) => { const L = clone(alOf(a).items); if (!L.some((x) => norm(x.n) === norm(n))) L.push({ k: '', n: ucF(n), t: 'Alergia' }); alPut(a, L); commit(); refocus('#al-add'); }; if (!v) return;
+      if (v !== '*') { add(v); return; } el.value = ''; promptModal('Agregar una alergia o intolerancia', F('¿A qué alimento?', '<input class="input" id="m-al" placeholder="Ej.: kiwi" autocomplete="off">', 'Busco esa palabra en el nombre de los alimentos.'), () => { const n = $('#m-al').value.replace(/[,;().]/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return; closeModal(); add(n); }, 'Agregar'); return;
+    }
+    if (!k) return; const a = qCtx().o, t = paT(a);
+    if (k === 'n' || k === 'h') { const L = clone(paVal(a, 'com')), x = L[+el.dataset.i]; if (!x) return; if (k === 'n' && !el.value.trim()) { el.value = x.n; return; } x[k] = el.value.trim(); t.ed.com = L; paSync(a, 'com'); }
+    else { const e = clone(paVal(a, 'eta')), s0 = PA.eta.sug(a); if (!el.value) return; e[k] = k === 'sem' ? clamp(Math.round(+el.value) || 12, 1, 52) : el.value; if (k === 't') { const R = paRit(e.t); e.r = s0 && R.includes(s0.r) ? s0.r : R.length === 3 ? { [QI_NIVEL[0]]: 'nov', [QI_NIVEL[2]]: 'adv' }[a.q.nivel] || 'int' : R[0]; } t.ed.eta = e; if (k === 't') { render(); refocus('#pa-t'); } else paSync(a, 'eta'); }
+  });
   document.addEventListener('change', (ev) => {
     const el = ev.target;
     if (el.id === 'athlete-select') { S.activeId = el.value; commit(); return; }
@@ -13865,6 +14287,7 @@ service cloud.firestore {
     pgSeedFoods(s); // biblioteca de porciones de intercambio (una sola vez)
     fibFill(s); // fibra de los alimentos de las dos bases que aún no tienen el dato
     if (!Array.isArray(s.pg.recipes)) s.pg.recipes = [];
+    paDedupe(s); // una persona que pasó de una lista a la otra no puede quedar en las dos
     if (s.pg.activeId && !s.pg.clients.some((c) => c && c.id === s.pg.activeId)) s.pg.activeId = null; // usuario elegido en Población general
     if (!s.athletes.find((a) => a.id === s.activeId)) s.activeId = s.athletes[0]?.id || null;
     return s;
