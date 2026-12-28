@@ -455,7 +455,7 @@ td.sticky-col { background: var(--bg-2) !important; }
 .callout.info { border-color: transparent; background: rgb(var(--accent-rgb) / .1); }
 .qa-list { display: grid; gap: 14px; }
 .week-table th:first-child, .week-table td:first-child { width: 190px; min-width: 190px; color: var(--text-2); font-weight: 500; font-size: 12.5px; }
-.week-table td { min-width: 130px; }
+.week-table td { min-width: 126px; }
 
 /* ---------- Plan layout + side panel ---------- */
 .plan-layout { display: grid; grid-template-columns: clamp(256px, 13vw, 300px) minmax(0, 1fr); gap: clamp(28px, 1.6vw, 40px); align-items: start; }
@@ -4177,3 +4177,16 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 /* App del cliente › Qué lleva: las guías de Educación que ve */
 .ca-eds { grid-column: 3 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 6px; } .ca-eds .ca-ch { display: inline-flex; align-items: center; gap: 5px; }
 @media (max-width: 760px) { .ca-eds { grid-column: 1 / -1; grid-row: 3; } }
+
+/* ---- Cuestionario inicial: 10 bloques, envío a su app y lista en la selección de usuarios ---- */
+.q-sub { margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid var(--border); font-weight: 600; font-size: 14.5px; }
+.q-coc { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; align-items: center; } .q-coc span { font-size: 13px; color: var(--text-2); }
+.week-table select.cell, .t select.cell { width: 100%; }
+.cue-c { margin-bottom: 18px; } .ca-main .cue-c { margin-bottom: 0; } .cue-c .card-body > p { margin: 0 0 12px; max-width: 78ch; }
+.cue-se { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .cue-se .ca-ml { margin: 0; flex: 1 1 240px; }
+.cue-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
+.cue-sg { display: inline-grid; grid-template-columns: repeat(10, minmax(0, 14px)); gap: 3px; } .cue-sg i { height: 7px; border-radius: 2px; background: var(--border-2); } .cue-sg i.on { background: var(--accent); }
+.cue-pv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13.5px; color: var(--text-2); }
+#ca-cues .hy-l li { display: grid; grid-template-columns: minmax(0, 1fr) 170px 160px 270px; } .cue-ls { justify-self: start; } .cue-lb { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 900px) { #ca-cues .hy-l li { grid-template-columns: minmax(0, 1fr) auto; } #ca-cues .cue-ls { order: -1; grid-column: 2; grid-row: 1; justify-self: end; } #ca-cues .cue-lb { grid-column: 1 / -1; justify-content: flex-start; } #ca-cues .cue-sg { grid-column: 1 / -1; grid-template-columns: repeat(10, minmax(0, 1fr)); } }
+.q-main .chip .box, .q-layout .chip .box { flex: none; }
