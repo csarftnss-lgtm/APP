@@ -57,6 +57,7 @@
   // Íconos (trazos estilo Feather)
   const P = {
     plus: '<path d="M12 5v14M5 12h14"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
     trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
@@ -1531,75 +1532,133 @@
 
   // Alimentos y menú
   const foodById = (id) => FOODS().find((f) => f.id === id);
-  const foodByName = (n) => { const k = String(n || '').trim().toLowerCase(); return k ? FOODS().find((f) => f.name.toLowerCase() === k) : null; };
-  // ---- Buscador de alimentos (desplegable propio, con el estilo de la app) ----
-  const FD = { el: null, key: null, items: [], idx: 0, typed: false };
+  // ---- Selector de alimentos (los menús, los reemplazos, las opciones por pasos y el Recetario) ---- El alimento es un botón (foodBtn, data-food =
+  // ruta de su línea). Al tocarlo se abre un panel con su buscador, aparte del alimento puesto: nada cambia hasta elegir otro (Esc lo deja como
+  // estaba). Atletas: primero los que ya usa su plan. Población general: por grupo, con su color, y lo que le falta a la comida.
+  const FD = { el: null, key: null, items: [], idx: 0, q: '', g: '' };
   const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-  function foodMatches(q) {
-    const n = norm(q).trim(), words = n.split(/\s+/).filter(Boolean);
-    const list = FOODS().filter((f) => words.every((w) => norm(f.name).includes(w)));
-    list.sort((a, b) => (n && norm(a.name).startsWith(n) ? 0 : 1) - (n && norm(b.name).startsWith(n) ? 0 : 1) || a.name.localeCompare(b.name, 'es'));
-    return list.slice(0, 80);
-  }
-  function hl(name, q) {
-    const words = norm(q).trim().split(/\s+/).filter(Boolean); if (!words.length) return esc(name);
-    const nn = norm(name), marks = new Array(name.length).fill(false);
-    words.forEach((w) => { const i = nn.indexOf(w); if (i >= 0) for (let k = i; k < i + w.length; k++) marks[k] = true; });
-    let out = '', open = false;
-    for (let i = 0; i < name.length; i++) {
-      if (marks[i] && !open) { out += '<mark>'; open = true; } else if (!marks[i] && open) { out += '</mark>'; open = false; }
-      out += esc(name[i]);
+  const foodBtn = (path, name, bad, { cls = '', ph = 'Buscar alimento…', label = 'Alimento' } = {}) => `<button type="button" class="cell food-b${cls ? ` ${cls}` : ''}${bad ? ' invalid' : ''}${name ? '' : ' em'}" data-food="${path}" aria-haspopup="dialog" aria-expanded="false" aria-label="${label}: ${name ? `${esc(name)}. Cambiar` : 'elegir'}"${bad ? ' title="No está en la Base de alimentos: se imprime, pero no suma al aporte"' : ''}>${name ? esc(name) : ph}</button>`;
+  // Buscar: todas las palabras, en cualquier orden; acepta plurales («huevos»), «yogurt», faltas de ortografía
+  // («poyo», «sanahoria») y un error de tecleo («aroz»). Primero lo que parte así.
+  const fdNear = (w, t) => {
+    if (Math.abs(w.length - t.length) > 1) return false; let i = 0; while (i < w.length && w[i] === t[i]) i++; if (!i) return false;
+    return w.slice(i + 1) === t.slice(i + 1) || w.slice(i) === t.slice(i + 1) || w.slice(i + 1) === t.slice(i) || (w[i] === t[i + 1] && w[i + 1] === t[i] && w.slice(i + 2) === t.slice(i + 2));
+  };
+  const fdForms = (w) => [...new Set([w, ...(w.length > 4 && /ces$/.test(w) ? [w.slice(0, -3) + 'z'] : []), ...(w.length > 4 && /es$/.test(w) ? [w.slice(0, -2)] : []), ...(w.length > 3 && /s$/.test(w) ? [w.slice(0, -1)] : []), ...(/^yog(h?urt?h?|hourt)s?$/.test(w) ? ['yogur'] : [])])];
+  const fdSnd = (x) => x.replace(/ll/g, 'y').replace(/v/g, 'b').replace(/z|c(?=[ei])/g, 's').replace(/qu|k/g, 'c').replace(/h/g, ''); // cómo suena
+  function fdHit(f, ws) { // { sc: puntaje (menos es mejor), mk: tramos a destacar } o null
+    const n = norm(f.name), W = n.split(/[^a-z0-9%]+/).filter(Boolean), mk = []; let sc = 0;
+    for (const w of ws) {
+      let b = null;
+      for (const x of fdForms(w)) { let at = -1, s = 9; for (let p = n.indexOf(x); p >= 0; p = n.indexOf(x, p + 1)) { const c = !p || /[^a-z0-9]/.test(n[p - 1]) ? (p ? 1 : 0) : 3; if (c < s) { s = c; at = p; } } if (at >= 0 && (!b || s < b.s)) b = { s, at, l: x.length }; }
+      if (!b && w.length > 3) { const v = fdForms(w).map(fdSnd), t = W.find((t) => v.some((x) => fdSnd(t).startsWith(x))) || W.find((t) => (w.length > 4 ? [1, 0, -1].map((d) => t.slice(0, w.length + d)) : [t]).some((x) => fdNear(w, x))); if (t) b = { s: 5, at: n.indexOf(t), l: t.length }; }
+      if (!b) return null; sc += b.s; mk.push([b.at, b.l]);
     }
-    return out + (open ? '</mark>' : '');
+    return { sc, mk };
   }
-  const ddInput = () => (FD.key ? document.querySelector(`[data-food="${FD.key}"]`) : null);
-  function ddOpen(input) {
-    if (FD.el && FD.key === input.dataset.food) { ddPos(); return; }
-    ddClose(); FD.key = input.dataset.food; FD.typed = false;
-    FD.el = document.createElement('div'); FD.el.id = 'food-dd'; FD.el.className = 'food-dd'; FD.el.setAttribute('role', 'listbox');
-    FD.el.addEventListener('mousedown', (e) => e.preventDefault());
-    FD.el.addEventListener('click', (e) => { const it = e.target.closest('[data-fid]'); if (it) ddPick(foodById(it.dataset.fid)); });
-    document.body.appendChild(FD.el);
-    input.setAttribute('aria-expanded', 'true');
-    ddUpdate();
+  function foodSearch(q, use = {}) {
+    const ws = norm(q).trim().split(/\s+/).filter(Boolean), L = FOODS(); if (!ws.length) return L.map((f) => ({ f, sc: 0, mk: [] }));
+    const R = L.map((f) => { const h = fdHit(f, ws); return h && { f, ...h }; }).filter(Boolean), ex = R.filter((r) => r.sc < (ws.length > 1 ? 5 * ws.length : 5)); // los parecidos, solo si no hay exactos
+    return (ex.length ? ex : R).sort((a, b) => a.sc - b.sc || !!use[b.f.id] - !!use[a.f.id] || (b.f.ex === 'L') - (a.f.ex === 'L') || a.f.name.length - b.f.name.length || a.f.name.localeCompare(b.f.name, 'es'));
   }
-  function ddUpdate() {
-    const input = ddInput(); if (!FD.el || !input) return ddClose();
-    const q = FD.typed ? input.value : '', cur = getP(FD.key)?.foodId;
-    FD.items = foodMatches(q);
-    FD.idx = Math.max(0, FD.items.findIndex((f) => f.id === cur));
-    ddDraw(q); ddPos();
+  const fdMark = (name, mk) => { const on = new Array(name.length).fill(false); mk.forEach(([p, l]) => on.fill(true, p, p + l)); let o = '', i = 0; while (i < name.length) { let j = i; while (j < name.length && on[j] === on[i]) j++; const t = esc(name.slice(i, j)); o += on[i] ? `<mark>${t}</mark>` : t; i = j; } return o; };
+  const fdBtn = () => (FD.key ? document.querySelector(`[data-food="${FD.key}"]`) : null);
+  // Alimentos del plan de la persona, del más usado al menos usado.
+  function fdUsed() { const n = {}, a = A(); ((a && a.dayTypes) || []).forEach((dt) => (dt.meals || []).forEach((m) => (m.options || []).forEach((o) => optAllLines(o).forEach((l) => { if (l && l.foodId) n[l.foodId] = (n[l.foodId] || 0) + 1; })))); return n; }
+  // Lo que le falta a esta comida frente al Plan de alimentación (Población general): [[grupo, porciones]].
+  function fdNeed() {
+    const r = PGX() && !/\.alts\./.test(FD.key) && /^(dayTypes\.\d+\.meals\.\d+)\.options\.(\d+)\./.exec(FD.key), m = r && getP(r[1]), o = m && m.options[+r[2]], st = /\.steps\.(\d+)\.items\.(\d+)\./.exec(FD.key);
+    if (!o || (st && stepSelIdx(o.steps[+st[1]]) !== +st[2])) return []; // en una opción por pasos, solo en la fuente ★ (la que suma)
+    const has = pgPorOf(optLines(o)); return ppGroups().map((g) => [g, Math.round((ppN(m, g.id) - (has[g.id] || 0)) * 100) / 100]).filter((x) => x[1] > PP_TOL);
   }
-  function ddDraw(q = FD.typed ? (ddInput()?.value || '') : '') {
-    const cur = getP(FD.key)?.foodId;
-    FD.el.innerHTML = FD.items.length
-      ? `<div class="fdd-head">${q ? `${FD.items.length}${FD.items.length === 80 ? '+' : ''} ${FD.items.length === 1 ? 'coincidencia' : 'coincidencias'}` : `${FOODS().length} alimentos`} · por porción de intercambio</div>`
-        + FD.items.map((f, i) => `<div class="fdd-item ${i === FD.idx ? 'active' : ''}" role="option" aria-selected="${i === FD.idx}" data-fid="${f.id}">
-          <div class="fdd-name">${f.id === cur ? `<span class="fdd-check">${ic('check', 13)}</span>` : ''}<span class="fdd-text">${hl(f.name, q)}</span></div>
-          <div class="fdd-meta">${f.grp && pgGrp(f.grp) ? `${gChip(f.grp, null, 'xs')} ` : f.grp ? `${esc(f.grp)} · ` : ''}${ixWhole(f) ? esc(ixQty(f)) : `${esc(f.porcion || 'Porción')}${f.gpp ? ` · ${fmt(f.gpp)} ${gU(f)}` : ' · por unidad'}`}</div>
-          <div class="fdd-mac"><span class="kc">${fmt(f.kcal)} kcal</span><span>${macTxt(f)}</span></div></div>`).join('')
-      : !FOODS().length ? `<div class="fdd-empty">La base de alimentos${PGX() ? ' de Población general' : ''} está vacía.<br>Agrega alimentos en <b>Base de alimentos</b> para elegirlos en el menú.</div>`
-      : `<div class="fdd-empty">Sin coincidencias para “${esc(q)}”.<br>Agrégalo en <b>Base de alimentos</b> para usarlo en el menú.</div>`;
-    FD.el.querySelector('.fdd-item.active')?.scrollIntoView({ block: 'nearest' });
+  // o.undo: quita la línea recién agregada si se cierra sin elegir (true si la quitó); o.back: dónde queda el foco entonces.
+  function fdOpen(key, o = {}) {
+    fdClose(); const line = getP(key), btn = document.querySelector(`[data-food="${key}"]`); if (!line || !btn) return;
+    const pg = PGX(), txt = !line.foodId && String(line.foodName || '').trim(), q = o.q || (txt && foodSearch(txt).length ? txt : '');
+    Object.assign(FD, { key, q, g: '', idx: 0, view: lastView, was: [line.foodId || null, line.foodName || ''], undo: o.undo || null, back: o.back || '', use: fdUsed(), need: [] }); FD.need = fdNeed();
+    const e = FD.el = document.createElement('div'); e.id = 'food-dd'; e.className = `food-dd${pg ? ' pg' : ''}`; e.setAttribute('role', 'dialog'); e.setAttribute('aria-label', 'Elegir alimento');
+    e.innerHTML = `<div class="fd-s">${ic('search', 20)}<input id="fd-q" type="text" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${pg ? 'Escribe el alimento o elige un grupo' : 'Escribe el alimento'}" aria-label="Buscar alimento" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="fd-l"><button type="button" data-fd="x" aria-label="Cerrar sin cambiar">${ic('x', 18)}</button></div>
+      ${FD.need.length ? `<div class="fd-n"><span>Le falta a esta comida:</span>${FD.need.map(([g, n]) => `<button type="button" data-fd="g" data-g="${g.id}">${gChip(g.id, null, 'xs')} ${fPor(n)}</button>`).join('')}</div>` : ''}
+      <div class="fd-b">${pg ? '<div class="fd-r" role="group" aria-label="Grupos de alimentos"></div>' : ''}<div class="fd-l" id="fd-l" role="listbox" aria-label="Alimentos"></div></div>
+      <div class="fd-k" aria-hidden="true"><span><b>↑ ↓</b> moverse</span><span><b>Enter</b> elegir</span><span><b>Esc</b> dejar el que estaba</span></div>`;
+    e.addEventListener('click', fdClick); e.addEventListener('keydown', fdKey); e.addEventListener('input', (ev) => { if (ev.target.id === 'fd-q') { FD.q = ev.target.value; fdList(); } });
+    e.addEventListener('mousemove', (ev) => { const t = ev.target.closest('[data-k]'); if (t && +t.dataset.k !== FD.idx) fdAt(+t.dataset.k); });
+    document.body.appendChild(e); btn.setAttribute('aria-expanded', 'true'); btn.classList.add('on');
+    fdPos(true); const i = e.querySelector('#fd-q'); i.value = q; fdList(true); i.focus({ preventScroll: true }); if (q === txt) i.select();
   }
-  function ddPos() {
-    const input = ddInput(); if (!FD.el || !input) return ddClose();
-    const r = input.getBoundingClientRect(), w = Math.min(Math.max(r.width, 380), window.innerWidth - 16);
-    const h = Math.min(340, FD.el.scrollHeight), below = window.innerHeight - r.bottom;
-    const top = below < h + 12 && r.top > below ? r.top - h - 6 : r.bottom + 6;
-    Object.assign(FD.el.style, { top: `${Math.round(top)}px`, left: `${Math.round(clamp(r.left, 8, window.innerWidth - w - 8))}px`, width: `${Math.round(w)}px` });
+  function fdPos(first) {
+    const e = FD.el, b = fdBtn(); if (!e || !b) return fdClose(); const full = window.innerWidth <= 700, st = e.style, vv = window.visualViewport; e.classList.toggle('full', full);
+    if (full) { Object.assign(st, { left: '', width: '', top: `${vv ? Math.max(0, vv.offsetTop) : 0}px`, height: vv ? `${vv.height}px` : '' }); return; } // en el celular, sobre el teclado
+    const r = b.getBoundingClientRect(), bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 60, w = Math.min(PGX() ? 800 : 640, window.innerWidth - 40), top = bar + ($('.menu-sticky')?.offsetHeight || 0), h = Math.max(Math.min(325, window.innerHeight - bar - 60), Math.min(PGX() ? 540 : 480, window.innerHeight - top - 64)); // deja a la vista la fila que se elige
+    Object.assign(st, { left: `${Math.round(Math.max(12, Math.min(r.left, window.innerWidth - w - 24)) + window.scrollX)}px`, top: `${Math.round(r.bottom + window.scrollY + 6)}px`, width: `${Math.round(w)}px`, height: `${Math.round(h)}px` });
+    e.classList.toggle('low', h < 400); if (first) { const o = r.bottom + h + 18 - window.innerHeight; if (o > 0) window.scrollBy({ top: o, behavior: 'instant' }); }
   }
-  function ddClose() {
-    ddInput()?.setAttribute('aria-expanded', 'false');
-    FD.el?.remove(); FD.el = null; FD.key = null; FD.items = [];
+  function fdList(first) {
+    const e = FD.el, pg = PGX(), cur = (getP(FD.key) || {}).foodId, R = foodSearch(FD.q, FD.use), q = FD.q.trim(), of = (f) => (pgGrp(f.grp) || {}).id || '-', L = FD.g ? R.filter((r) => of(r.f) === FD.g) : R, sec = [], M = MKS();
+    if (pg) {
+      const by = {}, n = {}, gs = [...ppGroups(), { id: '-', name: 'Sin grupo' }]; L.forEach((r) => (by[of(r.f)] = by[of(r.f)] || []).push(r)); R.forEach((r) => { n[of(r.f)] = (n[of(r.f)] || 0) + 1; });
+      const G = gs.filter((g) => by[g.id]); if (q) G.sort((a, b) => by[a.id][0].sc - by[b.id][0].sc);
+      G.forEach((g) => { const c = g.col || []; sec.push([`<div class="fd-h g" style="--gb:${c[1] || 'var(--surface-3)'};--gi:${c[3] || c[2] || 'var(--text)'}">${g.id === '-' ? '' : `${g.id} · `}${esc(g.name)}<small>${g.id === '-' ? '' : g.own ? 'cada uno con su aporte' : g.kcal ? `1 porción: ${fmt(g.kcal)} kcal · ${M.map(([k, , l]) => `${l} ${fmt(g[k], 1)}`).join(' · ')}` : 'sin calorías'}</small></div>`, by[g.id], g]); });
+      e.querySelector('.fd-r').innerHTML = [`<button type="button" class="all" data-fd="g" data-g="" aria-pressed="${!FD.g}"><span>Todos</span><em>${R.length}</em></button>`, ...gs.filter((g) => g.id !== '-' || n['-']).map((g) => `<button type="button" data-fd="g" data-g="${g.id}" aria-pressed="${FD.g === g.id}" class="${n[g.id] ? '' : 'z'}">${g.id === '-' ? '<span class="gx-chip">—</span>' : gChip(g.id)}<span class="nm">${esc(g.name)}</span><em>${n[g.id] || 0}</em></button>`)].join('');
+    } else if (!q) {
+      const by = {}, u = FOODS().filter((f) => FD.use[f.id]).sort((a, b) => FD.use[b.id] - FD.use[a.id] || a.name.localeCompare(b.name, 'es')), top = u.slice(0, 15);
+      if (top.length) sec.push([`<div class="fd-h">${u.length > top.length ? 'Los que más usas en su plan' : 'Los que ya usas en su plan'}</div>`, top.map((f) => ({ f, mk: [] }))]);
+      R.sort((a, b) => a.f.name.localeCompare(b.f.name, 'es')).forEach((r) => { const c = (norm(r.f.name).trim()[0] || '#').toUpperCase(); (by[c] = by[c] || []).push(r); });
+      Object.keys(by).sort().forEach((c) => sec.push([`<div class="fd-h">${esc(c)}</div>`, by[c]]));
+    } else sec.push(['', L]);
+    FD.items = sec.flatMap((s) => s[1]).map((r) => r.f); FD.idx = first && !q && cur ? Math.max(0, FD.items.findIndex((f) => f.id === cur)) : 0; let k = 0;
+    const row = (r, g) => {
+      const f = r.f, own = !g || g.own || g.id === '-' || Math.abs((+f.kcal || 0) - g.kcal) > 1 || M.some(([x]) => Math.abs((+f[x] || 0) - g[x]) > 0.5), i = k++;
+      const por = ixWhole(f) ? esc(ixQty(f)) : [...new Set([f.porcion || (f.gpp ? '' : 'Por unidad'), f.gpp ? `${fG(f.gpp)} ${gU(f)}` : ''].map((x) => String(x).trim()).filter(Boolean))].map(esc).join(' · ');
+      return `<div class="fd-i${own ? '' : ' cp'}${i === FD.idx ? ' active' : ''}" role="option" id="fd-o${i}" aria-selected="${i === FD.idx}" data-k="${i}" data-fid="${f.id}"${g ? ` style="--gb:${(g.col || [])[1] || 'transparent'}"` : ''}><div><b>${fdMark(f.name, r.mk)}</b><small>${por}${f.id === cur ? '<span class="now">el que está ahora</span>' : ''}</small>${own ? `<small class="mm">${macTxt(f)}</small>` : ''}</div>${own ? `<span class="k">${fmt(f.kcal)}<i> kcal</i></span>${M.map(([x, c]) => `<span class="${c}">${fmt(f[x], 1)}</span>`).join('')}` : ''}</div>`;
+    };
+    const l = e.querySelector('.fd-l'), cols = pg ? '' : `<div class="fd-c" aria-hidden="true"><span>1 porción</span><span>Kcal</span>${M.map(([, , x]) => `<span>${x}</span>`).join('')}</div>`, hasG = R.length && FD.g;
+    l.innerHTML = FD.items.length ? `${q ? `<p class="fd-t" role="status">${FD.items.length === 1 ? '1 alimento' : `${FD.items.length} alimentos`}${FD.g && FD.g !== '-' ? ` en ${FD.g}` : ''}</p>` : ''}${cols}${sec.map(([h, rs, g]) => h + rs.map((r) => row(r, g)).join('')).join('')}`
+      : !FOODS().length ? `<div class="fd-0"><b>La base de alimentos${pg ? ' de Población general' : ''} está vacía</b>Agrega alimentos en Base de alimentos para elegirlos en el menú.</div>`
+      : hasG ? `<div class="fd-0"><b>Nada en ${FD.g === '-' ? 'Sin grupo' : FD.g}</b>${R.length === 1 ? 'Hay 1' : `Hay ${R.length}`} en otros grupos.<div><button type="button" class="btn sm" data-fd="g" data-g="">Ver en todos los grupos</button></div></div>`
+      : !q ? `<div class="fd-0"><b>Aún no hay alimentos en este grupo</b></div>`
+      : `<div class="fd-0"><b>«${esc(q)}» no está en tu base</b>${FD.was[1] ? `${esc(FD.was[1])} sigue igual hasta que elijas otro.` : 'Puedes crearlo o dejarlo solo escrito.'}<div><button type="button" class="btn sm" data-fd="new">Crearlo en la Base de alimentos</button><button type="button" class="btn sm" data-fd="txt">Usarlo solo como texto, sin aporte</button></div></div>`;
+    const a = l.querySelector('.active'); if (first && FD.idx && a) l.scrollTop = a.offsetTop - l.clientHeight / 2 + a.offsetHeight / 2; else l.scrollTop = 0;
+    e.querySelector('#fd-q').setAttribute('aria-activedescendant', FD.items.length ? `fd-o${FD.idx}` : '');
   }
-  function ddPick(f) {
-    if (!f || !FD.key) return;
-    const key = FD.key, line = getP(key); line.foodId = f.id; line.foodName = f.name;
-    const inp = ddInput(); if (inp) { inp.value = f.name; inp.blur(); }
-    ddClose(); save(); render();
-    const por = document.querySelector(`[data-food="${key}"]`)?.closest('tr')?.querySelector('[data-bind$=".porciones"]');
-    if (por) { por.focus(); por.select(); }
+  function fdAt(i, scroll) {
+    const l = FD.el.querySelector('.fd-l'), o = l.querySelector('.active'), a = l.querySelector(`[data-k="${i}"]`); if (!a) return; if (o) { o.classList.remove('active'); o.setAttribute('aria-selected', 'false'); }
+    FD.idx = i; a.classList.add('active'); a.setAttribute('aria-selected', 'true'); FD.el.querySelector('#fd-q').setAttribute('aria-activedescendant', `fd-o${i}`); if (scroll) a.scrollIntoView({ block: 'nearest' });
+  }
+  function fdClick(ev) {
+    ev.stopPropagation(); const it = ev.target.closest('[data-fid]'), b = ev.target.closest('[data-fd]'); if (it) { fdPick(foodById(it.dataset.fid)); return; } if (!b) return;
+    const v = b.dataset.fd; if (v === 'x') fdShut(); else if (v === 'g') { FD.g = b.dataset.g === FD.g ? '' : b.dataset.g; fdList(); const r = FD.el.querySelector(`.fd-r [aria-pressed="true"]`); if (r) r.scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (window.innerWidth > 700) FD.el.querySelector('#fd-q').focus(); }
+    else if (v === 'txt') fdPick({ id: null, name: FD.q.trim() }); else if (v === 'new') fdNew();
+  }
+  function fdKey(ev) {
+    ev.stopPropagation(); const k = ev.key, q = ev.target.id === 'fd-q', n = FD.items.length; if (ev.isComposing) return;
+    if (k === 'Escape') { ev.preventDefault(); fdShut(); }
+    else if ((k === 'ArrowDown' || k === 'ArrowUp') && n) { ev.preventDefault(); fdAt((FD.idx + (k === 'ArrowDown' ? 1 : -1) + n) % n, true); }
+    else if (k === 'Enter' && q) { ev.preventDefault(); if (matchMedia('(pointer: coarse)').matches && window.innerWidth <= 700 && n !== 1) ev.target.blur(); else if (n) fdPick(FD.items[FD.idx]); } // en el celular, «Buscar» solo guarda el teclado
+    else if (k === 'Tab') { const L = [...FD.el.querySelectorAll('input, button')].filter((x) => x.offsetParent), i = L.indexOf(document.activeElement); if (ev.shiftKey ? i <= 0 : i === L.length - 1) { ev.preventDefault(); L[ev.shiftKey ? L.length - 1 : 0].focus(); } }
+  }
+  function fdClose() {
+    const b = fdBtn(); if (b) { b.setAttribute('aria-expanded', 'false'); b.classList.remove('on'); }
+    if (FD.el) FD.el.remove(); Object.assign(FD, { el: null, key: null, items: [], undo: null });
+  }
+  // Cerrar sin elegir: el alimento queda como estaba; una línea recién agregada y vacía se quita.
+  function fdShut() { const { key, undo, back } = FD; fdClose(); if (undo && undo()) { save(); render(); if (back) $(back)?.focus({ preventScroll: true }); } else document.querySelector(`[data-food="${key}"]`)?.focus({ preventScroll: true }); }
+  const fdMoved = (line, was) => !line || (line.foodId || null) !== was[0] || (line.foodName || '') !== was[1]; // cambió en otro equipo mientras se elegía
+  function fdPut(key, f) { const line = getP(key); line.foodId = f.id; line.foodName = f.name; save(); render(); const r = document.querySelector(`[data-food="${key}"]`)?.closest('tr, .sp-line'), por = f.id && r && r.querySelector('[data-bind$=".porciones"]'); if (por) { por.focus({ preventScroll: true }); por.select(); } else document.querySelector(`[data-food="${key}"]`)?.focus({ preventScroll: true }); }
+  function fdPick(f) {
+    if (!f || !FD.key) return; const { key, was } = FD; fdClose();
+    if (fdMoved(getP(key), was)) { render(); toast('Este menú cambió en otro equipo. Elige el alimento de nuevo.'); return; } fdPut(key, f);
+  }
+  // «Crearlo en la Base de alimentos»: abre «Nuevo alimento» con el nombre escrito; al guardarlo queda puesto en su línea y se vuelve al menú.
+  function fdNew() {
+    const g = PGX() && FD.g !== '-' ? FD.g : '', nm = FD.q.trim(); T.foodPick = { key: FD.key, was: FD.was, undo: FD.undo, r: curRoute, aid: (A() || {}).id, y: window.scrollY }; fdClose();
+    T.foodDraft = { name: nm.charAt(0).toUpperCase() + nm.slice(1), porcion: '', gpp: null, kcal: null, p: null, c: null, g: null, fi: null, grp: g, uni: '' }; T.foodQ = ''; T.foodGrp = ''; T.foodK = ''; T.foodFi = '';
+    go('plan/alimentos'); setTimeout(() => { const el = $(g || !PGX() ? '#ff-porcion' : '#ff-grp'); $('#ff-name')?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0);
+  }
+  // Vuelve al menú desde «Nuevo alimento» (f = el que se creó, o nada si se canceló).
+  function fdBack(f) {
+    const P = T.foodPick; T.foodPick = null; if (!P) return false; const line = (A() || {}).id === P.aid ? getP(P.key) : null, ok = f && !fdMoved(line, P.was);
+    if (!f && P.undo && P.undo()) save(); go(P.r.replace(/^pg\//, '')); window.scrollTo(0, P.y); if (ok) fdPut(P.key, f); document.querySelector(`[data-food="${P.key}"]`)?.closest('tr, .sp-line')?.scrollIntoView({ block: 'center' }); return true;
   }
   function lineCalc(l) {
     const f = foodById(l.foodId); const por = num(l.porciones) ?? 0;
@@ -2720,7 +2779,9 @@
     { const x = $('.st-p .active'); if (x) x.parentElement.scrollLeft = x.offsetLeft - x.parentElement.offsetLeft - 12; }
     syncDatalist();
     updateQSpy();
-    if (FD.el && !(fk && fk.startsWith('[data-food="' + FD.key + '"'))) ddClose();
+    // El selector de alimentos sigue abierto si su línea sigue ahí (p. ej., al llegar un cambio de otro equipo).
+    if (FD.el) { const b = view === FD.view && fdBtn(); if (b) { b.classList.add('on'); b.setAttribute('aria-expanded', 'true'); fdPos(); } else fdClose(); }
+    if (T.foodPick && !/(^|\/)plan\/alimentos$/.test(curRoute)) T.foodPick = null;
     if (fk) {
       const el = $(fk);
       if (el) {
@@ -6216,7 +6277,7 @@ service cloud.firestore {
         const ip = `${sp}.items.${k}`, x = linesTotals(it.foods), on = k === selI, v = x[mk];
         const lines = (it.foods || []).map((l, li) => {
           const y = lineCalc(l), lp = `${ip}.foods.${li}`, fName = y.f ? y.f.name : (l.foodName || '');
-          const food = `<input class="cell sp-food ${!y.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Alimento">`;
+          const food = foodBtn(lp, fName, !y.f && fName, { cls: 'sp-food' });
           const del = `<button class="btn xs ghost icon danger no-print" data-action="delLine" data-p="${ip}" data-i="${li}" title="Quitar alimento" aria-label="Quitar alimento">${ic('x', 12)}</button>`;
           if (pg) { const c = pgCells(l, lp, fName);
             return `<div class="sp-line pgf-sp">${food}
@@ -6303,7 +6364,7 @@ service cloud.firestore {
     return l.alts.map((al, k) => {
       if (!isPlain(al)) return '';
       const z = altCalc(l, al), ap = `${op}.foods.${li}.alts.${k}`, an = altName(z), ok = z.y.porciones > 0, auto = altAuto(z), da = `data-p="${op}" data-i="${li}" data-k="${k}"`;
-      const food = `<td class="pad0 c-food"><div class="alt-f"><span class="alt-o">o</span><input class="cell ${!z.f && an ? 'invalid' : ''}" data-food="${ap}" value="${esc(an)}" placeholder="Buscar el reemplazo…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd" aria-label="Reemplazo de ${nm}"></div></td>`;
+      const food = `<td class="pad0 c-food"><div class="alt-f"><span class="alt-o">o</span>${foodBtn(ap, an, !z.f && an, { ph: 'Buscar el reemplazo…', label: `Reemplazo de ${nm}` })}</div></td>`;
       const qty = `<label class="qty-field">${ic('edit', 13)}${pg ? '<small class="ind-l">Indicada:</small>' : ''}${I(`${ap}.cantidad`, { cls: 'qty-input', live: true, ph: auto || 'Se calcula sola', attrs: `aria-label="Cantidad indicada del reemplazo${an ? ` ${esc(an)}` : ''}" title="Se calcula sola y se imprime así. Si escribes otra, se imprime la tuya."` })}</label>`;
       // Gramos, medida casera y porciones: se calculan solos y se pueden editar (los otros dos siguen en proporción: setAltHand).
       const lk = 'title="Se calcula solo. Si lo cambias, lo demás sigue en la misma proporción. No suma al aporte."', x1 = pgLine(z.y), aN = an ? ` ${esc(an)}` : '', k2 = ok ? Math.round(z.y.porciones * 100) / 100 : '';
@@ -6326,7 +6387,7 @@ service cloud.firestore {
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || ''), c = pgCells(l, lp, fName);
       return `<tr>
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
-        <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd"></td>
+        <td class="pad0 c-food">${foodBtn(lp, fName, !x.f && fName)}</td>
         <td class="pad0 pgf-n">${c.gram}</td><td class="pad0 pgf-med">${c.med}</td><td class="pad0 pgf-por">${c.por}</td><td class="c-qty pgf-ind">${c.ind}</td>
         <td class="nowrap no-print c-act">${altAddBtn(op, li, fName)}<button class="btn xs ghost icon ${clip && clip.kind === 'food' && clip.data === l ? 'copied' : ''}" data-action="copyLine" data-p="${op}" data-i="${li}" title="Copiar este alimento para pegarlo en otra comida">${ic('copy', 13)}</button><button class="btn xs ghost icon danger" data-action="delLine" data-p="${op}" data-i="${li}" title="Quitar">${ic('x', 13)}</button></td></tr>${altRows(l, op, li, fName, 7)}`;
     }).join('');
@@ -6369,7 +6430,7 @@ service cloud.firestore {
       const x = lineCalc(l), lp = `${op}.foods.${li}`, fName = x.f ? x.f.name : (l.foodName || '');
       return `<tr>
         <td class="c-mv no-print">${lineMove(op, li, o.foods.length, fName)}</td>
-        <td class="pad0 c-food"><input class="cell ${!x.f && fName ? 'invalid' : ''}" data-food="${lp}" value="${esc(fName)}" placeholder="Buscar alimento…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-dd"></td>
+        <td class="pad0 c-food">${foodBtn(lp, fName, !x.f && fName)}</td>
         <td class="porc">${x.f ? esc(x.f.porcion || (x.f.gpp ? x.f.gpp + ' ' + gU(x.f) : '')) : ''}</td>
         <td class="c-qty"><label class="qty-field">${ic('edit', 13)}${I(`${lp}.cantidad`, { cls: 'qty-input', ph: 'Escribe la indicación…', attrs: `aria-label="Cantidad indicada para el atleta" title="Ej.: 1 unidad picada, 2 cdas, 1 taza cocida"` })}</label></td>
         <td class="pad0 c-n">${I(`${lp}.porciones`, { cls: 'cell', num: true, live: true, ph: '0' })}</td>
@@ -9764,7 +9825,7 @@ service cloud.firestore {
             ${ff('fi', 'Fibra (g)', { num: true, ph: 'Sin dato' })}
           </div>
           <div class="ff-foot">
-            <span class="hint">${pg ? 'Si dejas las kcal y los macros vacíos, se usan los de 1 porción del grupo (en AP cada alimento lleva los suyos: anótalos). Sin porción se mide por unidad.' : 'Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.'}</span>
+            <span class="hint">${T.foodPick ? '<b>Al guardarlo queda puesto en el menú y vuelves ahí.</b> ' : ''}${pg ? 'Si dejas las kcal y los macros vacíos, se usan los de 1 porción del grupo (en AP cada alimento lleva los suyos: anótalos). Sin porción se mide por unidad.' : 'Al guardar se agrega a la base en orden alfabético. Sin “g por porción” se mide por unidad.'}</span>
             <span class="spacer"></span>
             <button class="btn sm" data-action="cancelFood">Cancelar</button>
             <button class="btn sm primary" data-action="saveFood">${ic('check', 14)} Guardar alimento</button>
@@ -12576,12 +12637,12 @@ service cloud.firestore {
     // Editar una receta del recetario: abre el editor completo (alimentos, notas, nombre, tiempo de comida e imagen).
     editRecipe(el) {
       const r = recipesOf().find((x) => x.id === el.dataset.id); if (!r) return;
-      T.recEdit = r.id; ddClose(); render();
+      T.recEdit = r.id; fdClose(); render();
       setTimeout(() => { const ed = $('#rec-edit'); if (ed) { ed.scrollIntoView({ block: 'start' }); window.scrollBy(0, -80); } }, 0);
     },
     // Volver del editor al recetario, con la receta a la vista.
     recipeDone() {
-      const id = T.recEdit; T.recEdit = null; ddClose(); render();
+      const id = T.recEdit; T.recEdit = null; fdClose(); render();
       setTimeout(() => { const c = document.querySelector(`.rec-card[data-rec="${id}"]`); if (c) { c.scrollIntoView({ block: 'center' }); c.classList.add('mv-flash'); } }, 0);
     },
     delRecipe(el) {
@@ -12886,8 +12947,8 @@ service cloud.firestore {
     },
     addStepItem(el) {
       const st = getP(el.dataset.p); if (!st) return; if (!Array.isArray(st.items)) st.items = [];
-      st.items.push(newStepItem()); commit();
-      setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.items.${st.items.length - 1}.foods."]`); ins[0]?.focus(); }, 0);
+      const p = el.dataset.p, it = newStepItem(); st.items.push(it); commit();
+      fdOpen(`${p}.items.${st.items.length - 1}.foods.0`, { back: `[data-action="addStepItem"][data-p="${p}"]`, undo: () => { const x = (getP(p) || {}).items || [], k = x.indexOf(it); if (k < 0 || x.length < 2 || it.foods.some(lineHas)) return false; x.splice(k, 1); return true; } });
     },
     delStepItem(el) {
       const st = getP(el.dataset.p), k = +el.dataset.k; if (!st || !stepItems(st)[k]) return;
@@ -12962,13 +13023,16 @@ service cloud.firestore {
     },
     docActual() { const a = A(); if (docActual(a)) a.ui.docActual = false; else delete a.ui.docActual; save(); render(); },
     setMain(el) { getP(el.dataset.m).sel = +el.dataset.k; commit(); },
-    addLine(el) { getP(el.dataset.p).foods.push({ foodId: null, foodName: '', cantidad: '', porciones: 1 }); commit(); setTimeout(() => { const ins = document.querySelectorAll(`[data-food^="${el.dataset.p}.foods."]`); ins[ins.length - 1]?.focus(); }, 0); },
+    addLine(el) { 
+      const p = el.dataset.p, l = { foodId: null, foodName: '', cantidad: '', porciones: 1 }, L = getP(p).foods; L.push(l); commit();
+      fdOpen(`${p}.foods.${L.length - 1}`, { back: `[data-action="addLine"][data-p="${p}"]`, undo: () => { const F = (getP(p) || {}).foods || [], i = F.indexOf(l); if (i < 0 || lineHas(l)) return false; F.splice(i, 1); return true; } });
+    },
     // Reemplazos de un alimento: agregar (el foco queda en su buscador), quitar, qué se iguala y el texto propio de la cantidad.
     addAlt(el) {
       const p = el.dataset.p, i = +el.dataset.i, l = getP(`${p}.foods.${i}`); if (!l) return;
       if (!Array.isArray(l.alts)) l.alts = [];
-      l.alts.push({ id: uid(), foodId: null, foodName: '' }); commit();
-      setTimeout(() => $(`[data-food="${p}.foods.${i}.alts.${l.alts.length - 1}"]`)?.focus(), 0);
+      const al = { id: uid(), foodId: null, foodName: '' }; l.alts.push(al); commit();
+      fdOpen(`${p}.foods.${i}.alts.${l.alts.length - 1}`, { back: `[data-action="addAlt"][data-p="${p}"][data-i="${i}"]`, undo: () => { const x = (getP(`${p}.foods.${i}`) || {}).alts || [], k = x.indexOf(al); if (k < 0 || lineHas(al)) return false; x.splice(k, 1); if (!x.length) delete l.alts; return true; } });
     },
     delAlt(el) {
       const p = el.dataset.p, i = +el.dataset.i, l = getP(`${p}.foods.${i}`); if (!l || !Array.isArray(l.alts)) return;
@@ -13148,7 +13212,7 @@ service cloud.firestore {
       if (!T.foodDraft) { T.foodDraft = { name: '', porcion: '', gpp: null, kcal: null, p: null, c: null, g: null, fi: null, grp: PGX() && pgGrp(T.foodGrp) ? T.foodGrp : '', uni: '' }; render(); }
       setTimeout(() => { const el = $('#ff-name'); el?.scrollIntoView({ block: 'center' }); el?.focus({ preventScroll: true }); }, 0);
     },
-    cancelFood() { T.foodDraft = null; render(); },
+    cancelFood() { T.foodDraft = null; if (!fdBack()) render(); },
     foodGrp(el) { T.foodGrp = el.dataset.v || ''; render(); },
     // Desde el título fijo de un grupo, vuelve a los filtros (la lista completa es larga).
     foodTop() {
@@ -13203,7 +13267,9 @@ service cloud.firestore {
       if (PGX() && d.uni === 'ml') f.uni = 'ml';
       // Se agrega a la base y se muestra en su lugar alfabético (con la búsqueda limpia), resaltado unos segundos.
       FOODS().push(f); T.foodDraft = null; T.foodQ = ''; T.foodSaved = f.id;
-      undoPush({ kind: 'new', b: undoBase(), id: f.id, name, to: ucp(f), t: Date.now() }); commit();
+      undoPush({ kind: 'new', b: undoBase(), id: f.id, name, to: ucp(f), t: Date.now() });
+      if (T.foodPick) { T.foodSaved = null; save(); fdBack(f); toast(`«${name}» se guardó en la base de alimentos y quedó en el menú.`); return; } // se creó desde el selector
+      commit();
       toast(`«${name}» se guardó en la base de alimentos.`);
       setTimeout(() => {
         const row = $(`[data-bind="${FOODS_P()}.${FOODS().indexOf(f)}.name"]`)?.closest('tr');
@@ -13269,12 +13335,6 @@ service cloud.firestore {
       if (el.dataset.bind.startsWith('#foodDraft.')) el.classList.remove('invalid');
       if (el.hasAttribute('data-live')) scheduleRender();
       else if (el.dataset.bind === 'q.nombre') renderHeader();
-    } else if (el.dataset.food) {
-      const f = foodByName(el.value); const line = getP(el.dataset.food);
-      line.foodName = el.value; line.foodId = f ? f.id : null; save();
-      el.classList.remove('invalid');
-      if (!FD.el || FD.key !== el.dataset.food) ddOpen(el);
-      FD.typed = true; ddUpdate();
     } else if (el.dataset.date) {
       const masked = maskDate(el.value), path = el.dataset.date;
       if (masked !== el.value) { el.value = masked; try { el.setSelectionRange(masked.length, masked.length); } catch { /* sin cursor */ } }
@@ -13343,18 +13403,18 @@ service cloud.firestore {
     } else if (el.dataset.med || el.dataset.grams) {
       // Medida casera o gramos (Población general): al salir, se escriben como quedaron (¾ taza, 52,5), un instante después.
       setTimeout(scheduleRender, 150);
-    } else if (el.dataset.food) {
-      // al salir del campo: si no coincide exacto, intenta una coincidencia única por texto
-      const line = getP(el.dataset.food);
-      if (!line.foodId && el.value) {
-        const m = foodMatches(el.value);
-        if (m.length === 1) { line.foodId = m[0].id; line.foodName = m[0].name; save(); }
-      }
-      // se refresca un instante después para no interferir con un clic en curso
-      setTimeout(scheduleRender, 150);
     }
   });
-  document.addEventListener('focusin', (ev) => { const el = ev.target; if (el.dataset && el.dataset.food) ddOpen(el); });
+  // Selector de alimentos: tocar el alimento lo abre (otra vez, lo cierra); tocar fuera lo cierra sin cambiar nada, antes de lo que haga ese toque.
+  // Con el teclado, empezar a escribir sobre el alimento lo abre buscando esa letra.
+  document.addEventListener('click', (ev) => {
+    if (FD.el && !FD.el.contains(ev.target)) {
+      const b = fdBtn(), { undo } = FD, row = b && b.closest('tr, .sp-line'); if (b && b.contains(ev.target)) { ev.preventDefault(); ev.stopPropagation(); fdShut(); return; }
+      fdClose(); if (undo && !(row && row.contains(ev.target)) && undo()) { save(); setTimeout(scheduleRender, 0); }
+    }
+    const f = ev.target.closest && ev.target.closest('button[data-food]'); if (f) fdOpen(f.dataset.food);
+  }, true);
+  document.addEventListener('keydown', (ev) => { const d = ev.target.dataset; if (d && d.food && !FD.el && ev.key.length === 1 && /\S/.test(ev.key) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); fdOpen(d.food, { q: ev.key }); } });
   // Al salir de la cantidad de un reemplazo se escribe como quedó (p. ej., vacía, vuelve la calculada). isConnected: solo si se
   // salió de verdad, no si el campo se quitó al redibujar.
   document.addEventListener('focusout', (ev) => {
@@ -13363,21 +13423,8 @@ service cloud.firestore {
   });
   // Al salir de un campo de la Base de alimentos, lo escrito ahí queda como un solo cambio (volver a entrar abre otro).
   document.addEventListener('focusout', (ev) => { if (UL && UL.el === ev.target) UL = null; });
-  document.addEventListener('focusout', (ev) => {
-    if (!ev.target.dataset || !ev.target.dataset.food) return;
-    setTimeout(() => { const a = document.activeElement; if (!(a && a.dataset && a.dataset.food === FD.key)) ddClose(); }, 0);
-  });
-  document.addEventListener('keydown', (ev) => {
-    const el = ev.target; if (!el.dataset || !el.dataset.food || !FD.el) return;
-    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
-      ev.preventDefault(); if (!FD.items.length) return;
-      FD.idx = (FD.idx + (ev.key === 'ArrowDown' ? 1 : -1) + FD.items.length) % FD.items.length; ddDraw();
-    } else if (ev.key === 'Enter') {
-      if (FD.items[FD.idx]) { ev.preventDefault(); ddPick(FD.items[FD.idx]); }
-    } else if (ev.key === 'Escape') { ev.stopPropagation(); ddClose(); }
-  });
-  window.addEventListener('scroll', () => { if (FD.el) ddPos(); }, { passive: true, capture: true });
-  window.addEventListener('resize', () => { if (FD.el) ddPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); }
+  if (window.visualViewport) ['resize', 'scroll'].forEach((t) => window.visualViewport.addEventListener(t, () => { if (FD.el && FD.el.classList.contains('full')) fdPos(); })); // al salir o esconderse el teclado
+  window.addEventListener('resize', () => { if (FD.el) fdPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); }
     if (!fitRO) chartFit(); });
   document.addEventListener('change', (ev) => {
     if (!CAL || !ev.target.closest || !ev.target.closest('#cal-pop')) return;
