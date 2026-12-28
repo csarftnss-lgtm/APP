@@ -2890,7 +2890,7 @@
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     if (!(view === lastView && caKeep($('#app'), html))) $('#app').innerHTML = html;
     caLive();
-    chartFit();
+    chartFit(); cellFit();
     if (document.getElementById('minuta-preview')) layoutPreviewSheets();
     if (scrollers) {
       [...$('#app').querySelectorAll(SCROLLERS)].forEach((el, i) => { if (scrollers[i]) { el.scrollLeft = scrollers[i][0]; el.scrollTop = scrollers[i][1]; } });
@@ -4698,11 +4698,11 @@ service cloud.firestore {
     const sec = (id, n, title, body, sub = '') => `<section class="card q-section" id="${id}">
       <div class="card-head"><span class="sec-num">${n}</span><h3>${title}</h3>${sub ? `<span class="sub">${sub}</span>` : ''}</div>
       <div class="card-body">${body}</div></section>`;
-    const frecTable = (list) => `<div class="table-wrap"><table class="t">
-      <thead><tr><th>Alimento</th><th style="width:120px">¿Lo consumes?</th><th>Frecuencia / horario</th></tr></thead>
+    const frecTable = (list) => `<div class="table-wrap fq-w"><table class="t fq-t">
+      <thead><tr><th>Alimento</th><th>¿Lo consumes?</th><th>Frecuencia / horario</th></tr></thead>
       <tbody>${list.map((f) => { const k = slug(f); return `<tr><td><b>${esc(f)}</b></td>
         <td class="pad0">${SEL(`${P}q.frec.${k}.consume`, [['', '—'], 'Sí', 'No', 'A veces'], { cls: 'cell' })}</td>
-        <td class="pad0">${I(`${P}q.frec.${k}.frec`, { cls: 'cell', ph: 'Ej.: casi siempre, mañana y tarde' })}</td></tr>`; }).join('')}</tbody></table></div>`;
+        <td class="pad0">${TA(`${P}q.frec.${k}.frec`, { cls: 'cell cell-fit', rows: 1, ph: 'Ej.: diario, mañana', attrs: `data-oneline aria-label="${esc(f)}: frecuencia y horario"` })}</td></tr>`; }).join('')}</tbody></table></div>`;
 
     const tl = (k) => Q_TEND.find((x) => x[0] === k)[1], tend = (k) => qa(`${P}q.tend.${k}`, tl(k));
     // Alternativas de una sola respuesta. Un texto libre de antes que no es una de ellas se conserva como texto.
@@ -4767,9 +4767,9 @@ service cloud.firestore {
         <div class="mt8">Lo que me ayuda: <i>“3 huevos revueltos sin aceite, 150 g de carne de vacuno en freidora de aire solo con sal”</i>. Lo que no me ayuda: <i>“Elijo una proteína y carbohidratos”</i>.</div>
         <div class="mt8"><b>Si tu alimentación varía mucho entre días de entrenamiento y descanso, describe ambos si puedes.</b></div></div>
         <div class="grid g3 mt16">${F('¿Ayer comiste como en un día normal?', alt('recNormal', yn), q.recNormal === 'No' ? 'Anotó su último día normal.' : '')}</div>
-        <div class="table-wrap mt16"><table class="t"><thead><tr><th style="width:150px" title="Puedes cambiar el nombre de cada comida">${ic('edit', 12)} Comida</th><th style="width:110px">Horario</th><th>Ejemplo de comida 1</th><th>Ejemplo de comida 2</th></tr></thead>
+        <div class="table-wrap fq-w mt16"><table class="t fq-c fq-rec"><thead><tr><th style="width:150px" title="Puedes cambiar el nombre de cada comida">${ic('edit', 12)} Comida</th><th style="width:110px">Horario</th><th>Ejemplo de comida 1</th><th>Ejemplo de comida 2</th></tr></thead>
         <tbody>${q.rec.map((r, i) => `<tr><td class="pad0">${I(`${P}q.rec.${i}.comida`, { cls: 'cell rec-meal', ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${i + 1}" title="Nombre de la comida: se puede cambiar"` })}</td><td class="pad0">${qHora(`${P}q.rec.${i}.horario`, 'cell')}</td>
-          <td class="pad0">${TA(`${P}q.rec.${i}.ej1`, { cls: 'cell', rows: 2 })}</td><td class="pad0">${TA(`${P}q.rec.${i}.ej2`, { cls: 'cell', rows: 2 })}</td></tr>`).join('')}</tbody></table></div>
+          ${[1, 2].map((n) => `<td class="pad0" data-l="Ejemplo de comida ${n}">${TA(`${P}q.rec.${i}.ej${n}`, { cls: 'cell cell-fit', rows: 2, attrs: `aria-label="${esc(r.comida || `Comida ${i + 1}`)}: ejemplo de comida ${n}"` })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <button class="btn sm mt12 no-print" data-action="addRec">${ic('plus', 14)} Agregar comida</button>
         <div class="grid g3 mt16">${F('¿Comes distinto cuando entrenas y cuando descansas?', alt('recDif', yn))}${F('¿En qué cambia?', TA(`${P}q.recDifDet`, { rows: 2 }), '', 'span2')}</div>`)}
 
@@ -4790,8 +4790,8 @@ service cloud.firestore {
 
       ${S1('q-sup', `<div class="grid g3 mb16">${F('¿Tomas algún suplemento?', alt('supl', yn))}</div>
         <div class="hint" style="margin-bottom:10px">Suplementos que consumes: cuál, qué día, horario, cantidad y marca.</div>
-        <div class="table-wrap"><table class="t"><thead><tr><th>Cuál</th><th>Qué día</th><th>Horario</th><th>Cantidad</th><th>Marca</th><th style="width:40px"></th></tr></thead>
-        <tbody>${q.suplementos.map((s, i) => `<tr>${['cual', 'dia', 'horario', 'cantidad', 'marca'].map((k) => `<td class="pad0">${I(`${P}q.suplementos.${i}.${k}`, { cls: 'cell' })}</td>`).join('')}
+        <div class="table-wrap fq-w"><table class="t fq-c fq-sup"><thead><tr><th>Cuál</th><th>Qué día</th><th>Horario</th><th>Cantidad</th><th>Marca</th><th style="width:40px"></th></tr></thead>
+        <tbody>${q.suplementos.map((s, i) => `<tr>${[['cual', 'Cuál'], ['dia', 'Qué día'], ['horario', 'Horario'], ['cantidad', 'Cantidad'], ['marca', 'Marca']].map(([k, l]) => `<td class="pad0" data-l="${l}">${TA(`${P}q.suplementos.${i}.${k}`, { cls: 'cell cell-fit', rows: 1, attrs: `data-oneline aria-label="${l}"` })}</td>`).join('')}
           <td><button class="btn xs ghost danger icon" data-action="delSup" data-i="${i}" title="Quitar">${ic('x', 13)}</button></td></tr>`).join('')}</tbody></table></div>
         <button class="btn sm mt12" data-action="addSup">${ic('plus', 14)} Agregar suplemento</button>
         <div class="grid g2 mt16">${tend('cafeina')}${(q.tend || {}).batidos ? tend('batidos') : ''}</div>`)}
@@ -8984,6 +8984,9 @@ service cloud.firestore {
   }) : null;
   function fitBox(key, draw) { const fid = `f${++fitN}`; FIT.set(fid, { key, draw }); return draw(fitGuess.get(key) || 1000, fid); }
   const fitAttrs = (fid, W) => (fid ? ` data-fit="${fid}" data-w="${W}"` : '');
+  // Campos de tabla que crecen con su texto (.cell-fit): lo hace el CSS (field-sizing); en un navegador que aún no lo tiene, el alto se pone aquí.
+  const cellCss = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
+  function cellFit(els) { if (!cellCss) (els || document.querySelectorAll('#app .cell-fit')).forEach((e) => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }); }
   function chartFit() {
     const live = new Set();
     document.querySelectorAll('.chart-box[data-fit]').forEach((box) => {
@@ -13790,6 +13793,7 @@ service cloud.firestore {
       const am = el.dataset.bind.match(/^(.+)\.alts\.(\d+)\.cantidad$/);
       if (am) { const l = getP(am[1]), al = l && l.alts && l.alts[+am[2]]; if (al) { if (String(al.cantidad || '').trim()) al.cq = altAuto(altCalc(l, al)); else { delete al.cantidad; delete al.cq; } } }
       if (el.dataset.bind[0] !== '#') save();
+      if (el.classList.contains('cell-fit')) cellFit([el]);
       if (el.classList.contains('shop-in')) shopSync(el);
       if (el.dataset.bind.startsWith('#foodDraft.')) el.classList.remove('invalid');
       if (el.hasAttribute('data-live')) scheduleRender();
@@ -13898,7 +13902,7 @@ service cloud.firestore {
   document.addEventListener('focusout', (ev) => { if (UL && UL.el === ev.target) UL = null; });
   if (window.visualViewport) ['resize', 'scroll'].forEach((t) => window.visualViewport.addEventListener(t, () => { if (FD.el && FD.el.classList.contains('full')) fdPos(); })); // al salir o esconderse el teclado
   window.addEventListener('resize', () => { if (FD.el) fdPos(); scalePreviewSheets(); if (CAL) { CAL = null; calDraw(); }
-    if (!fitRO) chartFit(); });
+    if (!fitRO) chartFit(); cellFit(); });
   document.addEventListener('change', (ev) => {
     if (!CAL || !ev.target.closest || !ev.target.closest('#cal-pop')) return;
     if (ev.target.id === 'cal-m') CAL.m = +ev.target.value; else if (ev.target.id === 'cal-y') CAL.y = +ev.target.value; else return;

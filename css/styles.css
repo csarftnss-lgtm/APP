@@ -4266,3 +4266,38 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 @container pgfw (max-width: 927px) { .foods-table.pgf-t tbody tr.al-tr td { background: none; box-shadow: none; } .foods-table .al-tr .al-w { padding: 0 14px 8px; } }
 @container fdsw (max-width: 660px) { .foods-table .al-tr .al-w { padding-left: 14px; } }
 @media (prefers-reduced-motion: reduce) { .pa-bar i { transition: none; } }
+
+/* ---- Cuestionario: los cuadros se ajustan al texto (frecuencia de consumo, recordatorio y suplementos) ---- */
+textarea.cell.cell-fit { display: block; field-sizing: content; min-height: 32px; resize: none; overflow: hidden; overflow-wrap: anywhere; }
+.fq-w { container: fqw / inline-size; }
+.fq-t, .fq-c { table-layout: fixed; }
+.fq-t th:nth-child(1) { width: 37.5%; }
+.fq-t th:nth-child(2) { width: 100px; padding-inline: 4px; text-align: center; }
+.fq-rec textarea.cell.cell-fit { min-height: 54px; }
+.fq-rec td[data-l] { vertical-align: top; }
+@media (pointer: coarse) { textarea.cell.cell-fit { min-height: 40px; } }
+/* En angosto, cada fila es una ficha: el texto va a todo el ancho. Solo en pantalla: al imprimir sigue siendo una tabla. */
+@media screen {
+  @container fqw (max-width: 420px) {
+    .fq-t, .fq-t tbody { display: block; }
+    .fq-t thead { display: none; }
+    .fq-t tr { display: grid; grid-template-columns: minmax(0, 1fr) 104px; align-items: center; gap: 4px 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .fq-t tr:last-child { border-bottom: 0; }
+    .fq-t td { display: block; padding: 0 !important; border: 0 !important; background: none !important; }
+    .fq-t td:nth-child(3) { grid-column: 1 / -1; }
+    .fq-t td .cell { border-color: var(--border); background: var(--bg-2); }
+  }
+  @container fqw (max-width: 560px) {
+    .fq-c, .fq-c tbody { display: block; }
+    .fq-c thead { display: none; }
+    .fq-c tr { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 8px; padding: 10px; border-bottom: 1px solid var(--border); }
+    .fq-c tr:last-child { border-bottom: 0; }
+    .fq-c td { display: block; padding: 0 !important; border: 0 !important; background: none !important; }
+    .fq-c td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 3px; font-size: 12px; color: var(--muted); }
+    .fq-c td .cell { border-color: var(--border); background: var(--bg-2); }
+    .fq-rec tr { grid-template-columns: minmax(0, 1fr) 118px; }
+    .fq-rec td:nth-child(n+3), .fq-sup td:first-child { grid-column: 1 / -1; }
+    .fq-rec textarea.cell.cell-fit { min-height: 34px; }
+    .fq-sup td:last-child { position: absolute; top: 4px; right: 6px; }
+  }
+}
