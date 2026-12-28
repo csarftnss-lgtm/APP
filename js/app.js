@@ -3286,7 +3286,7 @@
     { k: 'plan', n: 'Mi plan', s: 'Alimentación diaria', ic: 'utensils', col: 'var(--vz-3)', d: 'El Menú diario de cada tipo de día (en Población general, también sus porciones por grupo).', st: (a) => { const n = caMenus(a).length, q = porDays(a).length; if (!n && q) return [1, plu(q, 'tipo de día con porciones', 'tipos de día con porciones')]; return n ? [1, plu(n, 'tipo de día con menú', 'tipos de día con menú')] : [0, 'Falta el menú', 'plan/menu']; } },
     { k: 'entr', n: 'Mi entrenamiento', s: 'Ejercicios y kilos', ic: 'dumbbell', col: 'var(--vz-1)', ath: 1, d: 'Su programa y dónde anota kilos y repeticiones.', st: (a) => { const M = caMeso(a); return !M ? [0, 'Falta el programa', 'entr'] : caReg() < 4 ? [0, 'Faltan las reglas nuevas', '#ca-con'] : [1, meLab(a, M)]; } },
     { k: 'prog', n: 'Mi progreso', s: 'Tu etapa y tu avance', ic: 'chart', col: 'var(--vz-4)', d: 'Resumen de su etapa: meta, avance, peso, pasos, escalas, hambre y perímetros.', st: (a) => { const x = currentStage(a), w = lastWeight(a); return x ? [1, `E${x.i + 1} · ${x.s.tipo}`] : w ? [1, `Último peso: ${fmt(w.v, 1)} kg`] : [0, 'Falta la etapa', 'plan/planif']; } },
-    { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La lista que se arma sola con su menú.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
+    { k: 'compras', n: 'Lista de compras', s: 'Para la semana', ic: 'cart', col: 'var(--vz-2)', d: 'La que se arma sola con su menú, por pasillo del supermercado. La persona va marcando lo que ya tiene.', st: (a) => { const d = shopData(a), n = d ? d.groups.reduce((t, g) => t + g.items.length, 0) : 0; return n ? [1, plu(n, 'producto', 'productos')] : [0, 'Falta el menú', 'plan/menu']; } },
     { k: 'reg', n: 'Mis registros', s: 'Peso y sensaciones', ic: 'edit', col: 'var(--vz-3)', d: 'Donde anota peso, pasos, escalas, hambre después de las comidas y perímetros. Te llega al Seguimiento.', st: () => [1, 'Lo llena la persona'] },
     { k: 'inf', n: 'Mis informes', s: 'Descargar PDF', ic: 'clip', col: 'var(--vz-5)', d: 'Su planificación y su informe de progreso.', st: (a) => (caMenus(a).length ? [1, 'Planificación en PDF'] : [0, 'Falta el menú', 'plan/menu']) },
     { k: 'citas', n: 'Mis citas', s: 'Próximas y pasadas', ic: 'cal', col: 'var(--vz-4)', d: 'Todas sus citas contigo.', st: (a) => { const n = caCitas(a).filter((c) => c.fecha).length; return n ? [1, plu(n, 'cita', 'citas')] : [0, 'Sin citas', '#ca-citas']; } },
@@ -3681,25 +3681,55 @@
     } catch (e) { console.warn('Envío automático', e.code || e); }
     CARX.pb = 0; if (ch) { fbPersist(); save(); }
   }
+  // ---- Lista de compras de su app ---- La misma cuenta de la pestaña Lista de compras (shopData y shopQty), pero sin sumar: van las
+  // porciones de cada opción, para que el teléfono pueda rehacer la lista si la persona elige otras. u: cómo se compra 1 porción
+  // (u = por unidad · r = en crudo · g = en gramos o ml · m = por medida · x = medida sin número). Las reglas de nombres quedan aquí.
+  const shopWs = (med, v) => [0.5, 1, 2].map((t) => { const s = medScale(med, t / v), q = qtyAt(s, 0); return q ? s.slice(q.end).trim() : null; });
+  function shopSpec(f) {
+    if (!f) return null; const un = shopUnit(f), raw = un ? null : shopRaw(f), med = String(f.porcion || '').trim(), a = med ? qtyAt(med, 0) : null;
+    if (un) return { t: 'u', q: un.q, w: [un.w, shopPl(2, un.w).replace(/^\S+ /, '')], m: medScale(f.porcion, 1), ...(un.g ? { g: f.gpp } : {}), ...(un.w === 'clara' ? { cl: WHITE_G } : {}) };
+    if (raw) return { t: 'r', k: raw.k, g: f.gpp, p: /^Papa \(para/.test(raw.name) ? 'preparados' : 'cocidos' };
+    if (/^te$|^infusion|^go light/.test(normName(f.name)) && a) return { t: 'm', v: a.v, w: shopWs(med.replace(/\s*\(.*$/, ''), a.v), m: med }; // se prepara en casa: en vasos, no en ml
+    if (f.gpp) { const n = normName(f.name), w = a ? normName(med.slice(a.end)).replace(/^de /, '') : '', c = a && a.v > 0 && (/^(rebanada|lamina)/.test(w) || (/^unidad/.test(w) && f.gpp / a.v >= 40));
+      return { t: 'g', g: f.gpp, u: /^(leche|bebida|gatorade|powerade|go light|jugo)/.test(n) && !/polvo|condensad/.test(n) ? 'ml' : gU(f), ...(c ? { v: a.v, w: shopWs(med.replace(/\s*\(.*$/, ''), a.v) } : {}) }; }
+    const w = a && !/\s+o\s+|^\S+\s*[-–]\s*\d/.test(med) ? shopWs(med, a.v) : null;
+    return w && w.every((x) => x != null) ? { t: 'm', v: a.v, w, m: medScale(med, 1), ...(/botella/i.test(med) ? { b: 1 } : {}) } : { t: 'x', m: med || 'porción' };
+  }
+  const shopName = (f) => { const r = !shopUnit(f) && shopRaw(f); return r ? r.name : String(f.name).replace(/^Palta .*/, 'Palta').replace(/^Almendras \d+$/, 'Almendras'); };
+  function caShop(a) {
+    const wp = weekPlan(a); if (!wp) return null; const D = a.dayTypes, c = (k) => (a.compras && a.compras[k]) || {}, P = {}, by = {}, M = [], sin = (s) => String(s || '').trim();
+    const has = (k) => ['marca', 'formato', 'lugar'].some((x) => sin(c(k)[x]));
+    const prod = (l) => { // clave del producto (dos arroces cocidos o dos «Palta 1/4» y «1/2» son la misma compra)
+      const f = foodById(l.foodId), k = shopKey(l, f); if (!k) return ''; const nm = f ? shopName(f) : sin(l.foodName), pas = shopPasOf(f, nm, c(k)); if (pas === 'no') return '';
+      const m = normName(nm) + (f && !shopUnit(f) && shopRaw(f) ? '|c' : ''), id = by[m] || (by[m] = k), x = P[id] || (P[id] = { n: nm, a: pas, u: shopSpec(f), ks: [] }); if (!x.ks.includes(k)) x.ks.push(k); if (f && f.grp && !(pgGrp(f.grp) || {}).own && PGX()) x.g = pgCode(f.grp); return id; };
+    const line = (l) => { const k = prod(l), por = num(l.porciones) || 0; if (!k) return null; const f = foodById(l.foodId), z = P[k].u, fx = f && z && (z.t === 'r' || z.t === 'g') ? (f.gpp * por) / z.g : por; // en porciones del primero, si cambia el tamaño
+      const o = altsOf(l).map((al) => { const y = altCalc(l, al); if (!y.f || !(y.y.porciones > 0)) return null; const q = prod({ ...y.y, foodName: y.f.name }); return q ? [q, Math.round((P[q].u && ['r', 'g'].includes(P[q].u.t) ? (y.f.gpp * y.y.porciones) / P[q].u.g : y.y.porciones) * 1e4) / 1e4] : null; }).filter(Boolean); return o.length ? [k, fx, o] : [k, fx]; };
+    const dts = D.filter((dt) => wp.days.includes(dt)), G = [], nm = (m, i) => sin(m.name) || `Comida ${i + 1}`;
+    dts.forEach((dt) => { let prev = -1; dt.meals.forEach((m, i) => { const k = normName(nm(m, i)); let j = G.findIndex((g) => g.k === k); if (j < 0) { j = prev + 1; G.splice(j, 0, { k, n: nm(m, i), r: [] }); } prev = Math.max(prev, j); }); });
+    G.forEach((g) => dts.forEach((dt) => dt.meals.forEach((m, i) => { if (normName(nm(m, i)) !== g.k) return; const cur = curOptOf(m), o = m.options.map((x) => ({ x, l: optLines(x).filter(lineHas).map(line).filter(Boolean) })).filter((x) => x.l.length); if (!o.length) return;
+      g.r.push({ d: D.indexOf(dt), i: m.id, s: o.findIndex((x) => x.x === cur), o: o.map((x) => ({ i: x.x.id, t: sin(x.x.title) || x.l.map((y) => P[y[0]].n).slice(0, 3).join(', '), l: x.l })) }); })));
+    Object.values(P).forEach((x) => { const k = x.ks.find(has) || x.ks[0]; ['marca', 'formato', 'lugar'].forEach((z, i) => { if (sin(c(k)[z])) x['bfl'[i]] = sin(c(k)[z]); }); if (x.ks.every((q) => c(q).fuera === true)) x.x = 1; delete x.ks; });
+    return G.some((g) => g.r.length) ? { w: wp.days.map((dt) => D.indexOf(dt)), p: P, g: G.filter((g) => g.r.length).map(({ n, r }) => ({ n, r })) } : null;
+  }
   // La copia que se publica: solo lo que se ve en su app. d0 = desde qué día va el calendario.
   function caSnap(a, d0 = todayISO(), I) {
     const D = a.dayTypes || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
-    const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k));
+    const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k)), com = on.some((m) => m.k === 'compras') && caShop(a);
     return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
       mods: on.map((m) => ({ k: m.k, n: m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
       dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
-      ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(on.some((m) => m.k === 'entr') && caEnt(a) ? { ent: caEnt(a) } : {}), ...(on.some((m) => m.k === 'edu') ? { edu: caEdu(a) } : {}), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
+      ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(on.some((m) => m.k === 'entr') && caEnt(a) ? { ent: caEnt(a) } : {}), ...(com ? { com } : {}), ...(on.some((m) => m.k === 'edu') ? { edu: caEdu(a) } : {}), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
   // ¿Lo publicado es lo mismo que hay ahora? Se comparan los datos, no los toques: activar y desactivar algo no cuenta como cambio.
   // Por partes (pub.hp), para decir qué cambió. CA_SV: súbelo si caSnap cambia de forma, así una mejora de la app no parece un cambio del coach.
-  const CA_SV = 2, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', ent: 'Mi entrenamiento', edu: 'Educación', dts: 'Tipos de día y sus comidas', rg: 'Anillos de hoy', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
+  const CA_SV = 3, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', com: 'Lista de compras', ent: 'Mi entrenamiento', edu: 'Educación', dts: 'Tipos de día y sus comidas', rg: 'Anillos de hoy', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
   function caParts(s, m) {
-    const { v, marca, d0, cal, mods, menu, ent, edu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, ...otro } = s;
-    return Object.fromEntries(Object.entries({ mods, menu, ent, edu, dts: dts.map(({ g, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => x.g)], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
+    const { v, marca, d0, cal, mods, menu, com, ent, edu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, ...otro } = s;
+    return Object.fromEntries(Object.entries({ mods, menu, com, ent, edu, dts: dts.map(({ g, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => x.g)], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
   }
   // null: al día · []: distinto, pero se publicó con una versión anterior y no se sabe en qué · [nombres]: lo que cambió
   function caDif(a) {
@@ -3922,7 +3952,7 @@ service cloud.firestore {
           </ol>
           <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos', ...(caReg() >= 4 ? [`Marcar qué comidas hizo y responder su revisión de la semana`, ...(PGX() ? [] : ['Anotar los kilos y repeticiones de su entrenamiento'])] : [])])}</div>
           <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos ni los datos de otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
-          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${entrOn(A()) ? ' Mi entrenamiento,' : ''} Mi progreso, Mis registros, Mis citas y Educación. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
+          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${entrOn(A()) ? ' Mi entrenamiento,' : ''} Mi progreso, Lista de compras, Mis registros, Mis citas y Educación. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
@@ -7004,6 +7034,23 @@ service cloud.firestore {
     R.main = ok ? medScale(med, it.por) : `${shopN(it.por)} × ${med || 'porción'}`; if (ok) R.sub = `semanales · ${shopN(it.por)} × ${medScale(med, 1)}`;
     return R;
   }
+  // Pasillo del supermercado de cada alimento, por su nombre (el coach lo puede corregir: f.pas). El orden es el del recorrido:
+  // primero lo que se revisa en casa y, al final, lo refrigerado y lo congelado. 'no' = no se compra (agua de la llave).
+  const SHOP_PAS = [['casa', 'Revisa si te queda'], ['des', 'Despensa'], ['pan', 'Pan'], ['fv', 'Frutas y verduras'], ['beb', 'Agua y bebidas'], ['lac', 'Huevos y lácteos'], ['car', 'Carnes, pescados y fiambres'], ['con', 'Congelados'], ['sup', 'Suplementos'], ['otr', 'Otros']];
+  const SHOP_PX = [['no', /^agua$/], ['otr', /cangreburg|pizza|panqueque|salteado|^sofrito/],
+    ['sup', /^whey|suplem|creatina|gu rocktane|power honey|^winkler/],
+    ['pan', /^pan\b|marraqueta|hallulla|^molde|^pita\b|^tortilla|rapidita|fajita|^arepa|humitas/],
+    ['des', /^semilla|^dulce de|barra|barrita|cereal bar|twenty|leche (en polvo|condensada)|jalea|^granola|^chocolate|mantequilla de mani/],
+    ['lac', /yogh?ur|^leche|loncoleche|^soprole|milo protein|bebida vegetal|^queso|quesillo|ricota|^crema (de leche|acida|chantilly)|^mantequilla|^margarina|^huevo|^claras?\b/],
+    ['casa', /^aceites? |aderezo|vinagre|^azucar|^miel\b|endulzante|stevia|^sal$|salsa de soya|mostaza|^mayonesa|^mermelada|cacao|^te$|infusion|^cafe\b|go light|maicena|oregano|canela|manteca/],
+    ['con', /^hamb|helado|carne vegetal/], ['beb', /agua en botella|gatorade|powerade|^jugo|^bebidas? con|nectar|zuko/],
+    ['fv', /^papa\b(?!s fritas)|camote(?! \()|^pure de papas$|zapallo|choclo|yuca|granados|\(frescas\)|porotos verdes|ensalada|verduras|^palta|repoll/],
+    ['des', /arroz|fideo|avena|quinoa|cus ?cus|\bmote|semola|harina|chuno|chuchoca|tapioca|cereal|chocapic|zucaritas|mono balls|muesli|lenteja|garbanzo|poroto|haba|arveja|legumbres|semilla|sesamo|almendra|\bmani\b|nuez|nueces|castanas|pistacho|avellana|soya texturizada|pure de papa|cochayuyo|gallet|alfajor|queque|dona\b|doritos|papas fritas|cabritas|compota|palmitos|pickles|pepinillos|enlatad|en (agua|aceite)|atun|jurel (lider|san jose)|salsa (de tomate|para)|aceitunas|^coco$|manjar|dulce de|chancaca|frutos secos|pasas|huesillo|sec[ao]s$/],
+    ['fv', /^(tomate|lechuga|platano|manzana|naranja|mandarina|kiwi|uva|frutilla|arandano|durazno|pimenton|betarraga|champi|pepino|zanahoria|brocoli|limon|apio|espinaca|cebolla|ajo|pera|pina|melon|sandia|mango)/],
+    ['car', /\bpollo|pavo|vacuno|carne|asiento|lomo|posta|filete|churrasco|cerdo|cordero|merluza|reineta|corvina|congrio|salmon|jurel|sardina|trucha|sierra|jamon|vienesa|salchicha|longaniza|prieta|\bpate\b|tocino|tofu|seitan|tempeh/]];
+  const SHOP_GP = { FRT: 'fv', VG: 'fv', VLC: 'fv', LEG: 'des', CER: 'des', LBG: 'lac', LMG: 'lac', LAG: 'lac', CBG: 'car', CAG: 'car', ARL: 'des', AC: 'casa', AZ: 'casa', EX: 'des', HD: 'beb' }; // si el nombre no alcanza, su grupo (Población general)
+  const shopPas = (name, grp) => { const n = normName(name), h = SHOP_PX.find(([, re]) => re.test(n)); return h ? h[0] : SHOP_GP[grp] || 'otr'; };
+  const shopPasOf = (f, name, c) => (f ? f.pas : isPlain(c) && c.pas) || shopPas(name, f && f.grp && pgCode(f.grp)); // el que puso el coach (vale para todos; en un producto solo escrito, para esa persona) o el automático
   const shopBy = (it, q) => [...it.by.values()].map((b) => { const v = esc(q.day(b));
     return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
   const SHOP_TIP = 'Revisa primero lo que tienes en casa. En el supermercado, deja lo refrigerado y lo congelado para el final.';
@@ -7057,7 +7104,7 @@ service cloud.firestore {
         <td>${fld(it, 'marca', 'tag', 'Marca', 'Marca', 'shop-marcas')}</td>
         <td class="shop-qty"><span class="shop-li">${ic('scale', 13)}Total semanal</span><b>${esc(q.main)}</b>${q.sub ? `<small>${esc(q.sub)}</small>` : ''}<div class="shop-dd">${shopBy(it, q)}</div></td>
         <td>${fld(it, 'formato', 'box', 'Formato comercial', 'Ej.: bolsa de 1 kg × 2', 'shop-formatos')}</td>
-        <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}</td>
+        <td>${fld(it, 'lugar', 'store', 'Lugar', 'Ej.: Lider', 'shop-lugares')}<label class="shop-pas"><span>En su app</span><select data-shop-pas="${it.keys.join(' ')}" aria-label="Pasillo de ${esc(it.name)} en su app">${SHOP_PAS.concat([['no', 'No mostrarlo']]).map(([k, n]) => `<option value="${k}" ${k === shopPasOf(it.f, q.name, d.c(it.key)) ? 'selected' : ''}>${n}</option>`).join('')}</select></label></td>
         <td class="shop-act"><button type="button" class="btn xs ghost icon danger" data-action="shopDel" data-k="${it.key}" data-ks="${it.keys.join(' ')}" title="Quitar de la lista (el Menú diario no cambia)" aria-label="Quitar ${esc(it.name)} de la lista">${ic('trash', 14)}</button></td></tr>`; };
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="th-ic">${ic(icn, 13)}</span>${l}</th>`;
     const groups = d.groups.map((g) => `<section class="shop-grp">
@@ -7071,7 +7118,7 @@ service cloud.firestore {
         <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="compras">${ic('eye', 14)} Ver en la vista previa</a>
         <span class="small muted">${on ? 'Va después de las minutas y la Fibra diaria, y antes del Intercambio de porciones, como en el Menú diario.' : 'Este atleta no la recibe en el documento.'}</span></div>`; })()}
       <div class="mt16">${days}</div>
-      <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. El total va <b>como se compra</b>: por unidad (huevos, barritas, yogures, latas) y <b>en crudo</b> lo que en el menú va cocido (arroz, fideos, papa, legumbres, carnes). Marca, formato comercial y lugar los escribes tú: quedan guardados por producto.</div>
+      <div class="callout info small">Se arma sola con la <b>opción de alimentación actual</b> de cada comida y se actualiza al cambiar el Menú diario. Cada día de la semana suma su tipo de día. El total va <b>como se compra</b>: por unidad (huevos, barritas, yogures, latas) y <b>en crudo</b> lo que en el menú va cocido (arroz, fideos, papa, legumbres, carnes). Marca, formato comercial y lugar los escribes tú: quedan guardados por producto. En su app la persona la ve por pasillo del supermercado, que se pone solo; si lo cambias, vale para todos.</div>
       ${cw}${notes}
       ${d.groups.length ? `<div class="shop-groups mt16">${groups}</div>` : `<div class="callout small mt16">${d.removed.length ? 'Todos los productos se quitaron de la lista.' : 'Aún no hay alimentos en las opciones de alimentación actual del Menú diario.'}</div>`}
       ${d.removed.length ? `<section class="shop-out mt16" aria-label="Productos quitados de la lista">
@@ -13803,6 +13850,10 @@ service cloud.firestore {
     const el = ev.target;
     if (el.id === 'athlete-select') { S.activeId = el.value; commit(); return; }
     if (el.id === 'pg-select') { S.pg.activeId = el.value; commit(); return; }
+    if (el.dataset.shopPas) { // pasillo de un producto en la app de la persona: el automático no se guarda
+      const a = A(); el.dataset.shopPas.split(' ').forEach((k) => { const f = foodById(k), o = f || ((a.compras = a.compras || {})[k] = a.compras[k] || {}), au = shopPas(f ? shopName(f) : ((shopData(a) || { list: [] }).list.find((x) => x.key === k) || {}).name || '', f && f.grp && pgCode(f.grp)); if (el.value === au) delete o.pas; else o.pas = el.value; });
+      const k = el.dataset.shopPas; commit(); refocus(`[data-shop-pas="${k}"]`); return;
+    }
     if (el.id === 'm-day' && copyCtx) { const d = A().dayTypes.find((x) => x.id === el.value); $('#m-meal').innerHTML = mealOptions(d, copyCtx.src.name); return; }
     if (el.dataset.date) {
       // Al salir del campo: si la fecha quedó incompleta o no existe, se avisa y se vuelve al valor guardado.
