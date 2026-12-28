@@ -2654,6 +2654,8 @@
     if (AUTH && ready && !isClientView() && !A() && ATH_ROUTES.includes(route()[0])) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
     // Lo mismo en Población general sin un usuario elegido (por ejemplo, si se eliminó).
     if (AUTH && ready && !isClientView() && route()[0] === 'pg' && !pgActive()) { curRoute = 'inicio'; lsSet('prepcoach-route', 'inicio'); }
+    // Entrenamiento está apagado en este atleta (por ejemplo, al cambiar de atleta desde ahí): se vuelve a su resumen.
+    if (AUTH && ready && !isClientView() && route()[0] === 'entr' && !entrOn(A())) { curRoute = 'atleta'; lsSet('prepcoach-route', 'atleta'); }
     // Un usuario de Población general que existía antes del Plan recibe el suyo al abrir el Plan o el Seguimiento.
     if (AUTH && ready && !isClientView() && route()[0] === 'pg' && (route()[1] === 'plan' || route()[1] === 'seg' || route()[1] === 'app') && pgPlan(pgActive())) save();
     // Lo copiado en los atletas no se pega en Población general ni al revés: sus bases de alimentos son distintas.
@@ -2773,7 +2775,7 @@
     // En Población general (aparte de los atletas), el resumen del usuario elegido y su cuestionario inicial.
     const inAth = ATH_ROUTES.includes(r0) && !!A(), inPg = r0 === 'pg' && !!pgActive();
     const nav = r0 === 'inicio' ? [] : [['inicio', 'Usuarios']].concat(inPg ? [['pg', 'Resumen'], ['pg/cuestionario', 'Cuestionario inicial'], ['pg/plan', 'Plan'], ['pg/comp', 'Competencias'], ['pg/seg', 'Seguimiento'], ['pg/app', 'App']] : !inAth ? [] : r0 === 'acceso' ? [['atleta', 'Resumen']]
-      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ['entr', 'Entrenamiento'], ['seg', 'Seguimiento'], ['app', 'App']]);
+      : [['atleta', 'Resumen'], ['cuestionario', 'Cuestionario inicial'], ['plan', 'Plan'], ['comp', 'Competencias'], ...(entrOn(A()) ? [['entr', 'Entrenamiento']] : []), ['seg', 'Seguimiento'], ['app', 'App']]);
     const navOn = (k) => (k === 'pg' ? curRoute === k : k.startsWith('pg/') ? curRoute === k || curRoute.startsWith(k + '/') : r0 === k);
     $('#mainnav').classList.toggle('n7', nav.length > 6); // con el atleta o el usuario abierto hay siete u ocho apartados: la barra se compacta antes
     $('#mainnav').innerHTML = nav.map(([k, l]) => { const on = navOn(k), [n, c] = NAV_IC[k.replace('pg/', '')]; return `<a href="#/${k}" class="${on ? 'active' : ''}"${on ? ' aria-current="page"' : ''} style="--nc:${c}"${l === 'App' ? ' title="App del cliente" aria-label="App del cliente"' : ''}>${ic(n, 17)}<span>${l.replace(' inicial', '<span class="mn-x"> inicial</span>')}</span></a>`; }).join('');
@@ -2993,15 +2995,18 @@
       ({ pStatus, pChips } = planProgress(a, 'plan'));
       ({ sStatus, sChips } = segProgress(a, false));
     }
-    return `<div class="launch-grid lg-6">
+    const en = entrOn(a);
+    return `<div class="launch-grid ${en ? 'lg-6' : 'lg-5'}">
       ${launchCard({ n: '01', icon: 'clip', color: 'var(--accent)', title: 'Cuestionario inicial', href: '#/cuestionario', desc: 'Datos básicos, objetivo, suplementación, actividad física, nutrición peri-entrenamiento, recordatorio de 24 h y consumo.', status: qStatus, chips: qChips, cta: 'Abrir cuestionario', disabled: dis })}
       ${launchCard({ n: '02', icon: 'target', color: 'var(--c-c)', title: 'Plan', href: '#/plan/req', desc: 'Requerimientos, planificación de las etapas, menú diario y distribución de comidas, con la base de alimentos.', status: pStatus, chips: pChips, cta: 'Abrir planificación', disabled: dis })}
       ${compCard('#/comp', dis)}
-      ${launchCard({ n: '04', icon: 'dumbbell', color: 'var(--vz-1)', title: 'Entrenamiento', href: '#/entr', desc: 'Calendario, programa por mesociclos, registro de pesos y cómo va la fuerza en cada etapa.', status: a ? trHome(a) : '', cta: 'Abrir entrenamiento', disabled: dis })}
-      ${launchCard({ n: '05', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento', disabled: dis })}
-      ${appCard(a, '06')}
-    </div>`;
+      ${en ? launchCard({ n: '04', icon: 'dumbbell', color: 'var(--vz-1)', title: 'Entrenamiento', href: '#/entr', desc: 'Calendario, programa por mesociclos, registro de pesos y cómo va la fuerza en cada etapa.', status: trHome(a), cta: 'Abrir entrenamiento', disabled: dis }) : ''}
+      ${launchCard({ n: en ? '05' : '04', icon: 'chart', color: 'var(--ok)', title: 'Seguimiento', href: '#/seg', desc: 'Panel de progreso, registro diario, seguimiento semanal e instrucciones.', status: sStatus, chips: sChips, cta: 'Abrir seguimiento', disabled: dis })}
+      ${appCard(a, en ? '06' : '05')}
+    </div>${a ? entrSwitch(a) : ''}`;
   }
+  // Interruptor de Entrenamiento, bajo las tarjetas del resumen: no va incluido en el servicio, se enciende por persona.
+  const entrSwitch = (a) => { const on = entrOn(a); return `<section class="card en-sw no-print">${chIc('dumbbell')}<div><b id="en-sw-t">Programa de entrenamiento</b><span>${on ? 'Encendido solo para esta persona.' : `No va incluido: enciéndelo solo si lo acordaron.${entrHas(a) ? ' Lo que tenía sigue guardado.' : ''}`}</span></div><button type="button" class="ca-sw" role="switch" aria-checked="${on}" aria-labelledby="en-sw-t" data-action="entrSw"><i></i></button></section>`; };
 
   // ---- Población general: resumen del usuario elegido (apartado independiente de los atletas) ----
   // Tiene el cuestionario inicial, el Plan y el Seguimiento, los mismos de los atletas con sus propios datos (c.q; el Plan y el
@@ -3089,7 +3094,7 @@
     { k: 'edu', n: 'Educación', s: 'Guías para tu día a día', ic: 'grad', col: 'var(--vz-1)', d: 'Las guías de Plan › Educación, para leer en el teléfono. Elige cuáles ve.', st: (a) => { const n = caEdK(a).length; return n ? [1, `${n} de ${EDU_K.length} guías`] : [0, 'Ninguna guía elegida']; } },
     { k: 'rec', n: 'Recetas', s: 'Ideas para tus comidas', ic: 'book', col: 'var(--vz-5)', d: 'Las recetas de tu recetario.', st: () => { const n = recipesOf().length; return n ? [1, plu(n, 'receta', 'recetas')] : [0, 'El recetario está vacío', 'plan/menu']; } },
   ];
-  const caMods = (a) => { const L = CA_MODS.filter((m) => (PGX() ? !m.ath : !m.pg)), o = caOf(a).ord || [], at = (m) => { const i = o.indexOf(m.k); return i < 0 ? 99 + L.indexOf(m) : i; }; return L.slice().sort((x, y) => at(x) - at(y)); };
+  const caMods = (a) => { const L = CA_MODS.filter((m) => (PGX() ? !m.ath : !m.pg) && (m.k !== 'entr' || entrOn(a))), o = caOf(a).ord || [], at = (m) => { const i = o.indexOf(m.k); return i < 0 ? 99 + L.indexOf(m) : i; }; return L.slice().sort((x, y) => at(x) - at(y)); };
   const caOn = (a, k) => !(caOf(a).off || {})[k];
   const caShow = (a, m) => caOn(a, m.k) && !!m.st(a)[0]; // lo que aún no tiene datos no se ve en la app
   // Anillos: su meta sale del plan de hoy.
@@ -3104,8 +3109,8 @@
   const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).filter((r) => r.g(a, dt) > 0) : []; }; // los que hoy tienen meta
   // Barra de abajo: Inicio y hasta 5 más.
   const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart'], ['edu', 'Educación', 'grad']];
-  const caTabAll = () => CA_TB.filter(([k]) => !(PGX() && k === 'entr')), caTabDef = () => (PGX() ? ['plan', 'rec', 'prog', 'reg', 'citas'] : ['plan', 'entr', 'prog', 'reg', 'citas']);
-  const caTabs = (a) => { const s = Array.isArray(caOf(a).tabs) ? caOf(a).tabs : caTabDef(); return caTabAll().filter(([k]) => s.includes(k)); };
+  const caTabAll = (a) => CA_TB.filter(([k]) => k !== 'entr' || entrOn(a)), caTabDef = () => (PGX() ? ['plan', 'rec', 'prog', 'reg', 'citas'] : ['plan', 'entr', 'prog', 'reg', 'citas']);
+  const caTabs = (a) => { const s = Array.isArray(caOf(a).tabs) ? caOf(a).tabs : caTabDef(); return caTabAll(a).filter(([k]) => s.includes(k)); };
 
   // ---- Vista previa ---- Es la misma app de la persona (cliente/), con todo lo que hoy se publicaría: se usa completa y no toca la
   // nube ni guarda nada. Va en su teléfono («Así se ve») y, si el coach quiere, en otra ventana mientras trabaja en el Plan. Se pone
@@ -3293,7 +3298,7 @@
     if (m[1] === 'rev') { const R = isPlain(a.tracking.rev) ? a.tracking.rev : (a.tracking.rev = {}), r = {}; [['c', SM_C], ['b', SM_B], ['v', SM_V]].forEach(([q, M]) => { r[q] = (Array.isArray(o[q]) ? o[q] : []).filter((x, i, L) => Object.hasOwn(M, x) && L.indexOf(x) === i); const t = o[`${q}t`]; if (typeof t === 'string' && t.trim()) r[`${q}t`] = t.trim().slice(0, 300); }); r.at = new Date(at || Date.now()).toISOString(); if (R[k] && stable({ ...R[k], at: 0 }) === stable({ ...r, at: 0 })) return false; R[k] = r; return true; }
     if (!S.athletes.includes(a) || !isPlain(a.entr)) return false;
     if (m[1] === 'rec') { const R = isPlain(a.entr.rev) ? a.entr.rev : (a.entr.rev = {}), y = isPlain(R[k]) ? R[k] : {}, was = isPlain(y.cl) ? y.cl : {}; if (was.at === at) return false; const cl = { at }; TR_QS.forEach(([q]) => { const v = ['si', 'no'].includes(o[q]) ? o[q] : undefined; if (v) cl[q] = v; if (was[q] === v) return; if (v) y[q] = v; else if (y[q] === was[q]) delete y[q]; }); y.cl = cl; R[k] = y; return true; }
-    if (!mesosOf(a).some((M) => meDay(M, k.split('_')[0])) || !/^\w+_\d+(_\d+)?$/.test(k)) return false;
+    if (!entrRaw(a, 'mesos').some((M) => meDay(M, k.split('_')[0])) || !/^\w+_\d+(_\d+)?$/.test(k)) return false;
     const LG = isPlain(a.entr.log) ? a.entr.log : (a.entr.log = {}), y = isPlain(LG[k]) ? LG[k] : {}, was = isPlain(y.cl) ? caFlat(caJ(y.cl.d)) : {}, c = caEntClean(o), now = caFlat(c); if (isPlain(y.cl) && y.cl.at === at) return false; if (!isPlain(y.s)) y.s = {};
     new Set([...Object.keys(was), ...Object.keys(now)]).forEach((p) => { if (was[p] === now[p]) return; const [i, q, z] = p.split('|'), T0 = p === 'nota' ? y : z ? (isPlain((y.s[i] || {})[q]) ? y.s[i][q] : {}) : y.s[i] || {}, f = p === 'nota' ? 'nota' : z || q, cur = T0[f];
       if (now[p] === undefined) { if (cur != null && cur !== '' && String(cur) !== String(was[p])) return; delete T0[f]; if (z && !Object.keys(T0).length && y.s[i]) delete y.s[i][q]; if (i && y.s[i] && !Object.keys(y.s[i]).some((w) => w !== 'ex')) delete y.s[i]; return; }
@@ -3623,7 +3628,7 @@ service cloud.firestore {
           </ol>
           <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos', ...(caReg() >= 4 ? [`Marcar qué comidas hizo y responder su revisión de la semana`, ...(PGX() ? [] : ['Anotar los kilos y repeticiones de su entrenamiento'])] : [])])}</div>
           <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos ni los datos de otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
-          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${PGX() ? '' : ' Mi entrenamiento,'} Mi progreso, Mis registros, Mis citas y Educación. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
+          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${entrOn(A()) ? ' Mi entrenamiento,' : ''} Mi progreso, Mis registros, Mis citas y Educación. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
@@ -3680,7 +3685,7 @@ service cloud.firestore {
         <section class="card mt16"><div class="card-head">${chIc('edit')}<h3>Textos y barra de abajo</h3></div><div class="card-body">
           ${F('Bienvenida', TA('app.hi', { rows: 2, ph: CA_HI, attrs: 'data-live' }), 'Va bajo «Hola» y el nombre. Solo para esta persona.')}
           <div class="ca-lb mt12">Barra de abajo <small>Inicio y hasta 5 más</small></div>
-          <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll().map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
+          <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll(a).map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
         ${caLinkCard(a, nm)}
         ${gcCard(a)}
@@ -4594,7 +4599,7 @@ service cloud.firestore {
     if (PGX()) return viewCompPG(a);
     return `<div class="page-head"><div><div class="eyebrow">Atleta · ${esc(a.q.nombre || 'Sin nombre')}</div><h1 class="page-title">Competencias</h1></div></div>
       <section class="card empty comp-empty"><div class="e-ic">${ic('trophy', 30)}</div><h2>Este apartado aún está vacío</h2><p>Aquí irá la preparación nutricional para las competencias de esta persona.</p></section>
-      ${nextStage('#/entr', 'Entrenamiento', 'dumbbell', 'Calendario, programa, registro de pesos y rendimiento en cada etapa.')}`;
+      ${entrOn(a) ? nextStage('#/entr', 'Entrenamiento', 'dumbbell', 'Calendario, programa, registro de pesos y rendimiento en cada etapa.') : nextStage('#/seg', 'Seguimiento', 'chart', 'Panel, registro diario de peso, seguimiento semanal e instrucciones.')}`;
   }
   // Tarjeta que lleva al apartado siguiente (Competencias → Entrenamiento → Seguimiento, en los atletas).
   const nextStage = (href, t, icon, d) => `<a class="card next-stage no-print" href="${href}" aria-label="Siguiente etapa del proceso: ${t}">
@@ -4612,7 +4617,13 @@ service cloud.firestore {
   const trNorm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const trName = (t) => { const v = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 40); return TR_TYPES.find((x) => trNorm(x) === trNorm(v)) || (v ? v[0].toUpperCase() + v.slice(1) : ''); };
   const trTone = (t) => { if (!t) return '#8d96a8'; const i = TR_TYPES.findIndex((x) => trNorm(x) === trNorm(t)); return i >= 0 ? TR_TONES[i] : TR_OWN[[...trNorm(t)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % TR_OWN.length]; };
-  const trOf = (a) => { if (!isPlain(a.entr)) a.entr = {}; if (!isPlain(a.entr.dias)) a.entr.dias = {}; if (!Array.isArray(a.entr.reg)) a.entr.reg = []; return a.entr; };
+  // No va incluido en el servicio: parte apagado y se enciende por persona (interruptor del Resumen). a.entrVer (campo opcional, sin
+  // migración): 1 = encendido, 0 = apagado; sin el campo, encendido solo si ya tiene un programa o días marcados. Apagado no se ve ni
+  // cuenta en ninguna parte (mesosOf, trRegs y trDias quedan vacíos), pero no se borra nada.
+  const entrRaw = (a, k) => (isPlain(a.entr) && Array.isArray(a.entr[k]) ? a.entr[k].filter(isPlain) : []), entrDias = (a) => (isPlain(a.entr) && isPlain(a.entr.dias) ? a.entr.dias : {});
+  const entrHas = (a) => entrRaw(a, 'mesos').length > 0 || entrRaw(a, 'reg').some((r) => r.desde) || Object.values(entrDias(a)).some(trK);
+  const entrOn = (a) => !!a && (a.entrVer === 1 || (a.entrVer !== 0 && entrHas(a))), trDias = (a) => (entrOn(a) ? entrDias(a) : {});
+  const trOf = (a) => { if (a.entrVer == null) a.entrVer = 1; if (!isPlain(a.entr)) a.entr = {}; if (!isPlain(a.entr.dias)) a.entr.dias = {}; if (!Array.isArray(a.entr.reg)) a.entr.reg = []; return a.entr; };
   // ---- Entrenamiento: ejercicios, plantillas y criterios ----
   // Músculos, en el orden de la planilla del coach.
   const TM = [['pec', 'Pectoral'], ['dor', 'Dorsales'], ['tra', 'Trapecio'], ['lum', 'Lumbares'], ['dla', 'Deltoides lateral'], ['dpo', 'Deltoides posterior'], ['dan', 'Deltoides anterior'], ['bic', 'Bíceps'], ['tri', 'Tríceps'], ['ant', 'Antebrazo'], ['abd', 'Abdomen'], ['cua', 'Cuádriceps'], ['isq', 'Isquiosurales'], ['glu', 'Glúteos'], ['add', 'Aductores'], ['abu', 'Abductores'], ['gem', 'Gemelos']];
@@ -4686,14 +4697,14 @@ service cloud.firestore {
   const exAllLib = () => { const own = new Map((S.ejer || []).filter(isPlain).map((x) => [x.id, x])), xs = EX_LIB.map((e) => (own.has(e.id) ? { ...e, ...own.get(e.id), ed: true } : e)); own.forEach((x, id) => { if (!EX_LIB.some((e) => e.id === id)) xs.push({ ...x, mine: true }); }); return xs; };
   const exLibOn = () => exAllLib().filter((e) => !e.off);
   const exGet = (id) => exAllLib().find((e) => e.id === id) || null, exNm = (id) => (exGet(id) || {}).name || 'Ejercicio eliminado';
-  const mesosOf = (a) => (isPlain(a.entr) && Array.isArray(a.entr.mesos) ? a.entr.mesos.filter(isPlain).slice().sort((x, y) => (x.ini < y.ini ? -1 : 1)) : []);
+  const mesosOf = (a) => (entrOn(a) ? entrRaw(a, 'mesos').sort((x, y) => (x.ini < y.ini ? -1 : 1)) : []);
   const meEnd = (M) => addDays(M.ini, 7 * M.sem - 1), meAt = (a, d) => mesosOf(a).filter((M) => d >= M.ini && d <= meEnd(M)).pop() || null;
   const meWk = (M, d) => Math.floor(daysBetween(M.ini, d) / 7) + 1, meWkIni = (M, n) => addDays(M.ini, 7 * (n - 1));
   const meDay = (M, id) => M.dias.find((x) => x.id === id) || null, meIx = (M, id) => M.dias.findIndex((x) => x.id === id);
   const ME_TONES = ['#5b8ff0', '#e9a262', '#3fae7a', '#9a86e8', '#e2638f', '#2fb3b8', '#d2b52f'], meTone = (i) => ME_TONES[((i % 7) + 7) % 7];
   // Qué día del programa toca en cada fecha del meso. Rotativo: los días se turnan; un descanso marcado a mano corre la rueda.
   function meMap(a, M) {
-    const out = {}, own = (isPlain(a.entr) && isPlain(a.entr.dias) && a.entr.dias) || {}, N = M.dias.length; let i = 0; if (!N) return out;
+    const out = {}, own = trDias(a), N = M.dias.length; let i = 0; if (!N) return out;
     for (let d = M.ini, e = meEnd(M); d <= e; d = addDays(d, 1)) {
       const x = trK(own[d]) ? own[d] : null, w = dow(d); if (x && x.k === 'd') continue;
       if (x && x.dia && meDay(M, x.dia)) { out[d] = x.dia; i = meIx(M, x.dia) + 1; continue; } if (x && x.t) continue;
@@ -5117,7 +5128,7 @@ service cloud.firestore {
       <div class="modal-foot">${e ? '<button class="btn ghost danger" data-action="exOff">Quitar</button><span class="spacer"></span>' : ''}<button class="btn ghost" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="exSave">Guardar</button></div>`);
   }
   const trK = (x) => isPlain(x) && (x.k === 'e' || x.k === 'd');
-  const trRegs = (a) => (isPlain(a.entr) && Array.isArray(a.entr.reg) ? a.entr.reg.filter((r) => isPlain(r) && r.desde) : []);
+  const trRegs = (a) => (entrOn(a) ? entrRaw(a, 'reg').filter((r) => r.desde) : []);
   const trRule = (a, d) => { const w = dow(d); return trRegs(a).filter((r) => r.w === w && r.desde <= d).reduce((m, r) => (!m || r.desde >= m.desde ? r : m), null); };
   // Lo marcado en este calendario para una fecha (sola o repetida); null si no hay nada.
   // Dentro de un mismo dibujo, los días de cada mesociclo se arman una sola vez (render lo vacía antes de dibujar).
@@ -5126,7 +5137,7 @@ service cloud.firestore {
   // Un entrenamiento creado en cualquier mesociclo (para marcarlo también en una fecha fuera de su mesociclo).
   const trNm = (z, i) => z.name || `Día ${i + 1}`, trFind = (a, id) => { for (const M of mesosOf(a)) { const i = meIx(M, id); if (i >= 0) return { M, di: i, t: trNm(M.dias[i], i) }; } return null; };
   function trMark(a, d) {
-    const x = isPlain(a.entr) && isPlain(a.entr.dias) ? a.entr.dias[d] : null, M = meAt(a, d), id = M && M.dias.length ? meMapC(a, M)[d] : null, own = trK(x);
+    const x = trDias(a)[d] || null, M = meAt(a, d), id = M && M.dias.length ? meMapC(a, M)[d] : null, own = trK(x);
     if (id) { const i = meIx(M, id); return { k: 'e', t: M.dias[i].name || '', dia: id, di: i, src: own ? 'dia' : 'meso', M }; }
     if (!own && M && (M.rot || Object.values(M.plan || {}).some(Boolean))) return { k: 'd', t: '', src: 'meso', M };
     const lab = (y) => { const z = y.k === 'e' && y.dia ? trFind(a, y.dia) : null; return { k: y.k, t: y.k !== 'e' ? '' : z ? z.t : y.t || '', ...(z ? { of: y.dia, di: z.di } : {}) }; };
@@ -5198,7 +5209,7 @@ service cloud.firestore {
   }
   function viewCal(a) {
     const yv = T.trView === 'y', ym = trYm(), y = +ym.slice(0, 4), today = todayISO(), sel = trSel(), isNow = yv ? String(y) === today.slice(0, 4) : ym === today.slice(0, 7);
-    const yds = yv ? CAL_M.flatMap((_, m) => trDates(`${y}-${pad(m + 1)}`)) : trDates(ym), lg = trLegend(a, yds), qw = trRegs(a).length || mesosOf(a).length || Object.keys((isPlain(a.entr) && a.entr.dias) || {}).length ? [] : trFromQ(a), vs = trVsStage(a), dl = (ds) => ds.map((w) => DOW_S[w].toLowerCase()).join(', ') || 'ninguno';
+    const yds = yv ? CAL_M.flatMap((_, m) => trDates(`${y}-${pad(m + 1)}`)) : trDates(ym), lg = trLegend(a, yds), qw = trRegs(a).length || mesosOf(a).length || Object.keys(trDias(a)).length ? [] : trFromQ(a), vs = trVsStage(a), dl = (ds) => ds.map((w) => DOW_S[w].toLowerCase()).join(', ') || 'ninguno';
     const month = `<div class="tr-g">${DOW_N.map((l) => `<span class="tr-w7" title="${l}">${l.slice(0, 3)}</span>`).join('')}${'<span></span>'.repeat(trLead(ym))}${trDates(ym).map((d) => trCell(a, d, today, sel)).join('')}</div>`;
     const year = () => `<div class="tr-y">${CAL_M.map((n, m) => { const k = `${y}-${pad(m + 1)}`; return `<button type="button" class="tr-m${k === today.slice(0, 7) ? ' now' : ''}" data-action="trMonth" data-ym="${k}" aria-label="Abrir ${n} ${y}"><b>${n}</b><span class="tr-mg">${DOW_L.map((l) => `<em>${l}</em>`).join('')}${'<span></span>'.repeat(trLead(k))}${trDates(k).map((d) => { const x = trDay(a, d); return `<i class="${x ? `k-${x.k}` : ''}${d === today ? ' today' : ''}"${x && x.k === 'e' ? ` style="--dc:${trCol(x)}"` : ''} title="${+d.slice(8)} · ${esc(trLab(x) || 'sin marcar')}">${+d.slice(8)}</i>`; }).join('')}</span></button>`; }).join('')}</div>`;
     return `${qw.length ? `<div class="callout info tr-call"><b>El cuestionario ya tiene su semana de entrenamiento:</b> ${qw.map((x) => `${DOW_S[x.w].toLowerCase()} ${esc(x.k === 'd' ? 'descanso' : x.t || 'entrenamiento')}`).join(' · ')}. <button type="button" class="btn xs" data-action="trUseQ">Usarla desde hoy</button></div>` : ''}
@@ -5240,7 +5251,7 @@ service cloud.firestore {
   function gcEvents(a, g) {
     const out = [], mn = new Map(), add = (d, k, t, ds, c, h) => { const e = { id: `pc${d.replace(/-/g, '')}${k}`, d, k, t, ds: ds.length > 7500 ? `${ds.slice(0, 7500)}…` : ds, c, h: h || '' }; e.x = gcHash([e.t, e.ds, gcCol(c), e.h].join('|')); out.push(e); };
     for (let d = todayISO(), e = gcEnd(a, g); d <= e; d = addDays(d, 1)) {
-      const x = g.prog ? trDay(a, d) : null, dt = g.food ? planType(a, d) : null, s = stageOfDay(a, d);
+      const x = g.prog && entrOn(a) ? trDay(a, d) : null, dt = g.food ? planType(a, d) : null, s = stageOfDay(a, d);
       if (x) add(d, 'e', x.k === 'd' ? 'Descanso' : gcClean(x.t) || (x.dia ? `Día ${x.di + 1}` : 'Entrenamiento'), x.k === 'd' ? '' : gcSesTx(a, d, x), x.k === 'd' ? '#616161' : trCol(x));
       if (dt) { if (!mn.has(dt)) mn.set(dt, gcMenu(dt)); add(d, 'f', `Menú: ${gcClean(dt.name)}`, mn.get(dt), dcol(dt.color)); }
       if (g.peso && s && (s.diasPeso || []).includes(dow(d))) add(d, 'p', 'Reporte de peso', GC_PESO, '#039be5', g.pesoH);
@@ -5305,7 +5316,7 @@ service cloud.firestore {
   function gcStep(n, tot) { if (GCX.busy) Object.assign(GCX.busy, { n, tot }); const el = $('#gc-prog'); if (el) { el.querySelector('i').style.width = `${tot ? Math.round((n / tot) * 100) : 0}%`; el.querySelector('span').textContent = tot ? `${n} de ${tot}` : 'Conectando…'; } }
   async function gcRun(a, f, sh) {
     if (GCX.busy) return false; const id = a.id; GCX.busy = { id, n: 0, tot: 0 }; GCX.err = null; gcSee(id);
-    try { await f(id); return true; } catch (e) { const n = new Date(); GCX.err = { id, k: e.gc || 'other', x: e.x || '', sh, det: e.gc ? e.det || '' : String(e.message || '').slice(0, 160), at: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}` }; if (!e.gc) console.warn(e); return false; } finally { GCX.busy = null; gcSee(id); if (GCX.err && !(route()[0] === 'entr' && S.activeId === id)) toast('No se completó Google Calendar. Mira el aviso en Entrenamiento › Calendario.'); }
+    try { await f(id); return true; } catch (e) { const n = new Date(); GCX.err = { id, k: e.gc || 'other', x: e.x || '', sh, det: e.gc ? e.det || '' : String(e.message || '').slice(0, 160), at: `${pad(n.getHours())}:${pad(n.getMinutes())}:${pad(n.getSeconds())}` }; if (!e.gc) console.warn(e); return false; } finally { GCX.busy = null; gcSee(id); if (GCX.err && !(route()[0] === 'app' && S.activeId === id)) toast('No se completó Google Calendar. Mira el aviso en App del cliente.'); }
   }
   const gcSync = (a) => gcRun(a, async (id) => {
     await gcToken(a); const g = gcOf(a), tz = gcTz(), want = new Map(gcEvents(a, g).map((e) => [e.id, e])), nm = gcName(a); let cal = g.id;
@@ -5338,7 +5349,7 @@ service cloud.firestore {
   function gcCard(a) {
     if (isClientView() || PGX()) return ''; const g = gcOf(a), busy = GCX.busy && GCX.busy.id === a.id ? GCX.busy : null, H = (t, p, b) => `<section class="card gc" id="ca-gc"><div class="gc-h">${chIc('cal')}<div class="gc-t"><h3>Google Calendar ${t}</h3><p>${p}</p></div>${b}</div>`;
     const pr = busy ? `<div class="gc-pr" id="gc-prog" role="status"><div><i style="width:${busy.tot ? Math.round((busy.n / busy.tot) * 100) : 0}%"></i></div><span>${busy.tot ? `${busy.n} de ${busy.tot}` : 'Conectando…'}</span></div>` : gcErrHtml(a);
-    if (!g.id) return `${H('', 'Crea un calendario aparte para este atleta, con su menú, su entrenamiento y los días de reporte. Después se lo compartes y lo ve en su celular.', `<button type="button" class="btn primary" data-action="gcOpen" ${busy ? 'disabled' : ''}>Conectar</button>`)}${pr}</section>`;
+    if (!g.id) return `${H('', `Crea un calendario aparte para este atleta, con su menú${entrOn(a) ? ', su entrenamiento' : ''} y los días de reporte. Después se lo compartes y lo ve en su celular.`, `<button type="button" class="btn primary" data-action="gcOpen" ${busy ? 'disabled' : ''}>Conectar</button>`)}${pr}</section>`;
     setTimeout(() => gcLoad().catch(() => {}), 0); // la ventana de Google debe abrirse apenas se toca el botón
     const D = gcDiff(a), sh = Array.isArray(g.shared) ? g.shared.length : 0, at = g.at ? new Date(g.at) : null, on = at ? isoLocal(at) : '';
     return `${H(`<span class="pill ${D.n || !at ? 'warn' : 'ok'}">${D.n ? `${D.n} ${D.n === 1 ? 'día por enviar' : 'días por enviar'}` : at ? 'Al día' : 'Sin terminar'}</span>`, `<b>${esc(g.nm || gcName(a))}</b> · hasta el ${fmtDate(gcEnd(a, g))}${at ? ` · actualizado ${on === todayISO() ? 'hoy' : `el ${fmtDate(on, true)}`} a las ${pad(at.getHours())}:${pad(at.getMinutes())}` : ''}`,
@@ -5352,7 +5363,7 @@ service cloud.firestore {
     const gp = g.food ? gcGaps(a) : [], no = gp.filter((x) => x.no.length), nq = gp.filter((x) => x.nq.length), first = !S.athletes.some((x) => isPlain(x.gcal) && x.gcal.id);
     const html = `<div class="modal-head"><h3>Google Calendar · ${esc(a.q.nombre || 'Atleta')}</h3></div><div class="modal-body gc-m">
       ${first ? `<div class="callout info"><b>Solo la primera vez:</b> ${GC_ENABLE()}. Al crear el calendario, Google te pedirá permiso. Es normal que avise que la app no está verificada: es tu propia app.</div>` : ''}
-      <div><h4>Qué se envía</h4>${ck('food', 'Alimentación de cada día', 'La opción 1 de cada comida: hora, alimentos y cantidades. Sin calorías ni macros.')}${ck('prog', 'Entrenamiento o descanso', 'Al tocar el día: ejercicios, series y repeticiones.')}${ck('peso', 'Días de reporte de peso', `${dp.length ? `${dp.map((d) => DOW_S[d].toLowerCase()).join(', ')} · ` : ''}los de cada etapa (Plan › Planificación)`)}
+      <div><h4>Qué se envía</h4>${ck('food', 'Alimentación de cada día', 'La opción 1 de cada comida: hora, alimentos y cantidades. Sin calorías ni macros.')}${entrOn(a) ? ck('prog', 'Entrenamiento o descanso', 'Al tocar el día: ejercicios, series y repeticiones.') : ''}${ck('peso', 'Días de reporte de peso', `${dp.length ? `${dp.map((d) => DOW_S[d].toLowerCase()).join(', ')} · ` : ''}los de cada etapa (Plan › Planificación)`)}
         ${g.peso ? `<div class="gc-w">${hr('pesoH', 'Hora')}</div>` : ''}${ck('seg', 'Día de reporte de seguimiento', 'Una vez por semana.')}
         ${g.seg ? `<div class="gc-w"><div class="dow-pick" role="group" aria-label="Día del reporte de seguimiento">${DOW_L.map((l, d) => `<button type="button" class="dow${g.segDia === d ? ' on' : ''}" aria-pressed="${g.segDia === d}" aria-label="${DOW_N[d]}" title="${DOW_N[d]}" data-action="gcDia" data-d="${d}">${l}</button>`).join('')}</div>${hr('segH', 'Hora')}</div>` : ''}</div>
       ${no.length ? `<div class="callout warn"><b>La opción 1 está vacía en:</b> ${no.map((x) => `${esc(x.dt.name)} (${x.no.map(esc).join(', ')})`).join(' · ')}. Esas comidas no se envían.</div>` : ''}
@@ -5363,13 +5374,13 @@ service cloud.firestore {
       <div class="modal-foot">${gcOf(a).id ? '<button class="btn ghost danger" data-action="gcDel">Eliminar calendario</button><span class="spacer"></span>' : ''}<button class="btn ghost" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="gcGo" ${ev.length ? '' : 'disabled'}>${gcOf(a).id ? 'Guardar y actualizar' : `Crear el calendario · ${ev.length} eventos`}</button></div>`;
     const m = $('#modal-root .modal'); if (foc && m) { const y = m.scrollTop; m.innerHTML = html; m.scrollTop = y; m.querySelector(foc)?.focus({ preventScroll: true }); } else { openModal(html, null, true); document.activeElement?.blur(); }
   }
-  const gcMsg = (a) => { const g = gcOf(a), xs = [g.food ? 'tu menú' : '', g.prog ? 'tu entrenamiento' : '', g.peso || g.seg ? 'los días de reporte' : ''].filter(Boolean); return `Te compartí tu calendario «${g.nm || gcName(a)}» con ${xs.join(', ').replace(/, ([^,]*)$/, ' y $1')}.\n\n1. Abre el correo de Google y toca el enlace para agregarlo.\n2. En Google Calendar, revisa en el menú que esté marcado. Toca un día para ver el detalle.${g.peso || g.seg ? '\n3. Para que te avise de los reportes: Configuración › elige ese calendario › agrega una notificación a los eventos (no a los de todo el día).' : ''}`; };
+  const gcMsg = (a) => { const g = gcOf(a), xs = [g.food ? 'tu menú' : '', g.prog && entrOn(a) ? 'tu entrenamiento' : '', g.peso || g.seg ? 'los días de reporte' : ''].filter(Boolean); return `Te compartí tu calendario «${g.nm || gcName(a)}» con ${xs.join(', ').replace(/, ([^,]*)$/, ' y $1')}.\n\n1. Abre el correo de Google y toca el enlace para agregarlo.\n2. En Google Calendar, revisa en el menú que esté marcado. Toca un día para ver el detalle.${g.peso || g.seg ? '\n3. Para que te avise de los reportes: Configuración › elige ese calendario › agrega una notificación a los eventos (no a los de todo el día).' : ''}`; };
   function gcShareDlg() {
     const a = A(), g = gcOf(a), xs = Array.isArray(g.shared) ? g.shared : [];
     openModal(`<div class="modal-head"><h3>Compartir «${esc(g.nm || gcName(a))}»</h3></div><div class="modal-body gc-m">
       ${xs.length ? `<div><h4>Lo pueden ver</h4>${xs.map((m) => `<div class="gc-s"><span>${esc(m)}</span><button type="button" class="btn xs ghost danger" data-action="gcUnshare" data-m="${esc(m)}">Quitar</button></div>`).join('')}</div><div><h4>Mensaje para el atleta</h4><p class="gc-msg">${esc(gcMsg(a))}</p><button type="button" class="btn sm" data-action="gcCopy">${ic('copy', 14)} Copiar mensaje</button></div>` : ''}
       <div>${F(xs.length ? 'Agregar otro correo' : 'Correo de Google del atleta', `<input class="input" id="gc-mail" type="email" autocomplete="off" maxlength="120" placeholder="nombre@gmail.com" value="${esc(caMailOk(caMail(a)) && !xs.includes(caMail(a)) ? caMail(a) : '')}">`)}<p class="hint">Google le envía un correo con el enlace. Solo puede mirar: no puede cambiar nada.</p></div>
-      <label class="gc-ck"><input type="checkbox" id="gc-ok"><span><b>El atleta está de acuerdo</b><small>Su menú y su entrenamiento quedan en Google Calendar; quien mire su celular podría verlos.</small></span></label><p class="gc-bad" id="gc-bad" role="alert"></p></div>
+      <label class="gc-ck"><input type="checkbox" id="gc-ok"><span><b>El atleta está de acuerdo</b><small>Su menú${entrOn(a) ? ' y su entrenamiento quedan' : ' queda'} en Google Calendar; quien mire su celular podría verlos.</small></span></label><p class="gc-bad" id="gc-bad" role="alert"></p></div>
       <div class="modal-foot"><button class="btn ghost" data-action="closeModal">Cerrar</button><button class="btn primary" data-action="gcShareOk">Compartir</button></div>`);
   }
   document.addEventListener('change', (ev) => { const ds = ev.target.dataset || {}; if (!T.gc || !$('#modal-root .gc-m')) return;
@@ -5931,7 +5942,7 @@ service cloud.firestore {
   // Todos los días con tipo planificado, ordenados: [[fecha, tipo de día], …].
   function planDays(a) {
     const set = new Set(Object.keys(a.calendar || {}).filter((d) => calType(a, d)));
-    stagesOf(a).forEach((s) => { if (stageDated(s) && ((s.diasEntreno || []).length || trRegs(a).length || mesosOf(a).length || Object.keys((a.entr || {}).dias || {}).length)) for (let d = s.inicio; d <= s.fin; d = addDays(d, 1)) set.add(d); });
+    stagesOf(a).forEach((s) => { if (stageDated(s) && ((s.diasEntreno || []).length || trRegs(a).length || mesosOf(a).length || Object.keys(trDias(a)).length)) for (let d = s.inicio; d <= s.fin; d = addDays(d, 1)) set.add(d); });
     return [...set].sort().map((d) => [d, planType(a, d)]).filter(([, dt]) => dt);
   }
   const dtInitial = (dt) => (String((dt && dt.name) || '?').trim()[0] || '?').toUpperCase();
@@ -5979,7 +5990,7 @@ service cloud.firestore {
           ${isNow ? '' : '<button type="button" class="btn xs ghost" data-action="fcToday">Volver al mes actual</button>'}
         </div>
         <div class="fc-grid mt8">${DOW_N.map((l) => `<span class="fc-dow" title="${l}">${l.slice(0, 3)}</span>`).join('')}${cells}</div>
-        <div class="hint mt12">Los días con <b>borde punteado</b> vienen de los días de entrenamiento de cada etapa (Plan › Planificación)${PGX() ? '' : ' o del calendario de Entrenamiento'} y cambian solos si ${PGX() ? 'cambias la etapa' : 'los cambias allá'}. Para una excepción, elige un tipo de día y toca el día (o arrastra sobre varios): queda fijo, con borde continuo. Tocar un día fijo con su mismo tipo, o usar «Quitar», lo devuelve a lo que diga la etapa. El calendario sale en el documento que se descarga y define las comidas de «Hambre» en el registro diario.</div>
+        <div class="hint mt12">Los días con <b>borde punteado</b> vienen de los días de entrenamiento de cada etapa (Plan › Planificación)${entrOn(a) ? ' o del calendario de Entrenamiento' : ''} y cambian solos si ${PGX() ? 'cambias la etapa' : 'los cambias allá'}. Para una excepción, elige un tipo de día y toca el día (o arrastra sobre varios): queda fijo, con borde continuo. Tocar un día fijo con su mismo tipo, o usar «Quitar», lo devuelve a lo que diga la etapa. El calendario sale en el documento que se descarga y define las comidas de «Hambre» en el registro diario.</div>
       </div>`}
     </section>`;
   }
@@ -11820,6 +11831,13 @@ service cloud.firestore {
     caJump(el) { document.getElementById(el.dataset.k)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
     caCita() { const p = caSet(A()); if (!Array.isArray(p.citas)) p.citas = []; p.citas.push({ id: uid(), fecha: '', hora: '', min: '', tipo: '' }); commit(); },
     caCitaDel(el) { const p = caSet(A()); p.citas = p.citas.filter((c) => c.id !== el.dataset.id); commit(); },
+    entrSw() {
+      const a = A(), on = entrOn(a), set = (v) => { a.entrVer = v; commit(); $('[data-action="entrSw"]')?.focus({ preventScroll: true }); };
+      if (!on) { set(1); toast('Entrenamiento encendido: ya está en el menú de arriba.'); return; }
+      const app = caPubOn(a) && caOn(a, 'entr') && caEnt(a), done = () => { closeModal(); set(0); toast('Entrenamiento apagado. No se borró nada.'); };
+      if (!entrHas(a)) { set(0); toast('Entrenamiento apagado.'); return; }
+      confirmModal('¿Apagar Entrenamiento?', `Deja de verse en tu menú y en el documento que descargas. Los días de entrenamiento y de descanso vuelven a ser los de la etapa.${app ? ' De su app sale al tocar «Publicar cambios».' : ''}<br><br>No se borra nada: si lo enciendes de nuevo, todo sigue ahí.`, done, 'Apagar');
+    },
     trTab(el) { A().ui.entrTab = el.dataset.k; T.trNew = false; commit(); window.scrollTo(0, 0); },
     mePick(el) { T.trMe = el.dataset.id; T.trDi = null; T.trWk = null; render(); refocus(`.me-tab[data-id="${el.dataset.id}"]`); },
     meAdd() { T.trNew = true; render(); }, meNewOff() { T.trNew = false; render(); },
@@ -11828,7 +11846,7 @@ service cloud.firestore {
       if (k === 'copy') { const L = xs[xs.length - 1], mp = {}; M = JSON.parse(JSON.stringify(L)); M.dias.forEach((d) => { const id = uid(); mp[d.id] = id; d.id = id; d.items.forEach((it) => { it.id = uid(); }); }); M.plan = Object.fromEntries(Object.entries(M.plan || {}).map(([w, v]) => [w, mp[v]])); delete M.dl; } else M = meTpl(k);
       M.id = uid(); M.name = `Meso ${xs.length + 1}`; M.ini = ini; M.sem = meNewSem(a, ini); E.mesos.push(M); T.trNew = false; T.trMe = M.id; T.trDi = null; commit(); toast(`${M.name} creado: ${fmtDate(M.ini)} al ${fmtDate(meEnd(M))}.`);
     },
-    meDel() { const a = A(), M = meCur(a), n = logRows(a).filter((r) => r.M === M).length; confirmModal(`¿Eliminar ${esc(meLab(a, M))}?`, n ? 'También se quitan de la vista los pesos y repeticiones que registraste en él.' : 'Se eliminan sus días y ejercicios.', () => { a.entr.mesos = a.entr.mesos.filter((x) => x !== M); T.trMe = null; closeModal(); commit(); }); },
+    meDel() { const a = A(), M = meCur(a), n = logRows(a).filter((r) => r.M === M).length; confirmModal(`¿Eliminar ${esc(meLab(a, M))}?`, n ? 'También se quitan de la vista los pesos y repeticiones que registraste en él.' : 'Se eliminan sus días y ejercicios.', () => { trOf(a).mesos = a.entr.mesos.filter((x) => x !== M); T.trMe = null; closeModal(); commit(); }); },
     meRot(el) { const M = meCur(A()); M.rot = el.dataset.v === '1'; if (M.rot && !(M.dow || []).length) M.dow = [0, 2, 4]; if (!M.rot && !Object.values(M.plan || {}).some(Boolean)) M.plan = Object.fromEntries(M.dias.slice(0, 7).map((d, i) => [[0, 1, 3, 4, 5, 2, 6][i], d.id])); commit(); },
     meDow(el) { const M = meCur(A()), w = +el.dataset.w, s = new Set(M.dow || []); if (s.has(w)) s.delete(w); else s.add(w); M.dow = [...s].sort(); commit(); refocus(`.ms-d[data-w="${w}"]`); },
     meFit() { const a = A(), M = meCur(a), s = meStages(a, M)[0].s; M.sem = Math.max(1, Math.ceil((daysBetween(M.ini, s.fin) + 1) / 7)); commit(); },
