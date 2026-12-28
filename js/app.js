@@ -98,6 +98,7 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
     send: '<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+    steps: '<path d="M4 16v-2.4C4 11.5 3 10.5 3 8c0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0ZM20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0ZM16 17h4M4 13h4"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
     alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
     paste: '<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M12 10v7M9 14l3 3 3-3"/>',
@@ -174,7 +175,10 @@
   // Alternativas del cuestionario (las mismas que toca la persona en su app: cliente/app.js, CQ). Q_PASOS: rango y pasos con que se estima.
   const Q_MOTIVO = ['Pérdida de grasa', 'Aumento de masa muscular', 'Rendir más en mi deporte', 'Comer mejor y sentirme bien'];
   const Q_PASOS = { 'Camino poco': ['menos de 4.000', 3000], 'Camino algo': ['4.000 a 7.000', 5500], 'Camino bastante': ['7.000 a 10.000', 8500], 'Camino mucho': ['más de 10.000', 11000] };
-  const Q_OP = { balanza: ['Sí, en mi casa', 'Puedo usar una', 'No'], inbody: ['Ya tengo uno', 'Sí, puedo hacerme uno', 'Por ahora no'], trabajo: ['Casi todo sentado', 'Bastante de pie', 'Físico'], pasosCon: ['Reloj o pulsera', 'Mi celular', 'No los mido'], pasosEst: Object.keys(Q_PASOS), pesar: ['Pesar mi comida', 'Usar porciones', 'Que decida mi coach'], variedad: ['Poca: me gusta repetir', 'Algo de variedad', 'Mucha variedad'] };
+  // Días sin entrenar: cuánto se mueve y cuánto más podría caminar. [cómo se lee, pasos aproximados (criterio propio; caminar ≈ 100 por minuto)]
+  const Q_MOV = { 'Casi nada': ['Descanso en casa casi todo el día', 3000], Algo: ['Salgo a comprar o doy una vuelta', 6000], Bastante: ['Camino o paseo buena parte del día', 9000] };
+  const Q_CAM = { 'Por ahora, nada': ['', 0], '30 minutos': ['Unos 3.000 pasos', 3000], '1 hora': ['Unos 6.000 pasos', 6000], '2 horas': ['Unos 12.000 pasos', 12000], 'Prefiero conversarlo contigo': ['', null] };
+  const Q_OP = { balanza: ['Sí, en mi casa', 'Puedo usar una', 'No'], inbody: ['Ya tengo uno', 'Sí, puedo hacerme uno', 'Por ahora no'], trabajo: ['Casi todo sentado', 'Bastante de pie', 'Físico'], pasosCon: ['Reloj o pulsera', 'Mi celular', 'No los mido'], pasosEst: Object.keys(Q_PASOS), movLibre: Object.keys(Q_MOV), caminar: Object.keys(Q_CAM), pesar: ['Pesar mi comida', 'Usar porciones', 'Que decida mi coach'], variedad: ['Poca: me gusta repetir', 'Algo de variedad', 'Mucha variedad'] };
   const Q_DEP = ['Pesas o gimnasio', 'Culturismo para competir', 'Correr', 'Ciclismo', 'Natación', 'Triatlón', 'Funcional o CrossFit', 'Fútbol u otro deporte', 'Yoga o pilates'], Q_LUG = ['Gimnasio', 'En mi casa', 'Al aire libre', 'Club o box'];
   const Q_PERI = [
     ['ayunas', '¿Entrenas en ayunas?'],
@@ -209,7 +213,7 @@
       tend: {}, frec: {},
       // Opcionales, sin migración (también los llena su app): nac, balanza, inbody, inbodyFecha, cinta, trabajo, pasosCon, pasosEst, suenoCal y
       // estres5 (0–5), entrena, deportes[], entHora, entLugar[], recNormal, recDif, recDifDet, gramera, cocina { día: 1 de día | 2 de noche },
-      // libre [días], supl, extra y la fila «hora» de semana.
+      // libre [días], supl, extra, movLibre y caminar (días sin entrenar) y la fila «hora» de semana.
     };
   }
   const qAge = (q) => (q.nac ? ageFrom(q.nac) : num(q.edad)); // edad del cuestionario: por su fecha de nacimiento o la anotada
@@ -3011,7 +3015,7 @@
     ['q-obj', 'Lo que buscas', (q) => q.motivo.length > 0 || !!q.motivoDetalle],
     ['q-ant', 'Antropometría', (q) => !!(q.altura && q.peso)],
     ['q-dia', 'Tu día a día', (q) => qSome(q, 'pasos', 'pasosEst', 'sueno', 'ocupacion', 'trabajo', 'estres', 'estres5')],
-    ['q-act', 'Actividad física', (q) => qSome(q, 'nivel', 'entrena') || (q.diasEntreno || []).length > 0 || Object.values(q.peri || {}).some(Boolean)],
+    ['q-act', 'Actividad física', (q) => qSome(q, 'nivel', 'entrena', 'movLibre', 'caminar') || (q.diasEntreno || []).length > 0 || Object.values(q.peri || {}).some(Boolean)],
     ['q-rec', 'Recordatorio de 24 h', (q) => q.rec.some((r) => r.ej1 || r.horario)],
     ['q-ali', 'Tus alimentos', (q) => qSome(q.tend, 'alergias', 'noGusta') || Object.values(q.frec || {}).some((x) => x && (x.consume || x.frec))],
     ['q-org', 'Cómo te organizas', (q) => qSome(q, 'gramera') || qSome(q.tend, 'pesar', 'variedad', 'protein', 'fuera')],
@@ -3297,13 +3301,16 @@
   const caMods = (a) => { const L = CA_MODS.filter((m) => (PGX() ? !m.ath : !m.pg) && (m.k !== 'entr' || entrOn(a))), o = caOf(a).ord || [], at = (m) => { const i = o.indexOf(m.k); return i < 0 ? 99 + L.indexOf(m) : i; }; return L.slice().sort((x, y) => at(x) - at(y)); };
   const caOn = (a, k) => !(caOf(a).off || {})[k];
   const caShow = (a, m) => caOn(a, m.k) && !!m.st(a)[0]; // lo que aún no tiene datos no se ve en la app
+  // Su meta de pasos en un tipo de día: { lo, hi }. La de los días sin entrenar solo vale si hay un tipo de día de descanso.
+  const caPas = (a, dt) => { const x = currentStage(a); if (!x) return null; const { train, rest } = trainRest(a), d = stepG(x.s.pasosD, x.s.pasosDMax); return (d && train !== rest && dt === rest && d) || stepG(x.s.pasos, x.s.pasosMax); };
+  const caPasPor = (a) => { const x = currentStage(a); return x && caPas(a, trainRest(a).train) ? String(x.s.pasosPor || '').trim() : ''; };
   // Anillos: su meta sale del plan de hoy.
   const CA_RG = [
     { k: 'por', n: 'Porciones', pg: 1, col: 'var(--vz-2)', d: 'Las del Plan de alimentación', go: 'plan/menu', g: (a, dt) => dt.meals.reduce((t, m) => t + Object.values(isPlain(m.por) ? m.por : {}).reduce((q, v) => q + (num(v) || 0), 0), 0), f: (v) => fmt(v, v % 1 ? 1 : 0) },
     { k: 'com', n: 'Comidas', col: 'var(--vz-2)', d: 'Las del menú de ese día', go: 'plan/menu', g: (a, dt) => minutaMeals(dt).length, f: (v) => fmt(v) },
     { k: 'agua', n: 'Hidratación', col: 'var(--vz-4)', d: 'La meta de agua del tipo de día', go: 'plan/menu', g: (a, dt) => { const d = aguaDia(dt); return (d.meta || d.ml) / 1000; }, f: (v) => fmt(v, v % 1 ? 1 : 0), u: ' L' },
     { k: 'sup', n: 'Suplementos', col: 'var(--vz-3)', d: 'Los activos en Suplementación', go: 'plan/menu', g: (a) => supList(a).filter((x) => !x.off).length, f: (v) => fmt(v) },
-    { k: 'pasos', n: 'Pasos', col: 'var(--vz-5)', d: 'La meta de pasos de la etapa', go: 'plan/planif', g: (a) => { const x = currentStage(a); return num(x && x.s.pasos) || 0; }, f: (v) => fmt(v) },
+    { k: 'pasos', n: 'Pasos', col: 'var(--vz-5)', d: 'La meta de pasos de la etapa', go: 'plan/planif', g: (a, dt) => (caPas(a, dt) || { lo: 0 }).lo, f: (v) => fmt(v) },
   ];
   const caRgAll = () => CA_RG.filter((r) => (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a) => { const L = caRgAll(), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
   const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).filter((r) => r.g(a, dt) > 0) : []; }; // los que hoy tienen meta
@@ -3522,7 +3529,7 @@
     const O = (S0) => (v) => { if (!isPlain(v)) return undefined; const o = {}; Object.entries(S0).forEach(([k, f]) => { const x = f(v[k]); if (x !== undefined) o[k] = x; }); return Object.keys(o).length ? o : undefined; }, K = (L, f) => O(Object.fromEntries(L.map((k) => [k, f])));
     const yn = E('Sí', 'No'), sn = E('Sí', 'A veces', 'No'), W7 = [0, 1, 2, 3, 4, 5, 6], mi = E('30 min', '45 min', '60 min', '75 min', '90 min', '2 h o más'), ex = E(...Object.keys(CU_EX)), qe = Q_DEP;
     return {
-      a: O({ nom: T0(80), nac: D, sex: E('Femenino', 'Masculino'), obj: E(...Object.keys(CU_OB)), objd: T0(500), tal: N(100, 230), pes: N(20, 350, 1), cam: E('Subió', 'Bajó', 'Está igual'), camk: N(0, 100, 1), bal: E(...Q_OP.balanza), inb: E(...Q_OP.inbody), inbf: D, gra: N(1, 80, 1), mus: N(5, 120, 1), cin: yn, tra: E(...Q_OP.trabajo), rel: E(...Q_OP.pasosCon), pas: N(0, 100000), par: E(...Q_OP.pasosEst), sue: N(0, 24, 1), suec: N(0, 5), est: N(0, 5),
+      a: O({ nom: T0(80), nac: D, sex: E('Femenino', 'Masculino'), obj: E(...Object.keys(CU_OB)), objd: T0(500), tal: N(100, 230), pes: N(20, 350, 1), cam: E('Subió', 'Bajó', 'Está igual'), camk: N(0, 100, 1), bal: E(...Q_OP.balanza), inb: E(...Q_OP.inbody), inbf: D, gra: N(1, 80, 1), mus: N(5, 120, 1), cin: yn, tra: E(...Q_OP.trabajo), rel: E(...Q_OP.pasosCon), pas: N(0, 100000), par: E(...Q_OP.pasosEst), mov: E(...Q_OP.movLibre), mvt: E(...Q_OP.caminar), sue: N(0, 24, 1), suec: N(0, 5), est: N(0, 5),
         ent: yn, que: M(qe), niv: E('Menos de 1 año', 'Entre 1 y 3 años', 'Más de 3 años'), dia: M(W7), hor: H, lug: M(Q_LUG), min: mi, exi: ex, dif: yn, dv: K(W7, O({ que: E(...qe), hor: H, min: mi, exi: ex })), car: yn, cart: T0(20), carm: T0(20), ayu: sn, ant: T0(300), antm: T0(20), drt: M(['Nada', 'Agua', 'Isotónica', 'Geles o gomitas', 'Comida']), dsp: T0(300) }),
       b: O({ nor: yn, com: M(CU_MK), rec: K(CU_MK, O({ h: H, a: T0(400), b: T0(400), n: T0(40) })), dis: yn, disd: T0(400) }),
       c: O({ ale: yn, alq: M(CU_AL), alt: K(CU_AL, E('Alergia', 'Intolerancia')), alo: T0(80), fre: K(Object.keys(CU_F), N(0, 3)), evi: T0(300), gmr: yn, por: E(...Q_OP.pesar), var: E(...Q_OP.variedad), coc: K(W7, N(1, 2)), fue: N(0, 7), fued: T0(300), lib: M(W7), pro: sn, sup: yn, suq: M(CU_SU), sud: K(CU_SU.map(cuId), O({ n: T0(60), c: T0(60), m: T0(30), d: T0(30), b: T0(60) })), cf: K(['caf', 'te', 'ene', 'pre'], N(0, 15)), mas: T0(1500) }),
@@ -3534,7 +3541,7 @@
     p('nombre', R.nom); p('nac', dt(R.nac)); p('sexo', R.sex); p('motivo', R.obj && [CU_OB[R.obj]]); p('motivoDetalle', R.objd);
     p('altura', nn(R.tal)); p('peso', nn(R.pes)); p('pesoCambio', { 'Subió': QI_PESO[0], 'Bajó': QI_PESO[1], 'Está igual': QI_PESO[2] }[R.cam]); if (R.cam && R.cam !== 'Está igual' && R.camk) p('pesoCambioDetalle', `${R.cam} ${nn(R.camk)} kg aprox.`);
     p('balanza', R.bal); p('inbody', R.inb); if (R.inb === Q_OP.inbody[0]) { p('inbodyFecha', dt(R.inbf)); p('grasa', nn(R.gra)); p('masaMuscular', nn(R.mus)); } p('cinta', R.cin);
-    p('trabajo', R.tra); p('pasosCon', R.rel); if (R.rel === Q_OP.pasosCon[2]) p('pasosEst', R.par); else p('pasos', R.pas === undefined ? undefined : fmt(R.pas)); p('sueno', nn(R.sue, ' h')); p('suenoCal', R.suec); p('estres5', R.est);
+    p('trabajo', R.tra); p('pasosCon', R.rel); if (R.rel === Q_OP.pasosCon[2]) p('pasosEst', R.par); else p('pasos', R.pas === undefined ? undefined : fmt(R.pas)); p('sueno', nn(R.sue, ' h')); p('suenoCal', R.suec); p('estres5', R.est); p('movLibre', R.mov); p('caminar', R.mvt);
     p('entrena', R.ent);
     if (R.ent) { // de una vez para los 7 días: así no quedan días de una respuesta anterior
       const dia = si ? (R.dia || []).slice().sort((x, y) => x - y) : []; m.diasEntreno = dia;
@@ -3651,14 +3658,14 @@
     const d = {}; Object.keys(dly).filter((x) => x >= from && x <= t).sort().forEach((x) => {
       const y = dly[x], o = {}, w = num(y.peso), p = num(y.pasos), e = SCALES.map(([k]) => num(y[k])), m = PERIMS.map(([k]) => num(y[k])), dt = caDayOn(a, x), L = dt ? dt.meals : [];
       const h = Array.from({ length: 12 }, (_, i) => [L[i] ? String(L[i].name || '').trim() || `Comida ${i + 1}` : `Comida ${i + 1}`, num(y[`h${i + 1}`])]).filter((z) => z[1] != null).map(([n, v]) => { let i = hn.indexOf(n); if (i < 0) i = hn.push(n) - 1; return [i, v]; });
-      if (on('peso') && w != null) o.w = r2(w); if (on('pasos') && p != null) o.s = Math.round(p); if (on('esc') && e.some((v) => v != null)) o.e = e; if (on('ham') && h.length) o.h = h; if (on('per') && m.some((v) => v != null)) o.m = m;
+      if (on('peso') && w != null) o.w = r2(w); if (on('pasos') && p != null) { o.s = Math.round(p); const z = stageOfDay(a, x); if (z && stepG(z.pasosD, z.pasosDMax) && restDay(a, x)) o.q = 1; } if (on('esc') && e.some((v) => v != null)) o.e = e; if (on('ham') && h.length) o.h = h; if (on('per') && m.some((v) => v != null)) o.m = m;
       if (Object.keys(o).length) d[x] = o;
     });
     const et = st.map(({ s, i }) => {
       const p0 = stageP0(a, s, stageNow(a, s).sk).p0, sk = stageWeeks(a, s).filter((k) => wkOf(a, k).s === s), g = [], v0 = sk[0] != null && adjWeek(a, wkOf(a, sk[0]));
       if (on('peso') && p0 != null) { const P = [s.inicio].concat(sk.map((k) => wkOf(a, k).end)); P.forEach((x, n) => { const e = n ? expectedAt(a, s, p0, x) : { lo: p0, hi: p0 }; if (e) g.push(e.v != null ? [x, r2(e.v), r2(e.v)] : [x, r2(e.lo), r2(e.hi)]); }); }
-      const hasG = caMeta(a, s) && g.length > 1, pa = num(s.pasos) ?? num(cfgOf(a).metaPasos);
-      return { n: i + 1, t: s.tipo, a: s.inicio, b: s.fin, k: stageKind(s), l: bandMode(s) === 'line' ? 1 : 0, m: caMeta(a, s), o: (s.objetivos || []).map((x) => String(x || '').trim()).filter(Boolean), ...(p0 != null && on('peso') ? { p0: r2(p0) } : {}), ...(hasG ? { g } : {}), ...(v0 ? { aj: 1 } : {}), mn: minWeighs(s), ...(pa && on('pasos') ? { pa } : {}) };
+      const hasG = caMeta(a, s) && g.length > 1, G = stepGo(a, s), W = stepWeek(a, s, G), por = String(s.pasosPor || '').trim();
+      return { n: i + 1, t: s.tipo, a: s.inicio, b: s.fin, k: stageKind(s), l: bandMode(s) === 'line' ? 1 : 0, m: caMeta(a, s), o: (s.objetivos || []).map((x) => String(x || '').trim()).filter(Boolean), ...(p0 != null && on('peso') ? { p0: r2(p0) } : {}), ...(hasG ? { g } : {}), ...(v0 ? { aj: 1 } : {}), mn: minWeighs(s), ...(W.lo && on('pasos') ? { pa: W.lo, ...(W.hi ? { ph: W.hi } : {}), ...(G.d ? { pq: [G.e || G.d, G.d].map((x) => (x.hi ? [x.lo, x.hi] : [x.lo])) } : {}), ...(por ? { pp: por } : {}) } : {}) }; // pa–ph: su meta de pasos (el promedio de la semana si hay dos); pq: [los días que entrena, los demás]
     });
     return { d, et, hn, no: CA_PS.map((x) => x[0]).filter((k) => !on(k)) };
   }
@@ -3720,16 +3727,16 @@
       mods: on.map((m) => ({ k: m.k, n: m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
-      dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])) })),
+      dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])), ...((caPas(a, dt) || {}).hi ? { px: caPas(a, dt).hi } : {}) })), ...(caPasPor(a) ? { pp: caPasPor(a) } : {}),
       ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(on.some((m) => m.k === 'entr') && caEnt(a) ? { ent: caEnt(a) } : {}), ...(com ? { com } : {}), ...(on.some((m) => m.k === 'edu') ? { edu: caEdu(a) } : {}), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
   // ¿Lo publicado es lo mismo que hay ahora? Se comparan los datos, no los toques: activar y desactivar algo no cuenta como cambio.
   // Por partes (pub.hp), para decir qué cambió. CA_SV: súbelo si caSnap cambia de forma, así una mejora de la app no parece un cambio del coach.
-  const CA_SV = 3, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', com: 'Lista de compras', ent: 'Mi entrenamiento', edu: 'Educación', dts: 'Tipos de día y sus comidas', rg: 'Anillos de hoy', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
+  const CA_SV = 3, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', com: 'Lista de compras', ent: 'Mi entrenamiento', edu: 'Educación', dts: 'Tipos de día y sus comidas', rg: 'Anillos y meta de pasos', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
   function caParts(s, m) {
-    const { v, marca, d0, cal, mods, menu, com, ent, edu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, ...otro } = s;
-    return Object.fromEntries(Object.entries({ mods, menu, com, ent, edu, dts: dts.map(({ g, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => x.g)], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
+    const { v, marca, d0, cal, mods, menu, com, ent, edu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, pp, ...otro } = s;
+    return Object.fromEntries(Object.entries({ mods, menu, com, ent, edu, dts: dts.map(({ g, px, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => (x.px ? { ...x.g, px: x.px } : x.g)), ...(pp ? [pp] : [])], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
   }
   // null: al día · []: distinto, pero se publicó con una versión anterior y no se sabe en qué · [nombres]: lo que cambió
   function caDif(a) {
@@ -3980,7 +3987,7 @@ service cloud.firestore {
         </div></section>
         <section class="card mt16" id="ca-rings"><div class="card-head">${chIc('target')}<h3>Anillos de hoy</h3><span class="small muted">hasta 3</span></div><div class="card-body">
           <p class="muted small" style="margin:0 0 10px">La meta sale del plan de cada día. Hoy${dt ? ` es <b>${esc(dt.name)}</b>` : ''}.</p>
-          <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${r.k === 'pasos' && caPst(a, 'pasos') === 1 ? 'No se usa' : g > 0 ? r.f(g) + (r.u || '') : 'Sin meta'}</em></button>`; }).join('')}</div>
+          <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${r.k === 'pasos' && caPst(a, 'pasos') === 1 ? 'No se usa' : g > 0 ? (r.k === 'pasos' ? stepTx(caPas(a, dt)) : r.f(g) + (r.u || '')) : 'Sin meta'}</em></button>`; }).join('')}</div>
           <div class="ca-row mt12">${caSw('caRacha', 'racha', ap.racha !== false, 'Mostrar la racha')}<span class="ca-t"><b>Mostrar la racha</b><span>Días seguidos con los anillos cerrados. Apágala si la persona se exige demasiado con la comida.</span></span></div>
         </div></section>
         <section class="card mt16" id="ca-prog"><div class="card-head">${chIc('chart')}<h3>Qué anota y qué ve</h3></div><div class="card-body">
@@ -4500,6 +4507,9 @@ service cloud.firestore {
   const paEt = (e) => `${e.t}${paRn(e.r)}`, paCoc = (v) => { const L = v.map((x, d) => [x, d]).filter((x) => x[0]).map(([x, d]) => `${WEEK[d].toLowerCase()} de ${x === 1 ? 'día' : 'noche'}`); return L.length ? joinY(L) : 'ningún día'; };
   const paRq = (r) => ({ objetivo: PA_RI[r][2], ...(PA_RI[r][2] === 'deficit' ? { pctDef: PA_RI[r][3] } : PA_RI[r][2] === 'volumen' ? { pctVol: PA_RI[r][3], volUnit: 'mes' } : { pctMant: 0 }) });
   const paSupHas = (a, x) => supList(a).some((y) => (x.d && (y.k === x.d.k || (supFind(y.name) || {}).k === x.d.k)) || norm(y.name).trim() === norm(x.cual).trim());
+  // Meta de pasos: lo que se mueve los días sin entrenar + el tiempo que puede sumar, hasta PA_PMX. Para quien no entrena (o entrena los 7 días), una sola meta.
+  const PA_PMX = 12000, PA_PS = ['pasos', 'pasosMax', 'pasosD', 'pasosDMax', 'pasosPor'], PA_PC = [[7000], [8000], [10000], [12000], [12000, 15000]], paSinE = (q) => { const n = paTd(q); return n == null ? q.entrena === 'Sí' : n > 0 && n < 7; };
+  const paPg2 = (v, k = v.k) => stepG(...v[k]);
   const PA_AP = [['peso', 'Peso', 'el peso', 'balanza', 'No', 'no tiene balanza'], ['pasos', 'Pasos', 'los pasos', 'pasosCon', 'No los mido', 'no mide sus pasos'], ['per', 'Perímetros', 'los perímetros', 'cinta', 'No', 'no tiene cinta de medir']];
   // Cada sugerencia: sug (null = falta la respuesta), now (lo que tiene el plan), sig (para comparar), fab (sigue como viene de fábrica),
   // put (la aplica y devuelve lo que había), back (lo repone); t título, w por qué, n lo que hay hoy, e «Cambiar», al avisos.
@@ -4542,6 +4552,18 @@ service cloud.firestore {
         const s = paE1(a); if (s && Object.values(s.reqs || {}).some((x) => isPlain(x) && Object.values(x).some((v) => v != null && v !== ''))) L.push(['mu', 'Los requerimientos que ya anotaste en la etapa se conservan: revísalos.']); return L;
       },
       e: (a, e) => `<div class="pa-fl"><label>Tipo de etapa<select class="select" id="pa-t" data-pa="t">${PA_TIP.map((t) => `<option${t === e.t ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Ritmo<select class="select" id="pa-r" data-pa="r">${paRit(e.t).map((r) => `<option value="${r}"${r === e.r ? ' selected' : ''}>${PA_RI[r][0]}${PA_RI[r][1] ? `: ${PA_RI[r][1]}` : ''}</option>`).join('')}</select></label><label>Parte el<input class="input" type="date" id="pa-i" data-pa="ini" value="${e.ini}"></label><label>Semanas<input class="input" type="number" min="1" max="52" id="pa-s" data-pa="sem" value="${e.sem}"></label></div>` },
+    pas: { i: 'steps', c: 'var(--vz-3)', d: 'Planificación › Meta de pasos',
+      sug(a) { const q = a.q, b = Q_MOV[q.movLibre], x = Q_CAM[q.caminar], n = PA.pas.now(a); return !b || !x || x[1] == null || !n.id ? null : { ...n, [n.k]: [Math.min(PA_PMX, b[1] + x[1]), null] }; },
+      now(a) { const u = (paO(a, 'u').pas || {}).was, s = (u && stagesOf(a).find((x) => x.id === u.id)) || (currentStage(a) || {}).s || paE1(a) || {}; return { id: s.id || '', k: paSinE(a.q) ? 'd' : 'e', e: [num(s.pasos), num(s.pasosMax)], d: [num(s.pasosD), num(s.pasosDMax)], por: paTxt(s.pasosPor) }; },
+      sig: (v) => `${v.k}|${v[v.k].map((x) => x ?? '').join('-')}`, fab: (v) => (v.k === 'd' ? !paPg2(v) : v.e[1] == null && (v.e[0] == null || v.e[0] === 10000)),
+      put(a, v) { const s = stagesOf(a).find((x) => x.id === v.id); if (!s) return { id: '', st: {} }; const was = { id: s.id, st: paPick(s, PA_PS) }, P = (k, x) => { if (x == null || x === '') { if (k === 'pasos') s[k] = null; else delete s[k]; } else s[k] = x; }; [v.e[0], v.e[1], v.d[0], v.d[1], v.por].forEach((x, i) => P(PA_PS[i], x)); return was; },
+      back(a, was) { const s = stagesOf(a).find((x) => x.id === was.id); if (s) paPut(s, was.st, PA_PS); },
+      t: (v) => (!paPg2(v) ? 'La misma meta de pasos todos los días' : v.k === 'd' ? `Los días que no entrena, ${stepTx(paPg2(v))} pasos` : `${stepTx(paPg2(v))} pasos al día`),
+      n: (v) => { const e = paPg2(v, 'e'), d = paPg2(v, 'd'); return !e && !d ? 'Sin meta' : v.k === 'e' ? `${stepTx(e || d)} al día${PA.pas.fab(v) ? ' (de fábrica)' : ''}` : d ? `${e ? `${stepTx(e)} cuando entrena y ` : ''}${stepTx(d)} sin entrenar` : `${stepTx(e)} todos los días${e.lo === 10000 && !e.hi ? ' (de fábrica)' : ''}`; },
+      w(a, v) { const q = a.q, b = (Q_MOV[q.movLibre] || [])[1], x = (Q_CAM[q.caminar] || [])[1], e = paPg2(v, 'e'); return `${v.k === 'd' ? 'Esos días' : 'En sus días libres'} se mueve ${lcF(q.movLibre)} (≈ ${fmt(b)} pasos) y ${x ? `podría caminar ${q.caminar} más (≈ ${fmt(x)})` : 'por ahora no puede sumar más'}.${b + x > PA_PMX ? ` Tope de la sugerencia: ${fmt(PA_PMX)}.` : ''}${v.k === 'd' && e ? ` Los días que entrena sigue con ${stepTx(e)}.` : ''}`; },
+      al: (a, v) => [...(paPg2(v) && paPg2(v).lo < 7000 ? [['mu', 'Es un punto de partida: súbela de a poco hacia 7.000 u 8.000 pasos, desde donde más se nota en la salud.']] : []), ...(a.q.pasosCon === Q_OP.pasosCon[2] ? [['wa', 'No mide sus pasos: puede usar su celular o contar el tiempo (10 minutos ≈ 1.000 pasos).']] : [])],
+      e: (a, v) => { const F2 = (k, t) => `<div class="pa-pr"><span>${t}</span><div class="st-rg"><input class="input" inputmode="numeric" id="pa-p${k}0" data-pa="${k}0" value="${v[k][0] ?? ''}" placeholder="—" aria-label="${t}: desde"><span>a</span><input class="input" inputmode="numeric" id="pa-p${k}1" data-pa="${k}1" value="${v[k][1] ?? ''}" placeholder="Opcional" aria-label="${t}: hasta"></div></div>`; return `<div class="pa-dy">${PA_PC.map((c, i) => `<button type="button" id="pa-pc${i}" data-action="paPas" data-i="${i}" aria-pressed="${stable([c[0], c[1] ?? null]) === stable(v[v.k])}">${stepTx(stepG(...c))}</button>`).join('')}</div>
+        <div class="pa-fl mt12">${v.k === 'd' ? F2('d', 'Días sin entrenar') + F2('e', 'Días que entrena') : F2('e', 'Pasos al día')}<label>Objetivo (opcional)<input class="input" id="pa-ppor" data-pa="por" value="${esc(v.por)}" placeholder="Ej.: gastar más energía sin comer menos"></label></div><p class="pa-h">Con dos números es un rango. El objetivo lo ve en su app, junto a su meta.</p>`; } },
     com: { i: 'utensils', c: 'var(--ok)', d: 'Menú diario',
       sug(a) {
         let last = 0; const L = (Array.isArray(a.q.rec) ? a.q.rec : []).filter((r) => isPlain(r) && (paTxt(r.horario) || paTxt(r.ej1) || paTxt(r.ej2))).map((r) => { let t = hhmm(r.horario); const h = t == null ? '' : `${pad((t / 60) | 0)}:${pad(t % 60)}`; if (t == null) t = last + 0.1; else if (t < 240) t += 1440; last = t; return { n: paTxt(r.comida) || 'Otra comida', h, t }; });
@@ -4621,6 +4643,7 @@ service cloud.firestore {
     if (df) L.push(['warn', 'Sus días de entrenamiento no son los del plan', `Respondió ${paDs(df.D)}. ${df.src === 'own' ? 'La semana de Requerimientos' : 'Su etapa'} tiene ${df.P.length ? paDs(df.P) : 'solo descanso'}: cámbialo ahí si corresponde.`]);
     if (no('atu') && no('jur')) L.push(['muted', 'Come poco pescado', 'Revisa el omega 3 en Suplementación.']);
     if (paPg(a) && (q.motivo || []).includes(Q_MOTIVO[2]) && D.some((x) => ['Correr', 'Ciclismo', 'Natación', 'Triatlón'].includes(x)) && !(a.comp || []).length) L.push(['muted', 'Hace resistencia y quiere rendir', 'Si ya tiene una competencia, agrégala en Competencias.']);
+    if (q.caminar === Q_OP.caminar[4]) L.push(['warn', 'Quiere conversar contigo cuánto caminar', 'Pregúntale antes de fijar su meta de pasos: puede tener una molestia o poco tiempo.']);
     if (D.includes(Q_DEP[1])) L.push(['muted', 'Compite en culturismo', 'Cuando tenga fecha, crea la etapa Preparación competencia.']); return L;
   }
   // Lo que falta responder: [como lo lee el coach, como se le pregunta a la persona].
@@ -4630,6 +4653,7 @@ service cloud.firestore {
     add(al === 'falta', 'Si tiene alergias o intolerancias', PA_QAL); add(al === 'si', 'A qué tiene alergia o intolerancia', 'a qué alimento tienes alergia o intolerancia'); add(ib && !q.inbodyFecha, 'Fecha de su InBody', 'la fecha de tu InBody'); add(ib && e.grasa == null, 'Porcentaje de grasa', 'tu porcentaje de grasa');
     add(!q.trabajo, 'Si trabaja sentado o de pie', 'si en el día pasas más tiempo sentado o de pie'); add(!paTxt(q.pasos) && !q.pasosEst, 'Cuánto camina', 'cuánto caminas al día'); add(!paTxt(q.sueno), 'Cuántas horas duerme', 'cuántas horas duermes');
     if (paTd(q) == null) add(true, ...(q.entrena === 'Sí' ? ['Qué días entrena', 'qué días entrenas'] : ['Si entrena y qué días', 'si entrenas y qué días']));
+    add(!q.movLibre || !q.caminar, paSinE(q) ? 'Cuánto se mueve los días que no entrena y cuánto más podría caminar' : 'Cuánto se mueve en sus días libres y cuánto más podría caminar', paSinE(q) ? 'cuánto te mueves los días que no entrenas y cuánto más podrías caminar' : 'cuánto te mueves en tus días libres y cuánto más podrías caminar');
     add(!PA.com.sug(a), 'Qué come en un día normal, con los horarios', 'qué comes en un día normal, con los horarios'); add(!paTxt(t.noGusta) && !Object.values(q.frec || {}).some((x) => isPlain(x) && x.consume), 'Alimentos que come y los que prefiere evitar', 'qué alimentos comes y cuáles prefieres evitar'); add(!Q_OP.pesar.includes(t.pesar), 'Si prefiere pesar su comida o usar porciones', 'si prefieres pesar tu comida o usar porciones'); return L;
   }
   const PA_QAL = 'si tienes alergias o intolerancias', paWa = (a, L) => `https://wa.me/?text=${encodeURIComponent(`Hola, ${cueFirst(a)}. Para armar tu plan me falta que ${caCueOn(a) ? 'respondas en tu app' : 'me cuentes'}: ${joinY(L)}.${caCueOn(a) ? ' Lo que ya respondiste sigue guardado.' : ''}`)}`;
@@ -4760,7 +4784,12 @@ service cloud.firestore {
         <div class="table-wrap mt16"><table class="t week-table"><thead><tr><th></th>${WEEK.map((d, i) => `<th>${d}${qDayTag(q, i)}</th>`).join('')}</tr></thead>
         <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${k === 'hora' ? qHora(`${P}q.semana.hora.${i}`, 'cell') : TA(`${P}q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
         <div class="q-sub">Nutrición peri-entrenamiento</div>
-        <div class="grid g2">${Q_PERI.map(([k, l]) => (k === 'ayunas' ? F(l, alt('peri.ayunas', sn)) : qa(`${P}q.peri.${k}`, l))).join('')}</div>`)}
+        <div class="grid g2">${Q_PERI.map(([k, l]) => (k === 'ayunas' ? F(l, alt('peri.ayunas', sn)) : qa(`${P}q.peri.${k}`, l))).join('')}</div>
+        <div class="q-sub">${paSinE(q) ? 'Días sin entrenar' : 'Fin de semana y días libres'}</div>
+        <div class="grid g2">
+          ${F(paSinE(q) ? 'Los días que no entrenas, ¿cuánto te mueves?' : 'El fin de semana o tus días libres, ¿cuánto te mueves?', alt('movLibre', Q_OP.movLibre.map((x) => [x, `${x} · ${Q_MOV[x][0]}`])))}
+          ${F('¿Cuánto tiempo más podrías caminar esos días?', alt('caminar', Q_OP.caminar.map((x) => [x, Q_CAM[x][0] ? `${x} · ${Q_CAM[x][0]}` : x])), 'Suma todo el día: sirven los ratos cortos, como 10 minutos después de comer.')}
+        </div>`)}
 
       ${S1('q-rec', `
         <div class="callout"><b>Instrucciones:</b> describe <b>detalladamente</b> tu alimentación diaria, es decir, lo que comes generalmente. Toma como ejemplo lo que comiste ayer. De ser posible agrega dos ejemplos de cada comida: la que haces frecuentemente y otra que haces de forma menos frecuente. Agrega los horarios en que comes cada comida.
@@ -8574,7 +8603,7 @@ service cloud.firestore {
     const kpi = kpiCell;
     const scTxt = (x) => (x.avg != null ? `<span class="sc-val" style="--sc:${scaleColor(x.avg, 0, 5)}">${fmt(x.avg, 1)}</span>` : '—');
     const adh = stageDaily(a, s, (d) => num(d.adh)), sue = stageDaily(a, s, (d) => num(d.sueno)), ene = stageDaily(a, s, (d) => num(d.energia)), sac = stageDaily(a, s, (d) => num(d.saciedad));
-    const pasos = stageDaily(a, s, (d) => num(d.pasos)), pesajes = stageDaily(a, s, (d) => num(d.peso)), meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
+    const pasos = stageDaily(a, s, (d) => num(d.pasos)), pesajes = stageDaily(a, s, (d) => num(d.peso)), pS = stageSteps(a, s), pV = stepSt(pS);
     const nDias = (x) => (x.n ? `${x.n} ${x.n === 1 ? 'día anotado' : 'días anotados'} en la etapa. ` : '');
     const np = (s.diasPeso || []).length, past = sk.filter((k) => k <= cw), planned = np * past.length;
     const wNow = wkOf(a, cw);
@@ -8627,7 +8656,7 @@ service cloud.firestore {
       ${kpi('Peso actual · media 7 días', pL != null ? `${fmt(pL, 2)}<small>kg</small>` : '—', ro ? `Promedio de los 7 días al ${fmtDate(ro.d)} (${ro.nA} ${ro.nA === 1 ? 'pesaje' : 'pesajes'}). La media, no el peso de un día.` : 'Aún no hay pesajes en esta etapa.')}
       ${kpi('Cambio en la etapa', pL != null && p0 != null ? `${fmtS(pL - p0, 1)}<small>kg</small>${dpill(`${fmtS(((pL - p0) / p0) * 100, 1)} %`)}` : '—', `${p0 != null ? `Desde ${fmt(p0, 1)} kg (${p0src})${pL != null ? `: ${fmtS(((pL - p0) / p0) * 100, 1)} %` : ''}. ` : ''}${exTxt}`)}
       ${kpi('Pesajes · etapa', `${pesajes.n}${planned ? `<small>/ ${planned}</small>` : ''}`, np ? `Meta de la etapa: ${np} por semana (${(s.diasPeso || []).slice().sort((x, y) => x - y).map((d) => DOW_N[d].slice(0, 3)).join(', ')}), en ${past.length} ${past.length === 1 ? 'semana transcurrida' : 'semanas transcurridas'}.` : 'Días con peso registrado dentro de la etapa.')}
-      ${kpi('Pasos · promedio diario', pasos.avg != null ? `${fmt(pasos.avg)}${meta ? dpill(`${fmt((pasos.avg / meta) * 100)} % de la meta`, pasos.avg >= meta ? 'ok' : '') : ''}` : '—', nDias(pasos) + (meta ? `Meta diaria: ${fmt(meta)} pasos.` : ''))}
+      ${kpi('Pasos · promedio diario', pasos.avg != null ? `${fmt(pasos.avg)}${pV ? dpill(pV.t, pV.c) : ''}` : '—', nDias(pasos) + (pS.by ? stepBy(pS) : pS.meta ? `Meta diaria: ${stepTx(pS.G.e)} pasos.` : ''))}
       ${kpi('Adherencia · promedio', adh.avg != null ? `${scTxt(adh)}<small>/ 5</small>` : '—', nDias(adh) + 'Si baja de 4, el problema es la adherencia, no la dieta.', dscale(adh))}
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio de la etapa. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
@@ -8645,7 +8674,7 @@ service cloud.firestore {
       <div class="card-head">${chIc('chart')}<h3>Evolución del peso · E${sel.i + 1}</h3><span class="spacer"></span>
         ${chartPick(a, [LG_DOTS, LG_MA7, LG_MA14, ['goal', loss ? 'Rango de pérdida' : kind === 'gain' ? 'Ritmo de ganancia' : kind === 'rec' ? 'Meta de la recuperación' : 'Trayectoria objetivo', bandMode(s) === 'line' ? '<i class="dash"></i>' : '<i class="band"></i>'],
           ...(kcAny ? [['kcal', 'Kcal por tipo de día', '<i class="kstep"></i>']] : []), ...(psAny ? [['pasos', 'Pasos diarios', '<i class="pstep"></i>']] : [])])}</div>
-      <div class="card-body">${wc}${((sk, sp) => (wc !== NO_WEIGHTS && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, true, obsMaint(a, s).v != null) + ' ' : ''}${sp ? PASOS_DAY_NOTE(meta) + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${sk && sp ? 'el peso, las calorías y los pasos' : sk ? 'el peso y las calorías' : 'el peso y los pasos'} de ese día.</div>` : ''))(kcAny && chartShow(a)('kcal'), psAny && chartShow(a)('pasos'))}</div>
+      <div class="card-body">${wc}${((sk, sp) => (wc !== NO_WEIGHTS && (sk || sp) ? `<div class="hint mt8">${sk ? KCAL_NOTE(a, true, true, obsMaint(a, s).v != null) + ' ' : ''}${sp ? PASOS_DAY_NOTE(pS.G) + ' ' : ''}Pasa el mouse o toca el gráfico para ver ${sk && sp ? 'el peso, las calorías y los pasos' : sk ? 'el peso y las calorías' : 'el peso y los pasos'} de ese día.</div>` : ''))(kcAny && chartShow(a)('kcal'), psAny && chartShow(a)('pasos'))}</div>
     </section>
     <section class="card mt16">
       <div class="card-head">${chIc('ruler')}<h3>Composición corporal por semana · E${sel.i + 1}</h3><span class="spacer"></span>
@@ -8747,13 +8776,40 @@ service cloud.firestore {
     if (dif.length) rows.push({ name: multi ? 'Promedio vs mantenimiento' : 'Plan vs mantenimiento', kind: 'diff', segs: dif });
     return { rows };
   }
-  // Pasos diarios de una etapa: el promedio de los días con pasos anotados en sus fechas (Registro diario; el mismo del Panel
-  // por etapa), su meta (la de la etapa o, si no tiene, la del proceso) y los días transcurridos hasta hoy.
-  function stageSteps(a, s, today = todayISO()) {
-    const p = stageDaily(a, s, (d) => num(d.pasos)), meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
-    const days = s.inicio && s.inicio <= today ? daysBetween(s.inicio, s.fin && s.fin < today ? s.fin : today) + 1 : 0;
-    return { avg: p.avg, n: p.n, days, meta, pct: p.avg != null && meta ? (p.avg / meta) * 100 : null };
+  // ---- Meta de pasos de una etapa ---- Un número o un rango: pasos–pasosMax, para todos los días o, si hay otra (pasosD–pasosDMax), para los
+  // que entrena; pasosD es la de los días sin entrenar. pasosPor: el objetivo de esos pasos, con las palabras del coach (se ve en la app de la
+  // persona). Campos opcionales, sin migración. Con un rango, la meta se cumple desde el mínimo.
+  const stepG = (lo, hi) => { lo = num(lo); hi = num(hi); if (!(lo > 0)) { lo = hi; hi = null; } if (!(lo > 0)) return null; if (hi > 0 && hi < lo) [lo, hi] = [hi, lo]; return { lo, hi: hi > lo ? hi : null }; };
+  const stepGo = (a, s) => ({ e: stepG(s.pasos, s.pasosMax) || stepG(cfgOf(a).metaPasos), d: stepG(s.pasosD, s.pasosDMax) }); // sin meta en la etapa, la del proceso
+  const stepTx = (g, sep = ' a ') => (!g ? '' : g.hi ? `${fmt(g.lo)}${sep}${fmt(g.hi)}` : fmt(g.lo));
+  const stepAll = (G) => (G.d ? `${stepTx(G.e || G.d)} los días que entrena y ${stepTx(G.d)} los demás` : stepTx(G.e));
+  // ¿Ese día es sin entrenar? Lo que anotó; si no, su tipo de día; si no, los días de entrenamiento de la etapa o la semana habitual.
+  function restDay(a, d) {
+    const e = dailyOf(a, d).entreno; if (e === 'si' || e === 'no') return e === 'no';
+    const { train, rest } = trainRest(a), x = train !== rest && dayTypeFor(a, d); if (x) return x.dt === rest;
+    const s = stageOfDay(a, d); if (s && (s.diasEntreno || []).length) return !s.diasEntreno.includes(dow(d));
+    const w = weekPlan(a); return !w || w.days[dow(d)] === rest;
   }
+  // Meta promedio de la semana, cuando los días sin entrenar tienen otra.
+  function stepWeek(a, s, G = stepGo(a, s)) {
+    if (!G.d) return G.e || { lo: null, hi: null }; const n = (s.diasEntreno || []).length, w = weekPlan(a), { rest } = trainRest(a), E = n || (w ? w.days.filter((x) => x !== rest).length : 0), e = G.e || G.d, f = (k) => Math.round((e[k] * E + G.d[k] * (7 - E)) / 7);
+    return { lo: f('lo'), hi: e.hi && G.d.hi ? f('hi') : null };
+  }
+  // Pasos diarios de una etapa: el promedio de los días con pasos anotados en sus fechas (Registro diario; el mismo del Panel
+  // por etapa), su meta (la de la etapa o, si no tiene, la del proceso) y los días transcurridos hasta hoy. Si los días sin entrenar
+  // tienen su propia meta, meta (y hi, el máximo del rango) es el promedio de las metas de los días anotados, y by separa los dos grupos.
+  function stageSteps(a, s, today = todayISO()) {
+    const G = stepGo(a, s), dly = a.tracking.daily || {}, L = Object.keys(dly).filter((d) => d >= s.inicio && d <= s.fin).map((d) => [d, num((dly[d] || {}).pasos)]).filter((x) => x[1] != null && isFinite(x[1])), av = (V) => (V.length ? mean(V.map((x) => x[1])) : null), avg = av(L);
+    const days = s.inicio && s.inicio <= today ? daysBetween(s.inicio, s.fin && s.fin < today ? s.fin : today) + 1 : 0; let { lo: meta, hi } = stepWeek(a, s, G), by = null;
+    if (G.d) {
+      const Q = L.map((x) => [...x, restDay(a, x[0])]), one = (r, g) => { const V = Q.filter((x) => x[2] === r); return { avg: av(V), n: V.length, g }; }; by = { e: one(false, G.e || G.d), d: one(true, G.d) };
+      if (L.length) { const M = Q.map((x) => (x[2] ? by.d.g : by.e.g)); meta = mean(M.map((g) => g.lo)); hi = M.every((g) => g.hi) ? mean(M.map((g) => g.hi)) : null; }
+    }
+    return { avg, n: L.length, days, meta, hi, G, by, pct: avg != null && meta ? (avg / meta) * 100 : null };
+  }
+  // Cómo va frente a la meta: { t: texto, c: color de la pastilla }
+  const stepSt = (p) => (p.avg == null || !p.meta ? null : !p.hi ? { t: `${fmt((p.avg / p.meta) * 100)} % de la meta`, c: p.avg >= p.meta ? 'ok' : '' } : p.avg < p.meta ? { t: `${fmt((p.avg / p.meta) * 100)} % del mínimo`, c: '' } : p.avg > p.hi ? { t: 'Sobre el rango', c: 'warn' } : { t: 'En el rango', c: 'ok' });
+  const stepBy = (p) => (p.by ? [['Días que entrena', p.by.e], ['Sin entrenar', p.by.d]].map(([t, x]) => `${t}: ${x.avg != null ? fmt(x.avg) : '—'} de ${stepTx(x.g)}`).join(' · ') + '.' : '');
   const PASOS_NOTE = (lines = true, metas = '') => `Pasos diarios: el promedio de los pasos anotados en cada etapa (Registro diario) frente a la meta de pasos de la etapa${lines ? ' (línea de puntos)' : ''}${metas}.`;
   // Filas del panel de pasos del gráfico del proceso (mismo formato que kcalSteps): el promedio de cada etapa con pasos y su meta.
   function pasosSteps(a, byStart, today) {
@@ -8761,9 +8817,10 @@ service cloud.firestore {
     const seg = (x, v, txt) => ({ a: t(x.s.inicio), b: t(addDays(x.s.fin, 1)), v: v != null ? Math.round(v) : null, txt, tag: `E${x.i + 1} · ${x.s.tipo}` });
     const has = ok.filter((x) => x.p.avg != null); if (!has.length) return null;
     const rows = [{ name: 'Promedio de la etapa', color: 'var(--vz-3)', segs: has.map((x) => seg(x, x.p.avg)) }];
-    const meta = ok.filter((x) => x.p.meta).map((x) => seg(x, x.p.meta));
+    const meta = ok.filter((x) => x.p.meta).map((x) => ({ ...seg(x, x.p.meta, x.p.hi || x.p.by ? `${stepAll(x.p.G)} pasos` : undefined), ...(x.p.by ? { lb: `Meta prom. ${fmt(Math.round(x.p.meta))}` } : x.p.hi ? { lb: `Meta ${stepTx(x.p.G.e)}` } : {}) }));
+    const zone = ok.filter((x) => x.p.meta && x.p.hi).map((x) => ({ ...seg(x, x.p.meta), v2: x.p.hi })); if (zone.length) rows.push({ kind: 'zone', color: 'var(--chart-label)', segs: zone }); // meta con rango: franja
     if (meta.length) rows.push({ name: 'Meta de pasos', color: 'var(--chart-label)', kind: 'get', lab: 'Meta', segs: meta });
-    const pct = has.filter((x) => x.p.pct != null).map((x) => seg(x, null, `${fmt(x.p.pct)} %`));
+    const pct = has.filter((x) => x.p.pct != null).map((x) => seg(x, null, x.p.hi ? stepSt(x.p).t : `${fmt(x.p.pct)} %`));
     if (pct.length) rows.push({ name: 'De la meta', kind: 'diff', segs: pct });
     rows.push({ name: 'Días con pasos', kind: 'diff', segs: has.map((x) => seg(x, null, `${x.p.n} de ${x.p.days}`)) });
     return { rows };
@@ -8771,7 +8828,7 @@ service cloud.firestore {
   // Panel de pasos del gráfico de una etapa (Panel por etapa): los pasos de cada día anotado (barras) en las semanas ks hasta
   // hoy, su media de 7 días (con al menos 3 días anotados) y la meta de la etapa. En la tarjeta flotante, también el promedio
   // de la etapa y los días con pasos. null sin pasos anotados.
-  const PASOS_DAY_NOTE = (meta) => `Pasos diarios: los pasos anotados cada día en el Registro diario (barras) y su media de 7 días (línea, con al menos 3 días anotados)${meta ? `, frente a la meta de la etapa (${fmt(meta)} pasos, línea de puntos)` : ''}.`;
+  const PASOS_DAY_NOTE = (G) => `Pasos diarios: los pasos anotados cada día en el Registro diario (barras) y su media de 7 días (línea, con al menos 3 días anotados)${G.e || G.d ? `, frente a la meta de la etapa (${G.d ? `${stepAll(G)}, líneas de puntos` : `${stepTx(G.e)} pasos, ${G.e.hi ? 'franja' : 'línea de puntos'}`})` : ''}.`;
   function pasosDaily(a, x, ks, today) {
     const t = (d) => parseISO(d).getTime(), s = x.s, tag = `E${x.i + 1} · ${s.tipo}`, ps = (d) => num(dailyOf(a, d).pasos);
     const one = (d, v) => ({ a: t(d), b: t(addDays(d, 1)), v, tag: d >= s.inicio && d <= s.fin ? tag : 'Semana previa' });
@@ -8781,8 +8838,10 @@ service cloud.firestore {
     const p = stageSteps(a, s, today), whole = (v, txt) => ({ a: t(s.inicio), b: t(addDays(s.fin, 1)), v, txt, tag });
     const rows = [{ name: 'Pasos del día', color: 'var(--vz-3)', kind: 'bar', segs: days.map((d) => one(d, ps(d))) }];
     if (ma.length) rows.push({ name: 'Media de 7 días', color: 'var(--vz-3)', kind: 'ma', segs: ma });
-    if (p.meta) rows.push({ name: 'Meta de pasos', color: 'var(--chart-label)', kind: 'get', lab: 'Meta', segs: [whole(p.meta)] });
-    if (p.avg != null) rows.push({ name: 'Promedio de la etapa', kind: 'diff', segs: [whole(null, `${fmt(p.avg)} pasos${p.pct != null ? ` · ${fmt(p.pct)} % de la meta` : ''}`)] });
+    // La meta: una línea; con rango, además su franja. Si los días sin entrenar tienen otra, dos líneas (la de menos pasos lleva su cifra abajo).
+    const M = p.by ? [['Meta los días que entrena', 'Entrena', p.by.e.g], ['Meta los días sin entrenar', 'Sin entrenar', p.by.d.g]].sort((x, y) => y[2].lo - x[2].lo) : p.meta ? [['Meta de pasos', 'Meta', p.G.e]] : [];
+    M.forEach(([name, lab, g], j) => { if (g.hi) rows.push({ kind: 'zone', color: 'var(--chart-label)', segs: [{ ...whole(g.lo), v2: g.hi }] }); rows.push({ name, color: 'var(--chart-label)', kind: 'get', lab, ...(j ? { below: true } : {}), segs: [{ ...whole(g.lo, g.hi ? `${stepTx(g)} pasos` : undefined), ...(g.hi ? { lb: `${lab} ${stepTx(g)}` } : {}) }] }); });
+    if (p.avg != null) rows.push({ name: 'Promedio de la etapa', kind: 'diff', segs: [whole(null, `${fmt(p.avg)} pasos${p.pct != null ? ` · ${p.hi ? stepSt(p).t.toLowerCase() : `${fmt(p.pct)} % de la meta`}` : ''}`)] });
     if (p.n) rows.push({ name: 'Días con pasos', kind: 'diff', segs: [whole(null, `${p.n} de ${p.days}`)] });
     return { rows, tall: true, sub: 'pasos de cada día, su media de 7 días y la meta', subS: 'por día' }; // tall: más alto, por las barras
   }
@@ -8815,7 +8874,7 @@ service cloud.firestore {
     const adh = dly((d) => num(d.adh)), sue = dly((d) => num(d.sueno)), ene = dly((d) => num(d.energia)), sac = dly((d) => num(d.saciedad)), pasos = dly((d) => num(d.pasos)), pesajes = dly((d) => num(d.peso));
     const nDias = (x) => (x.n ? `${x.n} ${x.n === 1 ? 'día anotado' : 'días anotados'} en el proceso. ` : '');
     const planned = ks.reduce((n, k) => { const w = wkOf(a, k); return n + (w.s && w.start <= today ? (w.s.diasPeso || []).length : 0); }, 0);
-    const meta = num(ref.s.pasos) ?? num(cfgOf(a).metaPasos);
+    const mG = stepGo(a, ref.s), mW = stepWeek(a, ref.s, mG), pV = stepSt({ avg: pasos.avg, meta: mW.lo, hi: mW.hi });
     // Semanas evaluadas (con su meta de etapa) hasta hoy.
     const evals = ks.filter((k) => { const w = wkOf(a, k); return w.s && w.start <= today; }).map((k) => status(a, k));
     const judged = evals.filter((x) => x.key !== 'none'), inGoal = judged.filter((x) => x.key === 'ok').length, byLab = {};
@@ -8831,7 +8890,7 @@ service cloud.firestore {
     const kcCells = (k) => (!anyKc ? '' : `<td class="num nowrap kc-cell">${k.types.length ? k.types.map((y) => `<div><span class="kdt" style="--dc:${dcol(y.dt.color)}" title="${esc(y.dt.name)}">${esc(dtInitial(y.dt))}</span>${fmt(y.kcal)}</div>`).join('') + (k.multi && k.avg != null ? `<div class="muted small">prom. ${fmt(k.avg)}</div>` : '') : '—'}</td>`
       + (anyMt ? maintCell(k) : '') + (anyGet ? `<td class="num nowrap">${k.diff != null ? `<b>${fmtS(Math.round(k.diff), 0)}</b><div class="muted small">${fmtS(k.pct, 0)} %</div>` : '—'}</td>` : ''));
     const PS = new Map(byStart.map((x) => [x.s, stageSteps(a, x.s, today)])), anyPs = [...PS.values()].some((p) => p.avg != null);
-    const psCell = (p) => (!anyPs ? '' : `<td class="num nowrap">${p.avg != null ? `${fmt(p.avg)}<div class="muted small">${p.pct != null ? `${fmt(p.pct)} % de ${fmt(p.meta)}` : `${p.n} ${p.n === 1 ? 'día' : 'días'}`}</div>` : '—'}</td>`);
+    const psCell = (p) => (!anyPs ? '' : `<td class="num nowrap"${p.pct != null && (p.hi || p.by) ? ` title="Meta: ${stepAll(p.G)}"` : ''}>${p.avg != null ? `${fmt(p.avg)}<div class="muted small">${p.pct != null ? (p.hi ? stepSt(p).t : p.by ? `${fmt(p.pct)} % de la meta` : `${fmt(p.pct)} % de ${fmt(p.meta)}`) : `${p.n} ${p.n === 1 ? 'día' : 'días'}`}</div>` : '—'}</td>`);
     const stRows = byStart.map((x) => {
       const s = x.s, n = stageNow(a, s), { p0 } = stageP0(a, s, n.sk), pF = n.ro ? n.ro.avg : null;
       const d = pF != null && p0 != null ? pF - p0 : null;
@@ -8872,7 +8931,7 @@ service cloud.firestore {
       ${kpi('Peso actual · media 7 días', pL != null ? `${fmt(pL, 2)}<small>kg</small>` : '—', ro ? `Promedio de los 7 días al ${fmtDate(ro.d)} (${ro.nA} ${ro.nA === 1 ? 'pesaje' : 'pesajes'}).` : 'Aún no hay pesajes en el proceso.')}
       ${kpi('Semanas en la meta', judged.length ? `${inGoal}<small>/ ${judged.length}</small>${dpill(`${fmt((inGoal / judged.length) * 100)} %`)}` : '—', judged.length ? `Evaluadas: ${Object.keys(byLab).map((l) => `${byLab[l]} ${esc(l.toLowerCase())}`).join(', ')}.${evals.length > judged.length ? ` ${evals.length - judged.length} sin evaluar (ajuste, faltan pesajes o en curso).` : ''}` : 'Aún no hay semanas evaluadas.')}
       ${kpi('Pesajes · proceso', `${pesajes.n}${planned ? `<small>/ ${planned}</small>` : ''}`, 'Días con peso desde el inicio de la primera etapa. La meta suma los días de pesaje de cada etapa en las semanas transcurridas.')}
-      ${kpi('Pasos · promedio diario', pasos.avg != null ? `${fmt(pasos.avg)}${meta ? dpill(`${fmt((pasos.avg / meta) * 100)} % de la meta`, pasos.avg >= meta ? 'ok' : '') : ''}` : '—', nDias(pasos) + (meta ? `Meta de E${ref.i + 1}: ${fmt(meta)} pasos.` : ''))}
+      ${kpi('Pasos · promedio diario', pasos.avg != null ? `${fmt(pasos.avg)}${pV ? dpill(pV.t, pV.c) : ''}` : '—', nDias(pasos) + (mW.lo ? `Meta de E${ref.i + 1}: ${mG.d ? `${stepAll(mG)}.` : `${stepTx(mG.e)} pasos.`}` : ''))}
       ${kpi('Adherencia · promedio', adh.avg != null ? `${scTxt(adh)}<small>/ 5</small>` : '—', nDias(adh) + 'Si baja de 4, el problema es la adherencia, no la dieta.', dscale(adh))}
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
@@ -9111,7 +9170,7 @@ service cloud.firestore {
       pasos && Object.assign({ title: 'Pasos diarios', sub: 'promedio de los días anotados en cada etapa y su meta', subS: 'promedio por etapa', u: 'pasos', pad: 800, nT: 3, ph: (prn ? 150 : narrow ? 140 : 130) + (pasos.tall ? 25 : 0) }, pasos)].filter((P) => P && P.rows.length);
     PANELS.forEach((P) => {
       const kTop = H + KH + 8, kT0 = kTop + fs + 16; KH += P.ph; kB = H + KH - 12;
-      const vs = P.rows.flatMap((r) => r.segs.map((q) => q.v)).filter((v) => v != null); let k0 = Math.min(...vs), k1 = Math.max(...vs);
+      const vs = P.rows.flatMap((r) => r.segs.flatMap((q) => [q.v, q.v2])).filter((v) => v != null); let k0 = Math.min(...vs), k1 = Math.max(...vs);
       const bars = P.rows.some((r) => r.kind === 'bar'), kp = Math.max((k1 - k0) * 0.3, P.pad); k0 = bars ? 0 : Math.max(0, k0 - kp); k1 += kp; // barras: desde 0
       const sk = (v) => kT0 + (1 - (v - k0) / (k1 - k0)) * (kB - kT0), cx = (v) => clamp(sx(v), L, W - R);
       g += `<line x1="${L}" x2="${W - R}" y1="${kTop}" y2="${kTop}" stroke="var(--chart-grid)" stroke-width="1"/><text x="${L}" y="${kTop + fs + 6}" font-size="${fs}" font-weight="600" fill="var(--text-2)">${P.title} <tspan font-weight="400" fill="var(--chart-label)">· ${prn || W - L - R >= 480 ? P.sub : P.subS}</tspan></text>`;
@@ -9122,18 +9181,21 @@ service cloud.firestore {
       if (hasNow) { const x = sx(tNow).toFixed(1); g += `<line x1="${x}" x2="${x}" y1="${kT0 - 6}" y2="${kB}" stroke="var(--text-2)" stroke-opacity=".45" stroke-width="1" stroke-dasharray="2 4"/>`; }
       const day = 86400000, labRows = P.rows.filter((r) => !r.kind), halo = prn ? '' : ' stroke="var(--surface)" stroke-width="3" paint-order="stroke"';
       // atrás las barras de cada día, luego la referencia (GET o meta), el promedio y encima los tipos de día (o los pasos) y la media
-      const Z = { bar: -1, get: 0, avg: 1, ma: 3 };
+      const Z = { zone: -2, bar: -1, get: 0, avg: 1, ma: 3 };
       // Cajas de las cifras de los tipos de día (las mismas posiciones de abajo) y de las etiquetas ya escritas: la del
       // mantenimiento observado va bajo su línea, o sobre ella si choca, o no se escribe (queda en la tarjeta flotante).
+      // La cifra va sobre su línea; debajo, si otro tipo de día tiene más en esa etapa o si la meta de pasos pasa justo por encima.
+      const upOf = (r, q) => labRows.every((o) => o === r || !o.segs.some((z) => z.tag === q.tag && z.v > q.v)) && !(P.u === 'pasos' && kB - sk(q.v) > fs + 8 && P.rows.some((o) => o.kind === 'get' && o.segs.some((z) => z.tag === q.tag && z.v > q.v && sk(q.v) - sk(z.v) < fs + 8)));
       const lbBox = [], hit = (b) => lbBox.some((o) => b[0] < o[1] && b[1] > o[0] && b[2] < o[3] && b[3] > o[2]);
       labRows.forEach((o) => o.segs.filter((q) => q.b > x0 && q.a < x1).forEach((q) => {
         const w = fmt(q.v).length * fs * 0.62, x = (cx(q.a) + cx(q.b)) / 2; if (cx(q.b) - cx(q.a) < w + 10) return;
-        const up = labRows.every((o2) => o2 === o || !o2.segs.some((z) => z.tag === q.tag && z.v > q.v)), y = up ? sk(q.v) - 7 : sk(q.v) + fs + 4;
+        const up = upOf(o, q), y = up ? sk(q.v) - 7 : sk(q.v) + fs + 4;
         lbBox.push([x - w / 2 - 3, x + w / 2 + 3, y - fs, y + 3]); }));
-      P.rows.filter((r) => !r.below && !['diff', 'bar', 'ma'].includes(r.kind)).forEach((r) => r.segs.filter((q) => q.v != null && q.b > x0 && q.a < x1).forEach((q) => lbBox.push([cx(q.a), cx(q.b), sk(q.v) - 2, sk(q.v) + 2]))); // y sus líneas
+      P.rows.filter((r) => !r.below && !['diff', 'bar', 'ma', 'zone'].includes(r.kind)).forEach((r) => r.segs.filter((q) => q.v != null && q.b > x0 && q.a < x1).forEach((q) => lbBox.push([cx(q.a), cx(q.b), sk(q.v) - 2, sk(q.v) + 2]))); // y sus líneas
       [...P.rows].filter((r) => r.kind !== 'diff').sort((p, q) => (Z[p.kind] ?? 2) - (Z[q.kind] ?? 2)).forEach((r) => {
         const daily = r.kind === 'bar' || r.kind === 'ma'; // un valor por día, en la misma x que el peso de ese día
         const sg = r.segs.filter((q) => (daily ? q.a >= x0 && q.a <= x1 : q.b > x0 && q.a < x1)).sort((p, q) => p.a - q.a); if (!sg.length) return;
+        if (r.kind === 'zone') { sg.forEach((q) => { g += `<rect x="${cx(q.a).toFixed(1)}" y="${sk(q.v2).toFixed(1)}" width="${(cx(q.b) - cx(q.a)).toFixed(1)}" height="${(sk(q.v) - sk(q.v2)).toFixed(1)}" fill="${r.color}" fill-opacity=".16"/>`; }); return; } // meta con rango
         if (r.kind === 'bar') { const bw = clamp((sx(x0 + day) - sx(x0)) * 0.62, 1.5, 12);
           sg.forEach((q) => { const y = sk(q.v); g += `<rect x="${(sx(q.a) - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, kB - y).toFixed(1)}" rx="${Math.min(2, bw / 2).toFixed(1)}" fill="${r.color}" fill-opacity="${prn ? 0.4 : 0.35}"/>`; }); return; }
         if (r.kind === 'ma') { g += `<path d="${sg.map((q, i) => `${i ? 'L' : 'M'}${sx(q.a).toFixed(1)},${sk(q.v).toFixed(1)}`).join(' ')}" fill="none" stroke="${r.color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`; return; }
@@ -9141,16 +9203,16 @@ service cloud.firestore {
         const line = r.kind === 'avg' ? 'stroke-width="1.75" stroke-dasharray="5 4" stroke-opacity=".8"' : r.kind === 'get' ? 'stroke-width="2.4" stroke-dasharray="0.1 5.5"' : 'stroke-width="3"';
         g += `<path d="${d}" fill="none" stroke="${r.color}" ${line} stroke-linejoin="round" stroke-linecap="round"/>`;
         if (r.kind === 'get') sg.forEach((q) => { // «GET 2.650» (o «Meta 10.000») al final de la etapa, sobre la línea, si cabe junto a la otra cifra
-          const txt = `${r.lab || 'GET'} ${fmt(q.v)}`, w = txt.length * (fs - 1) * 0.6; if (cx(q.b) - cx(q.a) < (r.below ? w + 12 : w * 2 + 50)) return;
+          const txt = q.lb || `${r.lab || 'GET'} ${fmt(q.v)}`, w = txt.length * (fs - 1) * 0.6; if (cx(q.b) - cx(q.a) < (r.below ? w + 12 : w * 2 + 50)) return;
           const xr = cx(q.b) - 6, y = (r.below ? [sk(q.v) + fs + 3, sk(q.v) - 6] : [sk(q.v) - 6]).find((yy) => !r.below || !hit([xr - w, xr, yy - fs + 1, yy + 2]));
           if (y == null) return; lbBox.push([xr - w, xr, y - fs + 1, y + 2]);
           g += `<text x="${xr.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="end" font-size="${fs - 1}" fill="${r.below ? r.color : 'var(--chart-label)'}"${halo}>${txt}</text>`; });
         if (!r.kind) sg.forEach((q) => { // cifra sobre la línea (bajo ella si otro tipo de día tiene más kcal en esa etapa)
           const txt = fmt(q.v), w = txt.length * fs * 0.62, x = (cx(q.a) + cx(q.b)) / 2; if (cx(q.b) - cx(q.a) < w + 10) return;
-          const up = labRows.every((o) => o === r || !o.segs.some((z) => z.tag === q.tag && z.v > q.v));
+          const up = upOf(r, q);
           g += `<text x="${x.toFixed(1)}" y="${(up ? sk(q.v) - 7 : sk(q.v) + fs + 4).toFixed(1)}" text-anchor="middle" font-size="${fs}" font-weight="600" fill="${r.color}"${halo}>${txt}</text>`; });
       });
-      kGroups.push({ t: P.title, r: P.rows.map((r) => ({ n: r.name, c: r.color, kind: r.kind || '', s: r.segs.map((q) => ({ x0: +sx(q.a).toFixed(1), x1: +sx(q.b).toFixed(1), v: q.txt || `${fmt(q.v)} ${P.u}`, tag: q.tag, d: r.kind === 'bar' ? dl(q.a) : undefined })) })) });
+      kGroups.push({ t: P.title, r: P.rows.filter((r) => r.kind !== 'zone').map((r) => ({ n: r.name, c: r.color, kind: r.kind || '', s: r.segs.map((q) => ({ x0: +sx(q.a).toFixed(1), x1: +sx(q.b).toFixed(1), v: q.txt || `${fmt(q.v)} ${P.u}`, tag: q.tag, d: r.kind === 'bar' ? dl(q.a) : undefined })) })) });
     });
     let top = '';
     const col = (x) => x.scrColor || x.color;
@@ -9929,6 +9991,15 @@ service cloud.firestore {
         : '<div class="muted small mt8">Sin objetivos. Pulsa «Agregar objetivo».</div>'}
     </div>`;
   }
+  // Meta de pasos diarios: un número o un rango, otra para los días sin entrenar y el objetivo de esos pasos (stepGo).
+  function stageStepsBlock(a, s, i) {
+    const p = `tracking.config.stages.${i}`, G = stepGo(a, s), E = (s.diasEntreno || []).length, w = weekPlan(a), { train, rest } = trainRest(a), two = !!G.d || (E ? E < 7 : !!w && w.days.includes(rest) && w.days.some((x) => x !== rest));
+    const rg = (t, lo, hi, ph) => `<div class="st-rg">${I(`${p}.${lo}`, { num: true, live: true, ph, attrs: `aria-label="${t}: desde"` })}<span>a</span>${I(`${p}.${hi}`, { num: true, live: true, ph: 'Opcional', attrs: `aria-label="${t}: hasta"` })}</div>`, t1 = G.d ? 'Días que entrena' : 'Todos los días', own = stepG(s.pasos, s.pasosMax);
+    return `<div class="st-steps mt16"><div class="st-sh">${ic('steps', 15)}<b>Meta de pasos diarios</b><span class="muted small">Un número, o un rango: 12.000 a 15.000.</span></div><div class="st-sg">
+      ${F(t1, rg(t1, 'pasos', 'pasosMax', G.e && !own ? fmt(G.e.lo) : 'Ej.: 10000'), !own && G.e ? `Vacío: el Panel usa ${fmt(G.e.lo)}.` : G.e && G.e.hi ? 'Cumple desde el mínimo.' : 'Se muestra en el Panel y en su app.')}
+      ${two ? F('Días sin entrenar', rg('Días sin entrenar', 'pasosD', 'pasosDMax', G.e ? stepTx(G.e) : 'Opcional'), G.d ? 'Vacío: la misma meta todos los días.' : 'Vacío: la misma meta.') : ''}
+      ${F('Objetivo de estos pasos (opcional)', I(`${p}.pasosPor`, { ph: 'Ej.: gastar más energía sin comer menos' }), 'Lo ve en su app, junto a su meta.')}</div>${two ? '' : '<div class="hint">Para poner otra meta en los días sin entrenar, marca los días que entrena.</div>'}</div>`;
+  }
   function stageCard(a, s, i) {
     const p = `tracking.config.stages.${i}`, full = stageFull(s);
     const opts = [['', 'Sin determinar'], ...(s.tipo && !ETAPAS.includes(s.tipo) ? [s.tipo] : []), ...ETAPAS];
@@ -9945,10 +10016,9 @@ service cloud.firestore {
       const ar = stageRefPeso(a, s, true), auto = ar.v, autoTxt = ar.src;
       const nE = (s.diasEntreno || []).length, nP = (s.diasPeso || []).length;
       fields = `
-        <div class="grid ${stageKind(s) === 'loss' || stageKind(s) === 'rec' || MUSCLE_GAIN.includes(s.tipo) ? 'g3' : 'g4'} mt16">
+        <div class="grid ${stageKind(s) === 'loss' || stageKind(s) === 'rec' || MUSCLE_GAIN.includes(s.tipo) ? 'g2' : 'g3'} mt16">
           ${F('Peso inicial', suffix(I(`${p}.pesoInicial`, { num: true, live: true, ph: auto != null ? fmt(auto, 1) : '—' }), 'kg'), auto != null ? `Vacío: se usa el ${autoTxt}.` : 'Se usa para la trayectoria objetivo.')}
           ${F('% de grasa inicial', suffix(I(`${p}.grasaInicial`, { num: true, ph: 'Si corresponde' }), '%'), 'Opcional.')}
-          ${F('Meta de pasos diarios', I(`${p}.pasos`, { num: true, ph: 'Ej.: 10000' }), 'Se muestra en el panel de la semana.')}
           ${stageKind(s) === 'loss' || stageKind(s) === 'rec' || MUSCLE_GAIN.includes(s.tipo) ? '' : (() => { const of = stageObjField(s); return F(of.label, suffix(I(`${p}.objetivo`, { num: true, live: true, ph: of.ph }), '% / sem'), of.hint); })()}
         </div>
         ${stageKind(s) === 'loss' ? stageRangeBlock(a, s, i) : MUSCLE_GAIN.includes(s.tipo) ? stageGainBlock(s, i) : stageKind(s) === 'rec' ? stageRecBlock(s, i) : ''}
@@ -9956,6 +10026,7 @@ service cloud.firestore {
           <div class="field"><label>Días de entrenamiento</label>${dayPicker(i, 'diasEntreno', s)}<div class="hint">${nE ? `${nE} ${nE === 1 ? 'día' : 'días'} por semana.` : 'Toca los días que entrena.'} Se marcan en el registro diario.</div></div>
           <div class="field"><label>Días de reporte de peso</label>${dayPicker(i, 'diasPeso', s)}<div class="hint">${nP ? `${nP} ${nP === 1 ? 'pesaje' : 'pesajes'} por semana.` : 'Toca los días de pesaje.'}${nP && nP < 3 ? ' Mínimo recomendado: 3.' : ''}${nP && nP <= 3 && !(s.diasPeso || []).some((d) => d >= 5) ? ' <span class="wk-hint">Si se pesa solo 3 días, incluye uno de fin de semana: ahí los hábitos suelen cambiar.</span>' : ''} Se marcan en el registro diario.</div></div>
         </div>
+        ${stageStepsBlock(a, s, i)}
         ${stageChartBlock(a, s, i)}`;
     }
     return `<section class="card mt16 stage-card${col ? ' is-col' : ''}${s.tipo ? '' : ' is-off'}" id="stage-${s.id}">
@@ -11107,7 +11178,8 @@ service cloud.firestore {
           const ot = stageObjTxt(s); if (ot) info.push(['Objetivo', ot]);
           if (num(s.pesoInicial) != null) info.push(['Peso inicial', `${fmt(num(s.pesoInicial), 1)} kg`]);
           if (num(s.grasaInicial) != null) info.push(['% de grasa inicial', `${fmt(num(s.grasaInicial), 1)} %`]);
-          if (num(s.pasos) != null) info.push(['Meta de pasos', fmt(num(s.pasos))]);
+          const pE = stepG(s.pasos, s.pasosMax), pD = stepG(s.pasosD, s.pasosDMax), por = String(s.pasosPor || '').trim(), pw = (g) => (por ? { v: stepTx(g), sub: por } : stepTx(g));
+          if (pE) info.push(['Meta de pasos', pD ? stepTx(pE) : pw(pE)]); if (pD) info.push(['Pasos los días sin entrenar', pw(pD)]);
           if ((s.diasEntreno || []).length) info.push(['Entrenamiento', dias(s.diasEntreno)]);
           if ((s.diasPeso || []).length) info.push(['Pesaje', dias(s.diasPeso)]);
         }
@@ -12137,9 +12209,9 @@ service cloud.firestore {
     const stat = (label, value, note = '', ink) => ({ label, value, note, ink });
     const kg = (v) => (v != null ? `${fmt(v, 2)} kg` : '—'), sc5 = (x) => (x.avg != null ? fmt(x.avg, 1) : '—');
     const avgs = (rng) => { const f = (fn) => stageDaily(a, rng, fn); return { adh: f((d) => num(d.adh)), sue: f((d) => num(d.sueno)), ene: f((d) => num(d.energia)), sac: f((d) => num(d.saciedad)), pasos: f((d) => num(d.pasos)), pes: f((d) => num(d.peso)) }; };
-    const dayStats = (v, metaPasos, nPlan, planTxt) => [
+    const dayStats = (v, G, nPlan, planTxt) => [
       stat('Pesajes', `${v.pes.n}${nPlan ? ` / ${nPlan}` : ''}`, nPlan ? planTxt : 'días con peso'),
-      stat('Pasos · promedio diario', v.pasos.avg != null ? fmt(v.pasos.avg) : '—', metaPasos ? `meta: ${fmt(metaPasos)} pasos` : `${v.pasos.n} días anotados`),
+      stat('Pasos · promedio diario', v.pasos.avg != null ? fmt(v.pasos.avg) : '—', G.d ? `meta: ${stepTx(G.e || G.d)} (entrena) y ${stepTx(G.d)} (sin entrenar)` : G.e ? `meta: ${stepTx(G.e)} pasos` : `${v.pasos.n} días anotados`),
       stat('Adherencia · promedio', v.adh.avg != null ? `${fmt(v.adh.avg, 1)} / 5` : '—', `${v.adh.n} días anotados`),
       stat('Sueño / energía', `${sc5(v.sue)} / ${sc5(v.ene)}`, 'promedio, escala 0 a 5'),
       stat('Saciedad · promedio', v.sac.avg != null ? `${fmt(v.sac.avg, 1)} / 5` : '—', 'escala 0 a 5')];
@@ -12178,7 +12250,7 @@ service cloud.firestore {
           ...(kMulti ? [k.avg != null ? `${fmt(k.avg)}${k.nTrain != null ? `\n${k.nTrain} entr. · ${7 - k.nTrain} desc.` : ''}` : '—'] : []),
           ...(kGet ? [k.get ? `${fmt(k.get.v)}\ncon ${fmt(k.get.peso, 1)} kg` : '—', k.diff != null ? `${fmtS(Math.round(k.diff), 0)} kcal\n${fmtS(k.pct, 0)} %` : '—'] : []),
           ...(kOT ? [o.v != null ? `${fmt(o.v)}\n${obsTxt(o)}` : '—'] : []),
-          ...(kPs ? [p.avg != null ? `${fmt(p.avg)}\n${p.pct != null ? `${fmt(p.pct)} % meta` : `${p.n} días`}` : '—'] : []),
+          ...(kPs ? [p.avg != null ? `${fmt(p.avg)}\n${p.pct != null ? (p.hi ? stepSt(p).t.toLowerCase() : `${fmt(p.pct)} % meta`) : `${p.n} días`}` : '—'] : []),
           w && w.rate != null ? `${fmtS(w.rate)} %/sem` : x.s.inicio > today ? 'Próxima' : '—'] })) } : null;
       const kLegend = show('kcal') && kAny ? [...kDts.map((dt) => ({ k: `kc:${dcol(dt.color)}`, label: dt.name })), ...(kMulti ? [{ k: 'kavg', label: 'Promedio de la semana' }] : []), ...(kGet ? [{ k: 'kget', label: 'Mantenimiento (GET)' }] : []), ...(kObs ? [{ k: 'kobs', label: 'Mantenimiento observado' }] : [])] : [];
       const pLegend = show('pasos') && kPs ? [{ k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · promedio de la etapa' }, { k: 'kget', label: 'Meta de pasos' }] : [];
@@ -12193,20 +12265,20 @@ service cloud.firestore {
       const change = N.kind === 'gain' ? stat('Ritmo al mes', gi ? `${fmtS(gi.pct)} %` : '—', gi ? `semana ${wkOf(a, N.kEval).j + 1} frente a la ${gi.jb + 1}${gi.partial ? ' (referencia)' : ''}` : 'se mide desde la semana 2')
         : N.kind === 'rec' ? stat('Aumento acumulado', ri ? `${fmtS(ri.cum, 1)} %` : '—', ri ? `desde ${fmt(ri.p0, 1)} kg` : '')
         : stat('Cambio semanal', ro && ro.pct != null ? `${fmtS(ro.pct)} %` : '—', ro && ro.pct != null ? `media de 7 días al ${fmtDate(ro.d, true)} frente a los 7 anteriores${ro.partial ? ' (referencia: faltan pesajes)' : ''}` : 'sin datos suficientes');
-      const [mL, mR] = stShort(s), v = avgs(s), np = (s.diasPeso || []).length, past = N.sk.filter((k) => k <= cw).length, meta = num(s.pasos) ?? num(cfgOf(a).metaPasos);
+      const [mL, mR] = stShort(s), v = avgs(s), np = (s.diasPeso || []).length, past = N.sk.filter((k) => k <= cw).length, sG = stepGo(a, s);
       const goalLg = bandMode(s) === 'line' ? { k: 'goal', label: 'Trayectoria de la meta' } : { k: 'band', label: stageKind(s) === 'loss' ? 'Rango de pérdida' : stageKind(s) === 'rec' ? 'Meta de la recuperación' : 'Ritmo de ganancia' };
       const bc = bodyChart(a, N.sk, []), WD = wdReport(a);
       // Paneles bajo el gráfico (los mismos de la pantalla): calorías del plan de la etapa y pasos de cada día, con su leyenda.
       const KP = kcalPart([sel], weightSummaryData(a, dated), true), psAny = ks.some((k) => weekDays(a, k).some((dd) => dd <= today && num(dailyOf(a, dd).pasos) != null));
-      const pLg = show('pasos') && psAny ? [{ k: 'pbar', label: 'Pasos de cada día' }, { k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · media de 7 días' }, ...(meta ? [{ k: 'kget', label: 'Meta de pasos' }] : [])] : [];
-      const kNote = `${KP.kAny ? `${KCAL_NOTE(a, show('kcal'), true, KP.kOT)} Diferencia: ${KP.kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${pLg.length ? `${PASOS_DAY_NOTE(meta)} ` : ''}${KP.kPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa y el % de su meta. ' : ''}${KP.kTable ? 'Ritmo prom.: el cambio de peso de la etapa por semana.' : ''}`.trim();
+      const pLg = show('pasos') && psAny ? [{ k: 'pbar', label: 'Pasos de cada día' }, { k: `kc:${PRINT_COLORS['--vz-3']}`, label: 'Pasos · media de 7 días' }, ...(sG.e || sG.d ? [{ k: 'kget', label: 'Meta de pasos' }] : [])] : [];
+      const kNote = `${KP.kAny ? `${KCAL_NOTE(a, show('kcal'), true, KP.kOT)} Diferencia: ${KP.kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${pLg.length ? `${PASOS_DAY_NOTE(sG)} ` : ''}${KP.kPs ? 'Pasos/día: el promedio de los pasos anotados en la etapa y el % de su meta. ' : ''}${KP.kTable ? 'Ritmo prom.: el cambio de peso de la etapa por semana.' : ''}`.trim();
       const blocks = [
         { t: 'stats', items: [
           stat('Estado de la etapa', N.stt === 'next' ? 'Aún no empieza' : N.st.label, N.stt === 'now' && wRef.s === s ? `semana ${wRef.j + 1} de ${wRef.n}` : N.stt === 'done' ? 'etapa terminada' : `empieza el ${fmtDate(s.inicio)}`, ST_INK[N.stt === 'next' ? 'none' : N.st.key]),
           stat('Meta', mL, mR), stat('Duración', stageDur(s), `${fmtDate(s.inicio)} – ${fmtDate(s.fin)}`),
           stat('Peso inicial', kg(P0.p0), P0.short), stat(N.stt === 'done' ? 'Peso final' : 'Peso actual', kg(pF), ro ? `media de 7 días al ${fmtDate(ro.d, true)}` : 'sin pesajes'),
           stat('Diferencia', d != null ? `${fmtS(d, 2)} kg` : '—', d != null ? `${fmtS((d / r2(P0.p0)) * 100, 1)} %${rt != null ? ` · ${fmtS(rt)} % por semana` : ''}` : ''),
-          change, ...dayStats(v, meta, np * past, 'días con peso / días de pesaje de la etapa')] },
+          change, ...dayStats(v, sG, np * past, 'días con peso / días de pesaje de la etapa')] },
         ...(WD ? [{ t: 'h', text: 'Peso inicial y peso del día' }, WD.table] : []),
         { t: 'h', text: 'Evolución del peso' }, { t: 'chart', svg: printSvg(weightChart(a, ks, P0.p0, s, show)), legend: legend(goalLg), legend2: KP.kLegend, legend3: pLg },
         ...(KP.kTable ? [{ t: 'h', text: KP.kTitle }, KP.kTable] : []),
@@ -12242,7 +12314,7 @@ service cloud.firestore {
         stat('Cambio total', dkg != null ? `${fmtS(dkg, 2)} kg` : '—', dkg != null ? `${fmtS((dkg / r2(P.P0)) * 100, 1)} % desde ${fmt(P.P0, 2)} kg` : ''),
         stat('Ritmo promedio', rate != null ? `${fmtS(rate)} % por semana` : '—', rate != null ? `en ${fmt(wks, 1)} semanas` : ''),
         stat('Tendencia 14 días', r14 && r14.pct != null ? `${fmtS(r14.pct)} % por semana` : '—', r14 && r14.pct != null ? `últimos 14 días frente a los 14 anteriores${r14.partial ? ' (referencia)' : ''}` : 'faltan pesajes'),
-        ...dayStats(v, num(P.ref.s.pasos) ?? num(cfgOf(a).metaPasos), planned, 'días con peso / días de pesaje de las etapas')] },
+        ...dayStats(v, stepGo(a, P.ref.s), planned, 'días con peso / días de pesaje de las etapas')] },
       ...(WD ? [{ t: 'h', text: 'Peso inicial y peso del día' }, WD.table] : []),
       ...(WS ? [{ t: 'h', text: WS.title }, { t: 'table', head: ['Etapa', 'Meta', 'Peso inicial (kg)', 'Peso final (kg)', 'Diferencia', 'Ritmo prom.', 'Estado'], right: [0, 0, 1, 1, 1, 1, 0], stCol: 6, widths: ['*', 'auto', 'auto', 'auto', 'auto', 'auto', 'auto'], rows: sumRows },
         { t: 'note', items: [WS.hint] }] : []),
@@ -12250,7 +12322,7 @@ service cloud.firestore {
       ...(kTable ? [{ t: 'h', text: kTitle }, kTable] : []),
       { t: 'h', text: 'Todas las semanas' }, weekTable(wkRows),
       ...(bc.svg ? [{ t: 'h', text: `Composición corporal · ${bc.mdef[1]}` }, { t: 'chart', svg: printSvg(bc.svg), small: true, legend: compLegend }] : []),
-      { t: 'note', items: notes([...(WD ? [WD.note] : [])].concat(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'), false, kOT)} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => z.p.meta))].map((v) => { const es = KS.filter((z) => z.p.meta === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${fmt(v)}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : [])) }];
+      { t: 'note', items: notes([...(WD ? [WD.note] : [])].concat(kTable ? [`${kAny ? `${KCAL_NOTE(a, show('kcal'), false, kOT)} Diferencia: ${kMulti ? 'el promedio de la semana' : 'las kcal del plan'} frente al GET (negativo = déficit). ` : ''}${kPs ? `${PASOS_NOTE(show('pasos'), ((m) => (m.length ? `: ${m.join('; ')}` : ''))([...new Set(KS.filter((z) => z.p.meta).map((z) => stepAll(z.p.G)))].map((v) => { const es = KS.filter((z) => stepAll(z.p.G) === v).map((z) => `E${z.x.i + 1}`); return `${es.length > 1 ? `${es.slice(0, -1).join(', ')} y ${es[es.length - 1]}` : es[0]}, ${v}`; })))} ` : ''}Ritmo prom.: el cambio de peso de la etapa por semana.`] : [])) }];
     return { name, date: today, eyebrow: 'Informe de progreso · todo el proceso', sub: `${P.byStart.length} ${P.byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(P.first.s.inicio)} – ${fmtDate(P.lastEnd)}`,
       title: `Progreso del proceso · ${name}`, fname: `progreso-proceso-${slug(name)}`, blocks };
   }
@@ -12824,6 +12896,7 @@ service cloud.firestore {
       else if (k !== 'modo' && k !== 'sup' && D.sig(D.now(a)) !== u.v) confirmModal('Lo cambiaste después', `Tocaste «Usar» y después lo modificaste en ${esc(D.d)}. Si lo deshaces, vuelve a como estaba antes de usar la sugerencia.`, go1, 'Deshacer'); else go1();
     },
     paSet(el) { const a = qCtx().o; paT(a).ed.fac = +el.dataset.v; render(); refocus(`#${el.id}`); },
+    paPas(el) { const a = qCtx().o, v = clone(paVal(a, 'pas')), c = PA_PC[+el.dataset.i]; v[v.k] = [c[0], c[1] ?? null]; paT(a).ed.pas = v; render(); refocus(`#${el.id}`); },
     paMealAdd() { const a = qCtx().o, L = clone(paVal(a, 'com')); L.push({ n: 'Colación', h: '' }); paT(a).ed.com = L; render(); refocus(`#pa-n${L.length - 1}`); },
     paMealDel(el) { const a = qCtx().o, L = clone(paVal(a, 'com')), i = +el.dataset.i; if (L.length < 2) return; L.splice(i, 1); paT(a).ed.com = L; render(); refocus(`#pa-n${Math.min(i, L.length - 1)}`); },
     paSupT(el) { const a = qCtx().o, L = clone(paVal(a, 'sup')), v = el.dataset.v, i = L.indexOf(v); if (i >= 0) L.splice(i, 1); else L.push(v); paT(a).ed.sup = supTakes(a).map((x) => x.cual.trim()).filter((x) => L.includes(x)); render(); refocus(`#${el.id}`); },
@@ -13848,6 +13921,10 @@ service cloud.firestore {
     }
     if (!k) return; const a = qCtx().o, t = paT(a);
     if (k === 'n' || k === 'h') { const L = clone(paVal(a, 'com')), x = L[+el.dataset.i]; if (!x) return; if (k === 'n' && !el.value.trim()) { el.value = x.n; return; } x[k] = el.value.trim(); t.ed.com = L; paSync(a, 'com'); }
+    else if (/^([ed][01]|por)$/.test(k)) { // meta de pasos
+      const v = clone(paVal(a, 'pas')); if (k === 'por') v.por = el.value.trim(); else { const n = num(el.value); v[k[0]][+k[1]] = n > 0 ? Math.round(n) : null; el.value = v[k[0]][+k[1]] ?? ''; }
+      t.ed.pas = v; paSync(a, 'pas'); document.querySelectorAll('#pa-pas [data-action="paPas"]').forEach((b) => { const c = PA_PC[+b.dataset.i]; b.setAttribute('aria-pressed', stable([c[0], c[1] ?? null]) === stable(v[v.k])); });
+    }
     else { const e = clone(paVal(a, 'eta')), s0 = PA.eta.sug(a); if (!el.value) return; e[k] = k === 'sem' ? clamp(Math.round(+el.value) || 12, 1, 52) : el.value; if (k === 't') { const R = paRit(e.t); e.r = s0 && R.includes(s0.r) ? s0.r : R.length === 3 ? { [QI_NIVEL[0]]: 'nov', [QI_NIVEL[2]]: 'adv' }[a.q.nivel] || 'int' : R[0]; } t.ed.eta = e; if (k === 't') { render(); refocus('#pa-t'); } else paSync(a, 'eta'); }
   });
   document.addEventListener('change', (ev) => {
