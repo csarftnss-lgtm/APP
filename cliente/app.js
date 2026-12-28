@@ -29,6 +29,8 @@
     check: '<path d="M20 6 9 17l-5-5"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
+    chevD: '<path d="m6 9 6 6 6-6"/>',
+    regla: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
     meta: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.500"/><path d="M12 12h.01"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
     swap: '<path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7"/>',
@@ -41,28 +43,29 @@
   const ic = (n, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || P.info}</svg>`;
 
   // ---- Lo demás que anota ---- clientes/<id>/anota/<tipo>-<clave> = { j: JSON, at }: com-<fecha> (qué comidas marcó), rev-<lunes> (su semana),
-  // rec-<inicio de la semana> (recuperación) y ent-<sesión>. X.an: lo que está en la nube ({ o, at }); X.anp: lo que falta enviar.
-  const R4 = () => num((X.sem || {}).r) >= 4; // el coach ya pegó las reglas que lo permiten
+  // rec-<inicio de la semana> (recuperación), ent-<sesión> y cue-<parte> (cuestionario inicial). X.an: lo que está en la nube ({ o, at }); X.anp: lo que falta enviar.
+  const R4 = () => num((X.sem || {}).r) >= 4 || num((X.cue || {}).r) >= 4; // el coach ya pegó las reglas que lo permiten
   const an = (id) => X.anp[id] || (X.an[id] && X.an[id].o) || null;
   function anota(id, o) { X.anp[id] = o; if (X.vista) return; X.anS = 'pend'; clearTimeout(X.ta); X.ta = setTimeout(anFlush, 900); anE(); }
   function anFlush() {
     clearTimeout(X.ta); if (!X.id || X.vista) return; const W = X.anp; X.anp = {};
     Object.keys(W).forEach((id) => { X.an[id] = { o: W[id], at: Infinity }; fs.setDoc(ref('anota', id), { j: JSON.stringify(W[id]), at: fs.serverTimestamp() }).catch((e) => { console.warn(e.code || e); X.anS = 'mal'; anE(); }); });
   }
-  const anE = () => { const e = $('#sv2'); if (!e) return; e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.anS === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.anS === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.anS === 'mal' ? ' mal' : ''); };
+  const anE = () => { const c = $('#csv'); if (c) c.innerHTML = cEst(); const e = $('#sv2'); if (!e) return; e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.anS === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.anS === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.anS === 'mal' ? ' mal' : ''); };
   function anOye() { // solo cuando las reglas ya lo permiten (lo dice plan/sem)
-    if (!R4() || X.anOn || X.vista) return; X.anOn = 1; const id = X.id;
+    if (!R4() || X.anOn || X.vista || !X.id) return; X.anOn = 1; const id = X.id;
     const v60 = add(today(), -60), Q = {}, listo = () => { X.an = Object.assign({}, ...Object.values(Q).map((q) => q.r)); const pe = Object.values(Q).some((q) => q.p); if (X.anS !== 'mal' || !pe) X.anS = pe || Object.keys(X.anp).length ? 'pend' : 'ok'; soft(); anE(); };
     // Por nombre y no por «at»: sin internet, la hora del servidor aún no existe y lo pendiente saldría de la consulta.
-    [['com', v60], ['rev', v60], ['rec', v60], ['ent', '']].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(fs.query(fs.collection(db, 'clientes', id, 'anota'), fs.where(fs.documentId(), '>=', `${k}-${f}`), fs.where(fs.documentId(), '<', `${k}.`)), { includeMetadataChanges: true }, (s) => {
-      const r = {}; s.forEach((d) => { const v = d.data({ serverTimestamps: 'estimate' }); try { r[d.id] = { o: JSON.parse(v.j), at: d.metadata.hasPendingWrites || !v.at ? Infinity : v.at.toMillis() }; } catch { /* no es nuestro */ } }); Q[k] = { r, p: s.metadata.hasPendingWrites }; listo();
-    }, (e) => { console.warn(e.code || e); X.anOn = 0; })));
+    [['com', v60], ['rev', v60], ['rec', v60], ['ent', ''], ['cue', '']].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(fs.query(fs.collection(db, 'clientes', id, 'anota'), fs.where(fs.documentId(), '>=', `${k}-${f}`), fs.where(fs.documentId(), '<', `${k}.`)), { includeMetadataChanges: true }, (s) => {
+      const r = {}; s.forEach((d) => { const v = d.data({ serverTimestamps: 'estimate' }); try { r[d.id] = { o: JSON.parse(v.j), at: d.metadata.hasPendingWrites || !v.at ? Infinity : v.at.toMillis() }; } catch { /* no es nuestro */ } }); Q[k] = { r, p: s.metadata.hasPendingWrites };
+      if (k === 'cue' && !(s.empty && s.metadata.fromCache && navigator.onLine)) X.cL = 1; listo(); // antes de saber lo que ya respondió no se puede escribir encima
+    }, (e) => { console.warn(e.code || e); X.anOn = 0; if (k === 'cue') { X.cL = 'mal'; soft(); } })));
   }
   // Lo que queda solo en este teléfono: primeros pasos y qué mensaje ya leyó.
   const guarda = (k, v) => { if (!X.vista) lsS(k, JSON.stringify(v)); }, trae = (k, z) => { try { return JSON.parse(lsG(k)) ?? z; } catch { return z; } };
 
   // v: pantalla; d: día que se anota; user, fic (ficha), pl (plan publicado), regs { fecha: registro }
-  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', img: {}, hm: {}, pw: '', pr: null, nr: [], prAt: 0, hn: [], pru: {}, an: {}, anp: {}, anS: 'ok', anOn: 0, sem: {}, en: null, ew: 0, es: '', ek: '', ea: {}, eg: '', ini: trae('pcc-ini', {}), leido: trae('pcc-leido', ''), rq: {} }; // pr: progreso; pru: lo anotado en la vista previa
+  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', img: {}, hm: {}, pw: '', pr: null, nr: [], prAt: 0, hn: [], pru: {}, an: {}, anp: {}, anS: 'ok', anOn: 0, sem: {}, en: null, ew: 0, es: '', ek: '', ea: {}, eg: '', ini: trae('pcc-ini', {}), leido: trae('pcc-leido', ''), rq: {}, cue: undefined, cL: 0, cv: null }; // pr: progreso; pru: lo anotado en la vista previa; cue: el cuestionario que envió el coach; cL: ya se leyeron sus respuestas; cv: su pantalla
   let ap, au, fs, auth, db;
 
   // ---- Conexión ----
@@ -75,7 +78,7 @@
     const emu = window.PC_FB_EMU; if (emu) { au.connectAuthEmulator(auth, emu.auth, { disableWarnings: true }); fs.connectFirestoreEmulator(db, emu.host, emu.port); } // solo en las pruebas locales
     au.onAuthStateChanged(auth, (u) => { stop(); X.user = u; if (!u) X.v = 'entrar'; else if (!u.emailVerified) X.v = 'verificar'; else { X.v = 'carga'; ficha(); } draw(); });
   }
-  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, pr: null, nr: [], ok: null, regs: {}, wait: {}, an: {}, anp: {}, anOn: 0, sem: {}, en: null }); clearTimeout(X.tm); clearTimeout(X.ta); };
+  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, pr: null, nr: [], ok: null, regs: {}, wait: {}, an: {}, anp: {}, anOn: 0, sem: {}, en: null, cue: undefined, cL: 0, cv: null }); clearTimeout(X.tm); clearTimeout(X.ta); };
   const mail = () => String((X.user && X.user.email) || '').toLowerCase();
   // Su ficha: la busca por su correo. Si el coach quita el acceso, deja de aparecer y se cierra todo.
   function ficha() {
@@ -84,7 +87,7 @@
       const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)), f = L[0];
       if (!f) { if (s.metadata.fromCache && navigator.onLine) return; X.sub2.forEach((g) => g()); X.sub2 = []; X.id = null; X.pl = null; X.v = s.metadata.fromCache ? 'sinred' : 'noacceso'; draw(); return; }
       X.fic = f; if (X.id === f.id) return;
-      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.en = null; acuerdo();
+      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
     }, (e) => { X.v = e.code === 'permission-denied' ? 'noacceso' : 'fallo'; draw(); }));
   }
   const ref = (...p) => fs.doc(db, 'clientes', X.id, ...p);
@@ -97,11 +100,14 @@
   }
   const cut = (e) => { console.warn(e.code || e); if (e.code === 'permission-denied') { X.v = 'noacceso'; draw(); } };
   function datos() {
-    X.sub2.push(fs.onSnapshot(ref('plan', 'main'), async (s) => {
-      if (!s.exists()) { if (s.metadata.fromCache && navigator.onLine) return; X.v = 'sinplan'; draw(); return; }
+    // Con los cambios de metadatos: si ya sabía que no hay plan, la confirmación del servidor no trae datos nuevos y sin esto no avisaría.
+    let vto = null; X.sub2.push(fs.onSnapshot(ref('plan', 'main'), { includeMetadataChanges: true }, async (s) => {
+      if (!s.exists()) { if (s.metadata.fromCache && navigator.onLine) return; if (vto !== 0) { vto = 0; X.v = 'sinplan'; draw(); } return; }
+      const t = s.data().at ? s.data().at.toMillis() : -1; if (vto === t) return; vto = t;
       try { X.pl = JSON.parse(await decode(s.data())); if (X.v === 'carga' || X.v === 'aceptar' || X.v === 'sinplan') X.v = 'app'; } catch (e) { console.warn(e); X.v = 'fallo'; }
       soft(); fotos();
     }, cut));
+    X.sub2.push(fs.onSnapshot(ref('plan', 'cue'), { includeMetadataChanges: true }, (s) => { if (!s.exists() && s.metadata.fromCache && navigator.onLine) return; try { X.cue = s.exists() ? JSON.parse(s.data().s) : null; } catch { X.cue = null; } anOye(); soft(); }, (e) => { console.warn(e.code || e); X.cue = null; soft(); })); // el cuestionario inicial
     X.sub2.push(fs.onSnapshot(ref('plan', 'prog'), async (s) => { // Mi progreso: el coach lo pone al día solo
       try { X.pr = s.exists() ? JSON.parse(await decode(s.data())) : null; X.prAt = s.exists() && s.data().at ? s.data().at.toMillis() : 0; } catch (e) { console.warn(e); X.pr = null; }
       if (X.tab === 'prog') soft();
@@ -228,7 +234,7 @@
   const bt = (a, t, c = '', x = '') => `<button type="button" class="bt ${c}" data-a="${a}" ${x} ${X.busy ? 'disabled' : ''}>${t}</button>`;
   const aviso = () => (X.err ? `<p class="av mal" role="alert">${esc(X.err)}</p>` : X.msg ? `<p class="av" role="status">${esc(X.msg)}</p>` : '');
   const V = {
-    carga: () => `<main class="mid"><span class="spin"></span><p>Cargando tu plan…</p></main>`,
+    carga: (t = 'Cargando tu plan…') => `<main class="mid"><span class="spin"></span><p>${t}</p></main>`,
     fallo: () => solo(`<h1>No se pudo conectar</h1><p class="wel">Revisa tu internet y vuelve a intentar.</p>${bt('recargar', 'Reintentar')}`),
     sinred: () => solo(`<h1>Sin internet</h1><p class="wel">La primera vez necesitas conexión para traer tu plan.</p>${bt('recargar', 'Reintentar')}`),
     entrar: () => { const n = X.mode === 'crear', o = X.mode === 'olvido'; return solo(`<div class="mk">${ic('phone', 26)}</div><h1>${n ? 'Crea tu clave' : o ? 'Recupera tu clave' : 'Tu plan, en tu teléfono'}</h1>
@@ -240,16 +246,16 @@
       <p class="sm">${n || o ? '<button type="button" class="lk" data-a="modo" data-k="entrar">Volver</button>' : '<button type="button" class="lk" data-a="modo" data-k="crear">Es mi primera vez</button> · <button type="button" class="lk" data-a="modo" data-k="olvido">Olvidé mi clave</button>'}</p>`); },
     verificar: () => solo(`<h1>Confirma tu correo</h1><p class="wel">Enviamos un enlace a <b>${esc(mail())}</b>. Ábrelo y vuelve aquí. Si no lo ves, revisa el correo no deseado.</p>${aviso()}${bt('yaverifique', 'Ya lo confirmé')}${bt('reenviar', 'Enviar de nuevo', 'l')}<p class="sm"><button type="button" class="lk" data-a="salir">Usar otro correo</button></p>`),
     noacceso: () => solo(`<h1>Aún no tienes acceso</h1><p class="wel">Entraste como <b>${esc(mail())}</b>. Avísale a tu coach para que active tu app con este correo, o entra con el correo que le diste.</p>${bt('recargar', 'Volver a intentar')}${bt('salir', 'Usar otro correo', 'l')}`),
-    sinplan: () => solo(`<h1>Tu plan viene en camino</h1><p class="wel">Aparecerá aquí en cuanto tu coach lo publique.</p>`),
+    sinplan: () => (X.cue && X.cue.on) ? cueV() : X.cue === undefined ? V.carga() : solo(`<h1>Tu plan viene en camino</h1><p class="wel">Aparecerá aquí en cuanto tu coach lo publique.</p>`),
     aceptar: () => solo(`<h1>Antes de empezar${X.fic && X.fic.nombre ? `, ${esc(X.fic.nombre)}` : ''}</h1><p class="wel">Vas a anotar datos de salud. Esto es lo que haremos con ellos:</p>
       <ul class="ul">${['Tu coach verá tu peso y lo demás que anotes.', 'Se usan solo para llevar tu plan.', 'Ninguna otra persona de la app los ve.', 'Puedes pedir una copia o que se borren cuando quieras.'].map((x) => `<li>${ic('check', 15)}<span>${x}</span></li>`).join('')}</ul>
       <label class="ck"><input type="checkbox" id="ok"> Leí y acepto el uso de mis datos</label>${aviso()}${bt('aceptar', 'Aceptar y continuar')}<details class="pv"><summary>Leer la política de privacidad</summary>${PRIV}</details><p class="sm"><button type="button" class="lk" data-a="salir">Salir</button></p>`),
-    app: () => { const p = X.pl, T = [{ k: 'inicio', n: 'Inicio', ic: 'home' }].concat(arr(p.tabs)), cur = T.some((t) => t.k === X.tab) ? X.tab : X.tab === 'reg' ? 'reg' : 'inicio';
+    app: () => { if (X.cv != null && X.cue) return cueV(); const p = X.pl, T = [{ k: 'inicio', n: 'Inicio', ic: 'home' }].concat(arr(p.tabs)), cur = T.some((t) => t.k === X.tab) ? X.tab : X.tab === 'reg' ? 'reg' : 'inicio';
       const b = (S[X.tab] || (() => pronto(X.tab)))();
       return `${top(`<h1>${X.ti}</h1>`, X.tab === 'ajustes' ? '' : '<button type="button" class="lk" data-a="ir" data-k="ajustes">Ajustes</button>')}<main class="body" id="body">${b}</main>
       <nav class="nav" aria-label="Secciones">${T.map((t) => `<button type="button" data-a="ir" data-k="${esc(t.k)}" ${t.k === cur && X.tab !== 'ajustes' ? 'class="on" aria-current="page"' : ''}>${ic(t.ic)}<small>${esc(t.n)}</small></button>`).join('')}</nav>`; },
   };
-  const PRIV = `<p><b>Qué guardamos.</b> Tu correo, el plan que publica tu coach y lo que anotas aquí: peso, pasos, medidas, sensaciones, hambre, avance del día, qué comidas hiciste, tu revisión de la semana, tus entrenamientos y notas.</p><p><b>Para qué.</b> Solo para que tu coach arme y ajuste tu plan. No se vende ni se usa para publicidad.</p><p><b>Quién lo ve.</b> Tú y tu coach. Se guarda en los servidores de Google (Firebase), con acceso protegido por tu cuenta.</p><p><b>Tus derechos.</b> Puedes pedirle a tu coach una copia, que lo corrija o que lo borre, y dejar de usar la app cuando quieras.</p><p><b>Importante.</b> Esta app no reemplaza la atención médica. Si te sientes mal, consulta a un profesional de la salud.</p>`;
+  const PRIV = `<p><b>Qué guardamos.</b> Tu correo, el plan que publica tu coach y lo que anotas aquí: peso, pasos, medidas, sensaciones, hambre, avance del día, tu cuestionario inicial (hábitos, alimentación, alergias, sueño y actividad física), qué comidas hiciste, tu revisión de la semana, tus entrenamientos y notas.</p><p><b>Para qué.</b> Solo para que tu coach arme y ajuste tu plan. No se vende ni se usa para publicidad.</p><p><b>Quién lo ve.</b> Tú y tu coach. Se guarda en los servidores de Google (Firebase), con acceso protegido por tu cuenta.</p><p><b>Tus derechos.</b> Puedes pedirle a tu coach una copia, que lo corrija o que lo borre, y dejar de usar la app cuando quieras.</p><p><b>Importante.</b> Esta app no reemplaza la atención médica. Si te sientes mal, consulta a un profesional de la salud.</p>`;
   const head = (t, s = '') => { X.ti = t; return s ? `<p class="wel">${s}</p>` : ''; };
   const lbl = (d) => (d === today() ? 'Hoy' : d === add(today(), -1) ? 'Ayer' : DIAS[dow(d)]), larga = (d) => `${DIAS[dow(d)].toLowerCase()} ${pd(d).getDate()} de ${MES[pd(d).getMonth()]}`;
   const citaC = (c) => { const d = pd(c.f); return `<div class="c cita"><span class="day"><b>${d.getDate()}</b>${MES[d.getMonth()].slice(0, 3)}</span><span><small>${c.f === today() ? 'Hoy' : c.t0 || ''}</small><b>${DIAS[dow(c.f)]}${c.h ? `, ${esc(c.h)}` : ''}</b><span>${[c.m ? `${fmt(c.m)} min` : '', esc(c.t || '')].filter(Boolean).join(' · ')}</span></span></div>`; };
@@ -590,6 +596,145 @@
     let n = 0; return `${head(esc(g.n))}${G.length > 1 ? `<button type="button" class="lk vol" data-a="guia" data-k="">${ic('chevL', 15)} Todas las guías</button>` : ''}${g.nt ? `<div class="av pt2"><b>Para ti</b><br>${esc(g.nt)}</div>` : ''}${g.p.map((q) => { const P = []; q.b.forEach(([t, ...x]) => { if (t === 'h') P.push([x, []]); else if (P.length) P[P.length - 1][1].push(ED[t] ? ED[t](...x) : ''); }); return `<div class="et2"><h2>${md(q.t)}</h2>${q.s ? `<p>${md(q.s)}</p>` : ''}</div>${P.map(([[t, s], B]) => `<section class="c ed"><div class="h"><i class="nn">${++n}</i><b>${md(t)}</b></div>${s ? `<p class="at">${md(s)}</p>` : ''}${B.join('')}</section>`).join('')}`; }).join('')}`;
   }
   const EDI = { prep: 'cal', etq: 'clip', eleg: 'cart', libre: 'utensils' };
+  // ---- Cuestionario inicial ---- plan/cue = { s: JSON { on, n: su nombre, r: reglas, p: lo que el coach ya sabe } } lo abre, aunque todavía no
+  // haya un plan publicado. Lo que responde se guarda solo en anota/cue-a (bloques 1 a 5), cue-b (recordatorio) y cue-c (lo demás); cue-fin, cuando
+  // lo envía. CQ: [bloque, pregunta, ayuda, cómo se responde, ¿respondida?, ¿corresponde?]. PrepCoach lleva cada respuesta a su cuestionario
+  // (cueClean y cueMap): si cambias aquí una clave o una opción, cámbiala también ahí.
+  const CBL = ['Sobre ti', 'Lo que buscas', 'Antropometría', 'Tu día a día', 'Actividad física', 'Recordatorio de 24 h', 'Tus alimentos', 'Cómo te organizas', 'Suplementos y cafeína', 'Para terminar'];
+  const CME = { des: ['Desayuno', '08:00'], cma: ['Colación de la mañana', '11:00'], alm: ['Almuerzo', '13:30'], cta: ['Colación de la tarde', '17:00'], onc: ['Once', '19:00'], cen: ['Cena', '21:00'] };
+  const CFO = [['Cereales, papa y legumbres', [['pan', 'Pan', 'Cualquier tipo'], ['cer', 'Cereales de desayuno', 'Avena, hojuelas'], ['arr', 'Arroz'], ['pas', 'Pastas'], ['pap', 'Papa'], ['leg', 'Legumbres']]], ['Carnes, pescados y lácteos', [['pol', 'Pollo'], ['vac', 'Vacuno'], ['cdo', 'Cerdo'], ['pes', 'Pescado fresco'], ['atu', 'Atún', 'Fresco o en lata'], ['jur', 'Jurel en lata'], ['emb', 'Embutidos y cecinas'], ['lac', 'Lácteos']]], ['Verduras, frutas y grasas', [['veg', 'Verduras'], ['fru', 'Frutas'], ['pal', 'Palta'], ['fse', 'Frutos secos']]], ['Otros', [['bve', 'Bebidas vegetales'], ['sna', 'Snacks dulces o salados', 'Barritas, galletas'], ['beb', 'Bebidas', 'Normales o cero']]]], CFV = ['Casi a diario', 'A veces', 'Nunca', 'No me gusta'];
+  const CSU = ['Proteína en polvo', 'Creatina', 'Cafeína', 'Omega 3', 'Vitamina D', 'Vitamina B12', 'Multivitamínico', 'Magnesio', 'Hierro', 'Calcio', 'Zinc', 'Colágeno', 'Beta-alanina', 'Electrolitos'];
+  const CEX = [['Suave', 'Puedo conversar'], ['Media', 'Me cuesta conversar'], ['Fuerte', 'Termino muy cansado']], CDU = ['30 min', '45 min', '60 min', '75 min', '90 min', '2 h o más'], CCF = [['caf', 'Café', '1 taza'], ['te', 'Té negro o verde', '1 taza'], ['ene', 'Bebida energética', '1 lata'], ['pre', 'Pre entreno', '1 scoop']];
+  const CDB = ['nor', 'com', 'rec', 'dis', 'disd'], CDC = ['ale', 'alq', 'alt', 'alo', 'fre', 'evi', 'gmr', 'por', 'var', 'coc', 'fue', 'fued', 'lib', 'pro', 'sup', 'suq', 'sud', 'cf', 'mas'], cDoc = (k) => (CDB.includes(k) ? 'b' : CDC.includes(k) ? 'c' : 'a');
+  let C = {}; // sus respuestas, juntas: se leen antes de dibujar (cLee)
+  const cGet = (p) => p.split('.').reduce((o, k) => (o == null ? o : o[k]), C), cSi = (k) => cGet(k) === 'Sí', cFin = () => an('cue-fin'), cId = (x) => x.replace(/\W+/g, '') || 'x', cEnt = () => C.ent === 'Sí';
+  function cLee() { const a = an('cue-a'), o = { ...(a || (X.cue || {}).p), ...an('cue-b'), ...an('cue-c') }; delete o._p; C = JSON.parse(JSON.stringify(o)); }
+  function cSet(p, v) {
+    const K = p.split('.'), z = K.pop(), o = K.reduce((q, x) => (isO(q[x]) ? q[x] : (q[x] = {})), C); if (v === undefined || v === '' || (Array.isArray(v) && !v.length)) delete o[z]; else o[z] = v;
+    const d = cDoc(p.split('.')[0]), w = { _p: cPct() }; Object.keys(C).forEach((k) => { if (cDoc(k) === d) w[k] = C[k]; }); anota(`cue-${d}`, w);
+  }
+  const nz = (v, d = 1) => (v == null || v === '' ? '' : Number(v).toLocaleString('es-CL', { maximumFractionDigits: d })), cPn = (s) => { const v = parseFloat(String(s).trim().replace(/\.(?=\d{3}\b)/g, '').replace(',', '.')); return isFinite(v) ? v : undefined; }, cFe = (d) => (Array.isArray(d) ? `${d[2]} de ${MES[d[1] - 1]} de ${d[0]}` : '');
+  // Piezas para responder
+  const cBt = (a, k, v, t, on, x = '') => `<button type="button" data-a="${a}" data-k="${esc(k)}" data-v="${esc(v)}" ${on == null ? '' : `aria-pressed="${on}"`} ${x}>${t}</button>`;
+  const cOne = (k, O, c = '') => `<div class="qch ${c}">${O.map((o) => { const [v, s] = Array.isArray(o) ? o : [o]; return cBt('q1', k, v, `${v}${s ? `<small>${s}</small>` : ''}`, cGet(k) === v); }).join('')}</div>`;
+  const cMany = (k, O) => `<div class="qch">${O.map((v) => cBt('qm', k, v, v, arr(cGet(k)).includes(v))).join('')}</div>`, cYn = (k) => cOne(k, ['Sí', 'No'], 'eq');
+  const cArea = (k, ph, mx = 300, r = 2) => `<textarea data-r="cue" data-k="${k}" rows="${r}" maxlength="${mx}" placeholder="${ph}" aria-label="${ph || 'Tu respuesta'}">${esc(cGet(k))}</textarea>`, cText = (k, ph, mx = 60) => `<input type="text" data-r="cue" data-k="${k}" maxlength="${mx}" value="${esc(cGet(k))}" placeholder="${ph}" aria-label="${ph}" autocomplete="off">`;
+  const cNum = (k, u, st, ini, lo, hi, l) => { const v = cGet(k), bad = v != null && (v < lo || v > hi); return `<div class="qnu"><button type="button" data-a="qpa" data-k="${k}" data-d="${-st}" data-i="${ini}" aria-label="Menos">−</button><label><input type="text" inputmode="decimal" data-r="cue" data-k="${k}" data-n="${lo}|${hi}" value="${nz(v)}" placeholder="—" autocomplete="off" aria-label="${l}"><span>${u}</span></label><button type="button" data-a="qpa" data-k="${k}" data-d="${st}" data-i="${ini}" aria-label="Más">+</button></div><p class="qno" ${bad ? '' : 'hidden'}>Revisa este número: parece fuera de lo habitual.</p>`; };
+  const cPick = (a, k, i, v, ph) => `<button type="button" class="qpk" data-a="${a}" data-k="${k}" aria-haspopup="dialog">${ic(i)}${v ? `<b>${esc(v)}</b>` : `<span>${ph}</span>`}${ic('chevD', 16)}</button>`;
+  const cDays = (k) => `<div class="qdd">${DIAS.map((d, i) => `<button type="button" data-a="qd" data-k="${k}" data-d="${i}" aria-label="${d}" aria-pressed="${arr(cGet(k)).includes(i)}">${'LMMJVSD'[i]}</button>`).join('')}</div>`;
+  const cEsc = (k, a, b) => `<div class="qes">${[0, 1, 2, 3, 4, 5].map((n) => `<button type="button" data-a="qe" data-k="${k}" data-d="${n}" aria-pressed="${cGet(k) === n}">${n}</button>`).join('')}</div><div class="qex"><span>0 · ${a}</span><span>5 · ${b}</span></div>`;
+  const cMas = (h) => `<div class="qfu">${h}</div>`, cLb = (t, s = '') => `<b class="qlb">${t}${s ? ` <small>${s}</small>` : ''}</b>`;
+  const cDv = (d) => { const x = (cSi('dif') && (C.dv || {})[d]) || {}; return { que: x.que || arr(C.que)[0] || '', hor: x.hor || C.hor || '', min: x.min || C.min || '', exi: x.exi || C.exi || '' }; }, cMs = () => arr(C.com), cMn = (m) => (CME[m] ? CME[m][0] : cGet(`rec.${m}.n`) || 'Otra comida'), cDo = (k) => arr(C[k]).slice().sort();
+  const CQ = {
+    1: [0, 'Nombre y apellido', '', () => cText('nom', 'Tu nombre', 80), () => C.nom],
+    2: [0, '¿Cuándo naciste?', '', () => cPick('qf', 'nac', 'cal', cFe(C.nac), 'Elegir fecha'), () => C.nac],
+    3: [0, 'Sexo', 'Lo uso para calcular cuánta energía gastas.', () => cOne('sex', ['Femenino', 'Masculino'], 'eq'), () => C.sex],
+    4: [1, '¿Qué quieres lograr?', 'Elige lo más importante para ti.', () => cOne('obj', ['Bajar grasa', 'Ganar músculo', 'Rendir más en mi deporte', 'Comer mejor y sentirme bien'], 'col'), () => C.obj],
+    5: [1, '¿Algo más sobre tu objetivo? <small>Opcional</small>', '', () => cArea('objd', 'Ej.: quiero llegar bien a una fecha, mantener la fuerza…', 500), () => C.objd],
+    6: [2, '¿Cuánto mides?', '', () => cPick('qt', 'tal', 'regla', C.tal ? `${(C.tal / 100).toFixed(2).replace('.', ',')} m` : '', 'Elegir estatura'), () => C.tal],
+    7: [2, '¿Cuánto pesas?', 'El último peso que recuerdes está bien.', () => cNum('pes', 'kg', 0.1, 65, 30, 250, 'Peso en kilos'), () => C.pes >= 30 && C.pes <= 250],
+    8: [2, 'En los últimos 3 meses, tu peso…', '', () => cOne('cam', ['Subió', 'Bajó', 'Está igual'], 'eq') + (C.cam && C.cam !== 'Está igual' ? cMas(`${cLb('¿Más o menos cuántos kilos?')}${cNum('camk', 'kg', 0.5, 2, 0, 60, 'Kilos')}`) : ''), () => C.cam],
+    9: [2, '¿Tienes una balanza para pesarte?', '', () => cOne('bal', ['Sí, en mi casa', ['Puedo usar una', 'En el gimnasio, el trabajo o una farmacia'], 'No'], 'col'), () => C.bal],
+    10: [2, '¿Puedes hacerte un InBody?', 'Es una balanza especial que mide grasa y músculo.', () => cOne('inb', ['Ya tengo uno', 'Sí, puedo hacerme uno', 'Por ahora no'], 'col') + (C.inb === 'Ya tengo uno' ? cMas(`${cLb('¿Cuándo te lo hiciste?')}${cPick('qf', 'inbf', 'cal', cFe(C.inbf), 'Elegir fecha')}${cLb('Porcentaje de grasa')}${cNum('gra', '%', 0.1, 25, 3, 65, 'Porcentaje de grasa')}${cLb('Masa muscular')}${cNum('mus', 'kg', 0.1, 28, 10, 70, 'Masa muscular en kilos')}`) : ''), () => C.inb],
+    11: [2, '¿Tienes una cinta para medirte?', 'De esas flexibles, de costura.', () => cYn('cin'), () => C.cin],
+    12: [3, '¿Cómo es tu trabajo o tu día?', '', () => cOne('tra', [['Casi todo sentado', 'Oficina, estudio, manejar'], ['Bastante de pie', 'Ventas, clases, cocina'], ['Físico', 'Construcción, bodega, terreno']], 'col'), () => C.tra],
+    13: [3, '¿Con qué mides tus pasos?', '', () => cOne('rel', ['Reloj o pulsera', 'Mi celular', 'No los mido'], 'col'), () => C.rel],
+    14: [3, '¿Cuántos pasos haces al día?', () => (C.rel === 'No los mido' ? 'Elige lo que más se parezca.' : 'Mira el promedio de tu última semana.'), () => (C.rel === 'No los mido' ? cOne('par', [['Camino poco', 'Menos de 4.000'], ['Camino algo', '4.000 a 7.000'], ['Camino bastante', '7.000 a 10.000'], ['Camino mucho', 'Más de 10.000']], 'col') : cNum('pas', 'pasos', 500, 6000, 500, 40000, 'Pasos al día')), () => (C.rel === 'No los mido' ? C.par : C.pas)],
+    15: [3, '¿Cómo duermes?', '', () => `${cLb('Horas por noche')}${cNum('sue', 'horas', 0.5, 7, 3, 12, 'Horas de sueño')}${cLb('¿Descansas bien?')}${cEsc('suec', 'Pésimo', 'Muy bien')}`, () => C.sue && C.suec != null],
+    16: [3, '¿Cuánto estrés tienes estas semanas?', '', () => cEsc('est', 'Tranquilo', 'Muy estresado'), () => C.est != null],
+    17: [4, '¿Entrenas o haces algún deporte?', '', () => cYn('ent'), () => C.ent],
+    18: [4, '¿Qué entrenas?', 'Puedes elegir más de una.', () => cMany('que', ['Pesas o gimnasio', 'Culturismo para competir', 'Correr', 'Ciclismo', 'Natación', 'Triatlón', 'Funcional o CrossFit', 'Fútbol u otro deporte', 'Yoga o pilates']), () => arr(C.que).length, cEnt],
+    19: [4, '¿Hace cuánto entrenas sin parar?', '', () => cOne('niv', ['Menos de 1 año', 'Entre 1 y 3 años', ['Más de 3 años', 'Con un programa ordenado']], 'col'), () => C.niv, cEnt],
+    20: [4, '¿Qué días entrenas?', '', () => cDays('dia'), () => arr(C.dia).length, cEnt],
+    21: [4, '¿A qué hora empiezas?', 'Tu horario más habitual.', () => cPick('qh', 'hor', 'clock', C.hor, 'Elegir hora'), () => C.hor, cEnt],
+    22: [4, '¿Dónde entrenas?', '', () => cMany('lug', ['Gimnasio', 'En mi casa', 'Al aire libre', 'Club o box']), () => arr(C.lug).length, cEnt],
+    23: [4, '¿Cuánto dura y qué tan exigente es?', '', () => cOne('min', CDU) + cOne('exi', CEX, 'col') + (arr(C.dia).length > 1 ? cMas(`${cLb('¿Algún día es distinto?')}${cYn('dif')}${cSi('dif') ? `<p>Toca el día que cambia.</p>${cDo('dia').map((d) => { const x = cDv(d); return `<button type="button" class="qdy" data-a="qdi" data-k="${d}" aria-haspopup="dialog"><b>${DIAS[d]}</b><span>${esc([x.que, x.hor, x.min, x.exi].filter(Boolean).join(' · ') || 'Sin datos')}</span>${ic('chevR', 16)}</button>`; }).join('')}` : ''}`) : ''), () => C.min && C.exi, cEnt],
+    24: [4, '¿Haces cardio después de entrenar?', '', () => cYn('car') + (cSi('car') ? cMas(`${cLb('¿Cuál?')}${cOne('cart', ['Caminata', 'Trotadora', 'Bicicleta', 'Elíptica', 'Escaladora'])}${cLb('¿Cuánto rato?')}${cOne('carm', ['10 min', '20 min', '30 min', '45 min o más'])}`) : ''), () => C.car, cEnt],
+    25: [4, '¿Entrenas en ayunas?', '', () => cOne('ayu', ['Sí', 'A veces', 'No'], 'eq'), () => C.ayu, cEnt],
+    26: [4, '¿Qué comes antes de entrenar?', '', () => `${cArea('ant', 'Ej.: un plátano y un café')}${cLb('¿Cuánto rato antes?')}${cOne('antm', ['30 min', '1 h', '2 h', '3 h o más'])}`, () => C.ant, () => cEnt() && C.ayu !== 'Sí'],
+    27: [4, '¿Y durante el entrenamiento?', 'Puedes elegir más de una.', () => cMany('drt', ['Nada', 'Agua', 'Isotónica', 'Geles o gomitas', 'Comida']), () => arr(C.drt).length, cEnt],
+    28: [4, '¿Qué comes después?', '', () => cArea('dsp', 'Ej.: un batido de proteína y luego la cena'), () => C.dsp, cEnt],
+    29: [5, '¿Ayer comiste como en un día normal?', '', () => cYn('nor') + (C.nor ? cMas(`<p>${cSi('nor') ? 'Perfecto: anota lo que comiste ayer.' : 'Entonces anota tu último día normal, no el de ayer.'}</p>`) : ''), () => C.nor],
+    30: [5, '¿Qué comidas hiciste?', 'Marca todas, aunque hayan sido chicas.', () => `<div class="qch">${Object.keys(CME).concat(cMs().filter((m) => !CME[m])).map((m) => cBt('qco', 'com', m, esc(cMn(m)), cMs().includes(m))).join('')}${cMs().includes('o3') ? '' : cBt('qot', 'com', '', '+ Otra comida')}</div>`, () => cMs().length],
+    31: [5, '', '', null, () => cMs().some((m) => cGet(`rec.${m}.a`))],
+    32: [5, '', '', null, () => cMs().some((m) => cGet(`rec.${m}.b`))],
+    33: [5, '¿Comes distinto cuando entrenas y cuando descansas?', '', () => cYn('dis') + (cSi('dis') ? cMas(`${cLb('¿En qué cambia?')}${cArea('disd', 'Ej.: cuando descanso no como la colación y ceno más temprano', 400, 3)}`) : ''), () => C.dis, cEnt],
+    34: [6, '¿Tienes alergias o intolerancias?', '', () => cYn('ale') + (cSi('ale') ? cMas(`${cLb('¿A qué?')}${cMany('alq', ['Lactosa', 'Gluten', 'Huevo', 'Maní', 'Frutos secos', 'Pescado', 'Mariscos', 'Soya', 'Otra'])}${arr(C.alq).map((x) => `${cLb(x === 'Otra' ? '¿Cuál?' : x)}${x === 'Otra' ? cText('alo', 'Escribe el alimento', 80) : ''}${cOne(`alt.${x}`, [['Alergia', 'Ronchas, hinchazón, ahogo'], ['Intolerancia', 'Molestias al estómago']], 'eq')}`).join('')}`) : ''), () => C.ale === 'No' || (cSi('ale') && arr(C.alq).length)],
+    35: [6, '¿Con qué frecuencia comes…?', '', () => `<div class="qfr"><span></span>${CFV.map((v) => `<span>${v}</span>`).join('')}</div>${CFO.map(([g, L]) => `<div class="qfg">${g}</div>${L.map(([k, n, s]) => `<div class="qfo" role="group" aria-label="${n}"><span>${n}${s ? `<small>${s}</small>` : ''}</span>${CFV.map((v, i) => `<button type="button" data-a="qe" data-k="fre.${k}" data-d="${i}" aria-label="${v}" aria-pressed="${cGet(`fre.${k}`) === i}">${ic('check', 17)}</button>`).join('')}</div>`).join('')}`).join('')}`, () => Object.keys(C.fre || {}).length > 10],
+    36: [6, '¿Algún otro alimento que prefieras evitar? <small>Opcional</small>', '', () => cArea('evi', 'Ej.: coliflor, cebolla cruda'), () => C.evi],
+    37: [7, '¿Tienes una balanza de cocina?', 'Para pesar los alimentos en gramos.', () => cYn('gmr'), () => C.gmr],
+    38: [7, '¿Qué prefieres?', '', () => cOne('por', [['Pesar mi comida', 'Más exacto, toma más tiempo'], ['Usar porciones', 'Tazas, unidades, cucharadas'], 'Que decida mi coach'], 'col'), () => C.por],
+    39: [7, '¿Cuánta variedad quieres en tu menú?', '', () => cOne('var', ['Poca: me gusta repetir', 'Algo de variedad', 'Mucha variedad'], 'col'), () => C.var],
+    40: [7, '¿Qué días puedes cocinar?', 'Elige solo los que de verdad te acomodan.', () => ['De día', 'De noche'].map((l, i) => `<div class="qdl"><span>${l}</span><div class="qdd">${DIAS.map((d, j) => `<button type="button" data-a="qe" data-k="coc.${j}" data-d="${i + 1}" aria-label="${d} ${l.toLowerCase()}" aria-pressed="${(C.coc || {})[j] === i + 1}">${'LMMJVSD'[j]}</button>`).join('')}</div></div>`).join(''), () => Object.keys(C.coc || {}).length],
+    41: [7, '¿Cuántas veces a la semana comes fuera de casa?', 'Cuenta también los pedidos.', () => `<div class="qes q8">${[0, 1, 2, 3, 4, 5, 6, 7].map((n) => `<button type="button" data-a="qe" data-k="fue" data-d="${n}" aria-pressed="${C.fue === n}">${n === 7 ? '7+' : n}</button>`).join('')}</div>${C.fue ? cMas(`${cLb('¿Qué sueles comer?')}${cArea('fued', 'Ej.: sushi, pizza, menú del casino')}`) : ''}`, () => C.fue != null],
+    42: [7, '¿Qué día sueles juntarte o salir a comer?', 'Así lo consideramos en tu plan.', () => cDays('lib'), () => arr(C.lib).length],
+    43: [7, '¿Te acomoda comprar productos protein?', 'Yogur, leche o barritas con proteína extra.', () => cOne('pro', ['Sí', 'A veces', 'No'], 'eq'), () => C.pro],
+    44: [8, '¿Tomas algún suplemento?', '', () => cYn('sup') + (cSi('sup') ? cMas(`${cLb('¿Cuáles?')}${cMany('suq', CSU)}${arr(C.suq).includes('§3') ? '' : `<div class="qch">${cBt('qos', 'suq', '', '+ Otro')}</div>`}${arr(C.suq).map((x) => { const k = `sud.${cId(x)}`, de = CSU.includes(x); return `<div class="qsu"><div class="qhd"><b>${de ? x : 'Otro suplemento'}</b>${cBt('qm', 'suq', x, ic('x', 16), null, `aria-label="Quitar ${de ? x : 'este suplemento'}"`)}</div>${de ? '' : cText(`${k}.n`, '¿Cuál?')}${cText(`${k}.c`, 'Cantidad. Ej.: 5 g, 1 scoop')}${cOne(`${k}.m`, ['En la mañana', 'Antes de entrenar', 'Después de entrenar', 'En la noche'])}${cOne(`${k}.d`, ['Todos los días', 'Solo si entreno'], 'eq')}${cText(`${k}.b`, 'Marca (opcional)')}</div>`; }).join('')}`) : ''), () => C.sup],
+    45: [8, '¿Cuánto tomas en un día normal?', 'Todo esto tiene cafeína.', () => `${CCF.map(([k, n, s]) => `<div class="qct"><span>${n}<small>${s}</small></span><button type="button" data-a="qta" data-k="cf.${k}" data-d="-1" aria-label="Menos ${n}">−</button><b>${cGet(`cf.${k}`) ?? '—'}</b><button type="button" data-a="qta" data-k="cf.${k}" data-d="1" aria-label="Más ${n}">+</button></div>`).join('')}<div class="qch">${cBt('qna', 'cf', '', 'No tomo nada de esto', isO(C.cf) && CCF.every(([k]) => C.cf[k] === 0))}</div>`, () => C.cf],
+    46: [9, '¿Algo más que quieras contarme? <small>Opcional</small>', '', () => cArea('mas', 'Lo que creas que me ayuda a conocerte mejor', 1500, 4), () => C.mas],
+  };
+  // Las instrucciones y la aclaración son las del cuestionario de PrepCoach.
+  const cAcl = () => '<div class="qin"><p><b>Aclaración:</b> la actividad física la llevas y planificas tú; esto solo lo necesito para estimar tu gasto calórico diario.</p></div>';
+  const cIns = () => `<div class="qin"><p><b>Instrucciones:</b> describe <b>detalladamente</b> tu alimentación diaria, es decir, lo que comes generalmente. Toma como ejemplo lo que comiste ayer.</p><p><b>De ser posible agrega dos ejemplos de cada comida:</b> la que haces frecuentemente y otra que haces de forma menos frecuente. Agrega los horarios en que comes cada comida.</p><p class="y">${ic('check', 17)}<span><b>Lo que me ayuda:</b> «3 huevos revueltos sin aceite, 150 g de carne de vacuno en freidora de aire solo con sal».</span></p><p class="n">${ic('x', 17)}<span><b>Lo que no me ayuda:</b> «Elijo una proteína y carbohidratos».</span></p><p><b>Si tu alimentación varía mucho entre días de entrenamiento y descanso, describe ambos si puedes.</b></p></div>`;
+  const cRec = () => (cMs().length ? `<p class="wel">De ser posible, agrega dos ejemplos de cada comida.</p>${cMs().map((m) => `<section class="c qme"><div class="qhd">${CME[m] ? `<h3>${CME[m][0]}</h3>` : cText(`rec.${m}.n`, 'Nombre de la comida', 40)}${cPick('qh', `rec.${m}.h`, 'clock', cGet(`rec.${m}.h`), 'Hora')}</div>${cLb('Ejemplo 1', C.nor === 'No' ? 'De tu último día normal' : 'Lo que comiste ayer')}${cArea(`rec.${m}.a`, m === 'des' ? 'Ej.: 2 rebanadas de pan integral con ½ palta y 1 café con leche descremada' : 'Qué comiste y cuánto', 380)}${cLb('Ejemplo 2', 'Otro que haces con menos frecuencia')}${cArea(`rec.${m}.b`, 'De ser posible', 380)}</section>`).join('')}` : '<div class="qin"><p>Vuelve atrás y marca al menos una comida.</p></div>');
+  // Pantallas: [bloque, preguntas, contenido propio]. Solo las obligatorias impiden enviarlo.
+  const CSC = [[0, [1, 2, 3]], [1, [4, 5]], [2, [6, 7, 8]], [2, [9, 10, 11]], [3, [12, 13, 14]], [3, [15, 16]], [4, [17, 18, 19], cAcl], [4, [20, 21, 22, 23]], [4, [24, 25, 26, 27, 28]], [5, [29, 30], cIns], [5, [31, 32], cRec], [5, [33]], [6, [34]], [6, [35, 36]], [7, [37, 38, 39]], [7, [40, 41, 42, 43]], [8, [44, 45]], [9, [46]]];
+  const COP = [5, 32, 36, 46], CMU = { 2: 'fecha de nacimiento', 3: 'sexo', 6: 'estatura', 7: 'peso', 34: 'alergias' }, cN = Object.keys(CQ).map(Number), cOn = (n) => !CQ[n][5] || CQ[n][5](), cVa = (n) => cOn(n) && !!CQ[n][4](), cSc = (s) => s[1].some(cOn), cFa = (b) => cN.filter((n) => (b == null || CQ[n][0] === b) && cOn(n) && !COP.includes(n) && !cVa(n)), cNx = (i, d) => { do i += d; while (CSC[i] && !cSc(CSC[i])); return CSC[i] ? i : null; };
+  const cPct = () => { const T = cN.filter((n) => cOn(n) && !COP.includes(n)); return Math.round((T.filter(cVa).length / T.length) * 100); };
+  const cEst = () => (X.vista ? 'Es una prueba: no se guarda' : X.anS === 'mal' ? 'No se pudo guardar' : X.anS === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo') : `${ic('check', 13)}Guardado`);
+  function cueV() {
+    if (X.cL === 'mal') return solo(`<h1>Tu cuestionario viene en camino</h1><p class="wel">Todavía no se puede abrir. Avísale a tu coach e inténtalo de nuevo más tarde.</p>${bt('recargar', 'Volver a intentar')}`);
+    if (!X.cL) return V.carga('Cargando tu cuestionario…');
+    cLee(); const fin = cFin(), v = X.cv ?? (fin ? 'fin' : 'home'), yo = esc(String(C.nom || X.cue.n || '').trim().split(/\s+/)[0]), hola = `<h1>Hola${yo ? `, ${yo}` : ''}</h1>`, pie = X.pl ? '' : '<p class="ft"><button type="button" class="lk" data-a="salir">Cerrar sesión</button></p>', ini = '<button type="button" class="lk" data-a="qgo" data-k="salir">Volver a Inicio</button>';
+    if (v === 'fin') return `${top(hola)}<main class="body" id="body"><section class="c qdn"><span>${ic('check', 26)}</span><h3>¡Gracias por responder!</h3><p>${X.pl ? 'Tu coach ya tiene tus respuestas.' : 'Ya tengo lo que necesito para preparar tu plan. Aparecerá aquí cuando esté listo.'}</p><button type="button" class="bt l" data-a="qgo" data-k="rev">Revisar mis respuestas</button>${X.pl ? '<button type="button" class="bt" data-a="qgo" data-k="salir">Volver a Inicio</button>' : ''}</section>${pie}</main>`;
+    if (v === 'home' || v === 'rev') {
+      const rev = v === 'rev', st = cN.some((n) => ![1, 2, 3, 6, 7].includes(n) && cVa(n)) || !!an('cue-a'), mu = Object.keys(CMU).map(Number).filter((n) => cOn(n) && !cVa(n));
+      return `${top(rev ? '<h1>Revisa y envía</h1>' : hola, X.pl ? ini : '')}<main class="body" id="body">${rev ? `<p class="wel">${fin ? 'Ya lo enviaste. Si cambias algo, tu coach lo recibe solo.' : 'Toca un bloque si quieres cambiar algo.'}</p>` : `<div class="qin"><p>Este cuestionario está diseñado para <b>conocer</b> tu alimentación, actividad física y objetivos. Es importante que respondas cada apartado con la mayor cantidad de datos posibles: todo eso me ayuda a desarrollar un plan nutricional adaptado a lo que necesitas.</p><p>Recuerda, no hay respuestas incorrectas. <b>Se guarda solo:</b> puedes salir y seguir después.</p></div>`}
+        <section class="c"><h3 class="qh3">${rev ? 'Tus respuestas' : 'Cuéntame de ti'}</h3><div class="qix">${CBL.map((t, b) => { const f = cFa(b).length, a = cN.some((n) => CQ[n][0] === b && cVa(n)), ok = !f && a; return `<button type="button" class="${ok ? 'ok' : rev && f ? 'fa' : ''}" data-a="qgo" data-k="b${b}"><i>${ok ? ic('check', 14) : b + 1}</i><span>${t}</span><small>${ok ? '' : !f ? 'Opcional' : a || rev ? (f === 1 ? 'Falta 1' : `Faltan ${f}`) : ''}</small></button>`; }).join('')}</div></section>
+        ${rev && mu.length ? `<p class="qno">Para enviarlo faltan: ${mu.map((n) => CMU[n]).join(', ')}.</p>` : ''}${rev ? (fin ? `<button type="button" class="bt" data-a="qgo" data-k="${X.pl ? 'salir' : 'fin'}">Listo</button>` : `<button type="button" class="bt" data-a="qen" ${mu.length ? 'disabled' : ''}>Enviar a mi coach</button>`) : `<button type="button" class="bt" data-a="qgo" data-k="ini">${st ? 'Continuar' : 'Comenzar'}</button>`}${rev ? '' : pie}</main>`;
+    }
+    const s = CSC[v], b = s[0], same = CSC.map((x, i) => i).filter((i) => CSC[i][0] === b && cSc(CSC[i])), pos = same.indexOf(v);
+    return `${top(`<h1>${CBL[b]}</h1>`, '<button type="button" class="lk" data-a="qgo" data-k="home">Salir</button>')}<div class="qpr"><div>${CBL.map((_, i) => `<i style="--w:${i < b ? 100 : i > b ? 0 : Math.round(((pos + 1) / same.length) * 100)}%"></i>`).join('')}</div><small><span>Bloque ${b + 1} de ${CBL.length}${same.length > 1 ? ` · parte ${pos + 1} de ${same.length}` : ''}</span><span id="csv" role="status">${cEst()}</span></small></div>
+      <main class="body" id="body">${s[2] ? s[2]() : ''}${s[1].filter((n) => cOn(n) && CQ[n][3]).map((n) => { const q = CQ[n], su = typeof q[2] === 'function' ? q[2]() : q[2]; return `<section class="c qq"><h3>${q[1]}</h3>${su ? `<p>${su}</p>` : ''}${q[3]()}</section>`; }).join('')}</main>
+      <div class="qft"><button type="button" class="bt l" data-a="qgo" data-k="atras" aria-label="Atrás">${ic('chevL', 20)}</button><button type="button" class="bt" data-a="qgo" data-k="sig">${cNx(v, 1) == null ? 'Revisar y enviar' : 'Siguiente'}</button></div>`;
+  }
+  // En su Inicio, si el plan ya está publicado y aún no lo envía.
+  function cueB() { if (!X.cue || !X.cue.on || X.cL !== 1 || cFin()) return ''; cLee(); const n = cFa().length, st = !!an('cue-a') || !!an('cue-c'); return `<button type="button" class="c rpb" data-a="qgo" data-k="home"><span class="ic" style="--m:var(--c4)">${ic('clip', 17)}</span><span><small>${st ? (n ? `Te ${n === 1 ? 'falta 1 pregunta' : `faltan ${n} preguntas`}` : 'Solo falta enviarlo') : 'Puedes responderlo por partes'}</small><b>Tu cuestionario inicial</b></span><span class="cv">${ic('chevR', 16)}</span></button>`; }
+  function cGo(v) { X.cv = v; draw(); if ($('#body')) $('#body').scrollTop = 0; if (!X.vista) history.pushState({ t: X.tab, c: v }, ''); }
+  // Ruedas para elegir la hora, la fecha y la estatura.
+  function ruedas(t, cols, ok, fix, fin) {
+    const w = document.createElement('dialog'); w.className = 'hj'; let I;
+    w.innerHTML = `<div class="hh"><b>${t}</b><button type="button" data-x aria-label="Cerrar">${ic('x', 18)}</button></div><div class="qwh">${cols.map((c, i) => (c.sep ? `<em>${c.sep}</em>` : `<ul tabindex="0" role="listbox" aria-label="${c.l}" data-c="${i}" style="--c:${c.w || 84}px">${c.o.map((x, j) => `<li role="option" data-j="${j}">${x}</li>`).join('')}</ul>`)).join('')}</div><div class="qwf"><button type="button" class="bt" data-ok>Listo</button></div>`;
+    document.body.append(w); w.showModal(); const U = [...w.querySelectorAll('ul')]; I = U.map((u) => cols[u.dataset.c].i);
+    const mark = (q) => [...U[q].children].forEach((li, j) => li.setAttribute('aria-selected', j === I[q])), ir = (q, j, sm) => { const n = U[q].querySelectorAll('li:not([hidden])').length; j = Math.max(0, Math.min(n - 1, j)); I[q] = j; U[q].scrollTo({ top: j * 44, behavior: sm && !matchMedia('(prefers-reduced-motion:reduce)').matches ? 'smooth' : 'instant' }); mark(q); };
+    U.forEach((u, q) => { ir(q, I[q]); let tm; u.addEventListener('scroll', () => { const j = Math.round(u.scrollTop / 44); if (j !== I[q] && u.children[j]) { I[q] = j; mark(q); } clearTimeout(tm); tm = setTimeout(() => fix && fix(U, I, ir), 120); }); u.addEventListener('click', (ev) => { const li = ev.target.closest('li'); if (li) ir(q, +li.dataset.j, true); }); u.addEventListener('keydown', (ev) => { const k = { ArrowDown: 1, ArrowUp: -1, PageDown: 5, PageUp: -5 }[ev.key]; if (k) { ev.preventDefault(); ir(q, I[q] + k); } if (ev.key === 'Enter') w.querySelector('[data-ok]').click(); }); });
+    if (fix) fix(U, I, ir); U[0].focus({ preventScroll: true });
+    w.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (b && 'ok' in b.dataset) { ok(I); w.close(); } else if (b || ev.target === w) w.close(); }); w.addEventListener('close', () => { w.remove(); if (fin) fin(); });
+  }
+  const cHora = (k, t, d, fin) => { const [h, m] = String(cGet(k) || d).split(':').map(Number), H = Array.from({ length: 24 }, (_, i) => pad(i)), M = ['00', '15', '30', '45']; ruedas(t, [{ l: 'Hora', o: H, i: h }, { sep: ':' }, { l: 'Minutos', o: M, i: Math.round(m / 15) % 4 }], (I) => cSet(k, `${H[I[0]]}:${M[I[1]]}`), null, fin); };
+  function cDia(d, e) { // un día que es distinto de los demás
+    const w = document.createElement('dialog'), o1 = (k, O, v) => `<div class="qch">${O.map((x) => cBt('', k, x, x, v === x)).join('')}</div>`; w.className = 'hj';
+    const pinta = () => { const x = cDv(d); w.innerHTML = `<div class="hh"><b>${DIAS[d]}</b><button type="button" data-x aria-label="Cerrar">${ic('x', 18)}</button></div><div class="hl qdh">${arr(C.que).length > 1 ? cLb('¿Qué entrenas?') + o1('que', arr(C.que), x.que) : ''}${cLb('¿A qué hora?')}${cPick('', 'hor', 'clock', x.hor, 'Elegir hora')}${cLb('¿Cuánto dura?')}${o1('min', CDU, x.min)}${cLb('¿Qué tan exigente?')}${o1('exi', CEX.map((y) => y[0]), x.exi)}<button type="button" class="bt" data-x>Listo</button></div>`; };
+    pinta(); w.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (ev.target === w || (b && 'x' in b.dataset)) return w.close(); if (!b) return; const k = b.dataset.k, y = w.querySelector('.hl').scrollTop, otra = () => { pinta(); w.querySelector('.hl').scrollTop = y; const n = w.querySelector(`[data-k="${k}"]${b.dataset.v ? `[data-v="${b.dataset.v}"]` : ''}`); if (n) n.focus({ preventScroll: true }); }; if (k === 'hor') cHora(`dv.${d}.hor`, DIAS[d], cDv(d).hor || '18:00', otra); else { cSet(`dv.${d}.${k}`, b.dataset.v); otra(); } });
+    w.addEventListener('close', () => { w.remove(); draw(); foco(e); }); document.body.append(w); w.showModal();
+  }
+  const cPon = (e, k, v) => { cSet(k, v); draw(); foco(e); }, cQuita = (L, v) => (L.includes(v) ? L.filter((x) => x !== v) : L.concat(v));
+  const AQ = {
+    q1: (e) => { const { k, v } = e.dataset; cPon(e, k, cGet(k) === v && !['sex', 'ale'].includes(k) ? undefined : v); }, qm: (e) => { const { k, v } = e.dataset, L = cQuita(arr(cGet(k)), v); cPon(e, k, v === 'Nada' && L.includes(v) ? ['Nada'] : L.filter((x) => x !== 'Nada' || v === 'Nada')); },
+    qd: (e) => cPon(e, e.dataset.k, cQuita(arr(cGet(e.dataset.k)), +e.dataset.d)), qe: (e) => { const { k } = e.dataset, d = +e.dataset.d; cPon(e, k, cGet(k) === d ? undefined : d); },
+    qpa: (e) => { const { k } = e.dataset, v = cGet(k); cPon(e, k, v == null ? +e.dataset.i : Math.max(0, Math.round((v + +e.dataset.d) * 10) / 10)); }, qta: (e) => cPon(e, e.dataset.k, Math.max(0, Math.min(15, (cGet(e.dataset.k) ?? 0) + +e.dataset.d))),
+    qna: (e) => cPon(e, 'cf', isO(C.cf) && CCF.every(([k]) => C.cf[k] === 0) ? undefined : Object.fromEntries(CCF.map(([k]) => [k, 0]))),
+    qco: (e) => { const O = Object.keys(CME), L = cQuita(cMs(), e.dataset.v); cPon(e, 'com', O.filter((m) => L.includes(m)).concat(L.filter((m) => !O.includes(m)))); }, qot: (e) => { const i = ['o1', 'o2', 'o3'].find((x) => !cMs().includes(x)); if (i) cPon(e, 'com', cMs().concat(i)); }, qos: (e) => { const i = ['§1', '§2', '§3'].find((x) => !arr(C.suq).includes(x)); if (i) cPon(e, 'suq', arr(C.suq).concat(i)); },
+    qh: (e) => { const { k } = e.dataset, m = k.split('.')[1]; cHora(k, m ? esc(cMn(m)) : '¿A qué hora empiezas?', CME[m] ? CME[m][1] : m ? '16:00' : '18:00', () => { draw(); foco(e); }); }, qdi: (e) => cDia(e.dataset.k, e),
+    qt: (e) => ruedas('¿Cuánto mides?', [{ l: 'Estatura', o: Array.from({ length: 86 }, (_, i) => `${((130 + i) / 100).toFixed(2).replace('.', ',')} m`), i: Math.max(0, Math.min(85, Math.round(C.tal || 165) - 130)), w: 150 }], (I) => cSet('tal', 130 + I[0]), null, () => { draw(); foco(e); }),
+    qf: (e) => { const { k } = e.dataset, t = new Date(), nac = k === 'nac', y1 = t.getFullYear() - (nac ? 12 : 0), y0 = nac ? y1 - 78 : y1 - 5, v = cGet(k) || (nac ? [1995, 1, 1] : [y1, t.getMonth() + 1, t.getDate()]), Y = Array.from({ length: y1 - y0 + 1 }, (_, i) => y0 + i); let quiere = v[2] - 1, n0 = 31;
+      ruedas(nac ? 'Fecha de nacimiento' : 'Fecha del InBody', [{ l: 'Día', o: Array.from({ length: 31 }, (_, i) => i + 1), i: v[2] - 1, w: 64 }, { l: 'Mes', o: MES, i: v[1] - 1, w: 130 }, { l: 'Año', o: Y, i: Math.max(0, Y.indexOf(v[0])) }], (I) => cSet(k, [Y[I[2]], I[1] + 1, Math.min(I[0] + 1, new Date(Y[I[2]], I[1] + 1, 0).getDate())]),
+        (U, I, ir) => { const n = new Date(Y[I[2]], I[1] + 1, 0).getDate(); [...U[0].children].forEach((li, j) => { li.hidden = j >= n; }); if (!(I[0] === n0 - 1 && quiere > I[0])) quiere = I[0]; n0 = n; const g = Math.min(quiere, n - 1); if (g !== I[0]) ir(0, g); }, () => { draw(); foco(e); }); },
+    qen: () => { const n = new Date(); anota('cue-fin', { at: `${iso(n)}T${pad(n.getHours())}:${pad(n.getMinutes())}` }); anFlush(); cGo('fin'); },
+    qgo: (e) => { const k = e.dataset.k; anFlush(); cLee(); if (k === 'salir') { X.cv = null; go('inicio'); return; } if (/^b\d/.test(k)) { cGo(CSC.findIndex((s) => s[0] === +k.slice(1))); return; }
+      if (k === 'ini') { const i = CSC.findIndex((s) => s[1].some((n) => cOn(n) && !COP.includes(n) && !cVa(n))); cGo(i < 0 ? 'rev' : i); return; } if (k === 'sig') { cGo(cNx(X.cv, 1) ?? 'rev'); return; } if (k === 'atras') { cGo(cNx(X.cv, -1) ?? 'home'); return; } cGo(k); },
+  };
+
   const S = {
     prog, entr: entS, rev, sem: semS, edu: edS,
     plan() {
@@ -607,7 +752,7 @@
     },
     inicio() {
       const p = X.pl, t = dia(today()), A = p.hoy ? anillos(today()) : [], c = p.cita && arr(p.citas).filter((x) => x.f >= today()).sort((a, b) => (a.f + a.h < b.f + b.h ? -1 : 1))[0], n = p.racha ? racha() : 0, all = A.length && A.every((x) => x.v >= x.g);
-      return `${head(`Hola, ${esc(p.nombre)}`, esc(noR('peso') ? p.hi.replace('registrar tu peso', 'anotar tu día') : p.hi))}${pasos1()}${coach()}${revB()}${c ? citaC({ ...c, t0: 'Próxima cita' }) : ''}
+      return `${head(`Hola, ${esc(p.nombre)}`, esc(noR('peso') ? p.hi.replace('registrar tu peso', 'anotar tu día') : p.hi))}${cueB()}${pasos1()}${coach()}${revB()}${c ? citaC({ ...c, t0: 'Próxima cita' }) : ''}
       ${A.length ? `<button type="button" class="c hoy" data-a="hoy"><span class="h"><b>Hoy</b>${t && p.dts.length > 1 ? `<span class="dt"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</span>` : ''}<span class="go">Anotar ›</span></span>
         <span class="rg">${rings(A)}<span class="lg">${A.map((x) => `<span><i style="background:var(${RC[x.k] || '--c4'})"></i><span>${esc(x.n)}</span><b>${unid(x.k, x.v)}<small> / ${unid(x.k, x.g)}${x.k === 'agua' ? ' L' : ''}</small></b></span>`).join('')}</span></span>
         <span class="st">${p.racha && n ? `${ic('flame', 15)}<span><b>Llevas ${n === 1 ? '1 día' : `${n} días seguidos`}.</b> ${all ? 'Hoy ya cerraste tus anillos.' : 'Cierra tus anillos y sumas otro.'}</span>` : `<span>${all ? 'Cerraste tus anillos de hoy.' : `Cierra ${A.length === 1 ? 'tu anillo' : 'tus anillos'} antes de terminar el día.`}</span>`}</span></button>` : ''}
@@ -636,6 +781,7 @@
       const cl = document.documentElement.dataset.tema === 'claro', sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone, ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (/mac/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
       return `${head('Ajustes')}<div class="c"><div class="fl"><span><b>Tema</b></span><span class="yn">${[['oscuro', 'Oscuro'], ['claro', 'Claro']].map(([k, l]) => `<button type="button" data-a="tema" data-k="${k}" aria-pressed="${(k === 'claro') === cl}">${l}</button>`).join('')}</span></div></div>
       ${sa ? '' : `<div class="c"><b>Déjala como una app</b>${X.inst ? `<p class="wel">Tendrás su ícono en la pantalla de inicio.</p>${bt('instalar', 'Instalar')}` : ios ? '<ol class="ol"><li>Abre esta página en Safari.</li><li>Toca Compartir.</li><li>Elige «Agregar a inicio».</li></ol>' : '<ol class="ol"><li>Abre esta página en Chrome.</li><li>Toca el menú ⋮.</li><li>Elige «Instalar app» o «Agregar a la pantalla principal».</li></ol>'}</div>`}
+      ${X.cue && cFin() ? `<div class="c"><b>Cuestionario inicial</b><p class="wel">Si algo cambió, corrígelo aquí: tu coach lo recibe solo.</p>${bt('qgo', 'Ver mis respuestas', 'l', 'data-k="rev"')}</div>` : ''}
       <div class="c"><b>Tu cuenta</b><p class="wel">${esc(mail())}</p>${bt('salir', 'Cerrar sesión', 'l')}</div><p class="ft"><button type="button" class="lk" data-a="ir" data-k="privacidad">Privacidad y condiciones</button></p>`;
     },
     rep: repS,
@@ -643,9 +789,14 @@
   };
   const pronto = (k) => { const m = arr(X.pl.mods).concat(arr(X.pl.tabs)).find((x) => x.k === k); return `${head(esc((m && m.n) || 'Muy pronto'))}<div class="c so">${ic((m && m.ic) || 'clock', 26)}<b>Muy pronto</b><span>Estamos preparando esta parte. Mientras tanto, revisa el documento que te envió tu coach.</span></div>`; };
 
-  function draw() { const y = $('#body') ? $('#body').scrollTop : 0, k = X.v + X.tab + X.d + (X.tab === 'edu' ? X.eg : ''), same = draw.k === k; draw.k = k; R.innerHTML = (V[X.v] || V.carga)(); if (same && $('#body')) $('#body').scrollTop = y; estado(); anE(); aviNueva(); }
+  function draw() { const y = $('#body') ? $('#body').scrollTop : 0, k = X.v + X.tab + X.d + (X.tab === 'edu' ? X.eg : '') + (X.cv ?? ''), same = draw.k === k; draw.k = k; R.innerHTML = draw.h = (V[X.v] || V.carga)(); if (same && $('#body')) $('#body').scrollTop = y; estado(); anE(); aviNueva(); }
   // Llegaron datos: se redibuja, salvo que esté escribiendo (al salir del campo se pone al día).
-  function soft() { const a = document.activeElement; if (a && a.dataset && a.dataset.r) { estado(); X.late = true; return; } draw(); }
+  // Tampoco mientras tiene el dedo en la pantalla (se perdería ese toque) ni, en el cuestionario, si se vería igual.
+  function soft() {
+    const a = document.activeElement; if (a && a.dataset && a.dataset.r) { estado(); X.late = true; return; } if (X.dw) { X.sf = 1; return; }
+    if ((X.cv != null || X.v === 'sinplan') && (V[X.v] || V.carga)() === draw.h) { anE(); return; } draw();
+  }
+  R.addEventListener('pointerdown', () => { X.dw = 1; }); ['pointerup', 'pointercancel'].forEach((t) => addEventListener(t, () => { X.dw = 0; if (X.sf) { X.sf = 0; setTimeout(soft, 60); } }));
   function estado() { const e = $('#sv'); if (e) { e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.st === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.st === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : Object.keys(reg(X.d)).length ? 'Guardado. Tu coach ya lo puede ver.' : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.st === 'mal' ? ' mal' : ''); } }
 
   const ERR = (e) => { const c = (e && e.code) || ''; return /popup-closed|cancelled-popup/.test(c) ? 'Se cerró la ventana de Google antes de terminar.' : /popup-blocked|operation-not-supported/.test(c) ? 'Tu navegador bloqueó la ventana de Google. Entra con correo y clave.' : /invalid-credential|wrong-password|user-not-found/.test(c) ? 'El correo o la clave no coinciden.' : /email-already-in-use/.test(c) ? 'Ese correo ya tiene cuenta. Entra con tu clave o con Google.' : /weak-password/.test(c) ? 'Usa una clave más larga.' : /invalid-email/.test(c) ? 'Revisa el correo.' : /too-many-requests/.test(c) ? 'Hubo muchos intentos. Espera unos minutos.' : /network/.test(c) ? 'Sin conexión: inténtalo cuando haya internet.' : /operation-not-allowed/.test(c) ? 'Esta forma de entrar aún no está activada. Avísale a tu coach.' : 'No se pudo completar. Inténtalo de nuevo.'; };
@@ -699,7 +850,7 @@
   }
   // En la vista previa, entrar, aceptar y salir se recorren igual, sin cuentas ni correos de verdad.
   const paso = (v, m = '') => { X.v = v; X.err = ''; X.msg = m; draw(); };
-  Object.assign(A, AE);
+  Object.assign(A, AE, AQ);
   const AV = { google: () => paso('aceptar'), yaverifique: () => paso('aceptar'), reenviar: () => paso('verificar', 'Listo, lo enviamos de nuevo.'), aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); } else { X.tab = 'inicio'; paso('app'); } }, salir: () => { X.mode = 'entrar'; paso('entrar'); }, instalar: () => {}, recargar: () => {} };
   const foco = (e) => { const s = Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join(''), n = $(s); if (n) n.focus({ preventScroll: true }); };
   R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (!e) return; const f = (X.vista && AV[e.dataset.a]) || A[e.dataset.a]; if (f) f(e); });
@@ -707,7 +858,8 @@
     if (X.mode === 'crear' && p.length < 8) { X.err = 'La clave debe tener al menos 8 caracteres.'; draw(); return; }
     if (X.vista) { const o = X.mode === 'olvido'; if (o) X.mode = 'entrar'; paso(o ? 'entrar' : X.mode === 'crear' ? 'verificar' : 'aceptar', o ? 'Si ese correo tiene cuenta, te llegará un enlace.' : ''); return; }
     run(async () => { if (X.mode === 'crear') { const c = await au.createUserWithEmailAndPassword(auth, m, p); await au.sendEmailVerification(c.user); } else if (X.mode === 'olvido') { await au.sendPasswordResetEmail(auth, m); X.mode = 'entrar'; X.msg = 'Si ese correo tiene cuenta, te llegará un enlace.'; } else await au.signInWithEmailAndPassword(auth, m, p); }); });
-  R.addEventListener('input', (ev) => { const e = ev.target, k = e.dataset.r; if (k === 'rq') { X.rq[e.dataset.k] = e.value; const b = R.querySelector('[data-a=rqok]'); if (b) b.disabled = !Object.values(X.rq).some((v) => v && v.length); return; } if (!k) return; if (k === 'entn') { enPut(X.ek, '', (o) => { o.nota = e.value.slice(0, 500); }); return; }
+  R.addEventListener('input', (ev) => { const e = ev.target, k = e.dataset.r; if (k === 'cue') { const L = e.dataset.n, v = L ? cPn(e.value) : e.value; cSet(e.dataset.k, v); if (L) { const [lo, hi] = L.split('|').map(Number), p = e.closest('.qnu').nextElementSibling; p.hidden = v === undefined || (v >= lo && v <= hi); } return; }
+    if (k === 'rq') { X.rq[e.dataset.k] = e.value; const b = R.querySelector('[data-a=rqok]'); if (b) b.disabled = !Object.values(X.rq).some((v) => v && v.length); return; } if (!k) return; if (k === 'entn') { enPut(X.ek, '', (o) => { o.nota = e.value.slice(0, 500); }); return; }
     if (k === 'ent') { const it = enIt(e.dataset.i), n = +e.dataset.n, q = e.dataset.k, v = num(e.value), bad = e.value.trim() !== '' && (v === null || v < (q === 'r' ? 0 : -200) || v > (q === 'r' ? 100 : 700)); e.classList.toggle('mal', bad); if (!bad) { enPut(X.ek, it.i, (o) => { o.ex = o.ex || it.x; const a = o[`a${n}`] = { ...(isO(o[`a${n}`]) ? o[`a${n}`] : {}) }; if (v === null) delete a[q]; else a[q] = q === 'r' ? Math.round(v) : Math.round(v * 100) / 100; if (q === 'r' && v !== null && num(a.kg) == null) { const P2 = vezA(it, X.ek), g = gris(it, enI(X.ek, it.i), n, P2, sube(it, P2)); if (g.kg != null) { a.kg = g.kg; const c = R.querySelector(`[data-r=ent][data-k=kg][data-i="${CSS.escape(it.i)}"][data-n="${n}"]`); if (c) c.value = kgT(g.kg); } } if (!Object.keys(a).length || (q === 'r' && v === null)) delete o[`a${n}`]; }); X.ea = { [it.i]: true }; enMide(); const b = R.querySelector(`.sk[data-k="${CSS.escape(it.i)}"][data-n="${n}"]`); if (b) b.classList.toggle('si', hechaS(enI(X.ek, it.i), n)); X.late = true; } return; }
     if (k === 'nota') { put(X.d, k, e.value.slice(0, 1000)); return; }
     if (k === 'per') { const v = num(e.value), bad = e.value.trim() !== '' && (v === null || v < 10 || v > 250); e.classList.toggle('mal', bad); if (!bad) put(X.d, e.dataset.k, v === null ? null : Math.round(v * 10) / 10, 'per'); return; }
@@ -717,7 +869,7 @@
   // Gráficos del progreso: al tocar o deslizar, el día más cercano. Se dibujan al ancho real: si cambia, de nuevo.
   R.addEventListener('pointermove', gToca); R.addEventListener('pointerdown', gToca); R.addEventListener('pointerleave', gSale);
   let W0 = innerWidth; addEventListener('resize', () => { ancho(); if (W0 !== innerWidth) { W0 = innerWidth; if (X.v === 'app' && X.tab === 'prog') draw(); } });
-  addEventListener('popstate', (e) => { X.eg = (e.state && e.state.g) || ''; if (X.v === 'app') go((e.state && e.state.t) || 'inicio'); });
+  addEventListener('popstate', (e) => { const s = e.state || {}; X.eg = s.g || ''; X.cv = s.c ?? null; if (X.v === 'app') go(s.t || 'inicio'); else if (X.v === 'sinplan') { draw(); if ($('#body')) $('#body').scrollTop = 0; } });
   const inst = () => { if (!X.ini.inst) { X.ini.inst = 1; guarda('pcc-ini', X.ini); } }; addEventListener('appinstalled', inst); if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) inst();
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); X.inst = e; if (X.tab === 'ajustes') draw(); });
   addEventListener('online', estado); addEventListener('offline', estado);
@@ -730,11 +882,11 @@
     X.vista = true; const pide = (t = 'pcc-lista') => { try { PC.postMessage(t, location.origin); } catch { /* PrepCoach se cerró */ } };
     addEventListener('message', (e) => {
       const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
-      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, leido: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '' }); if (X.id !== m.id) X.img = {}; document.querySelectorAll('dialog').forEach((w) => w.close()); }
-      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
+      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, leido: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '', cv: null }); if (X.id !== m.id) X.img = {}; document.querySelectorAll('dialog').forEach((w) => w.close()); }
+      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
       if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
-      if (m.tab && X.v === 'app') X.tab = m.tab; if (m.gv) X.gv = m.gv; if (m.eg != null) X.eg = m.eg; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; }
-      document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v) draw(); else soft();
+      if (m.tab && X.v === 'app') { X.tab = m.tab; X.cv = null; } if (m.cq) { X.v = 'app'; X.cv = 'home'; } if (m.gv) X.gv = m.gv; if (m.eg != null) X.eg = m.eg; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; X.cv = null; }
+      document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v || m.cq) draw(); else soft();
     });
     draw(); pide(); if (parent === window) setInterval(() => pide('pcc-sigo'), 3000); // la ventana aparte vuelve a encontrar a PrepCoach si se recargó
   }

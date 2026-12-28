@@ -170,6 +170,11 @@
     ['alergias', 'Alergias / Intolerancias'],
     ['cafeina', '¿Cuánta cafeína consumes al día? (café, bebidas energéticas, pre entrenos)'],
   ];
+  // Alternativas del cuestionario (las mismas que toca la persona en su app: cliente/app.js, CQ). Q_PASOS: rango y pasos con que se estima.
+  const Q_MOTIVO = ['Pérdida de grasa', 'Aumento de masa muscular', 'Rendir más en mi deporte', 'Comer mejor y sentirme bien'];
+  const Q_PASOS = { 'Camino poco': ['menos de 4.000', 3000], 'Camino algo': ['4.000 a 7.000', 5500], 'Camino bastante': ['7.000 a 10.000', 8500], 'Camino mucho': ['más de 10.000', 11000] };
+  const Q_OP = { balanza: ['Sí, en mi casa', 'Puedo usar una', 'No'], inbody: ['Ya tengo uno', 'Sí, puedo hacerme uno', 'Por ahora no'], trabajo: ['Casi todo sentado', 'Bastante de pie', 'Físico'], pasosCon: ['Reloj o pulsera', 'Mi celular', 'No los mido'], pasosEst: Object.keys(Q_PASOS), pesar: ['Pesar mi comida', 'Usar porciones', 'Que decida mi coach'], variedad: ['Poca: me gusta repetir', 'Algo de variedad', 'Mucha variedad'] };
+  const Q_DEP = ['Pesas o gimnasio', 'Culturismo para competir', 'Correr', 'Ciclismo', 'Natación', 'Triatlón', 'Funcional o CrossFit', 'Fútbol u otro deporte', 'Yoga o pilates'], Q_LUG = ['Gimnasio', 'En mi casa', 'Al aire libre', 'Club o box'];
   const Q_PERI = [
     ['ayunas', '¿Entrenas en ayunas?'],
     ['antes', '¿Qué sueles comer antes del entrenamiento y con cuánta anticipación?'],
@@ -178,6 +183,7 @@
   ];
   const Q_WEEK_ROWS = [
     ['tipo', 'Tipo de entrenamiento'],
+    ['hora', 'Hora en que empieza'],
     ['duracion', 'Duración'],
     ['rpe', 'Intensidad percibida (RPE 1-10, siendo 10 muy exigente y 1 muy poco exigente)'],
     ['cardio', '¿Cardio después de entrenar? Indica tipo y duración (si corresponde)'],
@@ -200,8 +206,12 @@
       pasos: '', nivel: '', semana: {}, diasEntreno: [], // diasEntreno: días que entrena (0 = lunes … 6 = domingo); los demás son de descanso
       peri: {}, rec: Q_REC.map((c) => ({ comida: c, horario: '', ej1: '', ej2: '' })),
       tend: {}, frec: {},
+      // Opcionales, sin migración (también los llena su app): nac, balanza, inbody, inbodyFecha, cinta, trabajo, pasosCon, pasosEst, suenoCal y
+      // estres5 (0–5), entrena, deportes[], entHora, entLugar[], recNormal, recDif, recDifDet, gramera, cocina { día: 1 de día | 2 de noche },
+      // libre [días], supl, extra y la fila «hora» de semana.
     };
   }
+  const qAge = (q) => (q.nac ? ageFrom(q.nac) : num(q.edad)); // edad del cuestionario: por su fecha de nacimiento o la anotada
   // Textos iniciales de los dos recuadros editables de «Distribución de comidas» (se guardan por atleta en distNotes).
   const DIST_NOTES = {
     org: 'Puedes cambiar el momento de una preparación (por ejemplo, trasladar el sándwich del desayuno a la colación pre entreno). La colación pre entreno: 1 hora antes si es la colación indicada; 2 horas antes si trasladas ahí la preparación del desayuno.',
@@ -1009,6 +1019,7 @@
     if (el && fbOn()) { el.className = `btn sm ghost gd-state gd-${FB_CLS[s] || s}`; const t = el.querySelector('.gd-t'); if (t) t.textContent = FB_TXT[s] || ''; el.title = fbTitle(); }
     const banner = (x) => x === 'auth' || x === 'conflict' || x === 'denied';
     if (AUTH && ready && (banner(prev) !== banner(s) || (FB.caWas !== caCloud() && $('#ca-con, #ca-acs')))) render(); // «Cómo se conecta» depende de la nube
+    else if (AUTH && ready && FB.caWas !== caCloud() && $('#ca-cue') && A()) $('#ca-cue').outerHTML = cueCard(A()); // en el Cuestionario, solo su recuadro
     FB.caWas = caCloud();
   }
   function fbTitle() {
@@ -1278,12 +1289,12 @@
     const peso = num(r.peso) ?? num(q.peso);
     let altura = num(r.altura) ?? num(q.altura);
     if (altura && altura < 3) altura *= 100;
-    const edad = r.nacimiento ? ageFrom(r.nacimiento) : (num(r.edad) ?? num(q.edad));
+    const edad = r.nacimiento ? ageFrom(r.nacimiento) : (num(r.edad) ?? qAge(q));
     const sexo = r.sexo || q.sexo || 'Masculino';
     const grasa = num(r.grasa) ?? num(q.grasa);
     const ffm = peso != null && grasa != null ? peso * (1 - grasa / 100) : null;
     const fm = peso != null && grasa != null ? peso * grasa / 100 : null;
-    return { peso, altura, edad, sexo, grasa, ffm, fm, male: sexo !== 'Femenino' };
+    return { peso, altura, edad, sexo, grasa, ffm, fm, male: sexo !== 'Femenino', sinSexo: !r.sexo && !q.sexo };
   }
 
   const EQS = [
@@ -1393,7 +1404,7 @@
         <div class="stat-line"><span>Kcal a consumir</span><b class="kc">${fmt(d.kcal)}</b></div>
       </div>`;
   }
-  function stepsFromQ(a) { const s = String(a.q.pasos || '').replace(/[.\s]/g, ''); const n = parseInt(s, 10); return isFinite(n) ? n : null; }
+  function stepsFromQ(a) { const s = String(a.q.pasos || '').replace(/[.\s]/g, ''); const n = parseInt(s, 10); return isFinite(n) ? n : (Q_PASOS[a.q.pasosEst] || [])[1] ?? null; } // si no los mide, el punto medio del rango que eligió
 
   // Metas de un tipo de día según la CALCULADORA (Plan › Requerimientos). No se aplican solas: se traen a cada etapa.
   function calcTargets(a, dt, rc) {
@@ -2808,15 +2819,19 @@
     return CLIENT ? viewClientStatus() : `<div class="card empty"><div class="e-ic">${ic('db', 30)}</div><h2>Cargando tus atletas…</h2><p>Conectando con la base de datos sincronizada.</p></div>`;
   }
 
+  // Los 10 bloques, en el mismo orden en que los responde la persona en su app: [id, título, ¿respondido?, opcional].
+  const qSome = (o, ...ks) => ks.some((k) => o && o[k] != null && o[k] !== '');
   const Q_SECTIONS = [
-    ['q-datos', 'Datos básicos', (q) => !!(q.nombre && q.peso)],
-    ['q-obj', 'Objetivo', (q) => q.motivo.length > 0 || !!q.motivoDetalle],
-    ['q-sup', 'Suplementación', (q) => q.suplementos.some((s) => s.cual)],
-    ['q-act', 'Nivel de actividad física', (q) => !!(q.pasos || q.nivel)],
-    ['q-peri', 'Nutrición peri-entrenamiento', (q) => Object.values(q.peri || {}).some(Boolean)],
+    ['q-datos', 'Sobre ti', (q) => !!(q.nombre && (q.nac || q.edad) && q.sexo)],
+    ['q-obj', 'Lo que buscas', (q) => q.motivo.length > 0 || !!q.motivoDetalle],
+    ['q-ant', 'Antropometría', (q) => !!(q.altura && q.peso)],
+    ['q-dia', 'Tu día a día', (q) => qSome(q, 'pasos', 'pasosEst', 'sueno', 'ocupacion', 'trabajo', 'estres', 'estres5')],
+    ['q-act', 'Actividad física', (q) => qSome(q, 'nivel', 'entrena') || (q.diasEntreno || []).length > 0 || Object.values(q.peri || {}).some(Boolean)],
     ['q-rec', 'Recordatorio de 24 h', (q) => q.rec.some((r) => r.ej1 || r.horario)],
-    ['q-tend', 'Tendencia de consumo', (q) => Object.values(q.tend || {}).some(Boolean)],
-    ['q-frec', 'Frecuencia de consumo', (q) => Object.values(q.frec || {}).some((x) => x && (x.consume || x.frec))],
+    ['q-ali', 'Tus alimentos', (q) => qSome(q.tend, 'alergias', 'noGusta') || Object.values(q.frec || {}).some((x) => x && (x.consume || x.frec))],
+    ['q-org', 'Cómo te organizas', (q) => qSome(q, 'gramera') || qSome(q.tend, 'pesar', 'variedad', 'protein', 'fuera')],
+    ['q-sup', 'Suplementos y cafeína', (q) => q.suplementos.some((s) => s.cual) || qSome(q, 'supl') || qSome(q.tend, 'cafeina', 'batidos')],
+    ['q-fin', 'Para terminar', (q) => !!q.extra, true],
   ];
 
   // ---- Inicio de sesión ----
@@ -2913,7 +2928,7 @@
           empty: 'Aún no hay atletas. Crea el primero para empezar.', newAction: 'newAthlete', newLabel: 'Nuevo atleta' })}
         ${card({ key: 'us-pg', icon: 'people', color: 'var(--c-g)', title: 'Población general', desc: 'Apartado independiente de los atletas', count: count(pgc.length, 'usuario', 'usuarios'),
           rows: pgRows, empty: 'Aún no hay usuarios de población general.', newAction: 'newPGClient', newLabel: 'Nuevo usuario' })}
-      </div>${smAten()}${caToday()}${caAccess()}`;
+      </div>${cueList()}${smAten()}${caToday()}${caAccess()}`;
   }
 
   // ---- Resumen del atleta elegido: sus tres apartados ----
@@ -2954,8 +2969,8 @@
 
   // Avance del cuestionario en su tarjeta del resumen (atleta o Población general): secciones con respuestas y dónde seguir.
   function qProgress(q, r) {
-    const done = Q_SECTIONS.filter((s) => s[2](q)).length, next = Q_SECTIONS.find((s) => !s[2](q));
-    return { qStatus: `<div class="q-progress"><div class="progress"><span style="width:${(done / Q_SECTIONS.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${Q_SECTIONS.length} secciones</span></div>`,
+    const L = Q_SECTIONS.filter((s) => !s[3]), done = L.filter((s) => s[2](q)).length, next = L.find((s) => !s[2](q));
+    return { qStatus: `<div class="q-progress"><div class="progress"><span style="width:${(done / L.length) * 100}%"></span></div><span class="small muted nowrap">${done} de ${L.length} secciones</span></div>`,
       qChips: next ? `<a class="lc-chip" href="#/${r}" data-action="goQ" data-id="${next[0]}">Continuar en: ${next[1]}</a>` : '<span class="pill ok">Cuestionario completo</span>' };
   }
   // Avance del Plan en su tarjeta del resumen (atleta o Población general): kcal de cada tipo de día frente a su menú.
@@ -3015,7 +3030,7 @@
     const c = pgActive(), q = c.q, { qStatus, qChips } = qProgress(q, 'pg/cuestionario');
     const plan = Array.isArray(c.dayTypes), { pStatus, pChips } = plan ? planProgress(c, 'pg/plan') : { pStatus: '<span class="pill">Sin empezar</span>', pChips: '' };
     const { sStatus, sChips } = plan ? segProgress(c, false) : { sStatus: '<span class="pill">Sin empezar</span>', sChips: '' };
-    const meta = [q.edad ? `${q.edad} años` : '', c.creado ? `Desde ${fmtDate(c.creado, true)}` : '', `${S.pg.clients.length} ${S.pg.clients.length === 1 ? 'usuario' : 'usuarios'} en total`].filter(Boolean).map(esc).join(' · ');
+    const meta = [qAge(q) != null ? `${qAge(q)} años` : '', c.creado ? `Desde ${fmtDate(c.creado, true)}` : '', `${S.pg.clients.length} ${S.pg.clients.length === 1 ? 'usuario' : 'usuarios'} en total`].filter(Boolean).map(esc).join(' · ');
     return `<div class="home-head">
       <div class="home-hello">
         <div class="eyebrow">Resumen · Población general · ${todayLong()}</div>
@@ -3124,7 +3139,7 @@
     const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
     // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
-    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
   }
   addEventListener('message', (e) => { // una vista previa se abrió (o se recargó) y pide sus datos
@@ -3292,8 +3307,8 @@
     if (typeof o.nota === 'string' && o.nota.trim()) out.nota = o.nota.trim().slice(0, 500); if (/^\d{4}-\d\d-\d\d$/.test(o.fin || '')) out.fin = o.fin; return out;
   }
   function caAnota(id, doc, d) {
-    const a = caFind(id), m = /^(com|rev|rec|ent)-([\w-]{1,60})$/.exec(doc); if (!a || !a.tracking || !m || typeof d.j !== 'string' || d.j.length > 9000) return false;
-    const o = caJ(d.j), k = m[2], at = d.at && d.at.toMillis ? d.at.toMillis() : 0, fe = /^\d{4}-\d\d-\d\d$/.test(k); if (m[1] !== 'ent' && !fe) return false;
+    const a = caFind(id), m = /^(com|rev|rec|ent|cue)-([\w-]{1,60})$/.exec(doc); if (!a || !m || typeof d.j !== 'string' || d.j.length > 9000 || (m[1] !== 'cue' && !a.tracking)) return false;
+    const o = caJ(d.j), k = m[2], at = d.at && d.at.toMillis ? d.at.toMillis() : 0; if (m[1] === 'cue') return cueIn(a, k, o, at); const fe = /^\d{4}-\d\d-\d\d$/.test(k); if (m[1] !== 'ent' && !fe) return false;
     if (m[1] === 'com') { const D = a.tracking.daily, y = isPlain(D[k]) ? D[k] : {}, c = Object.fromEntries(Object.entries(o).filter(([i, v]) => /^\w{1,40}$/.test(i) && (v === 1 || v === 2)).slice(0, 20)); if (stable(c) === stable(y.com || {})) return false; if (Object.keys(c).length) y.com = c; else delete y.com; if (Object.keys(y).length) D[k] = y; else delete D[k]; return true; } // fuera de cl: un equipo con la versión anterior no lo borra
     if (m[1] === 'rev') { const R = isPlain(a.tracking.rev) ? a.tracking.rev : (a.tracking.rev = {}), r = {}; [['c', SM_C], ['b', SM_B], ['v', SM_V]].forEach(([q, M]) => { r[q] = (Array.isArray(o[q]) ? o[q] : []).filter((x, i, L) => Object.hasOwn(M, x) && L.indexOf(x) === i); const t = o[`${q}t`]; if (typeof t === 'string' && t.trim()) r[`${q}t`] = t.trim().slice(0, 300); }); r.at = new Date(at || Date.now()).toISOString(); if (R[k] && stable({ ...R[k], at: 0 }) === stable({ ...r, at: 0 })) return false; R[k] = r; return true; }
     if (!S.athletes.includes(a) || !isPlain(a.entr)) return false;
@@ -3304,6 +3319,99 @@
       if (now[p] === undefined) { if (cur != null && cur !== '' && String(cur) !== String(was[p])) return; delete T0[f]; if (z && !Object.keys(T0).length && y.s[i]) delete y.s[i][q]; if (i && y.s[i] && !Object.keys(y.s[i]).some((w) => w !== 'ex')) delete y.s[i]; return; }
       if (p === 'nota') { y.nota = now[p]; return; } const L = isPlain(y.s[i]) ? y.s[i] : (y.s[i] = {}); if (z) { if (!isPlain(L[q])) L[q] = {}; L[q][z] = now[p]; } else L[q] = now[p]; });
     if (c.fin) y.fin = c.fin; else delete y.fin; y.cl = { at, d: JSON.stringify(c) }; LG[k] = y; return true;
+  }
+  // ---- Cuestionario inicial desde su app ---- El coach lo envía con solo su nombre y su correo, aunque aún no publique el plan:
+  // a.app.cue = { at, mail, off? } (acceso abierto para responderlo) y clientes/<id>/plan/cue. Lo que responde llega a anota/cue-a (bloques
+  // 1 a 5), cue-b (recordatorio), cue-c (lo demás) y cue-fin (cuándo lo envió). Aquí se revisa, se guarda en a.cue = { r: { a, b, c }, p: avance,
+  // fin, prev: respuestas que ya había } y cada dato pasa al campo de siempre del cuestionario (cueMap). Un dato ya recibido no se vuelve a
+  // aplicar: lo que corrige el coach se conserva hasta que la persona cambie ese mismo dato.
+  const CU_F = { pan: 'Pan (cualquier tipo)', cer: 'Cereales de desayuno (avena, hojuelas, etc.)', arr: 'Arroz', pas: 'Pastas', pap: 'Papa', leg: 'Legumbres', pol: 'Carne de pollo', vac: 'Carne de vacuno', cdo: 'Carne de cerdo', pes: 'Pescado fresco', atu: 'Atún (fresco, en lata)', jur: 'Jurel en lata', emb: 'Embutidos, cecinas', lac: 'Lácteos', veg: 'Vegetales', fru: 'Frutas', pal: 'Palta', fse: 'Frutos secos', bve: 'Bebidas vegetales', sna: 'Snacks dulces o salados (barritas de cereal, galletas)', beb: 'Bebidas (normal, cero calorías)' };
+  const CU_M = { des: 'Desayuno', cma: 'Colación de la mañana', alm: 'Almuerzo', cta: 'Colación de la tarde', onc: 'Once', cen: 'Cena' }, CU_MK = Object.keys(CU_M).concat('o1', 'o2', 'o3');
+  const CU_OB = { 'Bajar grasa': Q_MOTIVO[0], 'Ganar músculo': Q_MOTIVO[1], 'Rendir más en mi deporte': Q_MOTIVO[2], 'Comer mejor y sentirme bien': Q_MOTIVO[3] }, CU_EX = { Suave: 'Suave (RPE 3-4)', Media: 'Media (RPE 5-7)', Fuerte: 'Fuerte (RPE 8-10)' };
+  const CU_AL = ['Lactosa', 'Gluten', 'Huevo', 'Maní', 'Frutos secos', 'Pescado', 'Mariscos', 'Soya', 'Otra'], CU_SU = ['Proteína en polvo', 'Creatina', 'Cafeína', 'Omega 3', 'Vitamina D', 'Vitamina B12', 'Multivitamínico', 'Magnesio', 'Hierro', 'Calcio', 'Zinc', 'Colágeno', 'Beta-alanina', 'Electrolitos', '§1', '§2', '§3'];
+  const cuId = (x) => x.replace(/\W+/g, '') || 'x'; // la misma clave que usa su app
+  const CUS = (() => {
+    const E = (...L) => (v) => (L.includes(v) ? v : undefined), M = (L) => (v) => { const x = Array.isArray(v) ? v.filter((y, i) => L.includes(y) && v.indexOf(y) === i) : []; return x.length ? x : undefined; }, T0 = (n) => (v) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : undefined);
+    const N = (lo, hi, d = 0) => (v) => (typeof v === 'number' && v >= lo && v <= hi ? Math.round(v * 10 ** d) / 10 ** d : undefined), H = (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined);
+    const D = (v) => { if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isInteger) || v[0] < 1900 || v[0] > new Date().getFullYear()) return undefined; const d = new Date(v[0], v[1] - 1, v[2], 12); return d.getMonth() === v[1] - 1 && d.getDate() === v[2] ? v.slice() : undefined; };
+    const O = (S0) => (v) => { if (!isPlain(v)) return undefined; const o = {}; Object.entries(S0).forEach(([k, f]) => { const x = f(v[k]); if (x !== undefined) o[k] = x; }); return Object.keys(o).length ? o : undefined; }, K = (L, f) => O(Object.fromEntries(L.map((k) => [k, f])));
+    const yn = E('Sí', 'No'), sn = E('Sí', 'A veces', 'No'), W7 = [0, 1, 2, 3, 4, 5, 6], mi = E('30 min', '45 min', '60 min', '75 min', '90 min', '2 h o más'), ex = E(...Object.keys(CU_EX)), qe = Q_DEP;
+    return {
+      a: O({ nom: T0(80), nac: D, sex: E('Femenino', 'Masculino'), obj: E(...Object.keys(CU_OB)), objd: T0(500), tal: N(100, 230), pes: N(20, 350, 1), cam: E('Subió', 'Bajó', 'Está igual'), camk: N(0, 100, 1), bal: E(...Q_OP.balanza), inb: E(...Q_OP.inbody), inbf: D, gra: N(1, 80, 1), mus: N(5, 120, 1), cin: yn, tra: E(...Q_OP.trabajo), rel: E(...Q_OP.pasosCon), pas: N(0, 100000), par: E(...Q_OP.pasosEst), sue: N(0, 24, 1), suec: N(0, 5), est: N(0, 5),
+        ent: yn, que: M(qe), niv: E('Menos de 1 año', 'Entre 1 y 3 años', 'Más de 3 años'), dia: M(W7), hor: H, lug: M(Q_LUG), min: mi, exi: ex, dif: yn, dv: K(W7, O({ que: E(...qe), hor: H, min: mi, exi: ex })), car: yn, cart: T0(20), carm: T0(20), ayu: sn, ant: T0(300), antm: T0(20), drt: M(['Nada', 'Agua', 'Isotónica', 'Geles o gomitas', 'Comida']), dsp: T0(300) }),
+      b: O({ nor: yn, com: M(CU_MK), rec: K(CU_MK, O({ h: H, a: T0(400), b: T0(400), n: T0(40) })), dis: yn, disd: T0(400) }),
+      c: O({ ale: yn, alq: M(CU_AL), alt: K(CU_AL, E('Alergia', 'Intolerancia')), alo: T0(80), fre: K(Object.keys(CU_F), N(0, 3)), evi: T0(300), gmr: yn, por: E(...Q_OP.pesar), var: E(...Q_OP.variedad), coc: K(W7, N(1, 2)), fue: N(0, 7), fued: T0(300), lib: M(W7), pro: sn, sup: yn, suq: M(CU_SU), sud: K(CU_SU.map(cuId), O({ n: T0(60), c: T0(60), m: T0(30), d: T0(30), b: T0(60) })), cf: K(['caf', 'te', 'ene', 'pre'], N(0, 15)), mas: T0(1500) }),
+    };
+  })();
+  // Sus respuestas → { ruta en el cuestionario: valor }. Lo que no respondió no aparece.
+  function cueMap(R) {
+    const m = {}, p = (k, v) => { if (v !== undefined && v !== '') m[k] = v; }, nn = (v, u = '') => (v === undefined ? undefined : `${String(v).replace('.', ',')}${u}`), dt = (v) => (v ? `${v[0]}-${pad(v[1])}-${pad(v[2])}` : undefined), si = R.ent === 'Sí', J = (...L) => L.filter(Boolean).join(' · ') || undefined;
+    p('nombre', R.nom); p('nac', dt(R.nac)); p('sexo', R.sex); p('motivo', R.obj && [CU_OB[R.obj]]); p('motivoDetalle', R.objd);
+    p('altura', nn(R.tal)); p('peso', nn(R.pes)); p('pesoCambio', { 'Subió': QI_PESO[0], 'Bajó': QI_PESO[1], 'Está igual': QI_PESO[2] }[R.cam]); if (R.cam && R.cam !== 'Está igual' && R.camk) p('pesoCambioDetalle', `${R.cam} ${nn(R.camk)} kg aprox.`);
+    p('balanza', R.bal); p('inbody', R.inb); if (R.inb === Q_OP.inbody[0]) { p('inbodyFecha', dt(R.inbf)); p('grasa', nn(R.gra)); p('masaMuscular', nn(R.mus)); } p('cinta', R.cin);
+    p('trabajo', R.tra); p('pasosCon', R.rel); if (R.rel === Q_OP.pasosCon[2]) p('pasosEst', R.par); else p('pasos', R.pas === undefined ? undefined : fmt(R.pas)); p('sueno', nn(R.sue, ' h')); p('suenoCal', R.suec); p('estres5', R.est);
+    p('entrena', R.ent);
+    if (R.ent) { // de una vez para los 7 días: así no quedan días de una respuesta anterior
+      const dia = si ? (R.dia || []).slice().sort((x, y) => x - y) : []; m.diasEntreno = dia;
+      for (let d = 0; d < 7; d++) { const x = (R.dif === 'Sí' && (R.dv || {})[d]) || {}, on = dia.includes(d); Object.entries({ tipo: x.que || (R.que || [])[0], hora: x.hor || R.hor, duracion: x.min || R.min, rpe: CU_EX[x.exi || R.exi], cardio: R.car === 'Sí' ? J(R.cart, R.carm) || 'Sí' : '' }).forEach(([k, v]) => { m[`semana.${k}.${d}`] = (on && v) || ''; }); }
+    }
+    if (si) { p('deportes', R.que); p('nivel', { 'Menos de 1 año': QI_NIVEL[0], 'Entre 1 y 3 años': QI_NIVEL[1], 'Más de 3 años': QI_NIVEL[2] }[R.niv]); p('entHora', R.hor); p('entLugar', R.lug); p('peri.ayunas', R.ayu); if (R.ayu !== 'Sí') p('peri.antes', J(R.ant, R.ant && R.antm && `${R.antm} antes`)); p('peri.durante', R.drt && R.drt.join(', ')); p('peri.despues', R.dsp); p('recDif', R.dis); if (R.dis === 'Sí') p('recDifDet', R.disd); }
+    p('recNormal', R.nor); if (R.com) m.rec = R.com.map((k) => { const x = (R.rec || {})[k] || {}; return { comida: CU_M[k] || x.n || 'Otra comida', horario: x.h || '', ej1: x.a || '', ej2: x.b || '' }; });
+    if (R.ale) p('tend.alergias', R.ale === 'No' ? 'No' : (R.alq || []).map((k) => { const n = k === 'Otra' ? R.alo || 'Otra' : k, t = (R.alt || {})[k]; return t ? `${n} (${t.toLowerCase()})` : n; }).join(', ') || 'Sí');
+    const F = R.fre || {}; Object.entries(F).forEach(([k, v]) => { m[`frec.${slug(CU_F[k])}`] = { consume: ['Sí', 'A veces', 'No', 'No'][v], frec: ['Casi a diario', '', 'Nunca', 'No me gusta'][v] }; });
+    const ng = Object.keys(F).filter((k) => F[k] === 3).map((k) => CU_F[k].replace(/ \(.*/, '')); p('tend.noGusta', [ng.join(', '), R.evi].filter(Boolean).join('. '));
+    p('gramera', R.gmr); p('tend.pesar', R.por); p('tend.variedad', R.var); p('cocina', R.coc); p('libre', R.lib && R.lib.slice().sort((x, y) => x - y)); p('tend.protein', R.pro);
+    if (R.fue !== undefined) p('tend.fuera', `${R.fue ? `${R.fue === 7 ? '7 o más' : R.fue} ${R.fue === 1 ? 'vez' : 'veces'} a la semana` : 'Nunca'}${R.fue && R.fued ? `: ${R.fued}` : ''}`);
+    p('supl', R.sup); if (R.sup) m.suplementos = R.sup === 'Sí' && R.suq ? R.suq.map((k) => { const x = (R.sud || {})[cuId(k)] || {}; return { cual: k[0] === '§' ? x.n || 'Otro' : k, dia: x.d || '', horario: x.m || '', cantidad: x.c || '', marca: x.b || '' }; }) : [{ cual: '', dia: '', horario: '', cantidad: '', marca: '' }];
+    if (R.cf) { const L = [['caf', 'café', 'cafés'], ['te', 'té', 'tés'], ['ene', 'bebida energética', 'bebidas energéticas'], ['pre', 'pre entreno', 'pre entrenos']].filter(([k]) => R.cf[k]).map(([k, a, b]) => `${R.cf[k]} ${R.cf[k] === 1 ? a : b}`); p('tend.cafeina', L.length ? `${L.join(', ')} al día` : 'Nada'); if (R.cf.ene !== undefined) m[`frec.${slug('Bebidas energéticas')}`] = R.cf.ene ? { consume: 'Sí', frec: `${R.cf.ene} al día` } : { consume: 'No', frec: 'Nunca' }; }
+    p('extra', R.mas); return m;
+  }
+  const cueAll = (r) => ({ ...(r.a || {}), ...(r.b || {}), ...(r.c || {}) }), cueHas = (q) => Q_SECTIONS.slice(1).some((s) => s[2](q)) || !!(q.peso || q.altura || q.edad);
+  function cueIn(a, k, o, at) {
+    if (!isPlain(a.q)) return false; const C = isPlain(a.cue) ? a.cue : {}, r = isPlain(C.r) ? C.r : {};
+    if (k === 'fin') { const t = typeof o.at === 'string' && /^\d{4}-\d\d-\d\dT([01]\d|2[0-3]):[0-5]\d$/.test(o.at) ? o.at : ''; if (!t || C.fin === t) return false; a.cue = { ...C, r, fin: t }; return true; }
+    if (!Object.hasOwn(CUS, k)) return false; const now = CUS[k](o) || {}, P = Number.isInteger(o._p) && o._p >= 0 && o._p <= 100 && at >= (C.pt || 0) ? { p: o._p, pt: at } : {};
+    if (stable(now) === stable(r[k] || {})) { if (P.p === undefined || P.p === C.p) return false; a.cue = { ...C, r, ...P }; return true; }
+    const was = cueMap(cueAll(r)), n = { ...r, [k]: now }, m = cueMap(cueAll(n)), nw = newQ(), prev = !isPlain(C.r) && cueHas(a.q) ? { prev: clone(a.q) } : {}, q = C.pvOn && isPlain(C.prev) ? C.prev : a.q; // si el coach mira las anteriores, lo nuevo va a las de su app
+    new Set([...Object.keys(was), ...Object.keys(m)]).forEach((x) => {
+      if (stable(was[x]) === stable(m[x])) return;
+      if (m[x] !== undefined) { qiSet(q, x, clone(m[x])); return; } if (x === 'nombre' || stable(qiGet(q, x) ?? null) !== stable(was[x])) return; // borró su respuesta: se quita solo si el coach no la corrigió
+      if (x in nw) q[x] = nw[x]; else qiSet(q, x, '');
+    });
+    a.cue = { ...C, ...prev, r: n, ...P }; return true;
+  }
+  const caCueOn = (a) => isPlain(caOf(a).cue) && !caOf(a).cue.off, caOpen = (a) => caPubOn(a) || caCueOn(a), caMailOf = (a) => (caPubOn(a) ? caOf(a).pub.mail : caCueOn(a) ? caOf(a).cue.mail : ''); // correo con que entra hoy
+  const cueFirst = (a) => smNm(a).split(/\s+/)[0], cuePre = (a) => { const q = a.q, d = /^(\d{4})-(\d\d)-(\d\d)$/.exec(q.nac || (a.req || {}).nacimiento || ''), al = num(q.altura), pe = num(q.peso), o = {}; if (q.nombre) o.nom = q.nombre; if (d) o.nac = d.slice(1).map(Number); if (['Femenino', 'Masculino'].includes(q.sexo)) o.sex = q.sexo; if (al) { const c = Math.round(al < 3 ? al * 100 : al); if (c >= 130 && c <= 215) o.tal = c; } if (pe >= 30 && pe <= 250) o.pes = Math.round(pe * 10) / 10; return o; };
+  const cueDoc = (a) => ({ on: 1, n: cueFirst(a), r: Math.max(4, caReg()), p: cuePre(a) });
+  async function cueSend(a) {
+    const F = FB.fs, m = caPubOn(a) ? caOf(a).pub.mail : caMail(a), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p), old = isPlain(caOf(a).cue) ? caOf(a).cue : {};
+    if (!caPubOn(a)) b.set(ref(), { correo: m, activo: true, nombre: cueFirst(a), at: F.serverTimestamp() }); b.set(ref('plan', 'cue'), { v: 1, s: JSON.stringify(cueDoc(a)), at: F.serverTimestamp() }); await b.commit();
+    const x = caFind(a.id) || a, p = caSet(x); if (old.mail && old.mail !== m && !caPubOn(a)) delete p.acc; p.cue = { at: new Date().toISOString().slice(0, 16) + 'Z', mail: m };
+  }
+  // En qué va: No ha entrado · Sin empezar · En curso · Listo.
+  const cueSt = (a) => { const C = isPlain(a.cue) ? a.cue : {}; return C.fin ? ['ok', caPubOn(a) ? 'Respondido' : 'Listo para planificar'] : C.r && Object.values(C.r).some((x) => Object.keys(x).length) ? ['slow', 'En curso'] : caOf(a).acc ? ['', 'Sin empezar'] : ['warn', 'No ha entrado']; };
+  const cuePc = (a) => (isPlain(a.cue) ? (a.cue.fin ? 100 : num(a.cue.p) || 0) : 0), cueSeg = (a) => { const p = cuePc(a); return `<span class="cue-sg" role="img" aria-label="${p} % respondido">${Array.from({ length: 10 }, (_, i) => `<i${p >= (i + 1) * 10 - 5 ? ' class="on"' : ''}></i>`).join('')}</span>`; };
+  const cueWa = (a) => `https://wa.me/?text=${encodeURIComponent(`Hola, ${cueFirst(a)}: este es tu acceso a la app. Lo primero es tu cuestionario inicial. Puedes responderlo por partes, se guarda solo.\n\n${CA_LINK()}\n\nEntra con este correo: ${caMailOf(a)}`)}`;
+  // Recuadro para enviarlo: en el Cuestionario y en App del cliente.
+  function cueCard(a, app) {
+    if (isClientView() || CLIENT) return ''; const c = caOf(a).cue, on = caCueOn(a), pub = caPubOn(a), m = caMail(a), cl = caCloud(), off = (isPlain(c) && c.off) || (caOf(a).pub || {}).off, C = isPlain(a.cue) ? a.cue : {}, n = esc(cueFirst(a)), dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
+    if (on && !caOf(a).acc && cl === 'ok' && (!(T.caVis || {})[a.id] || Date.now() - T.caVis[a.id].t > 60000)) setTimeout(() => caAcc(a.id), 0);
+    const dup = !on && !pub && caMailOk(m) && caPeople().find((x) => x !== a && caMailOf(x) === m), need = cl === 'off' ? 'Necesita la nube: actívala en este equipo.' : cl === 'wait' ? 'Entra a la nube con tu cuenta para enviarlo.' : !pub && !caMailOk(m) ? 'Falta su correo.' : '';
+    const see = `<button type="button" class="btn sm ghost" data-action="cueSee">${ic('phone', 14)} Ver cómo se responde</button>`, [sc, st] = cueSt(a);
+    const body = off ? `<p class="small muted">Le quitaste el acceso. Sus respuestas siguen aquí.</p><div class="ca-bt"><button type="button" class="btn sm" data-action="caBack" data-id="${a.id}" ${cl === 'ok' ? '' : 'disabled'}>Volver a dar acceso</button></div>`
+      : on ? `<div class="cue-on"><span class="pill ${sc}">${st}</span>${cueSeg(a)}<span class="small muted">${C.fin ? `Lo envió el ${fmtDate(C.fin.slice(0, 10))} a las ${C.fin.slice(11)}. Si cambia algo, te llega solo.` : `Enviado el ${dt(c.at)} a ${esc(caMailOf(a))}.${cuePc(a) ? ` Lleva ${cuePc(a)} %.` : ''}`}</span></div>
+          <div class="ca-bt">${C.fin ? '' : `<a class="btn sm primary" target="_blank" rel="noopener" href="${cueWa(a)}">${ic('send', 14)} Enviar por WhatsApp</a><button type="button" class="btn sm" data-action="caCopy">${ic('copy', 14)} Copiar enlace</button>`}${see}<button type="button" class="btn sm ghost danger" data-action="cueStop">${C.fin ? 'Cerrar el cuestionario' : 'Cancelar el envío'}</button></div>`
+        : caReg() < 4 ? `${app ? `<p class="small muted">Antes, completa los pasos de Firebase de «Cómo se conecta», aquí abajo.</p>` : caSetup()}<div class="ca-bt">${app ? '<button type="button" class="btn sm" data-action="caJump" data-k="ca-con">Ver los pasos</button>' : ''}${see}</div>` : `<div class="cue-se">${pub ? '' : `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email" autocapitalize="off"' })}</div>`}<button type="button" class="btn sm primary" data-action="cueSend" ${need || T.caBusy ? 'disabled' : ''}>${T.caBusy ? 'Enviando…' : 'Enviar cuestionario'}</button>${cl === 'off' ? '<button type="button" class="btn sm" data-action="cloudMenu">Activar la nube</button>' : ''}${see}${need ? `<small class="muted">${need}</small>` : ''}</div>${dup ? `<div class="callout warn small mt8">Ese correo ya se usa en la app de ${esc(smNm(dup))}. Usa otro: con el mismo se abre solo una.</div>` : ''}`;
+    return `<section class="card cue-c no-print" id="ca-cue"><div class="card-head">${chIc(app ? 'clip' : 'phone')}<h3>${app ? 'Cuestionario inicial' : 'Que lo responda desde su app'}</h3></div><div class="card-body">
+      ${on || off ? '' : `<p class="small muted">${n} entra con su correo, responde por partes y cada respuesta llega sola a este cuestionario. No necesitas publicar su plan antes.</p>`}${body}
+      ${isPlain(C.prev) ? `<div class="cue-pv"><span>${C.pvOn ? 'Estás viendo las respuestas que había antes de que respondiera en su app.' : 'Antes ya había otras respuestas en este cuestionario. Se guardaron.'}</span><button type="button" class="btn sm ghost" data-action="cuePrev">${C.pvOn ? 'Volver a las de su app' : 'Ver las anteriores'}</button></div>` : ''}</div></section>`;
+  }
+  // Selección de usuarios: a quién le falta responder y quién está listo para planificar.
+  function cueList() {
+    const L = caPeople().filter((a) => caCueOn(a) && !(a.cue && a.cue.fin && caPubOn(a))); if (!L.length) return ''; const pg = (a) => S.pg.clients.includes(a), rk = { ok: 0, slow: 1, '': 2, warn: 3 }, R = L.filter((a) => a.cue && a.cue.fin).length;
+    L.sort((x, y) => rk[cueSt(x)[0]] - rk[cueSt(y)[0]] || cuePc(y) - cuePc(x) || smNm(x).localeCompare(smNm(y), 'es'));
+    return `<section class="card ac-card mt16" id="ca-cues"><div class="us-head" style="--lc:var(--vz-1)"><span class="lc-ic">${ic('clip', 22)}</span><div class="us-title"><h2>Cuestionarios</h2><p class="small muted">Quién respondió y a quién recordarle.</p></div>${R ? `<div class="hy-r"><span class="pill ok">${R === 1 ? '1 listo' : `${R} listos`}</span></div>` : ''}</div>
+      <ul class="hy-l">${L.map((a) => { const [c, t] = cueSt(a); return `<li><span class="hy-n"><b>${esc(smNm(a))}</b><small>${pg(a) ? 'Población general' : 'Atleta'}</small></span>${cueSeg(a)}<span class="cue-ls"><span class="pill ${c}">${t}</span></span><span class="cue-lb">${a.cue && a.cue.fin ? '' : `<a class="btn sm ghost" target="_blank" rel="noopener" href="${cueWa(a)}">${caOf(a).acc ? 'Recordar' : 'Enviar enlace'}</a>`}<button type="button" class="btn sm ${c === 'ok' ? 'primary' : ''}" data-action="cueGo" data-id="${a.id}">Ver respuestas</button></span></li>`; }).join('')}</ul></section>`;
   }
   // ---- Mi entrenamiento ---- El programa del mesociclo en curso (o el próximo) va en la copia publicada (caEnt); las fechas de cada
   // sesión, lo anotado y sus veces anteriores, aparte (plan/ent, caEntH), y se ponen al día solos.
@@ -3325,7 +3433,7 @@
   const caSem = (a) => { const H = smResp(a).slice(0, 8).map(({ foco, msg, at }) => ({ foco, msg, at })); return H.length || caReg() >= 4 ? { v: 1, r: caReg(), H } : null; };
   // Lo que anotó de verdad, para la vista previa.
   function caAnV(a) {
-    const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); return o;
+    const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); if (isPlain(a.cue)) { ['a', 'b', 'c'].forEach((k) => { if ((a.cue.r || {})[k]) o[`cue-${k}`] = a.cue.r[k]; }); if (a.cue.fin) o['cue-fin'] = { at: a.cue.fin }; } return o;
   }
   // ---- Educación ---- Las guías de Plan › Educación, para leer en el teléfono. No hay textos aparte: se recorre la misma definición de cada
   // hoja (EDU[k].draw) con un «dibujante» que en vez de dibujar anota cada parte, así todo cambio del coach (y toda guía nueva) llega igual.
@@ -3427,6 +3535,7 @@
     b.set(ref(), { correo: m, activo: true, nombre: s.nombre, at: F.serverTimestamp() }); b.set(ref('plan', 'main'), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() });
     was.filter((k) => !I[k]).forEach((k) => b.delete(ref('plan', `img-${k}`))); await b.commit();
     const x = caFind(a.id) || a, p = caSet(x); if (isPlain(p.pub) && p.pub.mail !== m) delete p.acc; // otra cuenta: vuelve a aceptar
+    if (isPlain(p.cue)) { delete p.cue.off; p.cue.mail = m; }
     p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), hp: caParts(s, m), sv: CA_SV, cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
   }
   // Foto de una comida para el teléfono: JPEG de 900 px como máximo (≈ 100 KB). '' si no se puede leer.
@@ -3441,7 +3550,7 @@
     const F = FB.fs, [r, fo, an] = await Promise.all(['registro', 'plan', 'anota'].map((c) => F.getDocs(F.collection(FB.db, 'clientes', id, c)))), L = r.docs.concat(an.docs, fo.docs.filter((d) => d.id !== 'main')).map((d) => d.ref).concat([['plan', 'main'], ['acuerdo', 'v1'], ['visto', 'v1'], []].map((p) => F.doc(FB.db, 'clientes', id, ...p)));
     for (let i = 0; i < L.length; i += 400) { const b = F.writeBatch(FB.db); L.slice(i, i + 400).forEach((x) => b.delete(x)); await b.commit(); }
   }
-  function caGone(x) { if (!isPlain(caOf(x).pub)) return; if (caCloud() !== 'ok') { toast('Su app sigue abierta: la nube no está conectada en este equipo. Quítale el acceso en Firebase › Firestore › clientes.'); return; } caWipe(x.id).then(() => toast('También se borró su app de la nube.'), () => toast('No se pudo borrar su app de la nube.')); }
+  function caGone(x) { if (!isPlain(caOf(x).pub) && !isPlain(caOf(x).cue)) return; if (caCloud() !== 'ok') { toast('Su app sigue abierta: la nube no está conectada en este equipo. Quítale el acceso en Firebase › Firestore › clientes.'); return; } caWipe(x.id).then(() => toast('También se borró su app de la nube.'), () => toast('No se pudo borrar su app de la nube.')); }
   // Lo que anota llega solo al Seguimiento. En cada día, cl = lo último que llegó de la persona: así un dato ya recibido no se
   // vuelve a aplicar, y lo que el coach corrige después se conserva. Dos equipos del coach llegan a lo mismo.
   const CARX = { subs: {}, busy: {} }, CA_NUM = { peso: [20, 350, 2], pasos: [0, 200000, 0], adh: [0, 5, 0], sueno: [0, 5, 0], estres: [0, 5, 0], saciedad: [0, 5, 0], energia: [0, 5, 0] };
@@ -3472,7 +3581,7 @@
   const caRx = () => { try { const v = JSON.parse(lsGet('prepcoach-rx') || '{}'); return isPlain(v) ? v : {}; } catch { return {}; } }; // hasta dónde leyó este equipo (para no releer todo)
   function caListen() {
     if (caCloud() !== 'ok' || !FB.live) { caUnlisten(); return; }
-    const F = FB.fs, want = new Set(caPeople().filter(caPubOn).map((x) => x.id));
+    const F = FB.fs, want = new Set(caPeople().filter(caOpen).map((x) => x.id));
     Object.keys(CARX.subs).forEach((id) => { if (!want.has(id.split('~')[0])) { CARX.subs[id](); delete CARX.subs[id]; } });
     want.forEach((id) => [['', 'registro', caApply], ...(caReg() >= 4 ? [['~a', 'anota', caAnota]] : [])].forEach(([z, col, apply]) => {
       const K = id + z; if (CARX.subs[K]) return; const from = Math.max(0, (caRx()[K] || 0) - 60000);
@@ -3489,7 +3598,7 @@
     if (caCloud() !== 'ok') { toast('Conecta la nube para cambiar el acceso.'); return; }
     try {
       await FB.fs.updateDoc(FB.fs.doc(FB.db, 'clientes', id), { activo: v }); const x = caAny(id), D = (T.caAcs || {}).D;
-      if (x && isPlain(caOf(x).pub)) { if (v) delete x.app.pub.off; else { x.app.pub.off = new Date().toISOString(); delete x.app.acc; } if (S.athletes.includes(x)) { fbState().touch['a_' + id] = Date.now(); fbPersist(); } }
+      if (x && (isPlain(caOf(x).pub) || isPlain(caOf(x).cue))) { ['pub', 'cue'].forEach((k) => { if (!isPlain(x.app[k])) return; if (v) delete x.app[k].off; else x.app[k].off = new Date().toISOString(); }); if (!v) delete x.app.acc; if (S.athletes.includes(x)) { fbState().touch['a_' + id] = Date.now(); fbPersist(); } }
       if (D && D[id]) D[id].on = v; toast(v ? 'Acceso activado.' : 'Acceso quitado: el enlace ya no le sirve.'); save(); caListen(); if (v) caAcc(id);
     } catch (e) { console.warn(e); toast('No se pudo cambiar. Revisa tu internet e inténtalo de nuevo.'); }
     render();
@@ -3498,11 +3607,11 @@
   // Cuándo aceptó y cuándo entró por última vez.
   async function caAcc(id) {
     if (CARX.busy[id] || caCloud() !== 'ok') return; CARX.busy[id] = 1; const F = FB.fs, g = (...p) => F.getDoc(F.doc(FB.db, 'clientes', id, ...p)).then((d) => (d.exists() && d.data().at ? d.data().at.toDate().toISOString().slice(0, 16) + 'Z' : ''));
-    try { const [acc, vis] = await Promise.all([g('acuerdo', 'v1'), g('visto', 'v1')]), a = caFind(id); (T.caVis = T.caVis || {})[id] = { vis, t: Date.now() }; if (a && acc && caOf(a).acc !== acc && caPubOn(a)) { caSet(a).acc = acc; if (S.athletes.includes(a)) { fbState().touch['a_' + id] = Date.now(); fbPersist(); } save(); } scheduleRender(); } catch (e) { console.warn(e.code || e); }
+    try { const [acc, vis] = await Promise.all([g('acuerdo', 'v1'), g('visto', 'v1')]), a = caFind(id); (T.caVis = T.caVis || {})[id] = { vis, t: Date.now() }; if (a && acc && caOf(a).acc !== acc && caOpen(a)) { caSet(a).acc = acc; if (S.athletes.includes(a)) { fbState().touch['a_' + id] = Date.now(); fbPersist(); } save(); } scheduleRender(); } catch (e) { console.warn(e.code || e); }
     CARX.busy[id] = 0;
   }
   const caLast = (a) => Object.keys((a.tracking && a.tracking.daily) || {}).filter((d) => isPlain(a.tracking.daily[d]) && isPlain(a.tracking.daily[d].cl)).sort().pop() || ''; // el último día que anotó desde su app
-  const caState = (a) => { const p = caOf(a).pub; return !isPlain(p) ? ['', 'Aún no conectada'] : p.off ? ['', 'Sin acceso'] : caOf(a).acc ? ['ok', 'Conectada'] : ['warn', 'Falta que entre']; };
+  const caState = (a) => { const p = caOf(a).pub, c = caOf(a).cue; return !isPlain(p) ? (!isPlain(c) ? ['', 'Aún no conectada'] : c.off ? ['', 'Sin acceso'] : caOf(a).acc ? ['ok', 'Conectada: cuestionario'] : ['warn', 'Falta que entre']) : p.off ? ['', 'Sin acceso'] : caOf(a).acc ? ['ok', 'Conectada'] : ['warn', 'Falta que entre']; };
   // ---- Quién puede entrar: todas las personas con app, juntas (página de selección de usuarios) ----
   // Manda la nube (es lo que decide quién entra); sin conexión se muestra lo último que sabe este equipo.
   async function caAcsLoad() {
@@ -3515,7 +3624,7 @@
     CARX.acs = 0; scheduleRender();
   }
   function caAcsRows() {
-    const D = (T.caAcs || {}).D, pgs = (S.pg && S.pg.clients) || [], L = S.athletes.concat(pgs).filter((a) => isPlain(caOf(a).pub) || (D && D[a.id])).map((a) => { const pg = pgs.includes(a), p = isPlain(caOf(a).pub) ? caOf(a).pub : {}, c = D && D[a.id];
+    const D = (T.caAcs || {}).D, pgs = (S.pg && S.pg.clients) || [], L = S.athletes.concat(pgs).filter((a) => isPlain(caOf(a).pub) || isPlain(caOf(a).cue) || (D && D[a.id])).map((a) => { const pg = pgs.includes(a), p = isPlain(caOf(a).pub) ? caOf(a).pub : isPlain(caOf(a).cue) ? caOf(a).cue : {}, c = D && D[a.id];
       return { id: a.id, pg, name: (pg ? pgName(a) : a.q.nombre) || 'Sin nombre', mail: (c && c.correo) || p.mail || '', on: D ? !!(c && c.on) : !p.off, gone: !!D && !c, acc: !!caOf(a).acc, vis: (c && c.vis) || '', last: caLast(a), off: typeof p.off === 'string' ? p.off : '' }; });
     // Una app abierta de alguien que ya no está en PrepCoach (se eliminó sin conexión, por ejemplo). Solo con la nube al día.
     if (D && FB.status === 'ok') { const all = new Set(S.athletes.concat(pgs).map((x) => x.id)); Object.entries(D).forEach(([id, c]) => { if (!all.has(id)) L.push({ id, name: c.nombre || 'Sin nombre', mail: c.correo, on: c.on, lost: true, vis: c.vis, last: '', off: '' }); }); }
@@ -3525,7 +3634,7 @@
   function caAccess(cur) {
     const L = caAcsRows(); if (!L.length) return ''; if (cur && !L.some((x) => x.id === cur.id)) L.push({ id: cur.id, pg: PGX(), name: (PGX() ? pgName(cur) : cur.q.nombre) || 'Sin nombre', mail: caMail(cur) || 'Aún sin correo', on: false, none: true, vis: '', last: '', off: '' }); const cl = caCloud(), A0 = T.caAcs, on = L.filter((x) => x.on).length;
     // Se vuelve a leer cada minuto, o antes si este equipo sabe algo distinto (otro equipo quitó o dio un acceso).
-    const dif = A0 && A0.D && caPeople().some((a) => isPlain(caOf(a).pub) && !!(A0.D[a.id] || {}).on !== !caOf(a).pub.off);
+    const dif = A0 && A0.D && caPeople().some((a) => (isPlain(caOf(a).pub) || isPlain(caOf(a).cue)) && !!(A0.D[a.id] || {}).on !== caOpen(a));
     if (cl === 'ok' && (!A0 || Date.now() - A0.t > (dif ? 3000 : 60000))) setTimeout(caAcsLoad, 0);
     const dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }), dis = cl === 'ok' ? '' : 'disabled';
     const row = (x) => { const [sc, st] = x.on ? (x.lost ? ['bad', 'Con acceso'] : x.acc || x.vis ? ['ok', 'Con acceso'] : ['warn', 'Falta que entre']) : ['', x.none ? 'Aún no publicada' : 'Sin acceso'], me = !!cur && x.id === cur.id;
@@ -3599,7 +3708,7 @@ service cloud.firestore {
   function caSetup() { // una sola vez, para todas las personas
     if (caReg() >= CA_RULES) return '';
     const a = (p, t) => `<a href="${CA_CON(p)}" target="_blank" rel="noopener">${t}</a>`;
-    if (caReg()) return `<div class="ca-su"><b>Actualiza las reglas de Firebase <small>una sola vez, unos 2 minutos</small></b><p class="small muted">Hacen falta para Mi entrenamiento, la revisión de la semana y saber qué comidas cumple cada persona${caReg() < 3 ? `, para el botón «Terminar día»${caReg() < 2 ? ' y para que anoten el hambre después de las comidas y los perímetros' : ''}` : ''}. Mientras tanto, todo lo demás funciona igual.</p><ol>
+    if (caReg()) return `<div class="ca-su"><b>Actualiza las reglas de Firebase <small>una sola vez, unos 2 minutos</small></b><p class="small muted">Hacen falta para el cuestionario inicial desde su app, Mi entrenamiento, la revisión de la semana y saber qué comidas cumple cada persona${caReg() < 3 ? `, para el botón «Terminar día»${caReg() < 2 ? ' y para que anoten el hambre después de las comidas y los perímetros' : ''}` : ''}. Mientras tanto, todo lo demás funciona igual.</p><ol>
       <li>Toca <button type="button" class="btn sm" data-action="caRules" ${caCloud() === 'ok' ? '' : 'disabled'}>${ic('copy', 14)} Copiar las reglas</button></li>
       <li>Abre ${a('firestore/rules', 'Firestore › Reglas')}, borra todo lo que hay, pega y toca «Publicar».<span>Tu acceso y tus datos siguen igual.</span></li>
       <li>Vuelve aquí, toca «Ya lo hice» y después «Publicar cambios» en la app de cada persona.</li></ol>
@@ -3612,7 +3721,7 @@ service cloud.firestore {
   }
   function caLinkCard(a, nm) {
     const one = esc(nm.split(/\s+/)[0]), m = caMail(a), ml = caMailOk(m), p = caOf(a).pub, on = caPubOn(a), cl = caCloud(), [sc, st] = caState(a), df = on ? caDif(a) : null, fr = on && !df, v = (T.caVis || {})[a.id], dt = (x) => new Date(x).toLocaleString('es-CL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', hour12: false });
-    const dup = ml && caPeople().find((x) => x !== a && caPubOn(x) && x.app.pub.mail === m), last = caLast(a), ready = caReg() > 0;
+    const dup = ml && caPeople().find((x) => x !== a && caMailOf(x) === m), last = caLast(a), ready = caReg() > 0;
     if (on && cl === 'ok' && (!v || Date.now() - v.t > 60000)) setTimeout(() => caAcc(a.id), 0);
     const stp = (n, t, d, ok, x = '') => `<li class="${ok ? 'is-on' : ''}"><i>${ok ? ic('check', 13) : n}</i><div><b>${t}</b><span>${d}</span>${x}</div></li>`;
     const pt = (y, L) => `<ul class="ca-pt ${y ? 'y' : 'n'}">${L.map((x) => `<li>${ic(y ? 'check' : 'x', 14)}<span>${x}</span></li>`).join('')}</ul>`;
@@ -3647,7 +3756,7 @@ service cloud.firestore {
     const hid = CA_TOP.concat(L).filter((m) => caOn(a, m.k) && !m.st(a)[0]).map((m) => m.n);
     const cit = C.map((c) => ({ c, i: ap.citas.indexOf(c) })).sort((x, y) => ((x.c.fecha || '9') + (x.c.hora || '') < (y.c.fecha || '9') + (y.c.hora || '') ? -1 : 1));
     return `<div class="page-head"><div><div class="eyebrow">${pg ? 'Población general' : 'Atleta activo'} · ${esc(nm)}</div><h1 class="page-title">App del cliente</h1><div class="page-sub">Qué llevará la app de esta persona y cómo se conectará contigo.</div></div>
-        <div class="ca-bt">${caPeople().some((x) => isPlain(caOf(x).pub)) ? `<button type="button" class="btn sm" data-action="caJump" data-k="ca-acs">${ic('people', 14)} Quién puede entrar</button>` : ''}<a class="btn sm" href="#/${pg ? 'pg' : 'atleta'}">${ic('chevL', 14)} Volver al resumen</a></div></div>
+        <div class="ca-bt">${caPeople().some((x) => isPlain(caOf(x).pub) || isPlain(caOf(x).cue)) ? `<button type="button" class="btn sm" data-action="caJump" data-k="ca-acs">${ic('people', 14)} Quién puede entrar</button>` : ''}<a class="btn sm" href="#/${pg ? 'pg' : 'atleta'}">${ic('chevL', 14)} Volver al resumen</a></div></div>
       <div class="ca-q"><div class="ca-g"><div class="ca-main">
         <section class="card"><div class="card-head">${chIc('list')}<h3>Qué lleva</h3></div><div class="card-body">
           <div class="ca-lb">Arriba, en el inicio</div>${CA_TOP.map((m) => caRow(a, m)).join('')}
@@ -3687,6 +3796,7 @@ service cloud.firestore {
           <div class="ca-lb mt12">Barra de abajo <small>Inicio y hasta 5 más</small></div>
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll(a).map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
+        <div class="mt16">${cueCard(a, true)}</div>
         ${caLinkCard(a, nm)}
         ${gcCard(a)}
       </div>
@@ -3847,14 +3957,14 @@ service cloud.firestore {
   // Preguntas del documento: [sección, inicio del texto de la pregunta, etiqueta, campo, tipo].
   const QI_FIELDS = [
     ['q-datos', 'fecha de inicio', 'Fecha de inicio', 'fechaInicio', 'date'], ['q-datos', 'nombre', 'Nombre', 'nombre', 'text'],
-    ['q-datos', 'edad', 'Edad', 'edad', 'num'], ['q-datos', 'sexo', 'Sexo', 'sexo', 'sexo'], ['q-datos', 'altura', 'Altura (cm)', 'altura', 'altura'],
-    ['q-datos', 'peso', 'Peso (kg)', 'peso', 'num'], ['q-datos', '% graso', '% Graso', 'grasa', 'num'], ['q-datos', 'cantidad de masa muscular', 'Masa muscular (kg)', 'masaMuscular', 'num'],
-    ['q-datos', 'ocupacion', 'Ocupación', 'ocupacion', 'text'], ['q-datos', 'horas de sueno', 'Horas de sueño', 'sueno', 'text'], ['q-datos', 'nivel de estres', 'Estrés (1-10)', 'estres', 'num'],
-    ['q-obj', 'motivo de la consulta', 'Motivo de la consulta', 'motivo', 'motivo'], ['q-obj', 'tu peso ha cambiado', '¿Cambió su peso en 3 meses?', 'pesoCambio', 'pesoCambio'],
+    ['q-datos', 'edad', 'Edad', 'edad', 'num'], ['q-datos', 'sexo', 'Sexo', 'sexo', 'sexo'], ['q-ant', 'altura', 'Altura (cm)', 'altura', 'altura'],
+    ['q-ant', 'peso', 'Peso (kg)', 'peso', 'num'], ['q-ant', '% graso', '% Graso', 'grasa', 'num'], ['q-ant', 'cantidad de masa muscular', 'Masa muscular (kg)', 'masaMuscular', 'num'],
+    ['q-dia', 'ocupacion', 'Ocupación', 'ocupacion', 'text'], ['q-dia', 'horas de sueno', 'Horas de sueño', 'sueno', 'text'], ['q-dia', 'nivel de estres', 'Estrés (1-10)', 'estres', 'num'],
+    ['q-obj', 'motivo de la consulta', 'Motivo de la consulta', 'motivo', 'motivo'], ['q-ant', 'tu peso ha cambiado', '¿Cambió su peso en 3 meses?', 'pesoCambio', 'pesoCambio'],
     ['q-sup', 'suplementos que consumes', 'Suplementos', 'suplementos', 'sup'],
-    ['q-act', 'cantidad de pasos', 'Pasos diarios', 'pasos', 'pasos'], ['q-act', 'como describirias tu nivel', 'Nivel de entrenamiento', 'nivel', 'nivel'],
-    ...Q_PERI.map(([k, l]) => ['q-peri', qiN(l).slice(0, 26), l, 'peri.' + k, 'text']),
-    ...Q_TEND.map(([k, l]) => ['q-tend', qiN(l).slice(0, 26), l, 'tend.' + k, 'text']),
+    ['q-dia', 'cantidad de pasos', 'Pasos diarios', 'pasos', 'pasos'], ['q-act', 'como describirias tu nivel', 'Nivel de entrenamiento', 'nivel', 'nivel'],
+    ...Q_PERI.map(([k, l]) => ['q-act', qiN(l).slice(0, 26), l, 'peri.' + k, 'text']),
+    ...Q_TEND.map(([k, l]) => [{ noGusta: 'q-ali', alergias: 'q-ali', batidos: 'q-sup', cafeina: 'q-sup' }[k] || 'q-org', qiN(l).slice(0, 26), l, 'tend.' + k, 'text']),
   ];
   const qiGet = (q, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), q);
   const qiSet = (q, path, v) => { const ks = path.split('.'), last = ks.pop(); const o = ks.reduce((x, k) => (x[k] = isPlain(x[k]) ? x[k] : {}), q); o[last] = v; };
@@ -3931,7 +4041,7 @@ service cloud.firestore {
       });
       const any = frec.some((x) => x.c || x.fr), att = frec.filter((x) => x.r.st === 'adj' || x.r.st === 'bad');
       frec.forEach((x) => { x.o0 = qiCanon(x.e); });
-      add({ k: 'frec', type: 'frec', sec: 'q-frec', lab: 'Frecuencia de consumo', grid: 'frec', frec, raw: any ? 'tabla' : '',
+      add({ k: 'frec', type: 'frec', sec: 'q-ali', lab: 'Frecuencia de consumo', grid: 'frec', frec, raw: any ? 'tabla' : '',
         r: any ? qiR(frec, att.some((x) => x.r.st === 'bad') ? 'bad' : att.length ? 'adj' : 'ok', att.length ? `${att.length} ${att.length === 1 ? 'respuesta ajustada' : 'respuestas ajustadas o para revisar'}` : '', JSON.stringify(frec.map((x) => [x.r.v, x.frec]))) : qiR('', 'empty'),
         cur: Object.values(q.frec || {}).some((o) => o && (o.consume || o.frec)) ? JSON.stringify(q.frec) : '' });
     }
@@ -4015,7 +4125,7 @@ service cloud.firestore {
       case 'sexo': return SEL(b + '.v', [['', 'Seleccionar'], 'Masculino', 'Femenino'], { attrs: al(it.lab) });
       case 'nivel': return SEL(b + '.v', [['', 'Seleccionar'], ...QI_NIVEL.map((o) => [o, o.replace(/ \(.*/, '')])], { attrs: al(it.lab) });
       case 'date': return D(b + '.v');
-      case 'motivo': return chk(b + '.m', ['Pérdida de grasa', 'Aumento de masa muscular']) + TA(b + '.d', { rows: 2, ph: 'Detalle del objetivo', attrs: 'data-live aria-label="Detalle del objetivo"' });
+      case 'motivo': return chk(b + '.m', Q_MOTIVO) + TA(b + '.d', { rows: 2, ph: 'Detalle del objetivo', attrs: 'data-live aria-label="Detalle del objetivo"' });
       case 'pesoCambio': return SEL(b + '.o', [['', 'Seleccionar'], ...QI_PESO], { attrs: al(it.lab) }) + TA(b + '.d', { rows: 2, ph: 'Comentario', attrs: 'data-live aria-label="Comentario"' });
       case 'days': return `<div class="qi-days" role="group" aria-label="Días de entrenamiento">${DOW_S.map((d, k) => { const on = e.on.includes(k); return `<button type="button" class="${on ? 'on' : ''}" data-action="qImpDay" data-k="${it.k}" data-d="${k}" aria-pressed="${on}" title="${WEEK[k]}: ${on ? 'Entrenamiento' : 'Descanso'}. Toca para cambiar">${d}</button>`; }).join('')}</div>
         <div class="hint">${e.on.length ? `${e.on.length} de entrenamiento y ${7 - e.on.length} de descanso` : 'Todos los días quedan de descanso'}</div>`;
@@ -4153,58 +4263,99 @@ service cloud.firestore {
         <td class="pad0">${SEL(`${P}q.frec.${k}.consume`, [['', '—'], 'Sí', 'No', 'A veces'], { cls: 'cell' })}</td>
         <td class="pad0">${I(`${P}q.frec.${k}.frec`, { cls: 'cell', ph: 'Ej.: casi siempre, mañana y tarde' })}</td></tr>`; }).join('')}</tbody></table></div>`;
 
+    const tl = (k) => Q_TEND.find((x) => x[0] === k)[1], tend = (k) => qa(`${P}q.tend.${k}`, tl(k));
+    // Alternativas de una sola respuesta. Un texto libre de antes que no es una de ellas se conserva como texto.
+    const alt = (k, opts, o = {}) => { const v = vstr(getP(`${P}q.${k}`)); return v && !opts.some((x) => (Array.isArray(x) ? String(x[0]) : x) === v) ? TA(`${P}q.${k}`, { rows: 2 }) : SEL(`${P}q.${k}`, [['', '—'], ...opts], o); };
+    const yn = ['Sí', 'No'], sn = ['Sí', 'A veces', 'No'], es5 = (a0, b0) => [[0, `0 · ${a0}`], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, `5 · ${b0}`]];
+    const days = (k, on, lab, v = '') => `<div class="qi-days" role="group" aria-label="${lab}">${DOW_S.map((d, i) => { const o = on(i); return `<button type="button" class="${o ? 'on' : ''}" data-action="qDayT" data-k="${k}" data-d="${i}" data-v="${v}" aria-pressed="${o}" aria-label="${WEEK[i]}">${d}</button>`; }).join('')}</div>`;
+    const age = qAge(q), mis = qWeekMis(q), num2 = (k) => pad(Q_SECTIONS.findIndex((s) => s[0] === k) + 1), S1 = (id, body, sub) => sec(id, num2(id), Q_SECTIONS.find((s) => s[0] === id)[1], body, sub);
+
     const body = `
       ${sec('q-instr', '00', 'Instrucciones de cómo responder la encuesta', `<div class="callout">Esta encuesta está diseñada para <b>conocer</b> tu alimentación, actividad física y objetivos. Es importante que respondas cada apartado con la mayor cantidad de datos posibles: todo eso me ayuda a desarrollar un plan nutricional adaptado a lo que necesitas. Recuerda, no hay respuestas incorrectas.</div>`)}
 
-      ${sec('q-datos', '01', 'Datos básicos', `<div class="grid g3">
-        ${F('Fecha de inicio del cuestionario', D(`${P}q.fechaInicio`))}
+      ${S1('q-datos', `<div class="grid g3">
         ${F('Nombre', I(`${P}q.nombre`, { ph: 'Nombre y apellido', live: true }), '', 'span2')}
-        ${F('Edad', suffix(I(`${P}q.edad`, { ph: '—' }), 'años'))}
+        ${F('Fecha de inicio del cuestionario', D(`${P}q.fechaInicio`))}
+        ${F('Fecha de nacimiento', D(`${P}q.nac`), q.nac && age != null ? `Edad: <b>${age} años</b>` : '')}
+        ${q.nac ? '' : F('Edad', suffix(I(`${P}q.edad`, { ph: '—' }), 'años'))}
         ${F('Sexo', SEL(`${P}q.sexo`, [['', 'Seleccionar'], 'Masculino', 'Femenino']))}
+      </div>`)}
+
+      ${S1('q-obj', F('Motivo de la consulta', checks(`${P}q.motivo`, Q_MOTIVO) + TA(`${P}q.motivoDetalle`, { rows: 2, ph: 'Detalle del objetivo' })))}
+
+      ${S1('q-ant', `<div class="grid g3">
         ${F('Altura (cm)', suffix(I(`${P}q.altura`, { ph: '—' }), 'cm'))}
         ${F('Peso (kg)', suffix(I(`${P}q.peso`, { ph: '—' }), 'kg'))}
+        ${F('¿Tienes una balanza para pesarte?', alt('balanza', Q_OP.balanza))}
         ${F('% Graso (si lo conoces)', suffix(I(`${P}q.grasa`, { ph: '—' }), '%'))}
         ${F('Cantidad de masa muscular (si lo conoces)', suffix(I(`${P}q.masaMuscular`, { ph: '—' }), 'kg'))}
+        ${F('¿Puedes hacerte un InBody?', alt('inbody', Q_OP.inbody))}
+        ${q.inbody === Q_OP.inbody[0] ? F('Fecha del InBody', D(`${P}q.inbodyFecha`)) : ''}
+        ${F('¿Tienes una cinta para medirte?', alt('cinta', yn))}
+      </div><div class="mt16">${F('¿Tu peso ha cambiado en los últimos 3 meses?', radios(`${P}q.pesoCambio`, ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable']) + TA(`${P}q.pesoCambioDetalle`, { rows: 2, ph: 'Comentario' }))}</div>`)}
+
+      ${S1('q-dia', `<div class="grid g3">
         ${F('Ocupación / actividad laboral principal', I(`${P}q.ocupacion`), '', 'span2')}
+        ${F('¿Cómo es tu trabajo o tu día?', alt('trabajo', Q_OP.trabajo))}
+        ${F('¿Con qué mides tus pasos?', alt('pasosCon', Q_OP.pasosCon))}
+        ${F('Cantidad de pasos diarios en promedio', I(`${P}q.pasos`, { ph: 'Ej.: 10.000' }))}
+        ${q.pasosEst || q.pasosCon === Q_OP.pasosCon[2] ? F('Si no los mides', alt('pasosEst', Q_OP.pasosEst.map((x) => [x, `${x} · ${Q_PASOS[x][0]}`])), q.pasos || !q.pasosEst ? '' : `La calculadora usa ${fmt(Q_PASOS[q.pasosEst] ? Q_PASOS[q.pasosEst][1] : null)}, una estimación.`) : ''}
         ${F('Horas de sueño promedio por noche', I(`${P}q.sueno`, { ph: 'Ej.: 7-8 h' }))}
-        ${F('Nivel de estrés percibido (1-10)', I(`${P}q.estres`, { ph: '1-10' }))}
+        ${F('¿Descansas bien? (0-5)', alt('suenoCal', es5('Pésimo', 'Muy bien'), { num: true }))}
+        ${F('Nivel de estrés percibido (0-5)', alt('estres5', es5('Tranquilo', 'Muy estresado'), { num: true }), q.estres ? `Antes, en la escala de 1 a 10: <b>${esc(q.estres)}</b>` : '')}
       </div>`)}
 
-      ${sec('q-obj', '02', 'Objetivo', `<div class="qa-list">
-        ${F('Motivo de la consulta', checks(`${P}q.motivo`, ['Pérdida de grasa', 'Aumento de masa muscular']) + TA(`${P}q.motivoDetalle`, { rows: 2, ph: 'Detalle del objetivo' }))}
-        ${F('¿Tu peso ha cambiado en los últimos 3 meses?', radios(`${P}q.pesoCambio`, ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable']) + TA(`${P}q.pesoCambioDetalle`, { rows: 2, ph: 'Comentario' }))}
-      </div>`)}
-
-      ${sec('q-sup', '03', 'Suplementación', `<div class="hint" style="margin-bottom:10px">Suplementos que consumes: cuál, qué día, horario, cantidad y marca.</div>
-        <div class="table-wrap"><table class="t"><thead><tr><th>Cuál</th><th>Qué día</th><th>Horario</th><th>Cantidad</th><th>Marca</th><th style="width:40px"></th></tr></thead>
-        <tbody>${q.suplementos.map((s, i) => `<tr>${['cual', 'dia', 'horario', 'cantidad', 'marca'].map((k) => `<td class="pad0">${I(`${P}q.suplementos.${i}.${k}`, { cls: 'cell' })}</td>`).join('')}
-          <td><button class="btn xs ghost danger icon" data-action="delSup" data-i="${i}" title="Quitar">${ic('x', 13)}</button></td></tr>`).join('')}</tbody></table></div>
-        <button class="btn sm mt12" data-action="addSup">${ic('plus', 14)} Agregar suplemento</button>`)}
-
-      ${sec('q-act', '04', 'Nivel de actividad física', `
+      ${S1('q-act', `
         <div class="callout info"><b>Aclaración:</b> la actividad física la llevas y planificas tú; esto solo lo necesito para estimar tu gasto calórico diario.</div>
-        ${qTrainPick(q)}
         <div class="grid g3 mt16">
-          ${F('Cantidad de pasos diarios en promedio', I(`${P}q.pasos`, { ph: 'Ej.: 10.000' }))}
-          ${F('¿Cómo describirías tu nivel de entrenamiento actual?', radios(`${P}q.nivel`, ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)']), '', 'span2')}
+          ${F('¿Entrenas o haces algún deporte?', alt('entrena', yn))}
+          ${F('¿A qué hora empiezas?', qHora(`${P}q.entHora`, 'input'))}
+          ${F('¿Dónde entrenas?', checks(`${P}q.entLugar`, Q_LUG))}
+          ${F('¿Qué entrenas?', checks(`${P}q.deportes`, Q_DEP), '', 'span2')}
+          ${F('¿Cómo describirías tu nivel de entrenamiento actual?', radios(`${P}q.nivel`, ['Principiante (menos de 1 año entrenando con continuidad)', 'Intermedio (1-3 años)', 'Avanzado (más de 3 años, con programación estructurada)']))}
         </div>
+        ${qTrainPick(q)}
+        ${mis ? `<div class="callout warn row mt12"><div>${mis}</div><span class="spacer"></span><button type="button" class="btn sm" data-action="qWeekFix">Usar los días de la tabla</button></div>` : ''}
         <div class="table-wrap mt16"><table class="t week-table"><thead><tr><th></th>${WEEK.map((d, i) => `<th>${d}${qDayTag(q, i)}</th>`).join('')}</tr></thead>
-        <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${TA(`${P}q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`)}
+        <tbody>${Q_WEEK_ROWS.map(([k, l]) => `<tr><td>${l}</td>${WEEK.map((_, i) => `<td class="pad0">${k === 'hora' ? qHora(`${P}q.semana.hora.${i}`, 'cell') : TA(`${P}q.semana.${k}.${i}`, { cls: 'cell', rows: 2 })}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+        <div class="q-sub">Nutrición peri-entrenamiento</div>
+        <div class="grid g2">${Q_PERI.map(([k, l]) => (k === 'ayunas' ? F(l, alt('peri.ayunas', sn)) : qa(`${P}q.peri.${k}`, l))).join('')}</div>`)}
 
-      ${sec('q-peri', '05', 'Nutrición peri-entrenamiento', `<div class="qa-list">${Q_PERI.map(([k, l]) => qa(`${P}q.peri.${k}`, l)).join('')}</div>`)}
-
-      ${sec('q-rec', '06', 'Alimentación — Recordatorio de 24 h', `
+      ${S1('q-rec', `
         <div class="callout"><b>Instrucciones:</b> describe <b>detalladamente</b> tu alimentación diaria, es decir, lo que comes generalmente. Toma como ejemplo lo que comiste ayer. De ser posible agrega dos ejemplos de cada comida: la que haces frecuentemente y otra que haces de forma menos frecuente. Agrega los horarios en que comes cada comida.
         <div class="mt8">Lo que me ayuda: <i>“3 huevos revueltos sin aceite, 150 g de carne de vacuno en freidora de aire solo con sal”</i>. Lo que no me ayuda: <i>“Elijo una proteína y carbohidratos”</i>.</div>
         <div class="mt8"><b>Si tu alimentación varía mucho entre días de entrenamiento y descanso, describe ambos si puedes.</b></div></div>
+        <div class="grid g3 mt16">${F('¿Ayer comiste como en un día normal?', alt('recNormal', yn), q.recNormal === 'No' ? 'Anotó su último día normal.' : '')}</div>
         <div class="table-wrap mt16"><table class="t"><thead><tr><th style="width:150px" title="Puedes cambiar el nombre de cada comida">${ic('edit', 12)} Comida</th><th style="width:110px">Horario</th><th>Ejemplo de comida 1</th><th>Ejemplo de comida 2</th></tr></thead>
-        <tbody>${q.rec.map((r, i) => `<tr><td class="pad0">${I(`${P}q.rec.${i}.comida`, { cls: 'cell rec-meal', ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${i + 1}" title="Nombre de la comida: se puede cambiar"` })}</td><td class="pad0">${I(`${P}q.rec.${i}.horario`, { cls: 'cell', ph: '00:00' })}</td>
-          <td class="pad0">${TA(`${P}q.rec.${i}.ej1`, { cls: 'cell', rows: 2 })}</td><td class="pad0">${TA(`${P}q.rec.${i}.ej2`, { cls: 'cell', rows: 2 })}</td></tr>`).join('')}</tbody></table></div>`)}
+        <tbody>${q.rec.map((r, i) => `<tr><td class="pad0">${I(`${P}q.rec.${i}.comida`, { cls: 'cell rec-meal', ph: 'Nombre de la comida', attrs: `aria-label="Nombre de la comida ${i + 1}" title="Nombre de la comida: se puede cambiar"` })}</td><td class="pad0">${qHora(`${P}q.rec.${i}.horario`, 'cell')}</td>
+          <td class="pad0">${TA(`${P}q.rec.${i}.ej1`, { cls: 'cell', rows: 2 })}</td><td class="pad0">${TA(`${P}q.rec.${i}.ej2`, { cls: 'cell', rows: 2 })}</td></tr>`).join('')}</tbody></table></div>
+        <button class="btn sm mt12 no-print" data-action="addRec">${ic('plus', 14)} Agregar comida</button>
+        <div class="grid g3 mt16">${F('¿Comes distinto cuando entrenas y cuando descansas?', alt('recDif', yn))}${F('¿En qué cambia?', TA(`${P}q.recDifDet`, { rows: 2 }), '', 'span2')}</div>`)}
 
-      ${sec('q-tend', '07', 'Tendencia de consumo', `<div class="grid g2">${Q_TEND.map(([k, l]) => qa(`${P}q.tend.${k}`, l)).join('')}</div>`)}
-
-      ${sec('q-frec', '08', 'Frecuencia de consumo', `<div class="hint" style="margin-bottom:12px">Anotar si consumes o no alguno de los alimentos de la lista y en qué horario.</div>
+      ${S1('q-ali', `<div class="grid g2">${tend('alergias')}${tend('noGusta')}</div>
+        <div class="q-sub">Frecuencia de consumo</div>
+        <div class="hint" style="margin-bottom:12px">Anotar si consumes o no alguno de los alimentos de la lista y en qué horario.</div>
         <div class="grid g2">${frecTable(Q_FREC_L)}${frecTable(Q_FREC_R)}</div>`)}
+
+      ${S1('q-org', `<div class="grid g2">
+        ${F('¿Tienes una balanza de cocina?', alt('gramera', yn))}
+        ${F(tl('pesar'), alt('tend.pesar', Q_OP.pesar))}
+        ${F(tl('variedad'), alt('tend.variedad', Q_OP.variedad))}
+        ${F(tl('protein'), alt('tend.protein', sn))}
+        ${F('¿Qué días puedes cocinar?', `<div class="q-coc"><span>De día</span>${days('cocina', (d) => (q.cocina || {})[d] === 1, 'Días para cocinar de día', 1)}<span>De noche</span>${days('cocina', (d) => (q.cocina || {})[d] === 2, 'Días para cocinar de noche', 2)}</div>`)}
+        ${F('¿Qué día sueles juntarte o salir a comer?', days('libre', (d) => (q.libre || []).includes(d), 'Días en que sale a comer'))}
+        ${tend('fuera')}
+      </div>`)}
+
+      ${S1('q-sup', `<div class="grid g3 mb16">${F('¿Tomas algún suplemento?', alt('supl', yn))}</div>
+        <div class="hint" style="margin-bottom:10px">Suplementos que consumes: cuál, qué día, horario, cantidad y marca.</div>
+        <div class="table-wrap"><table class="t"><thead><tr><th>Cuál</th><th>Qué día</th><th>Horario</th><th>Cantidad</th><th>Marca</th><th style="width:40px"></th></tr></thead>
+        <tbody>${q.suplementos.map((s, i) => `<tr>${['cual', 'dia', 'horario', 'cantidad', 'marca'].map((k) => `<td class="pad0">${I(`${P}q.suplementos.${i}.${k}`, { cls: 'cell' })}</td>`).join('')}
+          <td><button class="btn xs ghost danger icon" data-action="delSup" data-i="${i}" title="Quitar">${ic('x', 13)}</button></td></tr>`).join('')}</tbody></table></div>
+        <button class="btn sm mt12" data-action="addSup">${ic('plus', 14)} Agregar suplemento</button>
+        <div class="grid g2 mt16">${tend('cafeina')}${(q.tend || {}).batidos ? tend('batidos') : ''}</div>`)}
+
+      ${S1('q-fin', F('¿Algo más que quieras contarme?', TA(`${P}q.extra`, { rows: 3 })))}
 
       <div class="card card-pad center"><b style="font-size:16px">¡Gracias por responder el cuestionario!</b></div>
       ${`<a class="card next-stage no-print" href="#/${pg ? 'pg/' : ''}plan/req" aria-label="Siguiente etapa del proceso: Plan">
@@ -4219,6 +4370,7 @@ service cloud.firestore {
       <div class="row no-print">${isClientView() ? '' : `<button class="btn" data-action="qImport" title="Lee el documento que completó el cliente (Word .docx) y completa este cuestionario">${ic('up', 15)} Importar desde documento</button>`}${MODE === 'sync' ? '' : `<button class="btn" data-action="print">${ic('print', 15)} Imprimir / PDF</button>`}<a class="btn primary" href="#/${pg ? 'pg/' : ''}plan/req">Ir a requerimientos →</a></div>
     </div>
     ${T.qUndo && T.qUndo.aid === a.id ? `<div class="callout ok row qi-done no-print" role="status"><div>${ic('check', 16)} Se completaron <b>${T.qUndo.n}</b> respuestas desde «${esc(T.qUndo.file)}»${T.qUndo.ed ? ` (${T.qUndo.ed} ${T.qUndo.ed === 1 ? 'editada' : 'editadas'} en la revisión)` : ''}. Revisa las marcadas como ajustadas o para revisar.</div><span class="spacer"></span><button class="btn sm" data-action="qImpUndo">Deshacer</button><button class="btn sm ghost icon" data-action="qImpUndoHide" aria-label="Cerrar aviso">${ic('x', 14)}</button></div>` : ''}
+    ${cueCard(a)}
     <div class="q-layout${sbCollapsed ? ' q-collapsed' : ''}">
       <nav class="q-index" aria-label="Secciones del cuestionario">
         <a href="#/${qr}" data-action="goQ" data-id="q-instr" title="Instrucciones"><span class="n">00</span><span class="q-l">Instrucciones</span></a>
@@ -5560,9 +5712,9 @@ service cloud.firestore {
         <div class="card-head">${chIc('user')}<h3>Datos del atleta</h3><span class="spacer"></span><button class="btn xs" data-action="useQ">Usar datos del cuestionario</button></div>
         <div class="card-body grid g2">
           ${F('Nombre y apellido', `<input class="input" value="${esc(q.nombre)}" disabled>`)}
-          ${F('Fecha de nacimiento', D('req.nacimiento'), r.nacimiento && e.edad != null ?`Edad calculada: <b>${e.edad} años</b>` : '')}
-          ${!r.nacimiento ? F('Edad (años)', I('req.edad', { num: true, live: true, ph: ph(q.edad) })) : ''}
-          ${F('Sexo', SEL('req.sexo', [['', q.sexo ? `Cuestionario: ${q.sexo}` : 'Masculino (por defecto)'], 'Masculino', 'Femenino']))}
+          ${F('Fecha de nacimiento', D('req.nacimiento'), r.nacimiento && e.edad != null ?`Edad calculada: <b>${e.edad} años</b>` : q.nac ? `Cuestionario: ${fmtDate(q.nac)}` : '')}
+          ${!r.nacimiento ? F('Edad (años)', I('req.edad', { num: true, live: true, ph: ph(qAge(q)) })) : ''}
+          ${F('Sexo', SEL('req.sexo', [['', q.sexo ? `Cuestionario: ${q.sexo}` : 'Sin indicar'], 'Masculino', 'Femenino']), e.sinSexo ? '<b class="ca-wn">Falta elegirlo: por ahora se calcula como hombre, y en una mujer da de más.</b>' : '')}
           ${F('Peso (kg)', suffix(I('req.peso', { num: true, live: true, ph: ph(q.peso) }), 'kg'))}
           ${F('Altura (cm)', suffix(I('req.altura', { num: true, live: true, ph: ph(q.altura) }), 'cm'))}
           ${F('Introducción del % graso', suffix(I('req.grasa', { num: true, live: true, ph: ph(q.grasa) }), '%'), 'Necesario para las ecuaciones basadas en MLG.')}
@@ -5687,6 +5839,15 @@ service cloud.firestore {
       <div class="hint">${any ? `${on.length} ${on.length === 1 ? 'día' : 'días'} de entrenamiento y ${7 - on.length} de descanso.` : 'Toca los días que entrenas; los demás quedan como descanso.'}</div></div>`;
   }
   // Etiqueta bajo el día en la tabla semanal del cuestionario (solo si hay días marcados).
+  // Hora: siempre 24 h y de 15 en 15 minutos. Un horario de antes escrito de otra forma («8 am») se conserva como texto.
+  const Q_HRS = Array.from({ length: 96 }, (_, i) => `${pad((i / 4) | 0)}:${pad((i % 4) * 15)}`);
+  const qHora = (path, cls) => { const v = vstr(getP(path)); return !v || /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? SEL(path, [['', '—'], ...(v && !Q_HRS.includes(v) ? [v] : []), ...Q_HRS], cls === 'cell' ? { cls: 'cell' } : {}) : I(path, { cls, ph: '00:00' }); };
+  // Días con un entrenamiento anotado en la tabla (sin contar «no» ni «descanso») y aviso si no son los marcados.
+  const qWeekDays = (q) => { const t = (isPlain(q.semana) && q.semana.tipo) || {}; return [0, 1, 2, 3, 4, 5, 6].filter((d) => { const v = qiN(t[d]); return v && !QI_NO.test(v) && !/^descanso/.test(v); }); };
+  function qWeekMis(q) {
+    const on = qTrainDays(q), tb = qWeekDays(q); if (!on.length || !tb.length) return ''; const a = tb.filter((d) => !on.includes(d)), b = on.filter((d) => !tb.includes(d)), l = (L) => joinY(L.map((d) => WEEK[d].toLowerCase()));
+    return a.length || b.length ? `<b>Los días marcados y la tabla no coinciden.</b> ${[a.length ? `${ucF(l(a))}: ${a.length === 1 ? 'tiene' : 'tienen'} un entrenamiento anotado en la tabla y ${a.length === 1 ? 'está marcado' : 'están marcados'} como descanso.` : '', b.length ? `${ucF(l(b))}: ${b.length === 1 ? 'está marcado' : 'están marcados'} como entrenamiento, sin nada en la tabla.` : ''].filter(Boolean).join(' ')} El plan usa los días marcados.` : '';
+  }
   const qDayTag = (q, d) => { const on = qTrainDays(q); return on.length ? `<span class="qd-tag${on.includes(d) ? ' e' : ''}">${on.includes(d) ? 'Entrenamiento' : 'Descanso'}</span>` : ''; };
 
   // ---- Calorías de la semana (Plan › Requerimientos, bajo «Objetivos por tipo de día») ----
@@ -6848,8 +7009,8 @@ service cloud.firestore {
   }
   // Sugerencias para el coach: salen de lo que la persona contestó, su etapa y sus competencias. No agregan nada solas.
   function supHints(a) {
-    const q = a.q || {}, out = [], st = currentStage(a), s = st && st.s, week = supNorm([...Object.values((q.semana || {}).tipo || {}), ...Object.values((q.semana || {}).cardio || {}), ...Object.values((q.semana || {}).deporte || {})].join(' ')), w = cpPeso(a).v, add = (k, t) => { if (!out.some((x) => x.k === k)) out.push({ k, t }); };
-    const eats = (...ks) => ks.map((k) => supNorm(((q.frec || {})[k] || {}).consume)), none = (...ks) => { const v = eats(...ks); return v.length > 0 && v.every((x) => x === 'no'); };
+    const q = a.q || {}, out = [], st = currentStage(a), s = st && st.s, week = supNorm([...Object.values((q.semana || {}).tipo || {}), ...Object.values((q.semana || {}).cardio || {}), ...Object.values((q.semana || {}).deporte || {}), ...(q.deportes || [])].join(' ')), w = cpPeso(a).v, add = (k, t) => { if (!out.some((x) => x.k === k)) out.push({ k, t }); };
+    const eats = (...ks) => ks.map((k) => supNorm(((q.frec || {})[slug(k)] || {}).consume)), none = (...ks) => { const v = eats(...ks); return v.length > 0 && v.every((x) => x === 'no'); };
     const evs = PGX() ? cpList(a).filter((e) => isPlain(e) && e.fecha && (e.fin || e.fecha) >= todayISO()).sort((x, y) => (x.fecha < y.fecha ? -1 : 1)) : [], ev = evs[0], on = (e, k) => cpOn(e, k), en = ev ? `${ev.nombre || 'Su evento'}, ${fmtDate(ev.fecha)}` : '';
     const loss = s && LOSS_TYPES.includes(s.tipo), prot = s ? Math.max(0, ...a.dayTypes.map((dt) => { const x = stageTargets(a, s, dt); return num(x && x.p) || 0; })) : 0, gk = w && prot ? prot / w : 0;
     if (ev && on(ev, 'caf')) add('caf', `${en}: marcaste cafeína en su competencia.`);
@@ -11802,6 +11963,7 @@ service cloud.firestore {
     c.style.transition = 'transform .3s cubic-bezier(.2, .7, .2, 1)'; c.style.transform = '';
   }
 
+  const mailNew = F('Su correo <span class="muted">(opcional)</span>', '<input class="input" id="m-mail" inputmode="email" autocomplete="off" autocapitalize="off" placeholder="correo@ejemplo.com">', 'Con él le puedes enviar el cuestionario para que lo responda en su app.');
   const actions = {
     // ---- App del cliente ----
     caMod(el) { const a = A(), p = caSet(a), k = el.dataset.k, on = caOn(a, k); if (!isPlain(p.off)) p.off = {}; if (on) p.off[k] = 1; else delete p.off[k]; commit(); $(`[data-action="caMod"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
@@ -11816,7 +11978,7 @@ service cloud.firestore {
     caMac(el) { const p = caSet(A()), k = el.dataset.k, on = el.getAttribute('aria-checked') === 'true'; p.mac = { ...(isPlain(p.mac) ? p.mac : {}), [k]: on ? 0 : 1 }; caLive({ tab: k === 'et' ? 'prog' : 'plan' }); commit(); $(`[data-action="caMac"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caAyer(el) { T.caAyer = el.dataset.v === '1'; render(); $(`[data-action="caAyer"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); },
     caAv(el) { const p = caSet(A()), v = el.dataset.v; p.rep = { ...(isPlain(p.rep) ? p.rep : {}), av: v }; caLive({ tab: 'reg' }); commit(); $(`[data-action="caAv"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
-    caEntra() { caLive({ v: 'entrar' }); }, caReset() { caLive({ nuevo: 1 }); },
+    caEntra() { caLive({ v: 'entrar' }); }, caReset() { T.cueSee = null; caLive({ nuevo: 1 }); },
     caPop() { const w = window.open('cliente/index.html#vista', 'prepcoach-vista', 'popup,width=412,height=860'); if (!w) { toast('Tu navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.'); return; } CAV.pop = w; w.focus(); },
     caPs(el) { const a = A(), p = caSet(a), k = el.dataset.k, v = +el.dataset.v, o = isPlain(p.pOff) ? { ...p.pOff } : {}; if (v) o[k] = v; else delete o[k]; if (Object.keys(o).length) p.pOff = o; else delete p.pOff; const t = v === 1 ? 'reg' : 'prog'; caLive(caOn(a, t) ? { tab: t } : null); commit(); $(`[data-action="caPs"][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
     caRules() { const v = caReglas(String((FB.user && FB.user.email) || '').toLowerCase()), no = () => { openModal(`<div class="modal-head"><h3>Copia las reglas</h3><button class="btn sm ghost icon" data-action="closeModal" aria-label="Cerrar">${ic('x')}</button></div><div class="modal-body"><p>Selecciona todo el texto y cópialo.</p><textarea class="textarea" rows="14" readonly>${esc(v)}</textarea></div>`); }; if (!FB.user) return; try { navigator.clipboard.writeText(v).then(() => toast('Reglas copiadas: pégalas en Firestore › Reglas.'), no); } catch { no(); } },
@@ -11824,10 +11986,22 @@ service cloud.firestore {
     caCopy() { const v = CA_LINK(), no = () => toast(v); try { navigator.clipboard.writeText(v).then(() => toast('Enlace copiado.'), no); } catch { no(); } },
     async caPub() { const a = A(); if (T.caBusy) return; T.caBusy = true; render(); try { await caPublish(a); toast('Publicado: ya lo puede ver en su app.'); save(); caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo publicar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
     caOff(el) { const id = (el && el.dataset.id) || A().id, a = caAny(id); if (!a) return; const n = esc(((S.athletes.includes(a) ? a.q.nombre : pgName(a)) || 'esta persona').split(/\s+/)[0]); confirmModal(`Quitar el acceso a ${n}`, 'Su app dejará de abrir en cuanto su teléfono tenga internet, y el enlace ya no le servirá. Lo que anotó sigue en tu Seguimiento, y puedes volver a darle acceso cuando quieras.', () => { closeModal(); caSetOn(id, false); }, 'Quitar acceso'); },
-    caBack(el) { const id = el.dataset.id, a = caAny(id); if (!a) return; const p = caOf(a).pub || {}, x = ((T.caAcs || {}).D || {})[id]; confirmModal('Volver a dar acceso', `Podrá entrar otra vez con <b>${esc((x && x.correo) || p.mail || '')}</b> y verá lo último que publicaste${p.at ? `, del ${fmtDate(isoLocal(new Date(p.at)), true)}` : ''}. Si su plan cambió, publícalo de nuevo en su App del cliente.`, () => { closeModal(); caSetOn(id, true); }, 'Dar acceso'); },
+    caBack(el) { const id = el.dataset.id, a = caAny(id); if (!a) return; const pb = caOf(a).pub, p = pb || caOf(a).cue || {}, x = ((T.caAcs || {}).D || {})[id]; confirmModal('Volver a dar acceso', `Podrá entrar otra vez con <b>${esc((x && x.correo) || p.mail || '')}</b> y ${pb ? `verá lo último que publicaste${p.at ? `, del ${fmtDate(isoLocal(new Date(p.at)), true)}` : ''}. Si su plan cambió, publícalo de nuevo en su App del cliente` : 'seguir respondiendo su cuestionario'}.`, () => { closeModal(); caSetOn(id, true); }, 'Dar acceso'); },
     caAcsGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; save(); go(at ? 'app' : 'pg/app'); },
     caAcsWipe(el) { const id = el.dataset.id; confirmModal('Borrar su app', `<b>${esc(el.dataset.n)}</b> ya no está en PrepCoach, pero su app sigue en la nube. Se borran la copia de su plan y lo que anotó ahí.`, async () => { closeModal(); try { await caWipe(id); toast('Su app se borró de la nube.'); } catch (e) { console.warn(e); toast('No se pudo borrar. Revisa tu internet e inténtalo de nuevo.'); } T.caAcs = null; render(); }, 'Borrar'); },
-    caErase() { const a = A(); confirmModal('Borrar sus datos de la nube', 'Se borran la copia de su plan, su aceptación y lo que anotó desde su app. Lo que ya llegó a tu Seguimiento se conserva.', async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para borrar.'); return; } try { await caWipe(a.id); const x = caFind(a.id); delete x.app.pub; delete x.app.acc; toast('Datos borrados de la nube.'); save(); } catch (e) { console.warn(e); toast('No se pudo borrar. Revisa tu internet e inténtalo de nuevo.'); } render(); }); },
+    caErase() { const a = A(); confirmModal('Borrar sus datos de la nube', 'Se borran la copia de su plan, su aceptación y lo que anotó desde su app. Lo que ya llegó a tu Seguimiento se conserva.', async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para borrar.'); return; } try { await caWipe(a.id); const x = caFind(a.id); delete x.app.pub; delete x.app.acc; delete x.app.cue; toast('Datos borrados de la nube.'); save(); } catch (e) { console.warn(e); toast('No se pudo borrar. Revisa tu internet e inténtalo de nuevo.'); } render(); }); },
+    // Cuestionario inicial desde su app
+    async cueSend() { const a = A(); if (T.caBusy) return; T.caBusy = true; render(); try { await cueSend(a); toast('Listo: envíale el enlace por WhatsApp.'); save(); T.caAcs = null; caListen(); } catch (e) { console.warn(e); toast(e.code === 'permission-denied' ? 'La nube no lo permitió. Revisa que entraste con tu cuenta de coach.' : 'No se pudo enviar. Revisa tu internet e inténtalo de nuevo.'); } T.caBusy = false; render(); },
+    cueStop() { const a = A(), fin = !!(a.cue && a.cue.fin); confirmModal(fin ? 'Cerrar el cuestionario' : 'Cancelar el envío', `${caPubOn(a) ? 'El cuestionario deja de verse en su app; lo demás sigue igual.' : 'Su app deja de abrir hasta que le publiques el plan o se lo envíes de nuevo.'} Las respuestas que ya llegaron se conservan.`, async () => { closeModal(); if (caCloud() !== 'ok') { toast('Conecta la nube para cambiarlo.'); return; } const F = FB.fs, pub = caPubOn(a); try { if (!pub) await F.updateDoc(F.doc(FB.db, 'clientes', a.id), { activo: false }); await F.deleteDoc(F.doc(FB.db, 'clientes', a.id, 'plan', 'cue')); const x = caFind(a.id); if (x) { delete x.app.cue; if (!pub) delete x.app.acc; } T.caAcs = null; save(); caListen(); toast(fin ? 'Cuestionario cerrado.' : 'Envío cancelado.'); } catch (e) { console.warn(e); toast('No se pudo cambiar. Revisa tu internet e inténtalo de nuevo.'); } render(); }, fin ? 'Cerrar' : 'Cancelar el envío'); },
+    cueSee() { const a = A(); T.cueSee = a.id; const r = PGX() ? 'pg/app' : 'app'; caLive({ cq: 1 }); if (curRoute !== r) go(r); else render(); setTimeout(() => { caLive({ cq: 1 }); $('#ca-if')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 80); },
+    cueGo(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id); if (at) S.activeId = id; else S.pg.activeId = id; save(); go(at ? 'cuestionario' : 'pg/cuestionario'); },
+    cuePrev() { const a = qCtx().o || A(), C = a && a.cue; if (!C || !isPlain(C.prev)) return; const q = a.q; a.q = C.prev; C.prev = q; if (C.pvOn) delete C.pvOn; else C.pvOn = 1; commit(); },
+    qDayT(el) { // días para cocinar (1 de día, 2 de noche) y días en que sale a comer
+      const q = qCtx().o.q, { k, v } = el.dataset, d = +el.dataset.d; if (k === 'cocina') { const c = isPlain(q.cocina) ? { ...q.cocina } : {}; if (c[d] === +v) delete c[d]; else c[d] = +v; q.cocina = c; } else { const L = Array.isArray(q[k]) ? q[k] : []; q[k] = L.includes(d) ? L.filter((x) => x !== d) : [...L, d].sort((x, y) => x - y); }
+      commit(); $(`[data-action="qDayT"][data-k="${k}"][data-d="${d}"][data-v="${v}"]`)?.focus({ preventScroll: true });
+    },
+    qWeekFix() { const q = qCtx().o.q; q.diasEntreno = qWeekDays(q); commit(); },
+    addRec() { qCtx().o.q.rec.push({ comida: 'Otra comida', horario: '', ej1: '', ej2: '' }); commit(); },
     caJump(el) { document.getElementById(el.dataset.k)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); },
     caCita() { const p = caSet(A()); if (!Array.isArray(p.citas)) p.citas = []; p.citas.push({ id: uid(), fecha: '', hora: '', min: '', tipo: '' }); commit(); },
     caCitaDel(el) { const p = caSet(A()); p.citas = p.citas.filter((c) => c.id !== el.dataset.id); commit(); },
@@ -11988,17 +12162,17 @@ service cloud.firestore {
     cpIpAdd(el) { const e = cpCur(), x = cpI1(el); if (!x) return; if (!Array.isArray(x.prods)) x.prods = []; x.prods.push({ id: uid(), q: 1, ...cpSnap(cpProds(e)[0] || CP_GEN) }); commit(); },
     cpIpDel(el) { const x = cpI1(el); if (!x) return; x.prods.splice(+el.dataset.j, 1); commit(); },
     newAthlete() {
-      promptModal('Nuevo atleta', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Sebastián Muñoz">'), () => {
-        const n = $('#m-name').value.trim() || 'Nuevo atleta';
-        const at = newAthlete(n); S.athletes.push(at); S.activeId = at.id; closeModal(); save(); go('cuestionario');
+      promptModal('Nuevo atleta', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Sebastián Muñoz">') + mailNew, () => {
+        const n = $('#m-name').value.trim() || 'Nuevo atleta', ml = $('#m-mail').value.trim();
+        const at = newAthlete(n); if (ml) at.app = { mail: ml }; S.athletes.push(at); S.activeId = at.id; closeModal(); save(); go('cuestionario');
       }, 'Crear');
     },
     switchAthlete(el) { S.activeId = el.dataset.id; closeModal(); commit(); },
     pickAthlete(el) { S.activeId = el.dataset.id; save(); go('atleta'); },
     newPGClient() {
-      promptModal('Nuevo usuario · Población general', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Camila Rojas">'), () => {
-        const n = $('#m-name').value.trim() || 'Nuevo usuario', c = { id: uid(), nombre: n, creado: todayISO(), q: newQ(n) };
-        pgPlan(c); S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg/cuestionario');
+      promptModal('Nuevo usuario · Población general', F('Nombre y apellido', '<input class="input" id="m-name" placeholder="Ej.: Camila Rojas">') + mailNew, () => {
+        const n = $('#m-name').value.trim() || 'Nuevo usuario', ml = $('#m-mail').value.trim(), c = { id: uid(), nombre: n, creado: todayISO(), q: newQ(n) };
+        if (ml) c.app = { mail: ml }; pgPlan(c); S.pg.clients.push(c); S.pg.activeId = c.id; closeModal(); save(); go('pg/cuestionario');
       }, 'Crear');
     },
     pickPG(el) { S.pg.activeId = el.dataset.id; save(); go('pg'); },
@@ -12022,7 +12196,7 @@ service cloud.firestore {
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
-      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; } delete c.tracking.rev; // ni la cuenta ni las citas de su app
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.cue; } delete c.cue; delete c.tracking.rev; // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
@@ -12183,7 +12357,7 @@ service cloud.firestore {
     setVolUnit(el) { const r = A().req; if (r.volUnit === el.dataset.v) return; const p = num(r.pctVol); const k = 30.44 / 7; if (p != null) r.pctVol = Math.round((el.dataset.v === 'sem' ? p / k : p * k) * 1000) / 1000; r.volUnit = el.dataset.v; commit(); },
     useQ() {
       const a = A(), q = a.q, r = a.req;
-      r.peso = num(q.peso); r.altura = num(q.altura) != null && num(q.altura) < 3 ? num(q.altura) * 100 : num(q.altura); r.edad = num(q.edad); r.sexo = q.sexo || ''; r.grasa = num(q.grasa); r.pasos = stepsFromQ(a);
+      r.peso = num(q.peso); r.altura = num(q.altura) != null && num(q.altura) < 3 ? num(q.altura) * 100 : num(q.altura); r.edad = qAge(q); if (q.nac) r.nacimiento = q.nac; r.sexo = q.sexo || ''; r.grasa = num(q.grasa); r.pasos = stepsFromQ(a);
       toast('Datos copiados desde el cuestionario.'); commit();
     },
 
