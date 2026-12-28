@@ -1525,7 +1525,7 @@ html { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe-area-inset-top,
 
   /* Texto en color de acento: tono más oscuro para que se lea bien sobre fondos claros */
   :root[data-pc-theme="light"] .lc-cta { color: color-mix(in srgb, var(--lc) 70%, var(--text)); }
-  :root[data-pc-theme="light"] :is(.avatar, .sec-num, .pill.gold, .q-index a .n, .meal-idx, .opt-tab .star, .fdd-name mark,
+  :root[data-pc-theme="light"] :is(.avatar, .sec-num, .pill.gold, .q-index a:not(.active) .n, .meal-idx, .opt-tab .star, .fdd-name mark,
     .scale-list li b:not(.hunger-num), .daily-table th.entry-th, .foods-table th.qty-th, .mac-tag, .busc-tag:not(.manual)) { color: var(--accent-text); }
   :root[data-pc-theme="light"] :is(.paste-btn, .btn.copied) { color: var(--accent-text) !important; }
   :root[data-pc-theme="light"] .qty-field .qty-input::placeholder { color: var(--accent-text); }
@@ -2400,6 +2400,7 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 .q-layout.q-collapsed { grid-template-columns: 52px minmax(0, 1fr); }
 .q-collapsed .q-index a { justify-content: center; padding: 8px 0; }
 .q-collapsed .q-index a .n { width: auto; }
+.q-collapsed .q-index a.active .n { opacity: 1; } /* contraído, el número es lo único que se ve */
 .q-collapsed .q-index .q-l, .q-collapsed .q-collapse .sb-text { display: none; }
 .q-collapsed .q-index a .ck { position: absolute; top: 6px; right: 6px; margin: 0; width: 6px; height: 6px; }
 .q-collapsed .q-collapse { justify-content: center; padding: 8px 0; }
