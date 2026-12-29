@@ -113,7 +113,7 @@
     let vto = null; X.sub2.push(fs.onSnapshot(ref('plan', 'main'), { includeMetadataChanges: true }, async (s) => {
       if (!s.exists()) { if (s.metadata.fromCache && navigator.onLine) return; if (vto !== 0) { vto = 0; X.v = 'sinplan'; draw(); } return; }
       const t = s.data().at ? s.data().at.toMillis() : -1; if (vto === t) return; vto = t;
-      try { X.pl = JSON.parse(await decode(s.data())); if (X.v === 'carga' || X.v === 'aceptar' || X.v === 'sinplan') X.v = 'app'; } catch (e) { console.warn(e); X.v = 'fallo'; }
+      try { X.pl = nmPl(JSON.parse(await decode(s.data()))); if (X.v === 'carga' || X.v === 'aceptar' || X.v === 'sinplan') X.v = 'app'; } catch (e) { console.warn(e); X.v = 'fallo'; }
       soft(); fotos();
     }, cut));
     X.sub2.push(fs.onSnapshot(ref('plan', 'cue'), { includeMetadataChanges: true }, (s) => { if (!s.exists() && s.metadata.fromCache && navigator.onLine) return; try { X.cue = s.exists() ? JSON.parse(s.data().s) : null; } catch { X.cue = null; } anOye(); soft(); }, (e) => { console.warn(e.code || e); X.cue = null; soft(); })); // el cuestionario inicial
@@ -187,6 +187,7 @@
         <div class="ge cml"><span><i class="k1"></i>Anotado</span><span><i class="k2"></i>Te toca</span><span><i class="k3"></i>Sin anotar</span></div></section>
       <section class="c"><div class="h"><b>Que tu calendario te avise</b></div>${REP().gc ? '<p class="av">Si ya tienes el calendario que te compartió tu coach, no hace falta: te llegaría repetido.</p>' : ''}<p class="at">Se agrega una sola vez y se repite cada día de reporte a las ${horaR().replace(/(..)(..)/, '$1:$2')}.</p>${ios ? bA + bG : bG + bA}</section>`;
   }
+  const nmPl = (p) => { arr(p.mods).concat(arr(p.tabs)).forEach((m) => { if (m.k === 'edu') m.n = 'Guías'; }); return p; }; // antes se llamaba Educación: la copia publicada conserva ese nombre
   const noR = (k) => arr(X.nr).includes(k); // lo que el coach no usa con esta persona: no aparece en ninguna pantalla
   const anillos = (d) => { const t = dia(d); return arr(X.pl.rg).map((r) => { const g = Number(((t && t.g) || {})[r.k]) || 0; if (!(g > 0) || (r.k === 'pasos' && noR('pasos'))) return null; const v = r.k === 'pasos' ? Number(val(d, 'pasos')) || 0 : ani(d, r.k); return { ...r, g, v, pc: Math.min(100, (v / g) * 100) }; }).filter(Boolean); };
   const unid = (k, v) => (k === 'agua' ? fmt(v / 1000, v % 1000 ? (v % 100 ? 2 : 1) : 0) : fmt(v, v % 1 ? 1 : 0));
@@ -637,7 +638,7 @@
   };
   const semS = () => `${head('Mensajes de tu coach')}${coH().map((m) => `<section class="c co"><div class="h"><b>${m.foco ? esc(m.foco) : 'Mensaje'}</b></div>${m.msg ? `<p>${esc(m.msg)}</p>` : ''}<small class="mu">${cuando(m.at)}</small></section>`).join('') || '<p class="wel">Aún no hay mensajes.</p>'}`;
 
-  // ---- Educación ---- Las guías que eligió el coach, con sus mismos textos (llegan por partes: caEdu en PrepCoach).
+  // ---- Guías ---- Las guías que eligió el coach, con sus mismos textos (llegan por partes: caEdu en PrepCoach).
   const md = (s) => esc(s).replace(/\*([^*]+)\*/g, '<b>$1</b>'), TN = ['var(--c4)', 'var(--c2)', 'var(--c3)', '#a08be8'], SEM = ['var(--c3)', 'var(--c2)', 'var(--c5)'];
   const ED = {
     p: (t) => `<p class="ep">${md(t)}</p>`, z: (t) => `<h3>${md(t)}</h3>`,
@@ -654,7 +655,7 @@
   };
   function edS() {
     const G = arr(X.pl.edu), g = G.find((x) => x.k === X.eg) || (G.length === 1 ? G[0] : null); if (!G.length) return pronto('edu');
-    if (!g) return `${head('Educación', 'Guías cortas para resolver el día a día.')}${G.map((x) => `<button type="button" class="c eg" data-a="guia" data-k="${esc(x.k)}"><span class="ic" style="--m:var(--c4)">${ic(EDI[x.k] || 'book', 17)}</span><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span><span class="cv">${ic('chevR', 16)}</span></button>`).join('')}`;
+    if (!g) return `${head('Guías', 'Guías cortas para resolver el día a día.')}${G.map((x) => `<button type="button" class="c eg" data-a="guia" data-k="${esc(x.k)}"><span class="ic" style="--m:var(--c4)">${ic(EDI[x.k] || 'book', 17)}</span><span><b>${esc(x.n)}</b><small>${esc(x.d)}</small></span><span class="cv">${ic('chevR', 16)}</span></button>`).join('')}`;
     let n = 0; return `${head(esc(g.n))}${G.length > 1 ? `<button type="button" class="lk vol" data-a="guia" data-k="">${ic('chevL', 15)} Todas las guías</button>` : ''}${g.nt ? `<div class="av pt2"><b>Para ti</b><br>${esc(g.nt)}</div>` : ''}${g.p.map((q) => { const P = []; q.b.forEach(([t, ...x]) => { if (t === 'h') P.push([x, []]); else if (P.length) P[P.length - 1][1].push(ED[t] ? ED[t](...x) : ''); }); return `<div class="et2"><h2>${md(q.t)}</h2>${q.s ? `<p>${md(q.s)}</p>` : ''}</div>${P.map(([[t, s], B]) => `<section class="c ed"><div class="h"><i class="nn">${++n}</i><b>${md(t)}</b></div>${s ? `<p class="at">${md(s)}</p>` : ''}${B.join('')}</section>`).join('')}`; }).join('')}`;
   }
   const EDI = { prep: 'cal', etq: 'clip', eleg: 'cart', libre: 'utensils' };
@@ -1160,7 +1161,7 @@
     addEventListener('message', (e) => {
       const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
       const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, oq: {}, leido: '', leidoC: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '', cv: null }); if (X.id !== m.id) X.img = {}; Object.assign(X, { lcV: null, lcv: '', lcl: '', lcn: '', lca: {}, lcu: null }); document.querySelectorAll('dialog').forEach((w) => w.close()); }
-      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, rs: m.res, op: m.op, rv: m.rv, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
+      Object.assign(X, { id: m.id, pl: nmPl(m.pl), pr: m.pr, en: m.en, sem: m.sem || {}, rs: m.res, op: m.op, rv: m.rv, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
       if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
       if (m.tab && X.v === 'app') { X.tab = m.tab; X.cv = null; } if (m.cq) { X.v = 'app'; X.cv = 'home'; } if (m.gv) X.gv = m.gv; if (m.eg != null) X.eg = m.eg; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; X.cv = null; }
       document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v || m.cq) draw(); else soft();

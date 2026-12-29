@@ -1799,7 +1799,7 @@
       ${F.slice(0, 8).map((x, i) => it(x.w.c === 'bad' ? 'bad' : 'warn', `${esc(x.nm)} en ${esc(x.m)}`, `${esc(x.dt.name)}${x.oi >= 0 && (x.dt.meals[x.i].options || []).length > 1 ? ` · opción ${x.i + 1}.${x.oi + 1}` : ''} · ${esc(x.w.t)}`, `<button type="button" class="btn sm" data-action="alGo" data-n="${i}" aria-label="Ir a ${esc(x.nm)} en ${esc(x.m)}">Ir</button>`)).join('')}${F.length > 8 ? it('warn', `Y ${F.length - 8} más por revisar`, 'Están marcados en el Menú diario.', `<button type="button" class="btn sm" data-action="alGo" data-n="8">Ir</button>`) : ''}
       ${A0.items.length && !F.length ? it('ok', has ? 'El menú no tiene alimentos con su alergia o intolerancia' : 'Su menú aún está vacío', `${has ? 'Revisado contra' : 'Al armarlo te aviso de'}: ${esc(joinY(A0.items.map(alNm)))}. En los envasados manda la etiqueta.`) : A0.st === 'no' ? it('ok', 'No tiene alergias ni intolerancias', 'Es lo que respondió en su cuestionario.') : ''}
       ${out ? it('ok', 'Intercambio de porciones', `Su hoja sale sin ${out === 1 ? 'el alimento que lo contiene' : `los ${out} alimentos que lo contienen`}.`) : ''}
-      ${A0.items.length ? it('warn', 'Educación y Fibra diaria', 'Sus ejemplos son los mismos para todos: pueden nombrar alimentos que no puede comer.') : ''}
+      ${A0.items.length ? it('warn', 'Guías y Fibra diaria', 'Sus ejemplos son los mismos para todos: pueden nombrar alimentos que no puede comer.') : ''}
       ${it('ok', 'Qué anota en su app', `${esc(paApp(a))}.`)}</ul></section>`;
   }
   // Franja del Menú diario: qué evita y cuántos alimentos hay por revisar.
@@ -3180,7 +3180,7 @@
   // Avance del Plan en su tarjeta del resumen (atleta o Población general): kcal de cada tipo de día frente a su menú.
   function planProgress(a, r) {
     const pStatus = `<div class="lc-rows">${a.dayTypes.map((dt) => { const t = dayTargets(a, dt), tot = dayTotals(dt), p = adq(tot.kcal, t.kcal); return `<div class="lc-row"><span><span class="color-dot" style="background:${dcol(dt.color)}"></span> ${esc(dt.name)}</span><span><b class="kc">${t.kcal != null ? fmt(t.kcal) + ' kcal' : '—'}</b>${p != null ? ` <span class="small ${adqCls(p)}">menú ${fmt(p)}%</span>` : ''}</span></div>`; }).join('')}</div>`;
-    const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['edu', 'Educación'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
+    const pChips = [['req', 'Requerimientos'], ['planif', 'Planificación'], ['menu', 'Menú diario'], ['dist', 'Distribución'], ['edu', 'Guías'], ['alimentos', 'Base de alimentos']].map(([k, l]) => `<a class="lc-chip" href="#/${r}/${k}">${l}</a>`).join('');
     return { pStatus, pChips };
   }
   // Avance del Seguimiento en su tarjeta del resumen (atleta o Población general; portal: fila del portal del cliente, solo atletas).
@@ -3310,7 +3310,7 @@
     { k: 'inf', n: 'Mis informes', s: 'Descargar PDF', ic: 'clip', col: 'var(--vz-5)', d: 'Su planificación y su informe de progreso.', st: (a) => (caMenus(a).length ? [1, 'Planificación en PDF'] : [0, 'Falta el menú', 'plan/menu']) },
     { k: 'citas', n: 'Mis citas', s: 'Próximas y pasadas', ic: 'cal', col: 'var(--vz-4)', d: 'Todas sus citas contigo.', st: (a) => { const n = caCitas(a).filter((c) => c.fecha).length; return n ? [1, plu(n, 'cita', 'citas')] : [0, 'Sin citas', '#ca-citas']; } },
     { k: 'comp', n: 'Competencias', s: 'Pauta del día del evento', ic: 'trophy', col: 'var(--vz-2)', pg: 1, d: 'La línea de tiempo de cada evento.', st: (a) => { const n = cpList(a).filter((e) => isPlain(e) && e.lt).length; return n ? [1, plu(n, 'evento con pauta', 'eventos con pauta')] : [0, 'Sin eventos con pauta', 'comp']; } },
-    { k: 'edu', n: 'Educación', s: 'Guías para tu día a día', ic: 'grad', col: 'var(--vz-1)', d: 'Las guías de Plan › Educación, para leer en el teléfono. Elige cuáles ve.', st: (a) => { const n = caEdK(a).length; return n ? [1, `${n} de ${EDU_K.length} guías`] : [0, 'Ninguna guía elegida']; } },
+    { k: 'edu', n: 'Guías', s: 'Guías para tu día a día', ic: 'grad', col: 'var(--vz-1)', d: 'Las guías de Plan › Guías, para leer en el teléfono. Elige cuáles ve.', st: (a) => { const n = caEdK(a).length; return n ? [1, `${n} de ${EDU_K.length} guías`] : [0, 'Ninguna guía elegida']; } },
     { k: 'rec', n: 'Recetas', s: 'Ideas para tus comidas', ic: 'book', col: 'var(--vz-5)', d: 'Las recetas de tu recetario.', st: () => { const n = recipesOf().length; return n ? [1, plu(n, 'receta', 'recetas')] : [0, 'El recetario está vacío', 'plan/menu']; } },
   ];
   const caMods = (a) => { const L = CA_MODS.filter((m) => (PGX() ? !m.ath : !m.pg) && (m.k !== 'entr' || entrOn(a))), o = caOf(a).ord || [], at = (m) => { const i = o.indexOf(m.k); return i < 0 ? 99 + L.indexOf(m) : i; }; return L.slice().sort((x, y) => at(x) - at(y)); };
@@ -3330,7 +3330,7 @@
   const caRgAll = () => CA_RG.filter((r) => (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a) => { const L = caRgAll(), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
   const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).filter((r) => r.g(a, dt) > 0) : []; }; // los que hoy tienen meta
   // Barra de abajo: Inicio y hasta 5 más.
-  const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart'], ['edu', 'Educación', 'grad']];
+  const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart'], ['edu', 'Guías', 'grad']];
   const caTabAll = (a) => CA_TB.filter(([k]) => k !== 'entr' || entrOn(a)), caTabDef = () => (PGX() ? ['plan', 'rec', 'prog', 'reg', 'citas'] : ['plan', 'entr', 'prog', 'reg', 'citas']);
   const caTabs = (a) => { const s = Array.isArray(caOf(a).tabs) ? caOf(a).tabs : caTabDef(); return caTabAll(a).filter(([k]) => s.includes(k)); };
 
@@ -3733,7 +3733,7 @@
   function caAnV(a) {
     const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); opAll(a).forEach(({ d, ...x }) => { o[`opi-${d}`] = x; }); if (isPlain(a.cue)) { ['a', 'b', 'c', 'd'].forEach((k) => { if ((a.cue.r || {})[k]) o[`cue-${k}`] = a.cue.r[k]; }); if (a.cue.fin) o['cue-fin'] = { at: a.cue.fin }; } return o;
   }
-  // ---- Educación ---- Las guías de Plan › Educación, para leer en el teléfono. No hay textos aparte: se recorre la misma definición de cada
+  // ---- Guías ---- Las guías de Plan › Guías, para leer en el teléfono. No hay textos aparte: se recorre la misma definición de cada
   // hoja (EDU[k].draw) con un «dibujante» que en vez de dibujar anota cada parte, así todo cambio del coach (y toda guía nueva) llega igual.
   const caEdK = (a) => EDU_K.filter((k) => !(isPlain(caOf(a).edu) && caOf(a).edu[k] === 0));
   function caEduPart(a, k, K) {
@@ -3830,7 +3830,8 @@
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
     const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k)), com = on.some((m) => m.k === 'compras') && caShop(a);
     return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
-      mods: on.map((m) => ({ k: m.k, n: m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n, ic: i })),
+      // «Guías» se llamaba «Educación»: la copia conserva ese nombre (el teléfono muestra el nuevo), para no pedir publicar de nuevo a todos.
+      mods: on.map((m) => ({ k: m.k, n: m.k === 'edu' ? 'Educación' : m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n: k === 'edu' ? 'Educación' : n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
       hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
       dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])), ...((caPas(a, dt) || {}).hi ? { px: caPas(a, dt).hi } : {}) })), ...(caPasPor(a) ? { pp: caPasPor(a) } : {}),
@@ -3839,7 +3840,7 @@
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
   // ¿Lo publicado es lo mismo que hay ahora? Se comparan los datos, no los toques: activar y desactivar algo no cuenta como cambio.
   // Por partes (pub.hp), para decir qué cambió. CA_SV: súbelo si caSnap cambia de forma, así una mejora de la app no parece un cambio del coach.
-  const CA_SV = 3, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', com: 'Lista de compras', ent: 'Mi entrenamiento', edu: 'Educación', dts: 'Tipos de día y sus comidas', rg: 'Anillos y meta de pasos', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
+  const CA_SV = 3, CA_PT = { mods: 'Qué lleva', menu: 'Mi plan', com: 'Lista de compras', ent: 'Mi entrenamiento', edu: 'Guías', dts: 'Tipos de día y sus comidas', rg: 'Anillos y meta de pasos', sem: 'Calendario de los tipos de día', gf: 'Gráfico de todo el proceso', req: 'Calorías y macros de la etapa', rep: 'Días de reporte y recordatorios', citas: 'Citas', hi: 'Bienvenida', tabs: 'Barra de abajo', nombre: 'Su nombre', m: 'Su correo', otro: 'Otros datos' };
   function caParts(s, m) {
     const { v, marca, d0, cal, mods, menu, com, ent, edu, dts, hoy, racha, rg, tr, re, sem, gf, req, rep, pesa, per, cita, citas, hi, tabs, nombre, pp, ...otro } = s;
     return Object.fromEntries(Object.entries({ mods, menu, com, ent, edu, dts: dts.map(({ g, px, ...x }) => x), rg: [hoy, racha, rg, dts.map((x) => (x.px ? { ...x.g, px: x.px } : x.g)), ...(pp ? [pp] : [])], sem: [tr, re, sem], gf, req, rep: [rep, pesa, per], citas: [cita, citas], hi, tabs, nombre, m, otro }).map(([k, x]) => [k, fbHash(stable(x === undefined ? null : x))]));
@@ -4068,7 +4069,7 @@ service cloud.firestore {
           </ol>
           <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos', ...(caReg() >= 4 ? [`Marcar qué comidas hizo y responder su revisión de la semana`, ...(PGX() ? [] : ['Anotar los kilos y repeticiones de su entrenamiento'])] : [])])}</div>
           <div><b>${one} no puede</b>${pt(0, ['Cambiar su plan ni nada de PrepCoach', 'Ver tus notas, tus cálculos ni los datos de otras personas', 'Entrar después de que le quites el acceso'])}</div></div>
-          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${entrOn(A()) ? ' Mi entrenamiento,' : ''} Mi progreso, Lista de compras, Mis registros, Mis citas y Educación. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
+          <div class="callout info small">En prueba: por ahora funcionan Inicio, Mi plan,${entrOn(A()) ? ' Mi entrenamiento,' : ''} Mi progreso, Lista de compras, Mis registros, Mis citas y Guías. Los demás accesos se ven y dicen «Muy pronto». Lo que anota llega solo a tu Seguimiento.</div>
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
@@ -4697,13 +4698,13 @@ service cloud.firestore {
       t: (L) => (L.length ? `Ya toma ${joinY(L.map(lcF))}` : 'No traer ninguno'), w: (a) => `${supTakes(a).map((x) => esc([x.cual.trim(), [x.cantidad, x.horario, x.dia].map(paTxt).filter(Boolean).join(', ')].filter(Boolean).join(': '))).join(' · ')}.`, n: (v, a) => { const L = supList(a).map((x) => x.name); return L.length ? joinY(L) : 'Ninguno en su plan'; },
       al: (a, L) => supTakes(a).filter((x) => L.includes(x.cual.trim())).flatMap((x) => alSup(a, x).slice(0, 1).map((w) => [w.c === 'bad' ? 'bad' : 'wa', `${esc(x.cual.trim())}. ${esc(w.t)}`])),
       e: (a, L) => `<div class="pa-dy">${supTakes(a).map((x) => `<button type="button" id="pa-x${x.i}" data-action="paSupT" data-v="${esc(x.cual.trim())}" aria-pressed="${L.includes(x.cual.trim())}">${esc(x.cual.trim())}</button>`).join('')}</div>` },
-    coc: { i: 'grad', c: 'var(--vz-1)', d: 'Educación › Meal prep',
+    coc: { i: 'grad', c: 'var(--vz-1)', d: 'Guías › Meal prep',
       sug(a) { const q = isPlain(a.q.cocina) ? a.q.cocina : {}, v = DOW_L.map((_, d) => (+q[d] === 1 || +q[d] === 2 ? +q[d] : 0)), D = v.map((x, d) => (x ? d : -1)).filter((d) => d >= 0); if (!D.length) return null; if (D.length <= PREP_MAX) return v;
         let best = null; for (let m = 1; m < 128; m++) { const L = D.filter((d) => m & (1 << d)); if (L.length !== PREP_MAX || L.reduce((s, d) => s | (1 << d), 0) !== m) continue; const g = L.map((d, i) => (L[(i + 1) % L.length] - d + 7) % 7 || 7), k = Math.max(...g); if (!best || k < best.k) best = { k, L }; } return v.map((x, d) => (best.L.includes(d) ? x : 0)); }, // el Meal prep admite 4 días: los más repartidos
       now: (a) => prepDias(a), sig: (v) => v.join(''), fab: (v, a) => !(isPlain(a.prep) && Array.isArray(a.prep.dias)), put(a, v) { const was = isPlain(a.prep) ? a.prep.dias : undefined; a.prep = { ...(isPlain(a.prep) ? a.prep : {}), dias: v.slice() }; return was || null; }, back(a, was) { if (!isPlain(a.prep)) return; if (was) a.prep.dias = was; else delete a.prep.dias; },
       t: (v) => `Cocina ${paCoc(v)}`, w(a) { const n = Object.values(isPlain(a.q.cocina) ? a.q.cocina : {}).filter((x) => +x).length; return n > PREP_MAX ? `Marcó ${n} días para cocinar y el Meal prep admite ${PREP_MAX}: van los más repartidos.` : 'Son los días que marcó para cocinar.'; }, n: (v, a) => ucF(paCoc(v)) + (PA.coc.fab(v, a) ? ' (de fábrica)' : ''),
       e: (a, v) => `<div class="pa-dy">${v.map((x, d) => `<button type="button" id="pa-c${d}" data-action="paCoc" data-d="${d}" aria-pressed="${!!x}" aria-label="${WEEK[d]}: ${x ? (x === 1 ? 'de día' : 'de noche') : 'no cocina'}">${DOW_S[d]}${x ? `<small>${x === 1 ? 'día' : 'noche'}</small>` : ''}</button>`).join('')}</div><p class="pa-h">Toca un día: de día, de noche o no cocina.</p>` },
-    lib: { i: 'leaf', c: 'var(--vz-1)', d: 'Educación › Comidas libres',
+    lib: { i: 'leaf', c: 'var(--vz-1)', d: 'Guías › Comidas libres',
       sug(a) { const v = (Array.isArray(a.q.libre) ? a.q.libre : []).filter((d) => Number.isInteger(d) && d >= 0 && d < 7).sort((x, y) => x - y); return v.length ? v : null; }, now: (a) => libreDias(a).slice().sort((x, y) => x - y), sig: (v) => v.join(''), fab: (v, a) => !(isPlain(a.libre) && Array.isArray(a.libre.dias)),
       put(a, v) { const was = isPlain(a.libre) ? a.libre.dias : undefined; a.libre = { ...(isPlain(a.libre) ? a.libre : {}), dias: v.slice() }; return was || null; }, back(a, was) { if (!isPlain(a.libre)) return; if (was) a.libre.dias = was; else delete a.libre.dias; },
       t: (v) => `${v.length > 1 ? 'Comidas libres' : 'Comida libre'}: ${paDs(v)}`, w(a) { const f = paTxt((a.q.tend || {}).fuera).split(':')[0].trim(); return `${(a.q.libre || []).length > 1 ? 'Esos días' : 'Ese día'} se junta a comer.${f && f !== 'Nunca' && f.length < 40 ? ` Come fuera ${esc(lcF(f))}.` : ''}`; }, n: (v, a) => ucF(paDs(v)) + (PA.lib.fab(v, a) ? ' (de fábrica)' : ''),
@@ -5069,7 +5070,7 @@ service cloud.firestore {
   const CLIENT_SEG_TABS = SEG_TABS.filter(([k]) => k !== 'config');
   const PLAN_NAV = [
     // «Distribución de comidas» (ruta plan/dist) va dentro del Menú diario: es una de sus vistas (subítem y pestaña).
-    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['edu', 'Educación', 'grad'], ['minuta', 'Minuta', 'down']]],
+    ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['edu', 'Guías', 'grad'], ['minuta', 'Minuta', 'down']]],
     ['Recursos', [['alimentos', 'Base de alimentos', 'db']]],
   ];
   const SEG_ICONS = { panel: 'chart', diario: 'edit', semanal: 'clip', guia: 'menu', config: 'target', acceso: 'user' };
@@ -5080,7 +5081,7 @@ service cloud.firestore {
     ['req', 'Requerimientos', 'calc', 'Calculadora: gasto energético, objetivo y macros de cada tipo de día.'],
     ['planif', 'Planificación', 'target', 'Configuración del proceso: etapas con fechas, requerimientos, metas, objetivos y gráficos.'],
     ['menu', 'Menú diario', 'menu', 'Calendario de alimentación, comidas de cada tipo de día y su distribución.'],
-    ['edu', 'Educación', 'grad', 'Guías para imprimir: meal prep, etiquetado nutricional, qué alimentos elegir y comidas libres.'],
+    ['edu', 'Guías', 'grad', 'Guías para imprimir: meal prep, etiquetado nutricional, qué alimentos elegir y comidas libres.'],
     ['minuta', 'Descargar planificación', 'down', 'Vista previa y descarga del documento en PDF.'],
   ];
   function nextStepCard(tab) {
@@ -6297,7 +6298,7 @@ service cloud.firestore {
           + `<button class="sb-subitem ${tab === 'dist' ? 'active' : ''}" data-action="goDist" ${tab === 'dist' ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic('clock', 13)}</span><span class="sb-text">Distribución de comidas</span></button></div>`;
       }
       if (k === 'edu' && tab === 'edu') {
-        return `<div class="sb-sub" role="group" aria-label="Guías de Educación">${EDU_K.map((v) => { const on = v === eduKey(a); return `<button class="sb-subitem edu-si ${on ? 'active' : ''}" data-action="eduView" data-v="${v}" ${on ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic({ prep: 'clock', etq: 'list', eleg: 'cart', libre: 'menu' }[v], 13)}</span><span class="sb-text">${EDU[v].tab || EDU[v].title}</span></button>`; }).join('')}</div>`;
+        return `<div class="sb-sub" role="group" aria-label="Guías">${EDU_K.map((v) => { const on = v === eduKey(a); return `<button class="sb-subitem edu-si ${on ? 'active' : ''}" data-action="eduView" data-v="${v}" ${on ? 'aria-current="true"' : ''}><span class="sb-ic-sm">${ic({ prep: 'clock', etq: 'list', eleg: 'cart', libre: 'menu' }[v], 13)}</span><span class="sb-text">${EDU[v].tab || EDU[v].title}</span></button>`; }).join('')}</div>`;
       }
       if (k === 'seg' && tab === 'seg') {
         return `<div class="sb-sub" role="group" aria-label="Vistas de seguimiento">${SEG_TABS.map(([v, l]) => `<button class="sb-subitem ${v === segTab ? 'active' : ''}" data-action="trackTab" data-v="${v}" ${v === segTab ? 'aria-current="true"' : ''}><span class="sb-text">${l}</span></button>`).join('')}</div>`;
@@ -10656,7 +10657,7 @@ service cloud.firestore {
   // Comidas que no entran: sin opción actual o con la actual vacía (d = shopData).
   const curMiss = (d, inn) => (d && d.missing.length ? `<div class="callout warn small mt12 no-print"><b>Sin opción de alimentación actual:</b> ${d.missing.map(esc).join(', ')}. No entran en ${inn}: márcala en el Menú diario (casilla «Basada en su alimentación actual»).</div>` : '')
     + (d && d.empty.length ? `<div class="callout small mt12 no-print"><b>La opción de alimentación actual no tiene alimentos:</b> ${d.empty.map(esc).join(', ')}.</div>` : '');
-  // Meal prep (Educación): prepData(a) arma las tandas de la semana con lo que se cocina de la opción actual de cada comida, con
+  // Meal prep (Guías): prepData(a) arma las tandas de la semana con lo que se cocina de la opción actual de cada comida, con
   // los días de weekPlan y las mismas cantidades de la Lista de compras. De cada persona (campos opcionales, sin migración):
   // a.prep.dias = 7 números, lunes a domingo (0 no cocina · 1 de día: sirve desde ese día · 2 de noche: desde el siguiente) y
   // a.prep.como[clave] = 'c' se cocina antes · 'l' se deja lavado · 'm' al momento (sin él, lo propone prepAuto por el nombre).
@@ -10766,9 +10767,9 @@ service cloud.firestore {
     a.prep = { ...(isPlain(a.prep) ? a.prep : {}), como: c }; commit(); refocus(`[data-prep-how="${CSS.escape(k)}"]`);
   });
 
-  // ---------------- Educación (Plan › Educación): guías imprimibles y editables ----------------
+  // ---------------- Guías (Plan › Guías): guías imprimibles y editables ----------------
   // Pedido del usuario, aprobado tras una simulación: Meal prep, Cómo leer el etiquetado nutricional, Qué alimentos elegir y Comidas libres, para
-  // atletas y Población general. En el documento van detrás de una sola portada «Educación» (clave «edu»; cada hoja, «edu:<k>»).
+  // atletas y Población general. En el documento van detrás de una sola portada «Guías» (clave «edu»; cada hoja, «edu:<k>»).
   // Cada hoja es un dibujo SVG de 698 px de ancho (como tutPage y fibSvg) que usan la pestaña, la vista previa, el HTML y el PDF.
   // Textos: los de fábrica están en EDU[k].v; el coach los cambia tocándolos en la hoja («Editar la hoja»). Solo se guarda lo
   // cambiado, por campo: S.edu[k][campo] para todos los atletas y S.pg.edu[k][campo] para Población general (campos nuevos y
@@ -11044,11 +11045,11 @@ service cloud.firestore {
   function eduCover(ks, { mode = '', pdf = false } = {}) {
     const H = 950, X = 24, // no llena la hoja: en el PDF, los números van después del dibujo y tienen que caber en ella
       R = TUT_W - 24, rh = 92, o = [], refs = [], y0 = Math.round((H - (250 + ks.length * rh)) / 2);
-    o.push(`<rect x="${X}" y="${y0}" width="92" height="9" fill="${DOC.acc}"/>`, pfT(X - 3, y0 + 102, 'Educación', 68, { c: '#15171c' }), pfT(X, y0 + 146, 'Guías cortas para organizarte, comprar y elegir mejor.', 19, { b: false, c: '#5b606b' }));
+    o.push(`<rect x="${X}" y="${y0}" width="92" height="9" fill="${DOC.acc}"/>`, pfT(X - 3, y0 + 102, 'Guías', 68, { c: '#15171c' }), pfT(X, y0 + 146, 'Guías cortas para organizarte, comprar y elegir mejor.', 19, { b: false, c: '#5b606b' }));
     ks.forEach((k, i) => { const y = y0 + 190 + i * rh; o.push(`<line x1="${X}" y1="${y}" x2="${R}" y2="${y}" stroke="#d9dce1"/>`); if (mode) o.push(`<g data-action="docJump" data-k="edu:${k}" class="tut-ref"><rect x="${X}" y="${y + 2}" width="${R - X}" height="${rh - 4}" fill="#ffffff"/>`);
       o.push(eduG(X, y + 23, EDU_IC[k], 1.15), pfT(X + 66, y + 42, EDU[k].title, 21, { c: '#15171c' }), pfT(X + 66, y + 65, EDU[k].sum, 14.5, { b: false, c: '#5b606b' }));
       if (mode) { const nx = R - 20, hx = nx - rbW('hoja ', 15) - 2, by = y + 52; if (!pdf) o.push(pfT(hx, by, 'hoja', 15, { b: false, c: DOC.accInk }), `<text class="tut-n" data-k="edu:${k}" x="${nx}" y="${by}" font-size="15" fill="${DOC.accInk}"></text>`); o.push('</g>'); refs.push({ k, hx, nx, by }); } });
-    return { h: H, refs, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${(H * PF.W / TUT_W).toFixed(2)}" viewBox="0 0 ${TUT_W} ${H}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(`Portada: Educación. ${ks.map((k) => EDU[k].title).join('. ')}.`)}">${o.join('')}</svg>` };
+    return { h: H, refs, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${PF.W}" height="${(H * PF.W / TUT_W).toFixed(2)}" viewBox="0 0 ${TUT_W} ${H}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="${esc(`Portada: Guías. ${ks.map((k) => EDU[k].title).join('. ')}.`)}">${o.join('')}</svg>` };
   }
   const eduWrap = (svg) => `<div class="pf edu-d"><div class="pf-plan">${svg}</div></div>`;
   // PDF: la portada con sus números de hoja y cada guía con su título («8.1»). secTitle es el del documento.
@@ -11080,7 +11081,7 @@ service cloud.firestore {
     <div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="edu:${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
       <a class="btn sm ghost" href="#/plan/minuta" data-action="exPreview" data-k="edu:${k}">${ic('eye', 14)} Ver en la vista previa</a>
       ${ALL ? `<label class="chip${day2 ? '' : ' off'}" title="Segunda hoja del Meal prep: el orden para cocinar, con casillas"><input type="checkbox" data-action="docPart" data-k="edu:prep2" ${day2 ? 'checked' : ''}><span class="box"></span>${day2 ? 'Con' : 'Sin'} la hoja «El día que cocinas»</label>` : ''}
-      <span class="small muted">${on ? 'Va detrás de la portada «Educación».' : `${pg ? 'Esta persona' : 'Este atleta'} no la recibe en el documento.`}</span></div>
+      <span class="small muted">${on ? 'Va detrás de la portada «Guías».' : `${pg ? 'Esta persona' : 'Este atleta'} no la recibe en el documento.`}</span></div>
     ${PP ? curNotes(a, 'el Meal prep y la lista de compras usan') + curMiss(shopData(a), 'el Meal prep ni en la lista') + (ALL ? '' : '<div class="callout info small mt12 no-print">Aún no hay nada que cocinar en la opción actual de sus comidas, así que se muestra la guía general. Se personaliza sola al completar el Menú diario.</div>') : ''}
     <section class="card mt16 edu-card"><div class="card-body edu-cq">
       <div class="edu-bar no-print"><button type="button" class="btn sm primary" data-action="eduMode" aria-pressed="${ed}">${ic(ed ? 'check' : 'edit', 14)} ${ed ? 'Listo' : 'Editar la hoja'}</button>
@@ -11477,7 +11478,7 @@ service cloud.firestore {
     <tbody>${tb.rows.map((r, ri) => `<tr${(tb.soft || []).includes(ri) ? ' class="soft"' : ''}>${r.map((v, i) => `<td class="${tb.right && tb.right[i] ? 'r' : ''}">${infoCellHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>${tb.note ? `<div class="pd-tnote">${esc(tb.note)}</div>` : ''}</div>`);
   // ---- Apartados del documento: el coach elige cuáles se imprimen (a.ui.docOff = claves que no van) ----
   // Cada minuta (una por tipo de día) es un apartado propio; en el documento van juntas bajo «Minuta ejemplo».
-  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['sup', 'Suplementación'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Educación'], ['entr', 'Programa de entrenamiento'], ['seg', 'Resumen del seguimiento semanal']];
+  const DOC_SECS = [['planif', 'Planificación'], ['cal', 'Calendario de alimentación'], ['por', 'Plan de alimentación'], ['leer', HOW_READ], ['min', 'Minuta ejemplo'], ['sup', 'Suplementación'], ['fibra', 'Fibra diaria'], ['compras', 'Lista de compras'], ['inter', 'Intercambio de porciones'], ['dist', 'Distribución de las comidas'], ['edu', 'Guías'], ['entr', 'Programa de entrenamiento'], ['seg', 'Resumen del seguimiento semanal']];
   const docOff = (a) => (Array.isArray(a.ui.docOff) ? a.ui.docOff : (a.ui.docOff = []));
   const docOn = (a, k) => !docOff(a).includes(k);
   // ¿La minuta y la distribución impresas muestran kcal y macros? Por defecto no: el atleta solo ve los alimentos.
@@ -11486,7 +11487,7 @@ service cloud.firestore {
   const stageWhole = (x) => x.objs.length <= 12;
   const qaWhole = (q) => q.a.join('').length < 2200 && (!q.t || q.t.rows.length < 16);
   function docParts(a) {
-    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Educación · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Educación · El día que cocinas']] : [])) : (k === 'leer' && !PGX()) || (k === 'sup' && !supOn(a).length) || (k === 'entr' && !docMeso(a)) ? [] : [[k, l]]));
+    return DOC_SECS.flatMap(([k, l]) => (k === 'min' ? a.dayTypes.map((dt) => [`min:${dt.id}`, `Minuta · ${dt.name}`]) : k === 'por' ? porDays(a).map((dt) => [`por:${dt.id}`, `Plan de alimentación · ${dt.name}`]) : k === 'edu' ? EDU_K.flatMap((x) => [[`edu:${x}`, `Guías · ${EDU[x].title}`]].concat(docOn(a, `edu:${x}`) && dayHas(a, x) ? [['edu:prep2', 'Guías · El día que cocinas']] : [])) : (k === 'leer' && !PGX()) || (k === 'sup' && !supOn(a).length) || (k === 'entr' && !docMeso(a)) ? [] : [[k, l]]));
   }
   // Plan de alimentación (solo Población general): los tipos de día con porciones que se imprimen.
   const docPorDays = (a) => porDays(a).filter((dt) => docOn(a, `por:${dt.id}`));
@@ -11602,9 +11603,9 @@ service cloud.firestore {
         + part('compras', 'Lista de compras', sheet('compras', sec(N('compras'), 'Lista de compras', shopSheet(a, true), false)))
         + part('inter', 'Intercambio de porciones', sheet('inter', sec(N('inter'), 'Intercambio de porciones', exchangeDocHtml(a), false)))
         + part('dist', 'Distribución de las comidas', distPages.map((x, i) => { const h = x.join('') + (i === distPages.length - 1 ? notes : ''); return frame(i ? h : sec(N('dist'), 'Distribución de las comidas', h, false)); }).join(''))
-        // Educación: una sola portada (con las guías que se imprimen) y cada guía con su casilla y su número («8.1»).
+        // Guías: una sola portada (con las guías que se imprimen) y cada guía con su casilla y su número («8.1»).
         + (subs.edu.length ? `<div class="mn-part" data-part="edu">${frame(eduWrap(eduCover(eduDocOn(a), { mode: 'n' }).svg))}</div>` : '')
-        + EDU_K.map((k) => { const i = eduDocOn(a).indexOf(k); return part(`edu:${k}`, `Educación · ${EDU[k].title}`, eduPages(a, k).map((p, j) => frame((j ? '' : `<div class="pd-sec-title"><span>${i < 0 ? '–' : `${N('edu')}.${i + 1}`}</span>${EDU[k].title}</div>`) + eduWrap(p.svg))).join('')) + (i >= 0 && dayHas(a, k) ? part('edu:prep2', 'Educación · El día que cocinas', eduPages(a, k, false, true).map((p) => frame(eduWrap(p.svg))).join('')) : ''); }).join('')
+        + EDU_K.map((k) => { const i = eduDocOn(a).indexOf(k); return part(`edu:${k}`, `Guías · ${EDU[k].title}`, eduPages(a, k).map((p, j) => frame((j ? '' : `<div class="pd-sec-title"><span>${i < 0 ? '–' : `${N('edu')}.${i + 1}`}</span>${EDU[k].title}</div>`) + eduWrap(p.svg))).join('')) + (i >= 0 && dayHas(a, k) ? part('edu:prep2', 'Guías · El día que cocinas', eduPages(a, k, false, true).map((p) => frame(eduWrap(p.svg))).join('')) : ''); }).join('')
         + (prog ? part('entr', 'Programa de entrenamiento', prog.ps.map((p, i) => frame(i ? prgWrap(p) : sec(N('entr'), 'Programa de entrenamiento', prgWrap(p), false))).join('') + prog.ls.map((p) => frame(prgWrap(p), true)).join('')) : '')
         + part('seg', 'Resumen del seguimiento semanal', sheet('seg', sec(N('seg'), 'Resumen del seguimiento semanal', seg, false)) + segNote);
     }
@@ -13213,7 +13214,7 @@ service cloud.firestore {
 
     setDay(el) { A().activeDay = el.dataset.id; A().ui.menuView = 'dia'; commit(); },
     menuView(el) { const v = el.dataset.v; T.recEdit = null; A().ui.menuView = MENU_VIEWS.includes(v) ? v : 'dia'; save(); go('plan/menu'); },
-    // Educación: guía que se ve, modo edición y recuadro de edición.
+    // Guías: guía que se ve, modo edición y recuadro de edición.
     eduView(el) { A().ui.eduView = EDU_K.includes(el.dataset.v) ? el.dataset.v : EDU_K[0]; eduPopClose(); save(); if (curRoute === (PGX() ? 'pg/plan/edu' : 'plan/edu')) render(); else go('plan/edu'); },
     eduMode() { if (T.eduEdit && !eduSaveOpen()) return; T.eduEdit = !T.eduEdit; render(); document.querySelector('[data-action="eduMode"]')?.focus({ preventScroll: true }); },
     eduEdit(el) { const { f, i } = el.dataset; if (EDP && EDP.f === f && EDP.i === i) return; if (!eduSaveOpen()) return; const t = document.querySelector(`.edu-hit[data-f="${f}"][data-i="${i}"]`); if (t) eduPop(t); },
