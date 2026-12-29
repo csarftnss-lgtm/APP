@@ -868,9 +868,9 @@ html:has(.fgt) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe-area-
 @container ppw (max-width: 1031px) { .pp-t .pp-tm { min-width: 142px; } }
 .pp-name { display: block; width: calc(100% + 9px); min-width: 0; font: inherit; font-weight: 600; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 3px 6px; margin-left: -7px; }
 .pp-time { display: flex; align-items: center; gap: 4px; color: var(--muted); margin-left: -7px; }
-.pp-time input { width: 78px; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; }
-.pp-name:hover, .pp-time input:hover { border-color: var(--border-2); }
-.pp-name:focus, .pp-time input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); }
+.pp-time select { width: 78px; appearance: none; cursor: pointer; font: inherit; font-size: 12px; color: var(--text-2); background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 2px 6px; }
+.pp-name:hover, .pp-time select:hover { border-color: var(--border-2); }
+.pp-name:focus, .pp-time select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); }
 .pp-new .pp-name { font-weight: 500; }
 .pp-new td { background: var(--bg-2); }
 .pp-new td.pp-tm { background: var(--bg-2); }
@@ -1630,7 +1630,7 @@ html:has(.dm-sticky) { scroll-padding-top: calc(var(--topbar-h, 60px) + env(safe
 .dm-link { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: var(--r-chip); font-size: 11.5px; font-weight: 600; color: var(--text); background: var(--img-btn-bg); border: 1px solid var(--border-2); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .dm-right { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; min-width: 0; }
 .dm-top { display: flex; align-items: flex-end; gap: 10px; }
-.dm-time { width: 120px; flex: none; }
+.dm-time { width: 140px; flex: none; }
 .dm-actions { display: flex; gap: 4px; }
 .dm-ind .textarea { flex: 1; min-height: 116px; }
 @media (max-width: 720px) {
@@ -2324,12 +2324,14 @@ button.next-stage { width: 100%; text-align: left; font: inherit; cursor: pointe
 
 /* ---------- Menú diario: hora de la comida editable en el encabezado ---------- */
 .meal-time-edit { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; margin-top: 1px; }
-.meal-time-edit .mt-ic { display: inline-grid; place-items: center; color: var(--muted); cursor: text; }
-.meal-time-in { field-sizing: content; width: 8.5em; min-width: 4.5em; max-width: 16em; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); background: transparent; border: 1px dashed transparent; border-radius: 6px; padding: 1px 5px; outline: none; cursor: text; }
-.meal-time-in:hover { border-color: var(--border-2); background: rgb(var(--tint) / calc(.04 * var(--tint-k))); }
-.meal-time-in:focus { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background: var(--field-focus); color: var(--text); }
-.meal-time-in::placeholder { color: var(--placeholder); }
-@media print { .meal-time-in:placeholder-shown { display: none; } }
+.meal-time-edit .mt-ic { display: inline-grid; place-items: center; color: var(--muted); }
+.meal-time-in { appearance: none; field-sizing: content; width: 8.5em; min-width: 4.5em; max-width: 16em; font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--text-2); background: transparent; border: 1px dashed transparent; border-radius: 6px; padding: 1px 20px 1px 5px; outline: none; cursor: pointer; background-image: var(--select-arrow); background-repeat: no-repeat; background-position: right 5px center; background-size: 10px; }
+.meal-time-in:hover { border-color: var(--border-2); background-color: rgb(var(--tint) / calc(.04 * var(--tint-k))); }
+.meal-time-in:focus { border-style: solid; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); background-color: var(--field-focus); color: var(--text); }
+.meal-time-in.is-empty, .pp-h.is-empty { color: var(--placeholder); }
+.meal-time-in option, .pp-h option { background: var(--surface-2); color: var(--text); }
+@media (pointer: coarse) { .meal-time-in, .pp-h { min-height: 34px; } }
+@media print { .meal-time-in { background-image: none; } .meal-time-in.is-empty { display: none; } }
 
 /* ---------- Menú diario › Resumen ---------- */
 .msum-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 16px; align-items: start; }
