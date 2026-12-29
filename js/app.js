@@ -4818,7 +4818,7 @@ service cloud.firestore {
   // Una comida escrita sin ninguna cantidad («pan con huevo»).
   const qwSinQ = (t) => paTxt(t).length > 3 && !/\d|½|¼|¾|\b(una?|dos|tres|cuatro|cinco|media|medio)\b(?! poco)/i.test(t);
   function qwRev(q) { // lo que conviene conversar con la persona
-    const L = [], R0 = qwRec(q), w = qwDay(q, qwDays(q)[0] ?? 0), M = w.M; if (!R0.length) return L; const olv = (q.olvida || []).filter((x) => x !== 'Nada').map(lcF).join('; '), od = paTxt(q.olvidaDet);
+    const L = [], R0 = qwRec(q), w = qwDay(q, qwDays(q)[0] ?? 0), M = w.M; if (q.nac === '1995-01-01') L.push(`Su fecha de nacimiento dice <b>1 de enero de 1995</b> (${qAge(q)} años), la que antes venía puesta en el cuestionario. Confirma que sea la suya.`); if (!R0.length) return L; const olv = (q.olvida || []).filter((x) => x !== 'Nada').map(lcF).join('; '), od = paTxt(q.olvidaDet);
     if (R0.length < 3) L.push(`Anotó <b>${R0.length === 1 ? 'una sola comida' : 'solo 2 comidas'}</b> en el día. Confirma que no le falte ninguna.`);
     M.forEach((x, i) => { const p = M[i - 1], g = p ? x.a - p.a : w.lev != null ? x.a - w.lev : 0; if (p ? g >= 360 : g >= 300) L.push(`Pasan <b>${qwDur(g)}</b> ${p ? `entre ${esc(lcF(p.t))} (${qwH(p.a)}) y ${esc(lcF(x.t))} (${qwH(x.a)})` : `desde que se levanta (${qwH(w.lev)}) hasta ${esc(lcF(x.t))} (${qwH(x.a)})`}.`); });
     const sq = R0.filter((x) => qwSinQ(x.ej1)); if (sq.length) L.push(`<b>Sin cantidad:</b> ${sq.map((x) => `${esc(lcF(paTxt(x.comida) || 'comida'))} («${esc(paTxt(x.ej1).slice(0, 80))}»)`).join(', ')}.`);
