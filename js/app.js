@@ -4110,7 +4110,7 @@ service cloud.firestore {
       <div class="ca-q"><div class="ca-g"><div class="ca-main">
         <section class="card"><div class="card-head">${chIc('list')}<h3>Qué lleva</h3></div><div class="card-body">
           <div class="ca-lb">Arriba, en el inicio</div>${CA_TOP.map((m) => caRow(a, m)).join('')}
-          <div class="ca-lb">Accesos <small>en este orden</small></div>${L.map((m, i) => caRow(a, m, true, i, L.length)).join('')}
+          <div class="ca-lb">Accesos <small>en este orden; su Inicio muestra los que no están en la barra de abajo</small></div>${L.map((m, i) => caRow(a, m, true, i, L.length)).join('')}
           ${hid.length ? `<div class="callout small mt12">Lo que aún no tiene datos no se ve en la app: ${esc(hid.join(', '))}. Aparece solo cuando lo completes.</div>` : ''}
         </div></section>
         <section class="card mt16" id="ca-rings"><div class="card-head">${chIc('target')}<h3>Anillos de hoy</h3><span class="small muted">hasta 3</span></div><div class="card-body">
@@ -4145,7 +4145,7 @@ service cloud.firestore {
           ${cit.length ? cit.map(({ c, i }) => `<div class="ca-ct${c.fecha && c.fecha < todayISO() ? ' is-past' : ''}">${F('Fecha', D(`app.citas.${i}.fecha`))}${F('Hora', I(`app.citas.${i}.hora`, { ph: '10:30', live: true }))}${F('Duración', suffix(I(`app.citas.${i}.min`, { num: true, live: true, ph: '45' }), 'min'))}${F('Motivo', I(`app.citas.${i}.tipo`, { ph: CA_CITA, live: true }))}<button type="button" class="btn sm ghost icon" data-action="caCitaDel" data-id="${c.id}" aria-label="Eliminar cita">${ic('trash', 15)}</button></div>`).join('') : '<p class="muted" style="margin:0">Aún no hay citas. La próxima aparecerá arriba en la app.</p>'}
         </div></section>
         <section class="card mt16"><div class="card-head">${chIc('edit')}<h3>Textos y barra de abajo</h3></div><div class="card-body">
-          ${F('Bienvenida', TA('app.hi', { rows: 2, ph: CA_HI, attrs: 'data-live' }), 'Va bajo «Hola» y el nombre. Solo para esta persona.')}
+          ${F('Bienvenida', TA('app.hi', { rows: 2, ph: 'Opcional', attrs: 'data-live' }), 'Va bajo «Hola» y el nombre, solo para esta persona. Si la dejas vacía, no sale nada.')}
           <div class="ca-lb mt12">Barra de abajo <small>Inicio y hasta 5 más</small></div>
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll(a).map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
