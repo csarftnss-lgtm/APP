@@ -3710,7 +3710,7 @@
     const see = `<button type="button" class="btn sm ghost" data-action="cueSee">${ic('phone', 14)} Ver cómo se responde</button>`, [sc, st] = cueSt(a);
     const body = off ? `<p class="small muted">Le quitaste el acceso. Sus respuestas siguen aquí.</p><div class="ca-bt"><button type="button" class="btn sm" data-action="caBack" data-id="${a.id}" ${cl === 'ok' ? '' : 'disabled'}>Volver a dar acceso</button></div>`
       : on ? `<div class="cue-on"><span class="pill ${sc}">${st}</span>${cueSeg(a)}<span class="small muted">${C.fin ? `Lo envió el ${fmtDate(C.fin.slice(0, 10))} a las ${C.fin.slice(11)}. Si cambia algo, te llega solo.` : `Enviado el ${dt(c.at)} a ${esc(caMailOf(a))}.${cuePc(a) ? ` Lleva ${cuePc(a)} %.` : ''}`}</span></div>
-          <div class="ca-bt">${C.fin ? '' : `<a class="btn sm primary" target="_blank" rel="noopener" href="${cueWa(a)}">${ic('send', 14)} Enviar por WhatsApp</a><button type="button" class="btn sm" data-action="caCopy">${ic('copy', 14)} Copiar enlace</button>`}${see}<button type="button" class="btn sm ghost danger" data-action="cueStop">${C.fin ? 'Cerrar el cuestionario' : 'Cancelar el envío'}</button></div>`
+          <div class="ca-bt">${C.fin ? '' : `<a class="btn sm primary" target="_blank" rel="noopener" href="${cueWa(a)}">${ic('send', 14)} Enviar por WhatsApp</a><button type="button" class="btn sm" data-action="caCopy">${ic('copy', 14)} Copiar enlace</button>${app ? '<button type="button" class="btn sm ghost" data-action="caJump" data-k="ca-ins">Enviarlo con instrucciones</button>' : ''}`}${see}<button type="button" class="btn sm ghost danger" data-action="cueStop">${C.fin ? 'Cerrar el cuestionario' : 'Cancelar el envío'}</button></div>`
         : caReg() < 4 ? `${app ? `<p class="small muted">Antes, completa los pasos de Firebase de «Cómo se conecta», aquí abajo.</p>` : caSetup()}<div class="ca-bt">${app ? '<button type="button" class="btn sm" data-action="caJump" data-k="ca-con">Ver los pasos</button>' : ''}${see}</div>` : `<div class="cue-se">${pub ? '' : `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email" autocapitalize="off"' })}</div>`}<button type="button" class="btn sm primary" data-action="cueSend" ${need || T.caBusy ? 'disabled' : ''}>${T.caBusy ? 'Enviando…' : 'Enviar cuestionario'}</button>${cl === 'off' ? '<button type="button" class="btn sm" data-action="cloudMenu">Activar la nube</button>' : ''}${see}${need ? `<small class="muted">${need}</small>` : ''}</div>${dup ? `<div class="callout warn small mt8">Ese correo ya se usa en la app de ${esc(smNm(dup))}. Usa otro: con el mismo se abre solo una.</div>` : ''}`;
     return `<section class="card cue-c no-print" id="ca-cue"><div class="card-head">${chIc(app ? 'clip' : 'phone')}<h3>${app ? 'Cuestionario inicial' : 'Que lo responda desde su app'}</h3></div><div class="card-body">
       ${on || off ? '' : `<p class="small muted">${n} entra con su correo, responde por partes y cada respuesta llega sola a este cuestionario. No necesitas publicar su plan antes.</p>`}${body}
@@ -4082,7 +4082,7 @@ service cloud.firestore {
           <ol class="ca-st">
             ${stp(1, 'Anota su correo', 'Es la llave: solo esa cuenta puede entrar, aunque otra persona tenga el enlace.', ml, `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email" autocapitalize="off"' })}</div>${dup ? `<div class="callout warn small mt8">Ese correo ya se usa en la app de ${esc(dup.q && dup.q.nombre ? dup.q.nombre : pgName(dup))}. Con él se abre solo la que publiques al último.</div>` : ''}`)}
             ${stp(2, 'Publica su app', on ? `${fr ? 'Al día' : '<b class="ca-wn">Hay cambios sin publicar</b>'} · publicada el ${dt(p.at)}${fr ? '' : `<br>${df.length ? `Cambió: ${esc(df.join(' · '))}.` : 'La publicaste con una versión anterior de la app y puede ser solo eso. Publica una vez: desde ahí te diré aquí qué cambió.'}`}` : 'Se envía una copia de lo que activaste arriba. Si después cambias el plan, no lo ve hasta que publiques.', on && fr, `<div class="ca-bt">${pb}${need ? `<small>${need}</small>` : ''}</div>`)}
-            ${stp(3, 'Envíale el enlace', 'Es el mismo enlace para todos. Cada persona ve lo suyo al entrar.', on && !!caOf(a).acc, `<div class="ca-bt">${on ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Hola, ${nm.split(/\s+/)[0]}. Tu plan ya está en tu app: ${CA_LINK()}\n\nEntra con este correo: ${m}\n\nLa primera vez toma 3 minutos y la app te va guiando: la instalas, activas tu recordatorio y anotas tu primer día.\n\nCualquier duda, escríbeme por aquí.`)}">${ic('send', 14)} Enviar por WhatsApp</a>` : `<button type="button" class="btn sm" disabled>${ic('send', 14)} Enviar por WhatsApp</button>`}<button type="button" class="btn sm ghost" data-action="caCopy" ${on ? '' : 'disabled'}>${ic('copy', 14)} Copiar enlace</button></div>`)}
+            ${stp(3, 'Envíale el enlace', 'Es el mismo enlace para todos. Cada persona ve lo suyo al entrar.', on && !!caOf(a).acc, `<div class="ca-bt">${on ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`Hola, ${nm.split(/\s+/)[0]}. Tu plan ya está en tu app: ${CA_LINK()}\n\nEntra con este correo: ${m}\n\nLa primera vez toma 3 minutos y la app te va guiando: la instalas, activas tu recordatorio y anotas tu primer día.\n\nCualquier duda, escríbeme por aquí.`)}">${ic('send', 14)} Enviar por WhatsApp</a>` : `<button type="button" class="btn sm" disabled>${ic('send', 14)} Enviar por WhatsApp</button>`}<button type="button" class="btn sm ghost" data-action="caCopy" ${on ? '' : 'disabled'}>${ic('copy', 14)} Copiar enlace</button>${on ? '<button type="button" class="btn sm ghost" data-action="caJump" data-k="ca-ins">Enviarlo con instrucciones</button>' : ''}</div>`)}
             ${stp(4, `${one} entra y acepta`, caOf(a).acc && on ? `Aceptó el ${dt(caOf(a).acc)}.${v && v.vis ? ` Última visita: ${dt(v.vis)}.` : ''}${last ? ` Último día anotado: ${fmtDate(last)}.` : ''}` : 'La primera vez acepta el uso de sus datos. Aquí verás la fecha y su última visita.', on && !!caOf(a).acc)}
           </ol>
           <div class="ca-can"><div><b>${one} puede</b>${pt(1, ['Ver lo que publicaste', caReg() >= 2 ? 'Anotar su peso, sus escalas, el hambre después de comer y sus perímetros' : 'Anotar su peso, sus sensaciones y sus anillos', ...(caReg() >= 4 ? [`Marcar qué comidas hizo y responder su revisión de la semana`, ...(PGX() ? [] : ['Anotar los kilos y repeticiones de su entrenamiento'])] : [])])}</div>
@@ -4091,6 +4091,113 @@ service cloud.firestore {
           ${p ? `<div class="ca-bt mt12">${on ? '<button type="button" class="btn sm ghost danger" data-action="caOff">Quitar el acceso</button>' : '<button type="button" class="btn sm ghost danger" data-action="caErase">Borrar sus datos de la nube</button>'}</div>` : ''}
         </div></section>`;
   }
+
+  // ---- Instrucciones para la persona ---- Páginas del tamaño de un teléfono (390 × 800: las abre en WhatsApp) con solo lo que hoy ve en su app. El
+  // contenido no está aquí: lo arma la propia app de la persona (guiaD en cliente/app.js) y llega con la vista previa (INS), así nunca se desactualiza.
+  // Aquí se dibujan (el mismo SVG en la pantalla y en el PDF), se envían y se recuerda lo último enviado: a.app.gs = { at, t: 'plan' | 'cue',
+  // k: { clave: nombre }, r: días y hora de reporte } (campo opcional, sin migración), para decir qué cambió y enviar solo lo nuevo.
+  const f2 = (v) => +(+v).toFixed(2), INS = {}, GW = 390, GH = 800, GM = 26, INS_C = { '--c1': '#5f93d6', '--c2': '#d98a3d', '--c3': '#2f9e62', '--c4': '#2f6bd8', '--c5': '#e2457c', '--mu': '#686868' }, INS_D = { '--c1': '#7eaae8', '--c2': '#eea667', '--c3': '#4cc087', '--c4': '#4d8ef7', '--c5': '#ef6493' };
+  const insCue = (a) => !caPubOn(a) && caCueOn(a) && !(isPlain(a.cue) && a.cue.fin), insG = (a) => (INS[a.id] ? INS[a.id][insCue(a) || (!caPubOn(a) && !INS[a.id].plan.ks.length) ? 'cue' : 'plan'] : null), insOk = (a) => caPubOn(a) || insCue(a);
+  const insT = (x, y, t, fs, o = {}) => `<text x="${f2(x)}" y="${f2(y)}" font-size="${fs}" fill="${o.c || '#141414'}"${o.b ? ' font-weight="700"' : ''}${o.a ? ` text-anchor="${o.a}"` : ''}>${esc(t)}</text>`;
+  const insI = (G, k, x, y, s, col, w = 2) => `<g transform="translate(${f2(x)} ${f2(y)}) scale(${f2(s / 24)})" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${G.ic[k] || ''}</g>`;
+  function insTx(x, y, t, fs, max, o = {}) { // texto que baja de línea; *así* = negrita → [svg, alto]. Cada tramo de un renglón es un <text> (en el PDF, un <tspan> queda separado).
+    const lh = fs * (o.lh || 1.38), out = []; let cy = y + fs * 0.95; const sp = eduW(' ', fs) || fs * 0.25;
+    eduTxt(t).split('\n').forEach((par) => {
+      let cx = x, b = !!o.b, run = null; const cierra = () => { if (run) out.push(insT(run.x, cy, run.t, fs, { c: !o.b && run.b ? o.cb || '#141414' : o.c, b: run.b })); run = null; };
+      par.split(/(\*|\s+)/).flatMap((w) => (eduW(w, fs, 1) > max ? w.split(/(?<=[@/])/) : [w])).forEach((w) => {
+        if (w === '*') { if (!o.b) { cierra(); b = !b; } return; } if (!w) return; if (/^\s+$/.test(w)) { if (run) run.t += ' '; if (cx > x) cx += sp; return; }
+        const k = eduW(w, fs, b) * (b && !o.b ? 1.015 : 1) + (b ? (w.split('-').length - 1) * fs * 0.09 : 0); if (cx > x && cx + k > x + max) { if (run) run.t = run.t.trimEnd(); cierra(); cx = x; cy += lh; } if (!run) run = { x: cx, t: '', b }; run.t += w; cx += k; });
+      if (run) run.t = run.t.trimEnd(); cierra(); cy += lh; });
+    return [out.join(''), cy - lh - y + fs * 0.35];
+  }
+  const insFs = (t, fs, min, max, b) => { let v = fs; while (v > min && eduW(eduTxt(t), v, b) > max) v -= 0.25; return v; }, insFit = (t, fs, max, b) => { let s = eduTxt(t); if (eduW(s, fs, b) <= max) return s; while (s.length > 1 && eduW(s + '…', fs, b) > max) s = s.slice(0, -1); return s.trimEnd() + '…'; };
+  // Su Inicio en la portada: la barra de abajo, la semana, los anillos y los accesos que tiene de verdad. Sin alto, lo mide.
+  function insTel(G, w, h) {
+    const mide = !h; if (mide) h = 2000; const L = G.tel, q = [], bx = 9, bw = w - 18, sf = '#1a1a1e', bd = '#34343b'; let cy = 58;
+    q.push(`<rect width="${w}" height="${h}" rx="30" fill="#0e0e10"/><rect x="3" y="3" width="${w - 6}" height="${h - 6}" rx="27" fill="none" stroke="#3a3a42" stroke-width="1.5"/>`, insT(bx + 8, 38, insFit(`Hola, ${G.n}`, 17, L.cue ? bw - 20 : bw - 70, 1), 17, { c: '#ededef', b: 1 }), L.cue ? '' : insT(w - 18, 37, 'Ajustes', 11.5, { c: '#8ab4fa', a: 'end' }));
+    const box = (hh) => { q.push(`<rect x="${bx}" y="${cy}" width="${bw}" height="${hh}" rx="12" fill="${sf}" stroke="${bd}"/>`); const r = cy; cy += hh + 8; return r; };
+    if (L.cue) {
+      if (mide) return 430; const r = box(38); q.push(insT(bx + 12, r + 24, 'Cuéntame de ti', 13.5, { c: '#ededef', b: 1 }));
+      L.cue.forEach((t, i) => { const y = box(34); q.push(`<circle cx="${bx + 20}" cy="${y + 17}" r="9" fill="${i ? '#2a2a31' : '#4cc087'}"/>`, i ? insT(bx + 20, y + 21, i + 1, 10.5, { c: '#ededef', a: 'middle', b: 1 }) : insI(G, 'check', bx + 14.5, y + 11.5, 11, '#0e0e10', 3), insT(bx + 37, y + 21.5, t, 12.5, { c: '#ededef' })); });
+      q.push(`<rect x="${bx}" y="${h - 60}" width="${bw}" height="38" rx="11" fill="#4d8ef7"/>`, insT(w / 2, h - 36, 'Continuar', 13.5, { c: '#0e0e10', b: 1, a: 'middle' })); return q.join('');
+    }
+    if (L.sem) { const r = box(116), d = bw / 7.35, H = 70; q.push(insT(bx + 11, r + 19, 'Tu semana de ejemplo', 12, { c: '#ededef', b: 1 }));
+      L.sem.forEach(([col, n], i) => { const X = bx + 8 + i * d, m = Math.max(1, Math.min(7, n)); q.push(insT(X + d / 2 - 2, r + 33, DOW_L[i], 9, { c: '#9a9aa3', a: 'middle' }), `<rect x="${f2(X)}" y="${r + 38}" width="${f2(d - 4)}" height="${H}" rx="4" fill="#26262c"/>`); for (let j = 0; j < m; j++) q.push(`<rect x="${f2(X + 2.5)}" y="${f2(r + 38 + 8 + (m > 1 ? (j * (H - 18)) / (m - 1) : 26))}" width="${f2(d - 9)}" height="4" rx="2" fill="${/^#[0-9a-f]{3,8}$/i.test(col) ? col : '#4d8ef7'}"/>`); }); }
+    if (L.rg.length) { const r = box(62), A = L.rg.slice(0, 3), an = (bw - 66) / A.length; q.push(...A.map((x, i) => { const R = 20 - i * 6.4, c = INS_D[x.c] || '#4d8ef7'; return `<circle cx="${bx + 30}" cy="${r + 31}" r="${R}" fill="none" stroke="#2f2f36" stroke-width="4"/><circle cx="${bx + 30}" cy="${r + 31}" r="${R}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${f2(6.283 * R * x.p)} 200" transform="rotate(-90 ${bx + 30} ${r + 31})"/>`; }),
+      ...A.flatMap((x, i) => { const X = bx + 62 + i * an, v = eduW(x.v, 13, 1); return [insT(X, r + 26, insFit(x.n, 10, an - 4), 10, { c: '#b8b8bf' }), insT(X, r + 43, x.v, 13, { c: '#ededef', b: 1 }), v + eduW(`/ ${x.m}`, 9) + 5 < an ? insT(X + v + 3, r + 43, `/ ${x.m}`, 9, { c: '#9a9aa3' }) : '']; })); }
+    const aw = (bw - 7) / 2; if (mide) return cy + Math.ceil(Math.min(L.acc.length, 6) / 2) * 44 + 74;
+    L.acc.slice(0, Math.max(0, Math.floor((h - 62 - cy) / 44)) * 2).forEach(([i, t, col], j) => { const X = bx + (j % 2) * (aw + 7), Y = cy + (j >> 1) * 44; q.push(`<rect x="${f2(X)}" y="${Y}" width="${f2(aw)}" height="37" rx="11" fill="${sf}" stroke="${bd}"/>`, insI(G, i, X + 9, Y + 11.5, 14, INS_D[col] || '#4d8ef7'), insT(X + 28, Y + 22.5, insFit(t, insFs(t, 11, 9.5, aw - 32, 1), aw - 32, 1), insFs(t, 11, 9.5, aw - 32, 1), { c: '#ededef', b: 1 })); });
+    const ty = h - 54, tw = bw / L.tabs.length, tf = L.tabs.length > 5 ? 9 : 10; q.push(`<line x1="4" x2="${w - 4}" y1="${ty}" y2="${ty}" stroke="${bd}"/>`); L.tabs.forEach(([t, i], j) => { const X = bx + tw * (j + 0.5), col = j ? '#b8b8bf' : '#8ab4fa'; q.push(insI(G, i, X - 8.5, ty + 9, 17, col), insT(X, ty + 38, t, tf, { c: col, a: 'middle', b: !j })); });
+    return q.join('');
+  }
+  // Lo que va a tocar, tal como se ve → [svg, alto]
+  function insDib(G, d, x, y, w) {
+    if (d[0] === 'go') return [`<a xlink:href="${esc(CA_LINK())}" href="${esc(CA_LINK())}"><rect x="${x}" y="${y}" width="${w}" height="42" rx="11" fill="${DOC.acc}"/>${insT(x + w / 2, y + 26.5, d[1], 15, { b: 1, a: 'middle', c: '#ffffff' })}</a>`, 42];
+    if (d[0] === 'bt') { const L = d.slice(1), k = L.length > 1 ? (w - 8) / 2 : w; return [L.map((t, i) => { const v = /^✓/.test(t), s = t.replace(/^✓ /, ''), m = x + i * (k + 8) + k / 2; return `<rect x="${f2(x + i * (k + 8))}" y="${y}" width="${f2(k)}" height="40" rx="11" fill="${i ? '#ffffff' : DOC.acc}"${i ? ' stroke="#cfd3da"' : ''}/>${v ? insI(G, 'check', m - eduW(s, 14, 1) / 2 - 11, y + 13, 14, '#ffffff', 2.6) : ''}${insT(m + (v ? 9 : 0), y + 25, s, 14, { b: 1, a: 'middle', c: i ? '#141414' : '#ffffff' })}`; }).join(''), 40]; }
+    if (d[0] === 'com') { const h = d[1] ? eduW(d[1], 13) + 12 : 0; return [`<rect x="${x}" y="${y}" width="${w}" height="40" rx="11" fill="#f3f6fc" stroke="#cbd9f3"/>${h ? insT(x + 12, y + 25, d[1], 13, { c: '#4a4a4a' }) : ''}${insT(x + 12 + h, y + 25, insFit(d[2], 14.5, w - 100 - h, 1), 14.5, { b: 1 })}<rect x="${x + w - 80}" y="${y + 10}" width="48" height="20" rx="5" fill="#dbe7fb"/>${insT(x + w - 56, y + 24.5, 'Sigue', 12, { b: 1, a: 'middle', c: DOC.accInk })}${insI(G, 'chevR', x + w - 26, y + 12, 16, '#686868')}`, 40]; }
+    let cx = x, cy = y; const o = d.slice(1).map((t) => { const k = eduW(t, 13) + 18; if (cx > x && cx + k > x + w) { cx = x; cy += 32; } const z = `<rect x="${f2(cx)}" y="${cy}" width="${f2(k)}" height="26" rx="7" fill="#eef1f6"/>${insT(cx + 9, cy + 17.5, t, 13)}`; cx += k + 6; return z; }).join(''); return [o, cy - y + 26];
+  }
+  function insBlo(G, b, i, x, y, w, g = 20) { // un bloque → [svg, alto con su separación]
+    if (b[0] === 'paso') { const X = x + 40, W = w - 40, [a, ha] = insTx(X, y + 2, b[1], 17, W, { b: 1, lh: 1.25 }), [t, ht] = insTx(X, y + ha + 5, b[2], 15, W, { c: '#444444' }); let h = ha + 5 + ht, d = ''; if (b[3]) { const [q, k] = insDib(G, b[3], X, y + h + 8, W); d = q; h += k + 8; } return [`<circle cx="${x + 14}" cy="${f2(y + 13)}" r="14" fill="${DOC.acc}"/>${insT(x + 14, y + 18.5, i, 15.5, { c: '#ffffff', b: 1, a: 'middle' })}${a}${t}${d}`, h + g]; }
+    if (b[0] === 'ic') { const X = x + 48, W = w - 48, c = INS_C[b[2]] || DOC.acc, dn = b[5], [a, ha] = insTx(X, y, b[3], 16, W, { b: 1, lh: 1.25 }), [t, ht] = insTx(X, y + ha + 2, b[4], 14.5, W, { c: '#444444' }), al = dn && eduW(b[3], 16, 1) + eduW(dn, 12.5) + 14 < W; return [`<rect x="${x}" y="${f2(y)}" width="36" height="36" rx="10" fill="${mixHex(c, '#ffffff', 0.86)}"/>${insI(G, b[1], x + 9, y + 9, 18, c)}${a}${al ? insT(x + w, y + 15, dn, 12.5, { c: '#686868', a: 'end' }) : ''}${t}`, Math.max(36, ha + 2 + ht) + g * 0.8]; }
+    if (b[0] === 'q') { const [a, ha] = insTx(x, y, b[1], 16, w, { b: 1, lh: 1.25 }), [t, ht] = insTx(x, y + ha + 2, b[2], 15, w, { c: '#444444' }); return [a + t, ha + ht + g * 0.8]; }
+    if (b[0] === 'li') { let cy = y; const o = b[1].map((t) => { const [q, h] = insTx(x + 30, cy, t, 15.5, w - 30), z = insI(G, 'check', x + 2, cy + 1, 17, INS_C['--c3'], 2.6) + q; cy += h + 9; return z; }).join(''); return [o, cy - y + 8]; }
+    const [t, h] = insTx(x, y, b[1], 15.5, w, { c: '#444444' }); return [t, h + 14];
+  }
+  function insPag(G) { // → páginas (SVG). Una parte corta sigue en la hoja anterior si cabe entera; una larga aprieta la separación o sigue en otra.
+    const pg = [], W = GW - GM * 2, lim = GH - 44; let q = null, y = 0; const nueva = (cov) => { q = []; pg.push({ q, cov }); y = 36; };
+    const med = (s, g) => { let i = 0; return s.b.map((b) => { if (b[0] === 'paso') i++; return { b, i, h: insBlo(G, b, i, GM, 0, W, g)[1] }; }); }, sum = (L) => L.reduce((t, x) => t + x.h, 0), alto = (s, g) => 48 + (s.s ? 26 : 0) + sum(med(s, g)) - g * 0.8, g0 = [20, 17, 14, 12], lar = (s) => ['dia', 'hay', 'entra'].includes(s.k);
+    G.S.forEach((s, si) => {
+      if (s.cov) {
+        nueva(1); const [a, ha] = insTx(GM, 34, s.t, 31, W, { b: 1, c: '#ffffff', lh: 1.14 }), [t, ht] = insTx(GM, 34 + ha + 12, s.s, 16.5, W, { c: '#eaf1ff' }), y0 = 34 + ha + 12 + ht + 22, pie = G.tel.cue || G.tel.tabs.length < 2 ? 0 : 70, w = 272, h = Math.min(GH - y0 - pie - 34, Math.max(400, insTel(G, w, 0))), k = Math.max(1, Math.min(1.24, (GH - y0 - pie - 34) / h));
+        q.push(a, t, `<g transform="translate(${f2((GW - w * k) / 2)} ${f2(y0)}) scale(${k.toFixed(3)})">${insTel(G, w, h)}</g>`); if (pie) q.push(insTx(GM, y0 + h * k + 16, `La barra de abajo te lleva a lo que más usarás.${G.tel.acc.length ? ' Lo demás está en Inicio.' : ''}`, 15, W, { c: '#ffffff' })[0]); return;
+      }
+      const sola = pg[pg.length - 1].cov || lar(s), sig = G.S[si + 1], dos = sig && !lar(sig) && !lar(s); // si la que sigue cabe con esta apretando un poco, van juntas
+      const gj = sola ? 0 : g0.find((g) => alto(s, g) <= lim - y - 24), g = gj || (dos && g0.find((v) => 36 + alto(s, v) + v * 0.8 + 24 + alto(sig, v) <= lim)) || g0.find((v) => 36 + alto(s, v) <= lim) || 17, B = med(s, g);
+      if (gj) { y += 14; q.push(`<line x1="${GM}" x2="${GW - GM}" y1="${f2(y - 9)}" y2="${f2(y - 9)}" stroke="${DOC.line}"/>`); y += 10; } else nueva();
+      const cab = (sg) => { q.push(insTx(GM, y - 4, s.t + (sg ? ' (sigue)' : ''), 25, W, { b: 1 })[0]); y += 36; if (s.s && !sg) { q.push(insTx(GM, y - 3, s.s, 15.5, W, { c: '#5a5a5a' })[0]); y += 26; } y += 12; }; cab();
+      const parte = !gj && 36 + alto(s, g) > lim; let ac = 0, ya = 0; B.forEach((x) => { if (y + x.h - g * 0.8 > lim || (parte && !ya && ac > sum(B) / 2)) { nueva(); cab(1); ya = 1; } q.push(insBlo(G, x.b, x.i, GM, y, W, g)[0]); y += x.h; ac += x.h; });
+    });
+    return pg.map((p, i) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${GW}" height="${GH}" viewBox="0 0 ${GW} ${GH}" font-family="Roboto, Inter, sans-serif" role="img" aria-label="Página ${i + 1} de ${pg.length}"><rect width="${GW}" height="${GH}" fill="${p.cov ? DOC.acc : '#ffffff'}"/>${p.q.join('')}${p.cov ? '' : insT(GM, GH - 18, insFit(G.n, 12, 200), 12, { c: '#767676' }) + insT(GW - GM, GH - 18, `${i + 1} de ${pg.length}`, 12, { c: '#767676', a: 'end' })}</svg>`);
+  }
+  const insNom = (G) => `Tu app - ${eduTxt(G.n || 'instrucciones').replace(/[\\/:*?"<>|]/g, '').trim()}`;
+  const insDef = (G) => ({ pageSize: { width: GW, height: GH }, pageMargins: [0, 0, 0, 0], info: { title: insNom(G), author: 'PrepCoach' }, defaultStyle: { font: 'Roboto' }, content: insPag(G).map((svg, i) => ({ svg, width: GW, height: GH, ...(i ? { pageBreak: 'before' } : {}) })) });
+  // Lo que cambió desde el último envío: { mas: [[clave, nombre, qué es, dónde]], men: [nombres], rep: cambiaron los días de reporte } o null. Lo que va dentro de otra parte nueva no se repite.
+  const insPa = (k) => (/^u-/.test(k) ? 'reg' : /^edu-/.test(k) ? 'edu' : '');
+  function insDif(a, G) {
+    const g = caOf(a).gs; if (!isPlain(g) || !G || g.t !== G.t || G.t === 'cue') return null; const k = isPlain(g.k) ? g.k : {}, K = new Set(G.ks.map((x) => x[0]));
+    const mas = G.ks.filter((x) => !(x[0] in k) && !(insPa(x[0]) && !(insPa(x[0]) in k))), men = Object.keys(k).filter((x) => !K.has(x) && x !== 'rep' && !(insPa(x) && !K.has(insPa(x)))).map((x) => k[x]), rep = !!g.r && !!G.rep && g.r !== G.rep;
+    return mas.length || men.length || rep ? { mas, men, rep } : null;
+  }
+  const insWa = (t) => `https://wa.me/?text=${encodeURIComponent(t)}`, insHi = (a) => `Hola, ${cueFirst(a)}`;
+  function insMsg(a, G) {
+    const en = `${CA_LINK()}\n\nEntra con este correo: ${caMailOf(a) || caMail(a)}`; if (G.t === 'cue') return `${insHi(a)}: este es tu acceso a la app. Lo primero es tu cuestionario inicial. Puedes responderlo por partes, se guarda solo.\n\n${en}\n\nTe dejo las instrucciones en el PDF.`;
+    return caOf(a).acc ? `${insHi(a)}. Te dejo en el PDF las instrucciones de tu app, con lo que tienes hoy.\n\nTambién están dentro de la app: Ajustes, «Cómo usar tu app».\n\nCualquier duda, escríbeme por aquí.` : `${insHi(a)}. Tu plan ya está en tu app: ${en}\n\nTe dejo las instrucciones en el PDF. La primera vez toma unos 3 minutos.\n\nCualquier duda, escríbeme por aquí.`;
+  }
+  const insNew = (a, G, d) => [`${insHi(a)}. ${d.mas.length ? 'Activé algo nuevo en tu app:' : 'Cambiaron tus días de reporte.'}`, ...d.mas.map(([, n, t, w]) => `*${n}*\n${t} ${w}`), ...(d.rep ? [`${d.mas.length ? '*Días de reporte*\nCambiaron: ahora ' : 'Ahora '}te toca ${G.repT}. Toca «Tu próximo reporte» en Inicio y agrégalo de nuevo a tu calendario.`] : []), 'Si tienes dudas, en Ajustes está «Cómo usar tu app».'].join('\n\n');
+  const insMark = (a, G) => { caSet(a).gs = { at: new Date().toISOString().slice(0, 16) + 'Z', t: G.t, k: Object.fromEntries(G.ks.map((x) => [x[0], x[1]])), ...(G.rep ? { r: G.rep } : {}) }; T.insDl = ''; commit(); };
+  const insTouch = () => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
+  function insCard(a) {
+    const G = insG(a), one = esc(cueFirst(a)), ok = insOk(a), gs = caOf(a).gs, sent = isPlain(gs) && G && gs.t === G.t, d = G && insDif(a, G), df = caPubOn(a) ? caDif(a) : null, see = !!T.insSee, L = G && see ? insPag(G) : [], n = G ? (see ? L.length : insPag(G).length) : 0;
+    const pr = G && G.t === 'plan' ? G.pr : [], x = d && (d.mas.length || d.rep), fin = isPlain(a.cue) && a.cue.fin && !caPubOn(a), [pc, pt] = !G ? ['', 'Preparando…'] : !ok ? ['', fin ? 'Falta publicar su plan' : 'Aún sin su app'] : d ? ['warn', 'Cambió desde que las enviaste'] : sent ? ['ok', 'Enviadas y al día'] : ['ok', 'Listas para enviar'], b = T.pdfBusy ? 'disabled' : '';
+    const env = (c, t) => `<button type="button" class="btn sm ${c}" data-action="insEnv" ${b}>${ic('send', 14)} ${T.pdfBusy ? 'Preparando…' : T.insPdf && T.insPdf.id === a.id ? 'PDF listo: compartir' : t}</button>`;
+    return `<section class="card mt16" id="ca-ins"><div class="card-head">${chIc('clip')}<h3>Instrucciones para ${one}</h3><span class="spacer"></span><span class="pill ${pc}">${pt}</span></div><div class="card-body">${!G ? '<p class="small muted" style="margin:0">Se arman con lo que lleva su app. Un momento…</p>' : `
+      <p class="small muted" style="margin:0">${G.t === 'cue' ? `${plu(n, 'página', 'páginas')} con cómo entrar y responder su cuestionario. Cuando publiques su plan, aquí estarán las de su app.` : `${plu(n, 'página', 'páginas')} para leer en el teléfono, con solo lo que lleva su app. Lo que apagas o no tiene datos no sale.`}${ok ? '' : ` ${fin ? 'Se envían cuando publiques su plan, en «Cómo se conecta».' : 'Se envían cuando publiques su app o le envíes el cuestionario.'}`}</p>
+      ${ok && df ? `<div class="callout warn small mt12">Tienes cambios sin publicar y estas instrucciones ya los incluyen. Publícalos antes de enviarlas.</div>` : ''}
+      ${d ? `<div class="callout small mt12">${[d.mas.length && `<b>Nuevo:</b> ${esc(d.mas.map((z) => z[1]).join(', '))}.`, d.rep && '<b>Cambiaron:</b> los días u hora de reporte.', d.men.length && `<b>Ya no está:</b> ${esc(d.men.join(', '))}.`].filter(Boolean).join('<br>')}</div>` : ''}
+      <div class="ca-bt ins-bt">${ok ? (df ? '<button type="button" class="btn sm primary" data-action="caJump" data-k="ca-con">Ir a publicar</button>' : '') + (x ? `<button type="button" class="btn sm ${df ? '' : 'primary'}" data-action="insNuevo">${ic('send', 14)} Enviar solo lo nuevo</button>${env('', 'Enviar todo otra vez')}` : env((sent && !d) || df ? '' : 'primary', d ? 'Enviar todo otra vez' : 'Enviar por WhatsApp')) : ''}<button type="button" class="btn sm" data-action="insPdf" ${b}>${ic('down', 14)} Descargar PDF</button><button type="button" class="btn sm ghost" data-action="insVer" aria-expanded="${see}">${see ? 'Ocultar las páginas' : 'Ver las páginas'}</button></div>
+      ${ok && !insTouch() ? '<p class="small muted ins-nt">Desde el computador, WhatsApp no deja adjuntar un archivo solo: se descarga el PDF, se abre el mensaje escrito y tú arrastras el archivo al chat.</p>' : ''}
+      ${ok && T.insDl === a.id && !(sent && !d) ? '<div class="ins-ok"><span class="small">¿Ya se las enviaste?</span><button type="button" class="btn sm" data-action="insMarca">Marcar como enviadas</button></div>' : ''}
+      ${sent ? `<p class="small muted ins-nt">Último envío: ${new Date(gs.at).toLocaleDateString('es-CL', { day: 'numeric', month: 'long' })}. <button type="button" class="ca-lk" data-action="insQuita">No las envié</button></p>` : ''}
+      ${see ? `<div class="ins-pgs" tabindex="0" role="group" aria-label="Páginas de las instrucciones">${L.join('')}</div>${ok ? `<div class="ins-ms"><div class="small"><b>El mensaje que las acompaña</b><button type="button" class="ca-lk" data-action="insCopia">${ic('copy', 13)} Copiar</button></div><p>${esc(insMsg(a, G))}</p></div>` : ''}` : ''}
+      ${G.t === 'plan' && G.ks.length ? `<p class="small muted ins-nt">También las tiene dentro de su app, siempre al día: Ajustes, «Cómo usar tu app». <button type="button" class="ca-lk" data-action="insApp">Verlas en su app</button></p>` : ''}
+      ${pr.length ? `<div class="callout small mt12">${esc(pr.map((z) => z[1]).join(' y '))} aún ${pr.length > 1 ? 'dicen' : 'dice'} «Muy pronto» en su app, así que no ${pr.length > 1 ? 'salen' : 'sale'} en las instrucciones. Mejor no mostrarlo por ahora. <button type="button" class="ca-lk" data-action="insApaga">Apagarlo</button></div>` : ''}`}</div></section>`;
+  }
+  const insPone = () => { const e = $('#ca-ins'); if (e && A()) e.outerHTML = insCard(A()); };
+  addEventListener('message', (e) => { // la vista previa manda las instrucciones con cada cambio
+    const m = e.data; if (e.origin !== location.origin || !isPlain(m) || m.pcc !== 'guia' || !isPlain(m.plan) || !isPlain(m.cue)) return; const s = JSON.stringify([m.plan, m.cue]); if ((INS[m.id] || {}).s === s) return;
+    INS[m.id] = { s, plan: m.plan, cue: m.cue }; if (A() && A().id === m.id) { T.insPdf = null; const f = document.activeElement, k = f && f.closest && f.closest('#ca-ins') && f.dataset.action; insPone(); if (k) $(`#ca-ins [data-action="${k}"]`)?.focus({ preventScroll: true }); }
+  });
 
   const caSw = (act, k, on, lab) => `<button type="button" class="ca-sw" role="switch" aria-checked="${on}" data-action="${act}" data-k="${k}" aria-label="${esc(lab)}"><i></i></button>`;
   const caHref = (h) => (h[0] === '#' ? '' : `#/${caP()}${h}`);
@@ -4150,7 +4257,7 @@ service cloud.firestore {
           <div class="ca-chs"><span class="ca-ch on is-fix">Inicio</span>${caTabAll(a).map(([k, l]) => { const on = tabs.includes(k), m = CA_MODS.find((x) => x.k === k), of = !caOn(a, k); return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="caTab" data-k="${k}" ${of ? `disabled title="Activa «${m.n}» en Qué lleva"` : ''}>${l}</button>`; }).join('')}</div>
         </div></section>
         <div class="mt16">${cueCard(a, true)}</div>
-        ${alPub(a)}${caLinkCard(a, nm)}
+        ${alPub(a)}${caLinkCard(a, nm)}${insCard(a)}
         ${gcCard(a)}
       </div>
       <aside class="ca-side"><div class="ca-sh"><h3>Así se ve</h3><div class="seg"><button type="button" class="${T.caLight ? '' : 'active'}" data-action="caLight" data-v="">Oscuro</button><button type="button" class="${T.caLight ? 'active' : ''}" data-action="caLight" data-v="1">Claro</button></div></div>
@@ -10985,7 +11092,7 @@ service cloud.firestore {
   };
   const eduG = (x, y, s, z = 1) => `<g transform="translate(${+x.toFixed(2)} ${+y.toFixed(2)}) scale(${z})" fill="none" stroke="#1f4fa6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${s}</g>`;
   // Ancho real de un trozo (la negrita del PDF, Roboto Medium, casi no es más ancha): para poner uno tras otro sin huecos.
-  const EDU_CW = { '«': 47, '»': 47, '¿': 47, '?': 47, '¡': 25, '!': 26, '…': 68, ';': 22, "'": 17, '"': 32, '*': 43, '%': 73, '›': 30 };
+  const EDU_CW = { '«': 47, '»': 47, '¿': 47, '?': 47, '¡': 25, '!': 26, '…': 68, ';': 22, "'": 17, '"': 32, '*': 43, '%': 73, '›': 30, '@': 90, '_': 45 };
   const eduW = (t, fs, b) => rbW(String(t).replace(/\u00a0/g, ' '), fs) * (b ? 1.008 : 1) + [...String(t)].reduce((w, c) => w + (EDU_CW[c] ? EDU_CW[c] - 60 : 0), 0) / 100 * fs;
   // Arma los bloques de una hoja con W px de ancho: [{ h, s }] (encabezado y partes). edit: con las zonas que se tocan.
   // P: el Meal prep de la persona (prepUse). Unas filas ya armadas (en vez del nombre de un campo) no se editan.
@@ -12532,6 +12639,7 @@ service cloud.firestore {
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     toast(okMsg);
   }
+  const insBaja = async (G) => { let ok = true; await savePdf({ base: insNom(G), images: [], build: () => insDef(G), okMsg: 'Instrucciones descargadas en PDF.', failMsg: 'No se pudieron descargar las instrucciones.', fallback: async () => { ok = false; await deliverDoc({ body: insPag(G).map((x) => `<div class="ins-h">${x}</div>`).join(''), title: insNom(G), fname: `${insNom(G)}.html`, what: 'Instrucciones descargadas', fail: 'No se pudieron descargar las instrucciones.' }); } }); return ok; };
   const htmlImages = async (images) => { const m = new Map(); for (const v of images) if (v && !m.has(v)) m.set(v, MODE === 'sync' ? await inlineImage(v) : imgSrc(v)); return m; };
   async function printPlan() {
     const a = A(), base = `planificacion-${slug(a.q.nombre || 'atleta')}`;
@@ -12903,6 +13011,19 @@ service cloud.firestore {
     caPop() { const w = window.open('cliente/index.html#vista', 'prepcoach-vista', 'popup,width=412,height=860'); if (!w) { toast('Tu navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.'); return; } CAV.pop = w; w.focus(); },
     caPs(el) { const a = A(), p = caSet(a), k = el.dataset.k, v = +el.dataset.v, o = isPlain(p.pOff) ? { ...p.pOff } : {}; if (v) o[k] = v; else delete o[k]; if (Object.keys(o).length) p.pOff = o; else delete p.pOff; const t = v === 1 ? 'reg' : 'prog'; caLive(caOn(a, t) ? { tab: t } : null); commit(); $(`[data-action="caPs"][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
     caRules() { const v = caReglas(String((FB.user && FB.user.email) || '').toLowerCase()), no = () => { openModal(`<div class="modal-head"><h3>Copia las reglas</h3><button class="btn sm ghost icon" data-action="closeModal" aria-label="Cerrar">${ic('x')}</button></div><div class="modal-body"><p>Selecciona todo el texto y cópialo.</p><textarea class="textarea" rows="14" readonly>${esc(v)}</textarea></div>`); }; if (!FB.user) return; try { navigator.clipboard.writeText(v).then(() => toast('Reglas copiadas: pégalas en Firestore › Reglas.'), no); } catch { no(); } },
+    // Instrucciones para la persona (insCard)
+    insVer() { T.insSee = !T.insSee; insPone(); $('[data-action="insVer"]')?.focus({ preventScroll: true }); }, insApp() { caLive({ tab: 'como' }); setTimeout(() => $('#ca-if')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250); },
+    insMarca() { const a = A(), G = insG(a); if (G) insMark(a, G); }, insQuita() { delete caSet(A()).gs; commit(); }, insCopia() { const a = A(), v = insMsg(a, insG(a)), no = () => toast('No se pudo copiar.'); try { navigator.clipboard.writeText(v).then(() => toast('Mensaje copiado.'), no); } catch { no(); } },
+    insApaga() { const a = A(), G = insG(a), p = caSet(a); if (!G) return; if (!isPlain(p.off)) p.off = {}; G.pr.forEach(([k]) => { p.off[k] = 1; }); commit(); toast('Listo. Publica los cambios para que dejen de verse.'); },
+    insNuevo() { const a = A(), G = insG(a), d = insDif(a, G); if (!d) return; window.open(insWa(insNew(a, G, d)), '_blank', 'noopener'); insMark(a, G); },
+    async insPdf() { const a = A(), G = insG(a); if (!G || T.pdfBusy) return; if (await insBaja(G)) { T.insDl = a.id; insPone(); } },
+    async insEnv() {
+      const a = A(), G = insG(a); if (!G || T.pdfBusy) return; const t = insMsg(a, G);
+      if (!insTouch()) { window.open(insWa(t), '_blank', 'noopener'); if (await insBaja(G)) insMark(a, G); return; }
+      // En el teléfono: el menú de compartir con el PDF puesto. Si armarlo tardó demasiado, el navegador pide otro toque.
+      let f = T.insPdf && T.insPdf.id === a.id && T.insPdf.f; if (!f) { T.pdfBusy = true; insPone(); try { f = new File([await pdfBlob(await loadPdfLib(), insDef(G))], `${insNom(G)}.pdf`, { type: 'application/pdf' }); } catch (e) { console.error('PDF', e); } T.pdfBusy = false; insPone(); if (!f) { toast('No se pudo generar el PDF. Revisa tu internet e inténtalo de nuevo.'); return; } }
+      try { await navigator.share({ files: [f], text: t }); T.insPdf = null; insMark(a, G); } catch (e) { if (e && e.name === 'AbortError') { T.insPdf = null; insPone(); } else { T.insPdf = { id: a.id, f }; insPone(); } }
+    },
     caSetupOk() { S.app = isPlain(S.app) ? S.app : {}; S.app.reglas = CA_RULES; commit(); },
     caCopy() { const v = CA_LINK(), no = () => toast(v); try { navigator.clipboard.writeText(v).then(() => toast('Enlace copiado.'), no); } catch { no(); } },
     async caPub(el) {
@@ -13118,7 +13239,7 @@ service cloud.firestore {
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
-      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.res; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; if (isPlain(c.semEj)) delete c.semEj.h; delete c.tracking.rev; delete c.tracking.opi; if (isPlain(caOf(c).opi)) { delete c.app.opi.at; if (!Object.keys(c.app.opi).length) delete c.app.opi; } // ni la cuenta ni las citas de su app
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.res; delete c.app.cue; delete c.app.gs; } delete c.cue; delete c.para; delete c.mv; if (isPlain(c.semEj)) delete c.semEj.h; delete c.tracking.rev; delete c.tracking.opi; if (isPlain(caOf(c).opi)) { delete c.app.opi.at; if (!Object.keys(c.app.opi).length) delete c.app.opi; } // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
