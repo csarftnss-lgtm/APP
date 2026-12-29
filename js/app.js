@@ -97,6 +97,7 @@
     chevR: '<path d="m9 18 6-6-6-6"/>',
     check: '<path d="M20 6 9 17l-5-5"/>',
     cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
+    chat: '<path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.7A8.4 8.4 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3 8.4 8.4 0 0 1 21 11.5z"/>',
     send: '<path d="M15 3h6v6M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
     steps: '<path d="M4 16v-2.4C4 11.5 3 10.5 3 8c0-2.7 1.5-6 4.5-6C9.4 2 10 3.8 10 5.5c0 3.1-2 5.7-2 8.7V16a2 2 0 1 1-4 0ZM20 20v-2.4c0-2.1 1-3.1 1-5.6 0-2.7-1.5-6-4.5-6C14.6 6 14 7.8 14 9.5c0 3.1 2 5.7 2 8.7V20a2 2 0 1 0 4 0ZM16 17h4M4 13h4"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
@@ -2895,7 +2896,7 @@
     const scrollers = view === lastView ? [...$('#app').querySelectorAll(SCROLLERS)].map((el) => [el.scrollLeft, el.scrollTop]) : null;
     const winY = window.scrollY, winX = window.scrollX, hadDaily = !!$('#app .daily-table');
     if (!(view === lastView && caKeep($('#app'), html))) $('#app').innerHTML = html;
-    caLive();
+    caLive(); refDraw();
     chartFit(); cellFit();
     if (document.getElementById('minuta-preview')) layoutPreviewSheets();
     if (scrollers) {
@@ -3119,7 +3120,7 @@
           empty: 'Aún no hay atletas. Crea el primero para empezar.', newAction: 'newAthlete', newLabel: 'Nuevo atleta' })}
         ${card({ key: 'us-pg', icon: 'people', color: 'var(--c-g)', title: 'Población general', desc: 'Apartado independiente de los atletas', count: count(pgc.length, 'usuario', 'usuarios'),
           rows: pgRows, empty: 'Aún no hay usuarios de población general.', newAction: 'newPGClient', newLabel: 'Nuevo usuario' })}
-      </div>${cueList()}${smAten()}${caToday()}${caAccess()}`;
+      </div>${cueList()}${cmCard()}${smAten()}${caToday()}${caAccess()}`;
   }
 
   // ---- Resumen del atleta elegido: sus tres apartados ----
@@ -3333,7 +3334,7 @@
     const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
     // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
-    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
   }
   addEventListener('message', (e) => { // una vista previa se abrió (o se recargó) y pide sus datos
@@ -3466,6 +3467,29 @@
     const fold = (t, X, c) => (X.length ? `<details class="sm-f"><summary>${t} <b>${X.length}</b></summary><ul class="hy-l sm-l">${X.map((x) => row(x, c)).join('')}</ul></details>` : '');
     return `<section class="card ac-card mt16" id="ca-sem"><div class="us-head" style="--lc:var(--vz-2)"><span class="lc-ic">${ic('people', 22)}</span><div class="us-title"><h2>Quién necesita atención</h2><p class="small muted">Lo que cada persona anotó en los últimos 7 días, primero lo más urgente.</p></div><div class="hy-r"><span class="pill ${N.length ? 'warn' : 'ok'}">${N.length ? `${N.length} de ${L.length}` : 'Todo respondido'}</span></div></div>
       ${N.length ? `<ul class="hy-l sm-l">${N.map((x) => row(x, '')).join('')}</ul>` : ''}${fold('Ya les respondiste esta semana', D, 'd')}${fold('Van bien', K, 'k')}</section>`;
+  }
+  // ---- Sus comentarios y la respuesta del coach ---- Lo que ella escribe en «Nota para tu coach» (daily[fecha].cl.nota) y en la nota de su
+  // entrenamiento (entr.log[sesión].cl). a.app.res = { <clave>: { x: el comentario que se respondió, r: respuesta ('' = solo «Lo vi»), at } };
+  // clave: n-<fecha> o e-<sesión>. Llega sola a su app (plan/res). Si después cambia su comentario, vuelve a quedar por responder.
+  const CM_D = 14, cmRes = (a) => (isPlain(caOf(a).res) ? caOf(a).res : {}), cmDay = (d) => { const n = daysBetween(d, todayISO()); return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `${dayName(d).toLowerCase()} ${fmtDate(d, true)}`; };
+  function cmAll(a) {
+    const D = (a.tracking && a.tracking.daily) || {}, R = cmRes(a), L = Object.keys(D).filter((d) => isPlain(D[d]) && isPlain(D[d].cl) && D[d].cl.nota).map((d) => ({ k: `n-${d}`, d, w: 'Nota del día', x: D[d].cl.nota }));
+    if (S.athletes.includes(a) && entrOn(a)) Object.entries(isPlain((a.entr || {}).log) ? a.entr.log : {}).forEach(([k, y]) => { const c = isPlain(y) && isPlain(y.cl) ? caJ(y.cl.d) : {}, d = c.fin || (c.nota && y.cl.at ? iso(new Date(y.cl.at)) : ''); if (c.nota && d) L.push({ k: `e-${k}`, d, w: 'Nota de su entrenamiento', x: c.nota }); });
+    return L.map((c) => ({ ...c, a, res: isPlain(R[c.k]) ? R[c.k] : null })).map((c) => ({ ...c, ok: !!c.res && c.res.x === c.x })).sort((x, y) => (x.d < y.d ? 1 : -1));
+  }
+  const cmNew = (a) => cmAll(a).filter((c) => !c.ok && daysBetween(c.d, todayISO()) <= CM_D), cmId = (c) => `${c.a.id}~${c.k}`;
+  function cmForm(c, big) { const n = esc(smNm(c.a).split(/\s+/)[0]), i = `data-id="${c.a.id}" data-k="${esc(c.k)}"`; return `<div class="cm-f">${TA(`#cm.${cmId(c)}`, { cls: 'textarea', rows: big ? 4 : 2, ph: `Responde a ${n}…`, attrs: `maxlength="600" aria-label="Tu respuesta a ${n}"` })}<div class="cm-b">${c.res && c.ok ? '' : `<button type="button" class="btn sm" data-action="cmSee" ${i} title="Le aparece «Tu coach lo leyó»">${ic('check', 14)} Lo leí</button>`}<button type="button" class="btn sm primary" data-action="cmSend" ${i}>${ic('send', 14)} ${c.res && c.ok && c.res.r ? 'Guardar cambios' : 'Responder'}</button></div></div>`; }
+  function cmCard() { // selección de usuarios: comentarios por responder, el más reciente primero
+    const P = caPeople().filter(caPubOn), N = P.flatMap(cmNew).sort((x, y) => (x.d < y.d ? 1 : -1)), O = P.flatMap(cmAll).filter((c) => c.ok).sort((x, y) => (x.res.at < y.res.at ? 1 : -1)).slice(0, 8); if (!P.length || caReg() < 1 || (!N.length && !O.length)) return ''; if (!isPlain(T.cm)) T.cm = {};
+    const top = (c) => `<div class="cm-h"><b>${esc(smNm(c.a))}</b><small>${c.w} · ${cmDay(c.d)}${c.res && !c.ok ? ' · la cambió después de tu respuesta' : ''}</small></div><blockquote>${esc(c.x)}</blockquote>`;
+    return `<section class="card ac-card mt16" id="ca-cm"><div class="us-head" style="--lc:var(--vz-5)"><span class="lc-ic">${ic('chat', 22)}</span><div class="us-title"><h2>Comentarios</h2><p class="small muted">Lo que cada persona te escribió desde su app. Tu respuesta le llega sola a su Inicio.</p></div><div class="hy-r"><span class="pill ${N.length ? 'warn' : 'ok'}">${N.length ? `${N.length} por responder` : 'Todo respondido'}</span></div></div>
+      ${N.length ? `<ul class="cm-l">${N.map((c) => `<li>${top(c)}${cmForm(c)}</li>`).join('')}</ul>` : ''}${O.length ? `<details class="sm-f"><summary>Ya respondidos <b>${O.length}</b></summary><ul class="cm-l">${O.map((c) => `<li>${top(c)}<div class="sm-re"><small>${c.res.r ? 'Tu respuesta' : 'Marcado como leído'} · ${cmDay(c.res.at.slice(0, 10))}</small>${c.res.r ? `<p>${esc(c.res.r)}</p>` : ''}</div></li>`).join('')}</ul></details>` : ''}</section>`;
+  }
+  // En el Registro diario, bajo la nota del día que ella escribió.
+  const cmCell = (a, d) => { if (isClientView() || !caPubOn(a)) return ''; const c = cmAll(a).find((x) => x.k === `n-${d}`); return c ? `<button type="button" class="cm-t${c.ok ? ' ok' : ''}" data-action="cmOpen" data-id="${a.id}" data-k="${c.k}">${ic(c.ok ? 'check' : 'chat', 13)} ${c.ok ? (c.res.r ? 'Respondido' : 'Leído') : 'Responder'}</button>` : ''; };
+  function cmPut(el, solo) {
+    const a = caFind(el.dataset.id), c = a && cmAll(a).find((x) => x.k === el.dataset.k); if (!c) return; if (!isPlain(T.cm)) T.cm = {}; const r = solo ? '' : String(T.cm[cmId(c)] || '').trim(); if (!solo && !r) { toast('Escribe tu respuesta.'); return; }
+    a.app.res = { ...cmRes(a), [c.k]: { x: c.x, r: r.slice(0, 600), at: new Date().toISOString() } }; delete T.cm[cmId(c)]; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } if ($('#modal-root .cm-m')) closeModal(); commit(); caProgQ(); toast(solo ? 'En su app dirá que lo leíste.' : 'Tu respuesta le llega a su app.');
   }
   const smAns = (r) => (r ? [['Le costó', r.c, SM_C, r.ct], ['Le funcionó', r.b, SM_B, r.bt], ['Lo que viene', r.v, SM_V, r.vt]].map(([t, l, M, x]) => `<div class="sm-an"><small>${t}</small><b>${(l || []).map((k) => esc(M[k] || k)).join(', ') || '—'}</b>${x ? `<p>«${esc(x)}»</p>` : ''}</div>`).join('') : '');
   // Focos sugeridos según el motivo: el coach elige uno, lo cambia o escribe el suyo. Nada se envía solo.
@@ -3630,6 +3654,8 @@
   }
   // Tus respuestas y qué reglas tiene la nube: va en plan/sem y llega sola. r: hasta que diga 4, su app no ofrece lo que esas reglas permiten.
   const caSem = (a) => { const H = smResp(a).slice(0, 8).map(({ foco, msg, at }) => ({ foco, msg, at })); return H.length || caReg() >= 4 ? { v: 1, r: caReg(), H } : null; };
+  // Respuestas a sus comentarios: en su propio documento (plan/res), para que un equipo con la versión anterior no las borre al enviar plan/sem.
+  const caRes = (a) => { const C = Object.entries(cmRes(a)).filter(([, v]) => isPlain(v) && v.at).map(([k, v]) => ({ k, x: String(v.x || '').slice(0, 300), r: v.r || '', at: v.at })).sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 12); return C.length ? { v: 1, C } : null; };
   // Lo que anotó de verdad, para la vista previa.
   function caAnV(a) {
     const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); if (isPlain(a.cue)) { ['a', 'b', 'c'].forEach((k) => { if ((a.cue.r || {})[k]) o[`cue-${k}`] = a.cue.r[k]; }); if (a.cue.fin) o['cue-fin'] = { at: a.cue.fin }; } return o;
@@ -3677,14 +3703,14 @@
     return { d, et, hn, no: CA_PS.map((x) => x[0]).filter((k) => !on(k)) };
   }
   function caProgQ() { clearTimeout(CARX.pt); if (caPeople().some(caPubOn)) CARX.pt = setTimeout(caProgSync, 1200); }
-  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh y pub.eh = lo último enviado de plan/prog, plan/sem y plan/ent)
+  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh, pub.rh y pub.eh = lo último enviado de plan/prog, plan/sem, plan/res y plan/ent)
     if (CARX.pb || caCloud() !== 'ok' || FB.status !== 'ok') return; CARX.pb = 1; let ch = false;
     try {
       for (const id of caPeople().filter(caPubOn).map((x) => x.id)) {
         const a = caFind(id); if (!a || !Array.isArray(a.dayTypes) || !a.tracking) continue;
         // Lo que no se usa con esta persona va aparte (plan/uso; pub.uh = lo último enviado): un equipo con la versión anterior no lo toca.
         const u = caNr(a).join(); if (u !== (a.app.pub.uh || '')) { const ru = FB.fs.doc(FB.db, 'clientes', id, 'plan', 'uso'); if (u) await FB.fs.setDoc(ru, { v: 1, nr: u.split(','), at: FB.fs.serverTimestamp() }); else await FB.fs.deleteDoc(ru); const x = caFind(id); if (x && isPlain(caOf(x).pub)) { if (u) x.app.pub.uh = u; else delete x.app.pub.uh; if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true; } }
-        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null] };
+        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], res: ['rh', caRes(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null] };
         for (const [k, [f, o]] of Object.entries(up)) {
           const s = o ? JSON.stringify(o) : '', h = s && fbHash(s), a1 = caFind(id); if (!a1 || h === (caOf(a1).pub || {})[f] || (!h && !(caOf(a1).pub || {})[f])) continue;
           if (s) { const z = await fbEnc(s); if (z.parts.length > 1) continue; await F.setDoc(ref(k), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); } else await F.deleteDoc(ref(k));
@@ -6881,6 +6907,43 @@ service cloud.firestore {
     if (isClientView()) return ''; const n = norm(m.name).trim(), r = n && (Array.isArray(a.q.rec) ? a.q.rec : []).find((x) => isPlain(x) && norm(x.comida).trim() === n), L = r ? [r.ej1, r.ej2].map(paTxt).filter(Boolean) : []; if (!L.length) return '';
     const off = collapsed.has('menu-hoy'); return `<div class="me-hoy no-print${off ? ' off' : ''}"><button type="button" data-action="menuHoy" data-m="${m.id}" aria-expanded="${!off}" title="${off ? 'Mostrar' : 'Ocultar'} lo que come hoy, en todas las comidas">${ic(off ? 'chevR' : 'arrowDown', 14)} Come hoy</button>${off ? '' : L.map((x, i) => `<span><small>${L.length > 1 ? `Ejemplo ${i + 1}` : 'Su ejemplo'}</small>${esc(x)}</span>`).join('')}</div>`;
   }
+  // «Cómo se alimenta»: vista rápida al costado del Menú diario y la Distribución, con su recordatorio de 24 h y su tendencia de consumo, para no
+  // volver al cuestionario mientras se arma el menú. Vive fuera de #app: no se redibuja con cada cambio y conserva su desplazamiento. Solo se lee.
+  // Abierto y pestaña se recuerdan en prepcoach-collapsed (ids menu-ref y menu-ref-c). Solo para el coach.
+  const refCan = () => ready && AUTH && !isClientView() && /(^|\/)plan\/(menu|dist)$/.test(curRoute) && !!A(), refOn = () => refCan() && collapsed.has('menu-ref');
+  const REF_G = [['d', 'Casi a diario'], ['s', 'Lo come'], ['a', 'A veces'], ['n', 'No lo come'], ['x', 'No le gusta o lo evita']];
+  function refFood(q) { // sus alimentos en grupos, de lo que más come a lo que evita
+    const G = { d: [], s: [], a: [], n: [], x: [], z: [] };
+    [...Q_FREC_L, ...Q_FREC_R].forEach((f) => { const x = (q.frec || {})[slug(f)] || {}, fr = paTxt(x.frec), n = norm(fr), nm = f.replace(/ \((cualquier tipo|avena, hojuelas, etc\.|fresco, en lata|normal, cero calorías)\)/, ''), it = [nm, /^(nunca|no me gusta|casi a diario)$/.test(n) ? '' : fr];
+      G[/no me gusta/.test(n) ? 'x' : x.consume === 'No' ? 'n' : x.consume === 'A veces' ? 'a' : /diari|todos los dias|siempre/.test(n) ? 'd' : x.consume === 'Sí' ? 's' : fr ? 's' : 'z'].push(it); });
+    return G;
+  }
+  function refHtml(a) {
+    const q = a.q, t = q.tend || {}, c2 = collapsed.has('menu-ref-c'), al = alMemo(a), R0 = (Array.isArray(q.rec) ? q.rec : []).filter((r) => isPlain(r) && (paTxt(r.ej1) || paTxt(r.ej2) || paTxt(r.horario))), G = refFood(q), k = PGX() ? 'pg/cuestionario' : 'cuestionario';
+    const rec = R0.length ? `<ol class="rf-r">${R0.map((r) => { const E0 = [r.ej1, r.ej2].map(paTxt).filter(Boolean); return `<li data-rf="${esc(norm(r.comida).trim())}"><span class="rf-h">${esc(paTxt(r.horario)) || '—'}</span><div><b>${esc(paTxt(r.comida) || 'Comida')}<em>Estás aquí</em></b>${E0.map((x, i) => `<p>${E0.length > 1 ? `<small>Ejemplo ${i + 1}</small>` : ''}${esc(x)}</p>`).join('') || '<p class="muted">Sin ejemplos</p>'}</div></li>`; }).join('')}</ol><p class="rf-no" hidden></p>` : '<p class="muted rf-e">Aún no responde su recordatorio de 24 h.</p>';
+    const no = paTxt(t.noGusta), O = [['fuera', 'Come fuera de casa'], ['variedad', 'Variedad'], ['protein', 'Productos protein'], ['batidos', 'Batidos de proteína'], ['cafeina', 'Cafeína']].filter(([x]) => paTxt(t[x])), any = REF_G.some(([x]) => G[x].length);
+    const com = `${any || no ? REF_G.map(([x, l]) => (G[x].length || (x === 'x' && no) ? `<section class="rf-g g-${x}"><h4>${l}<span>${G[x].length || ''}</span></h4><ul>${G[x].map(([n, f]) => `<li><span>${esc(n)}</span>${f ? `<small>${esc(f)}</small>` : ''}</li>`).join('')}${x === 'x' && no ? `<li class="w"><span>${esc(no)}</span></li>` : ''}</ul></section>` : '')).join('') : '<p class="muted rf-e">Aún no responde qué alimentos come.</p>'}${any && G.z.length ? `<p class="rf-z">Sin responder: ${esc(G.z.map((x) => x[0].toLowerCase()).join(', '))}.</p>` : ''}${O.length ? `<section class="rf-g"><h4>Otros datos</h4><dl>${O.map(([x, l]) => `<dt>${l}</dt><dd>${esc(paTxt(t[x]))}</dd>`).join('')}</dl></section>` : ''}`;
+    return `<header><div><b>Cómo se alimenta</b><small>${esc(q.nombre || '')}</small></div><button type="button" class="btn sm ghost icon" data-action="refTog" aria-label="Cerrar la vista rápida" title="Cerrar">${ic('x', 16)}</button></header>
+      ${al.items.length ? `<div class="rf-al">${al.items.map((x) => `<span class="al-tag ${x.t === 'Alergia' ? 'bad' : 'wa'}">${esc(alA(x))}</span>`).join('')}</div>` : ''}
+      <div class="seg rf-s" role="group" aria-label="Qué ver"><button type="button" class="${c2 ? '' : 'active'}" aria-pressed="${!c2}" data-action="refTab" data-t="r">Recordatorio de 24 h</button><button type="button" class="${c2 ? 'active' : ''}" aria-pressed="${c2}" data-action="refTab" data-t="c">Qué come</button></div>
+      <div class="rf-b">${c2 ? com : rec}</div><footer><a href="#/${k}">Abrir el cuestionario</a></footer>`;
+  }
+  // La comida del menú que se está mirando queda marcada en el recordatorio.
+  function refNow() {
+    const P = $('#ref-p'); if (!P || !P.querySelector('.rf-r')) return; const y0 = Math.min(innerHeight * 0.45, 420), M = [...document.querySelectorAll('#app .meal, #app .dm-item')], m = M.filter((x) => x.getBoundingClientRect().top <= y0).pop() || M[0], i = m && m.querySelector('.meal-name-in, [id^="dm-tm-"]'), n = norm(i ? i.value : '').trim(); if (P.dataset.n === n && P.dataset.d) return; P.dataset.n = n; P.dataset.d = '1';
+    let hit = null; P.querySelectorAll('.rf-r li').forEach((l) => { const on = !!n && l.dataset.rf === n && !hit; l.classList.toggle('on', on); if (on) hit = l; }); const z = P.querySelector('.rf-no'); z.hidden = !n || !!hit; z.textContent = n && !hit ? `«${i.value.trim()}» no está en su recordatorio.` : '';
+    if (hit) { const b = P.querySelector('.rf-b'), t = hit.offsetTop - b.offsetTop; if (t < b.scrollTop || t + hit.offsetHeight > b.scrollTop + b.clientHeight) b.scrollTop = t - 12; }
+  }
+  function refDraw() {
+    let P = $('#ref-p'), B = $('#ref-b'); const can = refCan(), on = refOn(); document.body.classList.toggle('ref-open', on); document.body.classList.toggle('ref-rec', on && !collapsed.has('menu-ref-c')); const W = innerWidth, L0 = $('.plan-layout'); if (L0 && !sbCollapsed) L0.classList.toggle('sb-collapsed', on && W > 1199 && W < 1701);
+    if (!can) { if (P) P.remove(); if (B) B.remove(); return; }
+    if (!B) { B = document.createElement('button'); B.id = 'ref-b'; B.type = 'button'; B.className = 'no-print'; B.dataset.action = 'refTog'; B.innerHTML = `${ic('utensils', 16)}<span>Cómo se alimenta</span>`; B.title = 'Ver su recordatorio de 24 h y qué come, sin salir del menú'; document.body.append(B); } B.hidden = on;
+    if (!on) { if (P) P.remove(); return; }
+    if (!P) { P = document.createElement('aside'); P.id = 'ref-p'; P.className = 'no-print'; P.setAttribute('aria-label', 'Cómo se alimenta'); document.body.append(P); }
+    const h = refHtml(A()); if (P._h !== h) { const y = P._t === collapsed.has('menu-ref-c') && P.querySelector('.rf-b') ? P.querySelector('.rf-b').scrollTop : 0; P._h = h; P._t = collapsed.has('menu-ref-c'); P.innerHTML = h; P.querySelector('.rf-b').scrollTop = y; delete P.dataset.d; } refNow();
+  }
+  addEventListener('resize', () => { if (document.body.classList.contains('ref-open')) refDraw(); });
+  addEventListener('scroll', () => { if (document.body.classList.contains('ref-open')) requestAnimationFrame(refNow); }, { passive: true });
   function mealTrain(a, dt, m) {
     const h = isClientView() || a.q.entrena === 'No' ? null : hhmm(a.q.entHora); if (h == null || trainRest(a).train !== dt || dt.meals.some((x) => /entren/i.test(x.name || ''))) return '';
     const T0 = dt.meals.map((x) => [x, hhmm(x.time)]).filter((x) => x[1] != null), pre = T0.filter((x) => x[1] <= h).pop(), post = T0.find((x) => x[1] >= h + 45 && x !== pre), pd2 = `${pad((h / 60) | 0)}:${pad(h % 60)}`;
@@ -9412,7 +9475,7 @@ service cloud.firestore {
         ${sh.ham ? meals.idx.map((h, i) => hungerCell(a, d, h, i === 0)).join('') : ''}
         ${sh.pl ? SKINFOLDS.map(([f, lab], i) => numCell(d, f, lab).replace('m-td', i === 0 ? 'm-td g-start' : 'm-td')).join('') + `<td class="num computed">${pl != null ? fmt(pl, 1) : '—'}</td>` : ''}
         ${sh.per ? PERIMS.map(([f, lab], i) => numCell(d, f, lab).replace('m-td', i === 0 ? 'm-td g-start' : 'm-td')).join('') + `<td class="num computed">${ab != null ? fmt(ab, 1) : '—'}</td>` : ''}
-        <td class="pad0 com-td g-start">${I(`tracking.daily.${d}.nota`, { cls: 'cell', ph: 'Sueño, digestión, sensaciones…' })}</td></tr>`;
+        <td class="pad0 com-td g-start">${I(`tracking.daily.${d}.nota`, { cls: 'cell', ph: 'Sueño, digestión, sensaciones…' })}${cmCell(a, d)}</td></tr>`;
       }).join('');
     }
     const grp = (on, span, label) => (on ? `<th colspan="${span}" class="g-start">${label}</th>` : '');
@@ -12759,7 +12822,7 @@ service cloud.firestore {
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
-      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; delete c.tracking.rev; // ni la cuenta ni las citas de su app
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.res; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; delete c.tracking.rev; // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
@@ -12938,6 +13001,8 @@ service cloud.firestore {
       if ((planRoute() || [])[0] === 'menu') render(); else go('plan/menu');
       setTimeout(() => { const c = document.getElementById(`meal-${m.id}`), w = c && [...c.querySelectorAll('.al-w:not(.mu)')].find((y) => { const b = y.querySelector('[data-p]'), l = b && getP(b.dataset.p), f = l && foodById(l.foodId); return l && (f ? f.name : l.foodName) === x.nm; }), t = w || c || $('.pp-apr'); if (t) { t.scrollIntoView({ block: 'center' }); const r = t.closest('tr, .sp-line') || t; r.classList.add('mv-flash'); const b = w && w.querySelector('button'); if (b) b.focus({ preventScroll: true }); } }, 60);
     },
+    refTog() { const on = collapsed.has('menu-ref'); if (on) collapsed.delete('menu-ref'); else collapsed.add('menu-ref'); saveCollapsed(); render(); const f = $(on ? '#ref-b' : '#ref-p [data-action="refTog"]'); if (f) f.focus({ preventScroll: true }); },
+    refTab(el) { const c = el.dataset.t === 'c'; if (c) collapsed.add('menu-ref-c'); else collapsed.delete('menu-ref-c'); saveCollapsed(); refDraw(); chartFit(); refocus(`#ref-p [data-t="${el.dataset.t}"]`); },
     menuHoy(el) { const y = el.getBoundingClientRect().top, m = el.dataset.m; if (collapsed.has('menu-hoy')) collapsed.delete('menu-hoy'); else collapsed.add('menu-hoy'); saveCollapsed(); render(); const b = $(`.me-hoy [data-m="${m}"]`); if (b) { window.scrollBy({ top: b.getBoundingClientRect().top - y, behavior: 'instant' }); b.focus({ preventScroll: true }); } },
     goQ(el, ev) { ev.preventDefault(); const r = (el.getAttribute('href') || '#/cuestionario').slice(2), id = /^pg/.test(r) ? S.pg.activeId : S.activeId, x = caAny(id), p = x && paTab(x) === 'p'; if (p) T.qTab = { ...T.qTab, [id]: 'r' }; if (curRoute !== r) go(r); else if (p) render(); setTimeout(() => document.getElementById(el.dataset.id)?.scrollIntoView({ behavior: 'smooth' }), 60); },
     print() { window.print(); },
@@ -13660,6 +13725,8 @@ service cloud.firestore {
     docJump(el) { const t = docPartEl(el.dataset.k); if (t) t.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); },
     docAll(el) { const a = A(); a.ui.docOff = el.dataset.v === '1' ? [] : docParts(a).map(([k]) => k); save(); render(); },
 
+    cmSee(el) { cmPut(el, true); }, cmSend(el) { cmPut(el); },
+    cmOpen(el) { const a = caFind(el.dataset.id), c = a && cmAll(a).find((x) => x.k === el.dataset.k); if (!c) return; if (!isPlain(T.cm)) T.cm = {}; if (c.ok && T.cm[cmId(c)] == null) T.cm[cmId(c)] = c.res.r; openModal(`<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body cm-m"><small class="muted">${c.w} · ${cmDay(c.d)}</small><blockquote>${esc(c.x)}</blockquote>${cmForm(c, true)}</div><div class="modal-foot"><button class="btn" data-action="modalCancel">Cerrar</button></div>`); },
     smOpen(el) { T.sm = { id: el.dataset.id }; openModal(smModal(), null, true); },
     smIdea(el) { const f = $('#sm-foco'); f.value = el.dataset.v; f.focus(); },
     smSend() { const a = caFind(T.sm.id), foco = $('#sm-foco').value.trim(), msg = $('#sm-msg').value.trim(); if (!foco && !msg) { toast('Escribe el foco o el mensaje.'); return; } a.app.sem = { ...(a.app.sem || {}), [uid()]: { foco, msg, at: new Date().toISOString() } }; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } closeModal(); commit(); caProgQ(); toast(caCloud() === 'ok' && navigator.onLine ? `Enviado a la app de ${smNm(a)}.` : 'Guardado: se enviará cuando la nube esté conectada.'); },

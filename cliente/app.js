@@ -74,7 +74,7 @@
   const guarda = (k, v) => { if (!X.vista) lsS(k, JSON.stringify(v)); }, trae = (k, z) => { try { return JSON.parse(lsG(k)) ?? z; } catch { return z; } };
 
   // v: pantalla; d: día que se anota; user, fic (ficha), pl (plan publicado), regs { fecha: registro }
-  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', img: {}, hm: {}, pw: '', lcv: '', lcl: '', lcn: '', lca: {}, lcop: {}, lcu: null, lcV: null, pr: null, nr: [], prAt: 0, hn: [], pru: {}, an: {}, anp: {}, anS: 'ok', anOn: 0, sem: {}, en: null, ew: 0, es: '', ek: '', ea: {}, eg: '', ini: trae('pcc-ini', {}), leido: trae('pcc-leido', ''), rq: {}, cue: undefined, cL: 0, cv: null }; // pr: progreso; pru: lo anotado en la vista previa; cue: el cuestionario que envió el coach; cL: ya se leyeron sus respuestas; cv: su pantalla
+  const X = { v: 'carga', tab: 'inicio', d: today(), user: null, id: null, fic: null, pl: null, ok: null, regs: {}, err: '', msg: '', busy: false, mode: 'entrar', mail: '', off: false, sub: [], sub2: [], inst: null, wait: {}, tm: null, st: '', pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', img: {}, hm: {}, pw: '', lcv: '', lcl: '', lcn: '', lca: {}, lcop: {}, lcu: null, lcV: null, pr: null, nr: [], prAt: 0, hn: [], pru: {}, an: {}, anp: {}, anS: 'ok', anOn: 0, sem: {}, en: null, ew: 0, es: '', ek: '', ea: {}, eg: '', ini: trae('pcc-ini', {}), leidoC: trae('pcc-leidoc', ''), leido: trae('pcc-leido', ''), rq: {}, cue: undefined, cL: 0, cv: null }; // pr: progreso; pru: lo anotado en la vista previa; cue: el cuestionario que envió el coach; cL: ya se leyeron sus respuestas; cv: su pantalla
   let ap, au, fs, auth, db;
 
   // ---- Conexión ----
@@ -87,7 +87,7 @@
     const emu = window.PC_FB_EMU; if (emu) { au.connectAuthEmulator(auth, emu.auth, { disableWarnings: true }); fs.connectFirestoreEmulator(db, emu.host, emu.port); } // solo en las pruebas locales
     au.onAuthStateChanged(auth, (u) => { stop(); X.user = u; if (!u) X.v = 'entrar'; else if (!u.emailVerified) X.v = 'verificar'; else { X.v = 'carga'; ficha(); } draw(); });
   }
-  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, pr: null, nr: [], ok: null, regs: {}, wait: {}, an: {}, anp: {}, anOn: 0, sem: {}, en: null, cue: undefined, cL: 0, cv: null }); clearTimeout(X.tm); clearTimeout(X.ta); };
+  const stop = () => { X.sub.concat(X.sub2).forEach((f) => f()); X.sub = []; X.sub2 = []; Object.assign(X, { id: null, fic: null, pl: null, pr: null, nr: [], ok: null, regs: {}, wait: {}, an: {}, anp: {}, anOn: 0, sem: {}, rs: [], en: null, cue: undefined, cL: 0, cv: null }); clearTimeout(X.tm); clearTimeout(X.ta); };
   const mail = () => String((X.user && X.user.email) || '').toLowerCase();
   // Su ficha: la busca por su correo. Si el coach quita el acceso, deja de aparecer y se cierra todo.
   function ficha() {
@@ -96,7 +96,7 @@
       const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)), f = L[0];
       if (!f) { if (s.metadata.fromCache && navigator.onLine) return; X.sub2.forEach((g) => g()); X.sub2 = []; X.id = null; X.pl = null; X.v = s.metadata.fromCache ? 'sinred' : 'noacceso'; draw(); return; }
       X.fic = f; if (X.id === f.id) return;
-      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
+      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.rs = []; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
     }, (e) => { X.v = e.code === 'permission-denied' ? 'noacceso' : 'fallo'; draw(); }));
   }
   const ref = (...p) => fs.doc(db, 'clientes', X.id, ...p);
@@ -122,8 +122,8 @@
       if (X.tab === 'prog') soft();
     }, (e) => console.warn(e.code || e)));
     X.sub2.push(fs.onSnapshot(ref('plan', 'uso'), (s) => { X.nr = s.exists() ? arr(s.data().nr) : []; soft(); }, (e) => console.warn(e.code || e))); // lo que el coach no usa con esta persona
-    [['sem', (o) => { X.sem = o || {}; anOye(); }], ['ent', (o) => { X.en = o; }]].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(ref('plan', k), async (s) => { // mensajes del coach y lo de Mi entrenamiento: también llegan solos
-      try { f(s.exists() ? JSON.parse(await decode(s.data())) : null); } catch (e) { console.warn(e); } if (k === 'sem' || X.tab === 'entr' || X.tab === 'inicio') soft();
+    [['sem', (o) => { X.sem = o || {}; anOye(); }], ['res', (o) => { X.rs = (o || {}).C; }], ['ent', (o) => { X.en = o; }]].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(ref('plan', k), async (s) => { // mensajes del coach y lo de Mi entrenamiento: también llegan solos
+      try { f(s.exists() ? JSON.parse(await decode(s.data())) : null); } catch (e) { console.warn(e); } if (k === 'sem' || k === 'res' || X.tab === 'entr' || X.tab === 'inicio') soft();
     }, (e) => console.warn(e.code || e))));
     const q = fs.query(fs.collection(db, 'clientes', X.id, 'registro'), fs.where(fs.documentId(), '>=', add(today(), -120)));
     X.sub2.push(fs.onSnapshot(q, { includeMetadataChanges: true }, (s) => { const r = {}; s.forEach((d) => { r[d.id] = d.data(); }); X.regs = r; X.st = s.metadata.hasPendingWrites ? 'pend' : 'ok'; soft(); }, cut));
@@ -535,7 +535,7 @@
       <div class="pt en1"><b>${esc(D.n)}</b><small>≈ ${D.m} min · ${plu(its.length, 'ejercicio', 'ejercicios')}</small></div>
       <div class="bp" role="progressbar" aria-valuemin="0" aria-valuemax="${tot}" aria-valuenow="${hc}" aria-label="Series hechas"><i style="width:${tot ? (100 * hc) / tot : 0}%"></i></div>
       ${its.map((it, q) => ejer(it, key, sig, its[q + 1], its[q - 1], q)).join('')}
-      <div class="c"><label class="nt"><b>Nota de hoy</b><textarea data-r="entn" rows="2" maxlength="500" placeholder="Molestias, una máquina distinta…">${esc(L.nota || '')}</textarea></label></div>
+      <div class="c"><label class="nt"><b>Nota de hoy</b><textarea data-r="entn" rows="2" maxlength="500" placeholder="Molestias, una máquina distinta…">${esc(L.nota || '')}</textarea></label>${cmR(`e-${key}`)}</div>
       ${L.fin ? `<section class="c fin ok" id="efin"><span class="fi">${ic('check', 22)}</span><b>Entrenamiento terminado</b><p>${hc} de ${tot} series.${cmp.length ? ` ${bien === cmp.length ? `En ${cmp.length === 1 ? 'el ejercicio' : `los ${cmp.length} ejercicios`} rendiste igual o mejor que la vez anterior.` : `Igual o mejor que la vez anterior en ${bien} de ${cmp.length} ejercicios.`}` : ''}${['loss', 'prep'].includes(arr(E.g)[n - 1]) ? ' En esta etapa, mantener tus kilos ya es un buen resultado.' : ''}</p><button type="button" class="lk" data-a="ereab">Seguir anotando</button></section>` : `<section class="c fin" id="efin"><b>${hc} de ${tot} series</b><button type="button" class="bt ${hc < tot ? 'l' : ''}" data-a="efin" ${hc ? '' : 'disabled'}>Terminar entrenamiento</button></section>`}
       ${rev ? `<section class="c"><div class="h"><b>¿Cómo estuvo tu semana?</b></div>${RQ.map(([k, q]) => `<div class="fl"><span>${q}</span><span class="yn">${[['no', 'No'], ['si', 'Sí']].map(([v, l]) => `<button type="button" data-a="erev" data-k="${k}" data-v="${v}" data-d="${w0}" aria-pressed="${R2[k] === v}">${l}</button>`).join('')}</span></div>`).join('')}${si >= 2 ? '<p class="av">Tu coach lo verá para ajustar tu próxima semana.</p>' : ''}</section>` : ''}
       <p class="sv" id="sv2" role="status"></p>`;
@@ -569,6 +569,17 @@
   const lunes = (d) => add(d, -dow(d)), rvK = () => { const t = today(), q = dow(t); return q === 6 ? lunes(t) : q <= 1 ? add(lunes(t), -7) : null; }; // del domingo al martes, la semana que termina
   const rvOf = (k) => an(`rev-${k}`), coH = () => arr((X.sem || {}).H).filter((x) => dif(x.at.slice(0, 10), today()) < 60);
   const cuando = (s) => { const n = dif(s.slice(0, 10), today()); return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `${DIAS[dow(s.slice(0, 10))].slice(0, 3).toLowerCase()} ${cort(s.slice(0, 10))}`; };
+  // Respuestas del coach a sus comentarios (plan/res): { k: n-<fecha> o e-<sesión>, x: lo que ella escribió, r: respuesta ('' = lo leyó), at }.
+  const cmDe = (k) => arr(X.rs).find((c) => c.k === k), cmQ = (c) => `<blockquote class="cmq">${esc(c.x)}</blockquote>`;
+  const cmR = (k) => { const c = cmDe(k); return !c ? '' : c.r ? `<div class="cmr"><small>Tu coach respondió ${cuando(c.at)}</small><p>${esc(c.r)}</p></div>` : `<p class="cmv">${ic('check', 14)} Tu coach lo leyó ${cuando(c.at)}</p>`; };
+  function cmIni() { // Inicio: respuestas que aún no ve
+    const L = arr(X.rs).filter((c) => c.r && c.at > (X.leidoC || '') && dif(c.at.slice(0, 10), today()) <= 14).slice(0, 3); if (!L.length) return '';
+    return `<section class="c co"><div class="h"><span class="nu"></span><b>${L.length > 1 ? 'Tu coach respondió tus comentarios' : 'Tu coach respondió tu comentario'}</b><span class="go mu">${cuando(L[0].at)}</span></div>${L.map((c) => `${cmQ(c)}<p class="cmp">${esc(c.r)}</p>`).join('')}<button type="button" class="bt l" data-a="leidoC" data-k="${esc(L[0].at)}">Entendido</button></section>`;
+  }
+  function cmAnt(d) { // Mis registros: sus últimos comentarios, con lo que pasó con cada uno
+    const L = Object.keys(X.regs).filter((f) => f < d && dif(f, d) <= 14 && X.regs[f].nota).sort().reverse().slice(0, 3); if (!L.length) return '';
+    return `<details class="cma" ${X.cmo ? 'open' : ''}><summary>Tus comentarios anteriores <b>${L.length}</b></summary>${L.map((f) => `<div><small>${f === add(today(), -1) ? 'Ayer' : `${DIAS[dow(f)]} ${cort(f)}`}</small>${cmQ({ x: X.regs[f].nota })}${cmR(`n-${f}`)}</div>`).join('')}</details>`;
+  }
   function coach() {
     const m = coH()[0]; if (!m || dif(m.at.slice(0, 10), today()) > 8) return '';
     if (X.leido === m.at) return m.foco ? `<button type="button" class="c rpb foq" data-a="ir" data-k="sem"><span class="ic" style="--m:var(--c2)">${ic('meta', 17)}</span><span><small>Tu foco de la semana</small><b>${esc(m.foco)}</b></span><span class="cv">${ic('chevR', 16)}</span></button>` : '';
@@ -858,7 +869,7 @@
     },
     inicio() {
       const p = X.pl, t = dia(today()), A = p.hoy ? anillos(today()) : [], c = p.cita && arr(p.citas).filter((x) => x.f >= today()).sort((a, b) => (a.f + a.h < b.f + b.h ? -1 : 1))[0], n = p.racha ? racha() : 0, all = A.length && A.every((x) => x.v >= x.g);
-      return `${head(`Hola, ${esc(p.nombre)}`, esc(noR('peso') ? p.hi.replace('registrar tu peso', 'anotar tu día') : p.hi))}${cueB()}${pasos1()}${coach()}${revB()}${c ? citaC({ ...c, t0: 'Próxima cita' }) : ''}
+      return `${head(`Hola, ${esc(p.nombre)}`, esc(noR('peso') ? p.hi.replace('registrar tu peso', 'anotar tu día') : p.hi))}${cueB()}${cmIni()}${pasos1()}${coach()}${revB()}${c ? citaC({ ...c, t0: 'Próxima cita' }) : ''}
       ${A.length ? `<button type="button" class="c hoy" data-a="hoy"><span class="h"><b>Hoy</b>${t && p.dts.length > 1 ? `<span class="dt"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</span>` : ''}<span class="go">Anotar ›</span></span>
         <span class="rg">${rings(A)}<span class="lg">${A.map((x) => `<span><i style="background:var(${RC[x.k] || '--c4'})"></i><span>${esc(x.n)}</span><b>${unid(x.k, x.v)}<small> / ${x.k === 'pasos' ? metaP(today()).replace(' a ', '–') : unid(x.k, x.g)}${x.k === 'agua' ? ' L' : ''}</small></b></span>`).join('')}</span></span>
         <span class="st">${p.racha && n ? `${ic('flame', 15)}<span><b>Llevas ${n === 1 ? '1 día' : `${n} días seguidos`}.</b> ${all ? 'Hoy ya cerraste tus anillos.' : 'Cierra tus anillos y sumas otro.'}</span>` : `<span>${all ? 'Cerraste tus anillos de hoy.' : `Cierra ${A.length === 1 ? 'tu anillo' : 'tus anillos'} antes de terminar el día.`}</span>`}</span></button>` : ''}
@@ -877,7 +888,7 @@
       ${noR('esc') ? '' : ESC.map(([k, l, s]) => `<div class="sc"><span><b>${l}</b><small>${s}</small></span><span class="sb" role="group" aria-label="${l}">${[0, 1, 2, 3, 4, 5].map((i) => `<button type="button" data-a="esc" data-k="${k}" data-d="${i}" aria-pressed="${v(k) === i}">${i}</button>`).join('')}</span></div>`).join('')}</div>
       ${co.length ? `<div class="c"><div class="h"><b>Hambre después de las comidas</b></div><p class="at">${t && p.dts.length > 1 ? `Comidas de tu día de ${esc(t.n)}. ` : ''}Toca una y elige cómo quedaste.</p>${co.map(([, n, h], q) => hamB(d, q + 1, n, h)).join('')}</div>` : ''}
       ${perC(d)}
-      <div class="c" id="nota"><label class="nt"><b>Nota para tu coach</b><textarea data-r="nota" rows="3" maxlength="1000" placeholder="Digestión, ánimo, algo que quieras contar…">${esc(v('nota') || '')}</textarea></label></div>${finC(d)}<p class="sv" id="sv" role="status"></p>`;
+      <div class="c" id="nota"><label class="nt"><b>Nota para tu coach</b><textarea data-r="nota" rows="3" maxlength="1000" placeholder="Digestión, ánimo, algo que quieras contar…">${esc(v('nota') || '')}</textarea></label><p class="at cmt">Tu coach lee tus notas y te responde aquí.</p>${cmR(`n-${d}`)}${cmAnt(d)}</div>${finC(d)}<p class="sv" id="sv" role="status"></p>`;
     },
     citas() {
       const L = arr(X.pl.citas).slice().sort((a, b) => (a.f + a.h < b.f + b.h ? -1 : 1)), N = L.filter((c) => c.f >= today()), O = L.filter((c) => c.f < today()).reverse();
@@ -915,7 +926,7 @@
     yaverifique: () => run(async () => { await X.user.reload(); if (!auth.currentUser.emailVerified) { X.err = 'Todavía no aparece confirmado. Abre el enlace del correo.'; return; } await auth.currentUser.getIdToken(true); X.user = auth.currentUser; X.v = 'carga'; ficha(); }),
     reenviar: () => run(async () => { await au.sendEmailVerification(auth.currentUser); X.msg = 'Listo, lo enviamos de nuevo.'; }),
     aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); return; } run(async () => { await fs.setDoc(ref('acuerdo', ACUERDO), { at: fs.serverTimestamp(), texto: 'privacidad-2026-12' }); }); },
-    salir: async () => { await flush(); anFlush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { ['pcc-hecho', 'pcc-ini', 'pcc-leido', 'pcc-compras'].forEach((k) => localStorage.removeItem(k)); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
+    salir: async () => { await flush(); anFlush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { ['pcc-hecho', 'pcc-ini', 'pcc-leido', 'pcc-leidoc', 'pcc-compras'].forEach((k) => localStorage.removeItem(k)); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
     tema: (e) => { document.documentElement.dataset.tema = e.dataset.k; if (!X.vista) lsS('pcc-tema', e.dataset.k); const m = $('meta[name=theme-color]'); if (m) m.content = e.dataset.k === 'claro' ? '#f4f4f2' : '#0e0e10'; draw(); },
     instalar: async () => { const i = X.inst; X.inst = null; i.prompt(); await i.userChoice.catch(() => 0); draw(); },
     pgv: (e) => { X.gv = e.dataset.k; X.gs = null; draw(); foco(e); }, pge: (e) => { X.gv = ''; X.gs = +e.dataset.k; draw(); $('#body').scrollTop = 0; }, psem: (e) => { X.gt = !X.gt; draw(); foco(e); }, pper: (e) => { X.gm = !X.gm; draw(); foco(e); }, pesc: (e) => { X.ge = X.ge === e.dataset.k ? '' : e.dataset.k; draw(); foco(e); },
@@ -927,7 +938,7 @@
     elige: (e) => { const k = e.dataset.k, n = +e.dataset.n; if (X.ps[k] === n) delete X.ps[k]; else X.ps[k] = n; draw(); foco(e); },
     comi: (e) => { const d = X.pd || today(), k = e.dataset.k, M = X.pl.menu, c = M.dias[diaI(d)].c.find((x) => x.i === k), was = (hechas()[d] || {})[k], on = !was, rk = M.pg ? 'por' : 'com', r = anillos(d).find((x) => x.k === rk), u = M.pg ? c.p || 0 : 1;
       marca(d, k, on ? 1 : 0); if (r && u && was !== 2) put(d, rk, Math.max(0, Math.min(on ? Math.max(r.g, r.v) : 99, Math.round((r.v + (on ? u : -u)) * 100) / 100)), true); X.pa = {}; draw(); if (on && hp(d, k) && !ham(d, hp(d, k))) hojaH(d, hp(d, k)); },
-    leido: (e) => { X.leido = e.dataset.k; guarda('pcc-leido', X.leido); draw(); }, inioff: () => { X.ini.off = 1; guarda('pcc-ini', X.ini); draw(); }, agc: () => { X.ini.cal = 1; guarda('pcc-ini', X.ini); },
+    leidoC: (e) => { X.leidoC = e.dataset.k; guarda('pcc-leidoc', X.leidoC); draw(); }, leido: (e) => { X.leido = e.dataset.k; guarda('pcc-leido', X.leido); draw(); }, inioff: () => { X.ini.off = 1; guarda('pcc-ini', X.ini); draw(); }, agc: () => { X.ini.cal = 1; guarda('pcc-ini', X.ini); },
     rq: (e) => { const L = arr(X.rq[e.dataset.k]), v = e.dataset.n; X.rq[e.dataset.k] = L.includes(v) ? L.filter((x) => x !== v) : v === 'nada' ? ['nada'] : L.filter((x) => x !== 'nada').concat(v); draw(); foco(e); }, rqok: () => { anota(`rev-${rvK() || add(lunes(today()), -7)}`, X.rq); anFlush(); X.rq = {}; draw(); $('#body').scrollTop = 0; },
     guia: (e) => { X.eg = e.dataset.k; go('edu'); if (!X.vista) history.pushState({ t: 'edu', g: X.eg }, ''); },
     otra: (e) => { const d = X.pd || today(), k = e.dataset.k; marca(d, k, 2); X.pa = {}; draw(); if (hp(d, k) && !ham(d, hp(d, k))) hojaH(d, hp(d, k)); },
@@ -988,8 +999,8 @@
     X.vista = true; const pide = (t = 'pcc-lista') => { try { PC.postMessage(t, location.origin); } catch { /* PrepCoach se cerró */ } };
     addEventListener('message', (e) => {
       const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
-      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, leido: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '', cv: null }); if (X.id !== m.id) X.img = {}; Object.assign(X, { lcV: null, lcv: '', lcl: '', lcn: '', lca: {}, lcu: null }); document.querySelectorAll('dialog').forEach((w) => w.close()); }
-      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
+      const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, leido: '', leidoC: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '', cv: null }); if (X.id !== m.id) X.img = {}; Object.assign(X, { lcV: null, lcv: '', lcl: '', lcn: '', lca: {}, lcu: null }); document.querySelectorAll('dialog').forEach((w) => w.close()); }
+      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, rs: m.res, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
       if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
       if (m.tab && X.v === 'app') { X.tab = m.tab; X.cv = null; } if (m.cq) { X.v = 'app'; X.cv = 'home'; } if (m.gv) X.gv = m.gv; if (m.eg != null) X.eg = m.eg; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; X.cv = null; }
       document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v || m.cq) draw(); else soft();
