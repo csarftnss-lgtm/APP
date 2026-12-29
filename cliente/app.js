@@ -96,7 +96,7 @@
       const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)), f = L[0];
       if (!f) { if (s.metadata.fromCache && navigator.onLine) return; X.sub2.forEach((g) => g()); X.sub2 = []; X.id = null; X.pl = null; X.v = s.metadata.fromCache ? 'sinred' : 'noacceso'; draw(); return; }
       X.fic = f; if (X.id === f.id) return;
-      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.rs = []; X.op = null; X.oq = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
+      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.rs = []; X.op = null; X.rv = null; X.oq = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
     }, (e) => { X.v = e.code === 'permission-denied' ? 'noacceso' : 'fallo'; draw(); }));
   }
   const ref = (...p) => fs.doc(db, 'clientes', X.id, ...p);
@@ -122,8 +122,8 @@
       if (X.tab === 'prog') soft();
     }, (e) => console.warn(e.code || e)));
     X.sub2.push(fs.onSnapshot(ref('plan', 'uso'), (s) => { X.nr = s.exists() ? arr(s.data().nr) : []; soft(); }, (e) => console.warn(e.code || e))); // lo que el coach no usa con esta persona
-    [['sem', (o) => { X.sem = o || {}; anOye(); }], ['res', (o) => { X.rs = (o || {}).C; }], ['opi', (o) => { X.op = o; }], ['ent', (o) => { X.en = o; }]].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(ref('plan', k), async (s) => { // mensajes del coach y lo de Mi entrenamiento: también llegan solos
-      try { f(s.exists() ? JSON.parse(await decode(s.data())) : null); } catch (e) { console.warn(e); } if (k === 'sem' || k === 'res' || k === 'opi' || X.tab === 'entr' || X.tab === 'inicio') soft();
+    [['sem', (o) => { X.sem = o || {}; anOye(); }], ['res', (o) => { X.rs = (o || {}).C; }], ['opi', (o) => { X.op = o; }], ['rev', (o) => { X.rv = o; }], ['ent', (o) => { X.en = o; }]].forEach(([k, f]) => X.sub2.push(fs.onSnapshot(ref('plan', k), async (s) => { // mensajes del coach y lo de Mi entrenamiento: también llegan solos
+      try { f(s.exists() ? JSON.parse(await decode(s.data())) : null); } catch (e) { console.warn(e); } if (k === 'sem' || k === 'res' || k === 'opi' || k === 'rev' || X.tab === 'entr' || X.tab === 'inicio') soft();
     }, (e) => console.warn(e.code || e))));
     const q = fs.query(fs.collection(db, 'clientes', X.id, 'registro'), fs.where(fs.documentId(), '>=', add(today(), -120)));
     X.sub2.push(fs.onSnapshot(q, { includeMetadataChanges: true }, (s) => { const r = {}; s.forEach((d) => { r[d.id] = d.data(); }); X.regs = r; X.st = s.metadata.hasPendingWrites ? 'pend' : 'ok'; soft(); }, cut));
@@ -585,7 +585,8 @@
     if (X.leido === m.at) return m.foco ? `<button type="button" class="c rpb foq" data-a="ir" data-k="sem"><span class="ic" style="--m:var(--c2)">${ic('meta', 17)}</span><span><small>Tu foco de la semana</small><b>${esc(m.foco)}</b></span><span class="cv">${ic('chevR', 16)}</span></button>` : '';
     return `<section class="c co"><div class="h"><span class="nu"></span><b>Mensaje de tu coach</b><span class="go mu">${cuando(m.at)}</span></div>${m.msg ? `<p>${esc(m.msg)}</p>` : ''}${m.foco ? `<div class="fo2">${ic('meta', 19)}<span><small>Tu foco de la semana</small><b>${esc(m.foco)}</b></span></div>` : ''}<button type="button" class="bt l" data-a="leido" data-k="${esc(m.at)}">Entendido</button></section>`;
   }
-  const revB = () => { const k = rvK(), f = Object.keys(X.regs).filter((d) => Object.keys(X.regs[d]).length).sort()[0]; return !R4() || !k || rvOf(k) || !f || dif(f, today()) < 5 ? '' : `<button type="button" class="c rpb" data-a="ir" data-k="rev"><span class="ic" style="--m:var(--c4)">${ic('clip', 17)}</span><span><small>1 minuto</small><b>¿Cómo estuvo tu semana?</b></span><span class="cv">${ic('chevR', 16)}</span></button>`; };
+  const rvNo = () => !!(X.rv || {}).no; // el coach apagó la revisión de la semana (plan/rev)
+  const revB = () => { const k = rvK(), f = Object.keys(X.regs).filter((d) => Object.keys(X.regs[d]).length).sort()[0]; return !R4() || rvNo() || !k || rvOf(k) || !f || dif(f, today()) < 5 ? '' : `<button type="button" class="c rpb" data-a="ir" data-k="rev"><span class="ic" style="--m:var(--c4)">${ic('clip', 17)}</span><span><small>1 minuto</small><b>¿Cómo estuvo tu semana?</b></span><span class="cv">${ic('chevR', 16)}</span></button>`; };
   function pasos1() { // solo la primera semana, y se va sola al terminar
     const f = Object.keys(X.regs).filter((d) => Object.keys(X.regs[d]).length).sort()[0]; if (X.ini.off || (f && dif(f, today()) > 6)) return '';
     const sa = matchMedia('(display-mode: standalone)').matches || navigator.standalone, L = [[sa || X.ini.inst, 'ajustes', 'Instala la app', 'Tendrás su ícono junto a las demás'], ...(proxRep() || evento() ? [[X.ini.cal, 'rep', 'Activa tu recordatorio', 'Tu calendario te avisa qué días anotar']] : []), [!!f, 'reg', 'Anota tu primer día', 'Toma menos de un minuto']], n = L.filter((x) => x[0]).length, s = L.findIndex((x) => !x[0]);
@@ -593,6 +594,7 @@
   }
   function rev() {
     const k = rvK() || add(lunes(today()), -7), h = rvOf(k), no = (q, x) => (x === 'pasos' && noR('pasos')); if (h) return `${head('Tu semana')}<section class="c fin ok"><span class="fi">${ic('check', 22)}</span><b>Enviada</b><p>Tu coach la leerá y te responderá en Inicio.</p>${opT0() ? '<button type="button" class="bt" data-a="ir" data-k="opi">Falta una cosa: tu plan</button>' : ''}<button type="button" class="bt l" data-a="ir" data-k="inicio">Volver a Inicio</button></section>`;
+    if (rvNo()) return `${head('Tu semana')}<section class="c fin ok"><span class="fi">${ic('check', 22)}</span><b>Por ahora no hay preguntas</b><p>Sigue anotando tu día como siempre.</p><button type="button" class="bt l" data-a="ir" data-k="inicio">Volver a Inicio</button></section>`;
     const n = RVQ.filter(([q]) => arr(X.rq[q]).length || X.rq[q + 't']).length;
     return `${head('Tu semana', 'Toca lo que corresponda. Escribir es opcional.')}${RVQ.map(([q, t, O]) => `<section class="c rq"><b>${t}</b><div class="rc" role="group" aria-label="${t}">${O.filter((x) => !no(q, x[0])).map(([v, l]) => `<button type="button" data-a="rq" data-k="${q}" data-n="${v}" aria-pressed="${arr(X.rq[q]).includes(v)}">${l}</button>`).join('')}</div><textarea data-r="rq" data-k="${q}t" rows="1" maxlength="300" placeholder="¿Quieres contar más?" aria-label="Contar más: ${t}">${esc(X.rq[q + 't'] || '')}</textarea></section>`).join('')}<button type="button" class="bt" data-a="rqok" ${n ? '' : 'disabled'}>Enviar a mi coach</button>`;
   }
@@ -1158,7 +1160,7 @@
     addEventListener('message', (e) => {
       const m = e.data; if (e.origin !== location.origin || e.source !== PC || !isO(m) || !isO(m.pl)) return;
       const otra = X.id !== m.id || m.nuevo; if (otra) { clearTimeout(X.tm); Object.assign(X, { v: 'app', tab: 'inicio', d: today(), pru: {}, wait: {}, hm: {}, anp: {}, ini: {}, rq: {}, oq: {}, leido: '', leidoC: '', eg: '', ew: 0, es: '', ea: {}, pd: null, pt: null, pa: {}, po: {}, ps: {}, ra: '', pw: '', gv: '', gs: null, gt: false, gm: false, ge: '', mo: '', err: '', msg: '', cv: null }); if (X.id !== m.id) X.img = {}; Object.assign(X, { lcV: null, lcv: '', lcl: '', lcn: '', lca: {}, lcu: null }); document.querySelectorAll('dialog').forEach((w) => w.close()); }
-      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, rs: m.res, op: m.op, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
+      Object.assign(X, { id: m.id, pl: m.pl, pr: m.pr, en: m.en, sem: m.sem || {}, rs: m.res, op: m.op, rv: m.rv, cue: m.cue || null, cL: 1, an: Object.fromEntries(Object.entries(m.an || {}).map(([k, o]) => [k, { o, at: 0 }])), nr: arr(m.nr), regs: { ...m.regs, ...X.pru }, img: { ...X.img, ...m.I }, user: { email: m.mail || 'correo@ejemplo.com' }, fic: { nombre: m.pl.nombre } }); if (X.v === 'carga') X.v = 'app';
       if (m.tema && m.tema !== X.temaP) { X.temaP = m.tema; document.documentElement.dataset.tema = m.tema; }
       if (m.tab && X.v === 'app') { X.tab = m.tab; X.cv = null; } if (m.cq) { X.v = 'app'; X.cv = 'home'; } if (m.gv) X.gv = m.gv; if (m.eg != null) X.eg = m.eg; if (m.v) { X.v = m.v; X.mode = 'entrar'; X.err = X.msg = ''; X.cv = null; }
       document.title = `Vista previa · ${m.pl.nombre || 'su app'}`; if (otra || m.tab || m.v || m.cq) draw(); else soft();
