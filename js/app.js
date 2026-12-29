@@ -76,6 +76,7 @@
     edit: '<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     arrowUp: '<path d="m18 15-6-6-6 6"/>',
     arrowDown: '<path d="m6 9 6 6 6-6"/>',
+    heart: '<path d="M12 20.5S3.5 15.6 3.5 9.4A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8.5 2.4c0 6.2-8.5 11.1-8.5 11.1z"/>',
     star: '<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
     x: '<path d="M18 6 6 18M6 6l12 12"/>',
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
@@ -3345,7 +3346,7 @@
     const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
     // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
-    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
   }
   addEventListener('message', (e) => { // una vista previa se abrió (o se recargó) y pide sus datos
@@ -3460,17 +3461,18 @@
   function smWeek(a) {
     const t = todayISO(), L = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)), dly = a.tracking.daily || {}, v = (k) => smAv(L.map((d) => num((dly[d] || {})[k])).filter((x) => x != null)), use = (k) => caPst(a, k) !== 1;
     const dn = Object.keys(dly).filter((d) => d <= t && Object.keys(dly[d]).some((k) => k !== 'cl' && dly[d][k] !== '' && dly[d][k] != null)).sort().pop(), cs = currentStage(a), sn = cs ? stageNow(a, cs.s) : null, M = smMeals(a, 7);
-    const w = { t, off: dn ? daysBetween(dn, t) : null, adh: use('esc') ? v('adh') : null, sue: use('esc') ? v('sueno') : null, ene: use('esc') ? v('energia') : null, pas: use('pasos') ? v('pasos') : null, nw: L.filter((d) => num((dly[d] || {}).peso) != null).length, cs, sn, M, rev: smRev(a), ult: smResp(a)[0] || null };
-    w.done = !!(w.ult && w.ult.at.slice(0, 10) >= addDays(t, -((dow(t) + 1) % 7)) && !(w.rev && w.rev.at > w.ult.at)); const R = [], P = (s, k, x) => R.push({ s, k, x }), lg = caOn(a, 'reg'), pub = caOf(a).pub; // recién publicada: unos días para que entre
+    const w = { t, off: dn ? daysBetween(dn, t) : null, adh: use('esc') ? v('adh') : null, sue: use('esc') ? v('sueno') : null, ene: use('esc') ? v('energia') : null, pas: use('pasos') ? v('pasos') : null, nw: L.filter((d) => num((dly[d] || {}).peso) != null).length, cs, sn, M, rev: smRev(a), ult: smResp(a)[0] || null, op: opNow(a) }; if (w.op && daysBetween(w.op.d, t) > 9) w.op = null;
+    w.done = !!(w.ult && w.ult.at.slice(0, 10) >= addDays(t, -((dow(t) + 1) % 7)) && !(w.rev && w.rev.at > w.ult.at) && !(w.op && w.op.at > w.ult.at)); const R = [], P = (s, k, x) => R.push({ s, k, x }), lg = caOn(a, 'reg'), pub = caOf(a).pub; // recién publicada: unos días para que entre
     if (lg && w.off == null && !(isPlain(pub) && daysBetween(String(pub.at).slice(0, 10), t) < 3)) P(3, 'no', 'Aún no anota nada'); else if (lg && w.off >= 3) P(3, 'no', `No anota hace ${w.off} días`);
     if (w.rev && !w.done) P(2.5, 'rev', 'Respondió su revisión');
+    if (w.op && !w.done) { const o = w.op, ba = [['Alimentos', o.al], [`${o.n || ''} comidas al día`.trim(), o.nc]].filter((q) => q[1] < 3); if (ba.length) P(2.6, 'opi', `Su plan le cuesta: ${ba.map(([n, v]) => `${n.toLowerCase()} ${v} de 5`).join(', ')}`); else P(1.5, 'opi', 'Respondió sobre su plan'); if (o.men.m) P(1.4, 'opm', `No le gusta: ${o.men.m}`); }
     const st = sn && sn.st, pc = sn && sn.ro ? sn.ro.pct : null; if (use('peso') && !(w.off >= 3) && st && ['warn', 'bad', 'slow'].includes(st.key) && !/ajuste/i.test(st.label)) P(st.key === 'slow' ? 2 : 3, 'rit', `Ritmo ${st.label.toLowerCase()}${pc != null ? ` (${fmtS(pc)} % por semana)` : ''}`);
     if (w.adh != null && w.adh < 4) P(2, 'adh', `Adherencia ${fmt(w.adh, 1)} de 5`); if (w.sue != null && w.sue < 3) P(2, 'sue', `Sueño ${fmt(w.sue, 1)} de 5`);
     const f = M.R.filter((r) => r.n >= 4 && r.pc < 0.6).sort((x, y) => x.pc - y.pc)[0]; if (f) P(2, 'com', `${f.name}: ${f.si} de ${f.n} días`);
     if (lg && use('peso') && w.off != null && w.off < 3 && cs && w.nw < minWeighs(cs.s)) P(1, 'pes', `${w.nw === 1 ? '1 pesaje' : `${w.nw} pesajes`} en 7 días (se necesitan ${minWeighs(cs.s)})`);
     w.R = R.sort((x, y) => y.s - x.s); w.f = f; w.pts = R.length ? R[0].s * 10 + R.length : 0; return w;
   }
-  const smCol = (r) => (r.s >= 3 ? 'warn' : r.k === 'rev' ? 'slow' : '');
+  const smCol = (r) => (r.s >= 3 ? 'warn' : r.k === 'rev' || r.k === 'opi' && r.s < 2 ? 'slow' : r.k === 'opi' ? 'warn' : '');
   function smAten() {
     const L = caPeople().filter(caPubOn).map((a) => ({ a, w: smWeek(a), pg: S.pg.clients.includes(a) })); if (!L.length) return '';
     const N = L.filter((x) => x.w.R.length && !x.w.done).sort((x, y) => y.w.pts - x.w.pts), D = L.filter((x) => x.w.done), K = L.filter((x) => !x.w.R.length && !x.w.done);
@@ -3503,18 +3505,53 @@
     a.app.res = { ...cmRes(a), [c.k]: { x: c.x, r: r.slice(0, 600), at: new Date().toISOString() } }; delete T.cm[cmId(c)]; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } if ($('#modal-root .cm-m')) closeModal(); commit(); caProgQ(); toast(solo ? 'En su app dirá que lo leíste.' : 'Tu respuesta le llega a su app.');
   }
   const smAns = (r) => (r ? [['Le costó', r.c, SM_C, r.ct], ['Le funcionó', r.b, SM_B, r.bt], ['Lo que viene', r.v, SM_V, r.vt]].map(([t, l, M, x]) => `<div class="sm-an"><small>${t}</small><b>${(l || []).map((k) => esc(M[k] || k)).join(', ') || '—'}</b>${x ? `<p>«${esc(x)}»</p>` : ''}</div>`).join('') : '');
+  // ---- Cómo se siente con su plan ---- tracking.opi = { <fecha>: { al, alq[], nc, ncq, n, mas, men, menq[], tx, at } } (llega de su app, anota/opi-<fecha>).
+  // al: qué tan fácil le resultan los alimentos; nc: comer n veces al día (1 a 5, 5 = muy fácil); mas y men: { m: comida, t: preparación, c: id } o { z: 1 } = ninguna.
+  // Cada cuánto se pregunta: a.app.opi = { f: semanas (sin elegir, 2; 0 = no se pregunta), at: cuándo lo pidió el coach }. Va en plan/opi.
+  const OP_L = ['', 'Muy difícil', 'Difícil', 'Más o menos', 'Fácil', 'Muy fácil'], OP_A = { gusto: 'No le gustan algunos', repite: 'Se aburrió de lo mismo', tiempo: 'Toma tiempo prepararlos', hallar: 'Cuesta encontrarlos', caro: 'Son caros', poco: 'Queda con hambre', mucho: 'Es mucha comida', mal: 'Le caen mal' }, OP_N = { menos: 'Prefiere menos comidas', mas: 'Prefiere más comidas', hora: 'Prefiere las mismas, en otro horario' }, OP_M = { sabor: 'No le gusta el sabor', hambre: 'Queda con hambre', mucho: 'Es mucha comida', tiempo: 'Toma mucho tiempo', repite: 'Se aburrió', mal: 'Le cae pesada', hora: 'No le acomoda la hora' };
+  const opF = (a) => { const o = isPlain(caOf(a).opi) ? caOf(a).opi : {}; return { f: [0, 1, 2, 4].includes(o.f) ? o.f : 2, at: String(o.at || '') }; }, opCl = (v) => (v >= 4 ? 'ok' : v === 3 ? 'warn' : 'bad');
+  const opAll = (a) => Object.entries(isPlain(a.tracking && a.tracking.opi) ? a.tracking.opi : {}).filter(([, x]) => isPlain(x)).map(([d, x]) => ({ d, ...x })).sort((x, y) => (x.d < y.d ? 1 : -1)), opNow = (a) => { const x = opAll(a)[0]; return x && daysBetween(x.d, todayISO()) <= 45 ? x : null; };
+  const opQs = (x) => (x.alq || []).map((k) => OP_A[k]), opMs = (x) => (x.menq || []).map((k) => OP_M[k]), opCum = (a, v) => { const n = norm((v || {}).m).trim(), r = n && smMeals(a, 14).R.find((q) => norm(q.name).trim() === n); return r && r.n >= 4 ? r : null; };
+  function opClean(o) {
+    const v = (x) => (Number.isInteger(x) && x >= 1 && x <= 5 ? x : null), L = (x, M) => (Array.isArray(x) ? x : []).filter((k, i, Z) => Object.hasOwn(M, k) && Z.indexOf(k) === i), t = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : ''), cu = (x) => (!isPlain(x) ? null : x.z ? { z: 1 } : t(x.m, 60) ? { m: t(x.m, 60), ...(t(x.t, 160) ? { t: t(x.t, 160) } : {}), ...(/^\w{1,40}$/.test(x.c || '') ? { c: x.c } : {}) } : null);
+    const al = v(o.al), nc = v(o.nc), mas = cu(o.mas), men = cu(o.men); if (!al || !nc || !mas || !men) return null; const alq = L(o.alq, OP_A), menq = L(o.menq, OP_M);
+    return { al, nc, mas, men, n: /^\d{1,2}( o \d{1,2})?$/.test(o.n || '') ? o.n : '', ...(al < 4 && alq.length ? { alq } : {}), ...(nc < 4 && Object.hasOwn(OP_N, o.ncq || '') ? { ncq: o.ncq } : {}), ...(men.m && menq.length ? { menq } : {}), ...(t(o.tx, 300) ? { tx: t(o.tx, 300) } : {}), ...(/^[\d\-T:.Z]{10,30}$/.test(o.t0 || '') ? { t0: o.t0 } : {}) };
+  }
+  // Qué revisar, según lo que respondió y lo que cumple. Solo son sugerencias: la app no cambia el plan.
+  function opLee(a, x) {
+    const L = [], r = opCum(a, x.men), m = x.men.m ? esc(x.men.m) : '', q = opMs(x).join(', ').toLowerCase(), V = x.n || 'todas';
+    if (m) L.push([r && r.pc < 0.6 ? 'warn' : 'info', `<b>${m}</b>: es la que menos le gusta${q ? ` (${esc(q)})` : ''}${r ? (r.pc < 0.6 ? ` y la cumple solo ${r.si} de ${r.n} días. Parte por esa: agrega otra opción o cámbiala.` : `, pero la cumple ${r.si} de ${r.n} días. Agrega otra opción antes de que la deje.`) : '. Agrega otra opción o cámbiala.'}`, x.men]);
+    if (x.nc < 4) L.push([x.nc < 3 ? 'warn' : 'info', x.ncq === 'mas' ? `Prefiere comer más de ${V} veces al día: reparte el mismo total en una comida más.` : x.ncq === 'hora' ? `Le acomodan ${V} comidas, pero en otro horario: cambia las horas en el Menú diario.` : `Comer ${V} veces al día le resulta ${x.nc === 3 ? 'más o menos fácil' : OP_L[x.nc].toLowerCase()}${x.ncq === 'menos' ? ' y prefiere menos comidas' : ''}: junta dos comidas y conserva el total del día.`, null]);
+    if (x.al < 4) { const k = (x.alq || [])[0]; L.push([x.al < 3 ? 'warn' : 'info', `Los alimentos le resultan ${['', 'muy difíciles', 'difíciles', 'más o menos fáciles'][x.al]}${opQs(x).length ? ` (${esc(opQs(x).join(', ').toLowerCase())})` : ''}: ${{ gusto: 'usa «Reemplazo» en los que no le gustan', repite: 'agrega una segunda opción en las comidas que más repite', tiempo: 'elige preparaciones más rápidas o ajusta su Meal prep', hallar: 'cámbialos por otros que encuentre en su supermercado', caro: 'cámbialos por otros más económicos', poco: 'suma verduras y alimentos con más volumen', mucho: 'baja el volumen con alimentos más concentrados', mal: 'busca cuál le cae mal y cámbialo' }[k] || 'pregúntale cuáles'}.`, null]); }
+    return L.length ? L : [['ok', 'Su plan le acomoda. No hace falta cambiarlo por comodidad.', null]];
+  }
+  function opCard(a, d0, d1) { // Panel: con fechas, solo lo que respondió en esa etapa
+    const L = opAll(a).filter((x) => (!d0 || x.d >= d0) && (!d1 || x.d <= d1)); if (!L.length) return ''; const x = L[0], y = L[1], v = (k) => `${x[k]}<small>/ 5</small>${dpill(OP_L[x[k]], opCl(x[k]))}`, ant = (k) => (y ? `Antes, ${y[k]} de 5 (${fmtDate(y.d, true)}). ` : ''), bar = (k) => `<div class="dscale" style="--sc:var(--vz-${x[k] >= 4 ? 3 : x[k] === 3 ? 2 : 5})" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${x[k] >= i ? 'on' : ''}"></i>`).join('')}</div>`;
+    const cu = (w, q) => { const r = opCum(a, w); return `${w.t ? `${esc(w.t)}. ` : ''}${q ? `<b>${esc(q)}.</b> ` : ''}${r ? `La cumple ${r.si} de ${r.n} días.` : ''}`; }, H = L.slice(0, 5).reverse(), W = (w, z) => (w.m ? `<b>${esc(w.m)}</b>` : `<span class="muted">${z}</span>`), vj = (i) => (i < H.length - 2 ? ' class="op-o"' : ''), num1 = (n) => `<span class="op-n ${opCl(n)}" title="${OP_L[n]}">${n}</span>`;
+    return `<section class="card mt16" id="op-card"><div class="card-head">${chIc('heart')}<h3>Cómo se siente con su plan</h3><span class="sub">Respondió el ${dayName(x.d).toLowerCase()} ${fmtDate(x.d, true)}</span></div>
+      <div class="kpi-strip op-k">${kpiCell('Los alimentos de su plan', v('al'), ant('al') + (opQs(x).length ? `${esc(opQs(x).join(' · '))}.` : 'Qué tan fácil le resulta comerlos.'), bar('al'))}${kpiCell(`Comer ${esc(x.n || '')} veces al día`, v('nc'), ant('nc') + (x.ncq ? `${OP_N[x.ncq]}.` : 'Qué tan fácil le resulta.'), bar('nc'))}
+        ${kpiCell('La que más le gusta', `<span class="op-w">${x.mas.m ? esc(x.mas.m) : 'Todas por igual'}</span>`, cu(x.mas))}${kpiCell('La que menos le gusta', `<span class="op-w">${x.men.m ? esc(x.men.m) : 'Todas le gustan'}</span>`, cu(x.men, opMs(x).join(', ')))}</div>
+      <div class="card-body">${x.tx ? `<blockquote class="op-tx"><small>Qué cambiaría</small>${esc(x.tx)}</blockquote>` : ''}<div class="op-l"><div class="sm-t">Qué revisar</div>${opLee(a, x).map(([k, t, w]) => `<div class="op-r ${k}"><i></i><span>${t}</span>${w ? `<button type="button" class="btn sm" data-action="opGo" data-id="${esc(w.c || '')}" data-n="${esc(w.m)}">Ver en el menú</button>` : ''}</div>`).join('')}</div>
+      ${H.length > 1 ? `<div class="op-h"><div class="sm-t">Cómo ha cambiado</div><div class="table-wrap"><table class="t op-t"><thead><tr><th></th>${H.map((q, i) => `<th${vj(i)}>${fmtDate(q.d, true)}</th>`).join('')}</tr></thead><tbody><tr><th>Alimentos</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.al)}</td>`).join('')}</tr><tr><th>Número de comidas</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.nc)}${q.n ? ` <small>${esc(q.n)} al día</small>` : ''}</td>`).join('')}</tr><tr><th>Más le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.mas, 'Todas')}</td>`).join('')}</tr><tr><th>Menos le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.men, 'Ninguna')}${opMs(q).length ? `<small>${esc(opMs(q).join(', '))}</small>` : ''}</td>`).join('')}</tr></tbody></table></div></div>` : ''}</div></section>`;
+  }
+  // En el Menú diario: la marca en la comida que más y menos le gusta. Solo para el coach, no se imprime.
+  function opTag(a, m) {
+    if (isClientView()) return ''; const x = opNow(a), n = norm(m.name).trim(); if (!x || !n) return ''; const T1 = (o) => String(String(o.title || '').trim() || (isSteps(o) ? o.steps.map((q) => q.name).join(' + ') : (o.foods || []).map((l) => (foodById(l.foodId) || {}).name || l.foodName).join(', '))).slice(0, 160), is = (w) => w.m && norm(w.m).trim() === n, op = (w) => { const i = m.options.length > 1 && w.t ? m.options.findIndex((o) => norm(T1(o)) === norm(w.t)) : -1; return i >= 0 ? ` · opción ${i + 1}` : ''; };
+    return `${is(x.mas) ? `<span class="al-tag op-si no-print" title="Lo respondió el ${fmtDate(x.d, true)}${x.mas.t ? `: ${esc(x.mas.t)}` : ''}">${ic('heart', 12)} La que más le gusta${op(x.mas)}</span>` : ''}${is(x.men) ? `<span class="al-tag wa no-print" title="Lo respondió el ${fmtDate(x.d, true)}${x.men.t ? `: ${esc(x.men.t)}` : ''}">La que menos le gusta${op(x.men)}${opMs(x).length ? `: ${esc(opMs(x)[0].toLowerCase())}` : ''}</span>` : ''}`;
+  }
+  const opAns = (x) => [['Alimentos', `${x.al} de 5 · ${OP_L[x.al]}`, opQs(x).join(', ')], [`Comer ${esc(x.n || '')} veces al día`, `${x.nc} de 5 · ${OP_L[x.nc]}`, x.ncq ? OP_N[x.ncq] : ''], ['Más le gusta', x.mas.m ? esc(x.mas.m) : 'Todas por igual', x.mas.t], ['Menos le gusta', x.men.m ? esc(x.men.m) : 'Todas le gustan', [x.men.t, opMs(x).join(', ')].filter(Boolean).join(' · ')], ...(x.tx ? [['Qué cambiaría', `«${esc(x.tx)}»`, '']] : [])].map(([l, v, s]) => `<div class="op-an"><small>${l}</small><span><b>${v}</b>${s ? ` ${esc(s)}` : ''}</span></div>`).join('');
   // Focos sugeridos según el motivo: el coach elige uno, lo cambia o escribe el suyo. Nada se envía solo.
-  const smIdeas = (w) => { const I = [], c = (w.rev && w.rev.c) || [], v = (w.rev && w.rev.v) || []; if (w.f) I.push(`Dejar lista la ${w.f.name.toLowerCase()} con anticipación`); if ((w.sue != null && w.sue < 3) || c.includes('dormir')) I.push('Dormir 30 minutos más'); if (w.off == null || w.off >= 3) I.push('Anotar solo el peso y los pasos'); if (w.R.some((r) => r.k === 'pes')) I.push('Pesarte 4 días en ayunas'); if (v.includes('evento') || v.includes('viaje')) I.push('Elegir antes qué comerás fuera'); if (c.includes('hambre')) I.push('Sumar verduras al almuerzo y la cena'); return I.concat('Seguir igual: vas bien').slice(0, 4); };
+  const smIdeas = (w) => { const I = [], c = (w.rev && w.rev.c) || [], v = (w.rev && w.rev.v) || []; if (w.f) I.push(`Dejar lista la ${w.f.name.toLowerCase()} con anticipación`); if ((w.sue != null && w.sue < 3) || c.includes('dormir')) I.push('Dormir 30 minutos más'); if (w.off == null || w.off >= 3) I.push('Anotar solo el peso y los pasos'); if (w.R.some((r) => r.k === 'pes')) I.push('Pesarte 4 días en ayunas'); if (v.includes('evento') || v.includes('viaje')) I.push('Elegir antes qué comerás fuera'); if (c.includes('hambre')) I.push('Sumar verduras al almuerzo y la cena'); if (w.op && w.op.men.m) I.unshift(`Probar la opción nueva: ${w.op.men.m.toLowerCase()}`); return I.concat('Seguir igual: vas bien').slice(0, 4); };
   function smModal() {
     const a = caFind(T.sm.id), w = smWeek(a), n = smNm(a).split(/\s+/)[0], q = (l, v, s = '') => `<div><small>${l}</small><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`, sn = w.sn, H = smResp(a);
     return `<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body sm-m"><div class="sm-a"><div class="sm-t">Su semana</div>
         <div class="sm-q">${q('Ritmo', sn && sn.ro && sn.ro.pct != null ? `${fmtS(sn.ro.pct)} %` : '—', sn ? sn.st.label : '')}${q('Adherencia', w.adh != null ? fmt(w.adh, 1) : '—', 'de 5')}${q('Sueño', w.sue != null ? fmt(w.sue, 1) : '—', 'de 5')}${q('Pasos', w.pas != null ? fmt(Math.round(w.pas / 10) * 10) : '—', 'al día')}</div>
         ${w.M.nd ? `<div class="sm-t">Comidas que cumplió</div>${w.M.R.map((r) => `<div class="sm-c"><span>${esc(r.name)}</span><span class="sm-b"><i style="width:${r.n ? (r.pc * 100).toFixed(0) : 0}%" class="${r.n >= 4 && r.pc < 0.6 ? 'lo' : ''}"></i></span><b>${r.si} de ${r.n}</b></div>`).join('')}` : ''}
-        <div class="sm-t">Su revisión</div>${w.rev ? smAns(w.rev) : '<p class="small muted">Aún no la responde.</p>'}</div>
+        <div class="sm-t">Su revisión</div>${w.rev ? smAns(w.rev) : '<p class="small muted">Aún no la responde.</p>'}${w.op ? `<div class="sm-t">Cómo se siente con su plan</div>${opAns(w.op)}` : ''}</div>
       <div class="sm-e"><label class="field"><span class="label">Foco de la semana</span><input class="input" id="sm-foco" maxlength="70" value="${esc(T.sm.foco || '')}" placeholder="Una sola cosa, corta"></label><div class="sm-i">${smIdeas(w).map((x) => `<button type="button" class="btn xs" data-action="smIdea" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         <label class="field"><span class="label">Tu mensaje</span><textarea class="input" id="sm-msg" rows="10" maxlength="600" placeholder="Hola, ${esc(n)}. Vi que…">${esc(T.sm.msg || '')}</textarea></label><p class="small muted">Le llega a su Inicio apenas lo envías. No necesitas «Publicar cambios».</p>
         ${H.length ? `<details class="sm-f"><summary>Respuestas anteriores <b>${H.length}</b></summary>${H.slice(0, 4).map((x) => `<div class="sm-an"><small>${fmtDate(x.at.slice(0, 10), true)}</small><b>${esc(x.foco)}</b><p>${esc(x.msg)}</p></div>`).join('')}</details>` : ''}</div></div>
-      <div class="modal-foot"><button class="btn" data-action="modalCancel">Cancelar</button><button class="btn primary" data-action="smSend">${ic('send', 15)} Enviar a su app</button></div>`;
+      <div class="modal-foot"><button class="btn" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="smSend">${ic('send', 15)} Enviar a su app</button></div>`;
   }
   // Panel del Seguimiento: qué comidas cumple (14 días) y sus revisiones con lo que se le respondió.
   function smCard(a) {
@@ -3536,10 +3573,11 @@
     if (typeof o.nota === 'string' && o.nota.trim()) out.nota = o.nota.trim().slice(0, 500); if (/^\d{4}-\d\d-\d\d$/.test(o.fin || '')) out.fin = o.fin; return out;
   }
   function caAnota(id, doc, d) {
-    const a = caFind(id), m = /^(com|rev|rec|ent|cue)-([\w-]{1,60})$/.exec(doc); if (!a || !m || typeof d.j !== 'string' || d.j.length > 9000 || (m[1] !== 'cue' && !a.tracking)) return false;
+    const a = caFind(id), m = /^(com|rev|rec|opi|ent|cue)-([\w-]{1,60})$/.exec(doc); if (!a || !m || typeof d.j !== 'string' || d.j.length > 9000 || (m[1] !== 'cue' && !a.tracking)) return false;
     const o = caJ(d.j), k = m[2], at = d.at && d.at.toMillis ? d.at.toMillis() : 0; if (m[1] === 'cue') return cueIn(a, k, o, at); const fe = /^\d{4}-\d\d-\d\d$/.test(k); if (m[1] !== 'ent' && !fe) return false;
     if (m[1] === 'com') { const D = a.tracking.daily, y = isPlain(D[k]) ? D[k] : {}, c = Object.fromEntries(Object.entries(o).filter(([i, v]) => /^\w{1,40}$/.test(i) && (v === 1 || v === 2)).slice(0, 20)); if (stable(c) === stable(y.com || {})) return false; if (Object.keys(c).length) y.com = c; else delete y.com; if (Object.keys(y).length) D[k] = y; else delete D[k]; return true; } // fuera de cl: un equipo con la versión anterior no lo borra
     if (m[1] === 'rev') { const R = isPlain(a.tracking.rev) ? a.tracking.rev : (a.tracking.rev = {}), r = {}; [['c', SM_C], ['b', SM_B], ['v', SM_V]].forEach(([q, M]) => { r[q] = (Array.isArray(o[q]) ? o[q] : []).filter((x, i, L) => Object.hasOwn(M, x) && L.indexOf(x) === i); const t = o[`${q}t`]; if (typeof t === 'string' && t.trim()) r[`${q}t`] = t.trim().slice(0, 300); }); r.at = new Date(at || Date.now()).toISOString(); if (R[k] && stable({ ...R[k], at: 0 }) === stable({ ...r, at: 0 })) return false; R[k] = r; return true; }
+    if (m[1] === 'opi') { const R = isPlain(a.tracking.opi) ? a.tracking.opi : (a.tracking.opi = {}), r = opClean(o); if (!r) return false; r.at = new Date(at || Date.now()).toISOString(); if (R[k] && stable({ ...R[k], at: 0 }) === stable({ ...r, at: 0 })) return false; R[k] = r; return true; }
     if (!S.athletes.includes(a) || !isPlain(a.entr)) return false;
     if (m[1] === 'rec') { const R = isPlain(a.entr.rev) ? a.entr.rev : (a.entr.rev = {}), y = isPlain(R[k]) ? R[k] : {}, was = isPlain(y.cl) ? y.cl : {}; if (was.at === at) return false; const cl = { at }; TR_QS.forEach(([q]) => { const v = ['si', 'no'].includes(o[q]) ? o[q] : undefined; if (v) cl[q] = v; if (was[q] === v) return; if (v) y[q] = v; else if (y[q] === was[q]) delete y[q]; }); y.cl = cl; R[k] = y; return true; }
     if (!entrRaw(a, 'mesos').some((M) => meDay(M, k.split('_')[0])) || !/^\w+_\d+(_\d+)?$/.test(k)) return false;
@@ -3687,9 +3725,11 @@
   const caSem = (a) => { const H = smResp(a).slice(0, 8).map(({ foco, msg, at }) => ({ foco, msg, at })); return H.length || caReg() >= 4 ? { v: 1, r: caReg(), H } : null; };
   // Respuestas a sus comentarios: en su propio documento (plan/res), para que un equipo con la versión anterior no las borre al enviar plan/sem.
   const caRes = (a) => { const C = Object.entries(cmRes(a)).filter(([, v]) => isPlain(v) && v.at).map(([k, v]) => ({ k, x: String(v.x || '').slice(0, 300), r: v.r || '', at: v.at })).sort((x, y) => (x.at < y.at ? 1 : -1)).slice(0, 12); return C.length ? { v: 1, C } : null; };
+  // Cada cuánto se le pregunta cómo se siente con su plan: también en su propio documento (plan/opi).
+  const caOpi = (a) => { const o = opF(a); return caReg() >= 4 && (o.f || o.at) ? { v: 1, ...o } : null; };
   // Lo que anotó de verdad, para la vista previa.
   function caAnV(a) {
-    const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); if (isPlain(a.cue)) { ['a', 'b', 'c', 'd'].forEach((k) => { if ((a.cue.r || {})[k]) o[`cue-${k}`] = a.cue.r[k]; }); if (a.cue.fin) o['cue-fin'] = { at: a.cue.fin }; } return o;
+    const o = {}, f = addDays(todayISO(), -60); Object.entries(a.tracking.daily || {}).forEach(([d, x]) => { if (d >= f && isPlain(x) && isPlain(x.com)) o[`com-${d}`] = x.com; }); Object.entries(isPlain(a.tracking.rev) ? a.tracking.rev : {}).forEach(([k, x]) => { o[`rev-${k}`] = x; }); opAll(a).forEach(({ d, ...x }) => { o[`opi-${d}`] = x; }); if (isPlain(a.cue)) { ['a', 'b', 'c', 'd'].forEach((k) => { if ((a.cue.r || {})[k]) o[`cue-${k}`] = a.cue.r[k]; }); if (a.cue.fin) o['cue-fin'] = { at: a.cue.fin }; } return o;
   }
   // ---- Educación ---- Las guías de Plan › Educación, para leer en el teléfono. No hay textos aparte: se recorre la misma definición de cada
   // hoja (EDU[k].draw) con un «dibujante» que en vez de dibujar anota cada parte, así todo cambio del coach (y toda guía nueva) llega igual.
@@ -3734,14 +3774,14 @@
     return { d, et, hn, no: CA_PS.map((x) => x[0]).filter((k) => !on(k)) };
   }
   function caProgQ() { clearTimeout(CARX.pt); if (caPeople().some(caPubOn)) CARX.pt = setTimeout(caProgSync, 1200); }
-  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh, pub.rh y pub.eh = lo último enviado de plan/prog, plan/sem, plan/res y plan/ent)
+  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh, pub.rh, pub.oh y pub.eh = lo último enviado de plan/prog, plan/sem, plan/res, plan/opi y plan/ent)
     if (CARX.pb || caCloud() !== 'ok' || FB.status !== 'ok') return; CARX.pb = 1; let ch = false;
     try {
       for (const id of caPeople().filter(caPubOn).map((x) => x.id)) {
         const a = caFind(id); if (!a || !Array.isArray(a.dayTypes) || !a.tracking) continue;
         // Lo que no se usa con esta persona va aparte (plan/uso; pub.uh = lo último enviado): un equipo con la versión anterior no lo toca.
         const u = caNr(a).join(); if (u !== (a.app.pub.uh || '')) { const ru = FB.fs.doc(FB.db, 'clientes', id, 'plan', 'uso'); if (u) await FB.fs.setDoc(ru, { v: 1, nr: u.split(','), at: FB.fs.serverTimestamp() }); else await FB.fs.deleteDoc(ru); const x = caFind(id); if (x && isPlain(caOf(x).pub)) { if (u) x.app.pub.uh = u; else delete x.app.pub.uh; if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true; } }
-        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], res: ['rh', caRes(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null] };
+        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], res: ['rh', caRes(a)], opi: ['oh', caOpi(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null] };
         for (const [k, [f, o]] of Object.entries(up)) {
           const s = o ? JSON.stringify(o) : '', h = s && fbHash(s), a1 = caFind(id); if (!a1 || h === (caOf(a1).pub || {})[f] || (!h && !(caOf(a1).pub || {})[f])) continue;
           if (s) { const z = await fbEnc(s); if (z.parts.length > 1) continue; await F.setDoc(ref(k), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); } else await F.deleteDoc(ref(k));
@@ -4060,6 +4100,7 @@ service cloud.firestore {
         <section class="card mt16" id="ca-prog"><div class="card-head">${chIc('chart')}<h3>Qué anota y qué ve</h3></div><div class="card-body">
           <ul class="ca-key"><li><b>Lo anota y lo ve</b><span>Está en Mis registros y en Mi progreso.</span></li><li><b>Solo lo anota</b><span>Lo llena y te llega, pero no ve su avance. Sirve si le genera ansiedad.</span></li><li><b>No se usa</b><span>Desaparece de toda su app.</span></li></ul>
           ${CA_PS.map(([k, n, d]) => { const v = caPst(a, k); return `<div class="ca-use${v === 1 ? ' is-off' : ''}"><span class="ca-t"><b>${n}</b><span>${d}</span></span><div class="seg" role="group" aria-label="${n}">${[[0, 'Lo anota y lo ve'], [2, 'Solo lo anota'], [1, 'No se usa']].map(([x, l]) => `<button type="button" class="${v === x ? 'active' : ''}" aria-pressed="${v === x}" data-action="caPs" data-k="${k}" data-v="${x}">${l}</button>`).join('')}</div></div>`; }).join('')}
+          ${(() => { const o = opF(a), u = opAll(a)[0], pe = o.at && daysBetween(o.at.slice(0, 10), todayISO()) <= 14 && !opAll(a).some((x) => x.t0 === o.at), sin = caReg() < 4 ? 'Faltan las reglas nuevas: están en «Cómo se conecta».' : caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? '' : 'Se pregunta cuando su app tenga Mi plan.'; return `<div class="ca-use${o.f ? '' : ' is-off'}" id="ca-opi"><span class="ca-t"><b>Cómo se siente con su plan</b><span>Alimentos, número de comidas y cuál le gusta más y menos. ${u ? `Última respuesta: ${fmtDate(u.d, true)}.` : 'Aún no responde.'}</span></span><div class="seg" role="group" aria-label="Cada cuánto se pregunta">${[[1, 'Cada semana'], [2, 'Cada 2 semanas'], [4, 'Cada 4 semanas'], [0, 'No preguntar']].map(([x, l]) => `<button type="button" class="${o.f === x ? 'active' : ''}" aria-pressed="${o.f === x}" data-action="opFr" data-v="${x}">${l}</button>`).join('')}</div><div class="op-ask"><span class="small muted">${sin || (pe ? 'Se lo preguntaste: está en su Inicio hasta que responda.' : 'Si cambiaste su menú, pregúntale sin esperar.')}</span><button type="button" class="btn sm" data-action="opAsk" ${pe || sin ? 'disabled' : ''}>${ic('send', 14)} Preguntarle ahora</button></div></div>`; })()}
           ${caPst(a, 'peso') === 1 ? '<div class="callout warn small mt12">Sin su peso, el Panel no podrá decirte cómo va la etapa, salvo que lo anotes tú en el Registro diario.</div>' : ''}
           <p class="muted small" style="margin:12px 0 0">Se pone al día solo, sin publicar. Lo que ya anotó se conserva y vuelve a verse si lo activas de nuevo.</p>
         </div></section>
@@ -7103,7 +7144,7 @@ service cloud.firestore {
         <button type="button" class="meal-chev" aria-expanded="${!col}" aria-label="${col ? 'Mostrar' : 'Ocultar'} ${esc(m.name)}" title="${col ? 'Mostrar comida' : 'Ocultar comida'}">${ic('arrowDown', 16)}</button>
         <span class="meal-idx">${pad(i + 1)}</span>
         <div class="meal-name-edit"><input class="meal-name-in" data-bind="${mi}.name" data-live value="${esc(m.name || '')}" placeholder="Tiempo de comida (ej.: Desayuno)" aria-label="Tiempo de comida ${i + 1}" title="Tiempo de comida: se edita aquí y se actualiza en Distribución, Seguimiento y la minuta">
-          <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label>${mealHora(`${mi}.time`, 'meal-time-in', `Hora de ${m.name || `la comida ${i + 1}`}`, 'Agregar hora', `id="mt-${m.id}" title="Hora de la comida: se elige aquí y se actualiza en Distribución y la minuta"`)}${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}${mealTrain(a, dt, m)}</div></div>
+          <div class="meal-time meal-time-edit"><label class="mt-ic" for="mt-${m.id}" title="Hora de la comida">${ic('clock', 13)}</label>${mealHora(`${mi}.time`, 'meal-time-in', `Hora de ${m.name || `la comida ${i + 1}`}`, 'Agregar hora', `id="mt-${m.id}" title="Hora de la comida: se elige aquí y se actualiza en Distribución y la minuta"`)}${col ? `<span>· ${m.options.length} ${m.options.length === 1 ? 'opción' : 'opciones'}</span>` : ''}${mealTrain(a, dt, m)}${opTag(a, m)}</div></div>
         <span class="spacer"></span>
         ${ddMeal(a, dt, m)}
         <div class="meal-target">
@@ -8865,7 +8906,7 @@ service cloud.firestore {
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div></div>
     ${maintCheck(a, s, sel.i)}
-    ${isClientView() ? '' : smCard(a)}${stageKcalCard(a, s, sel.i)}
+    ${isClientView() ? '' : opCard(a, s.inicio, s.fin) + smCard(a)}${stageKcalCard(a, s, sel.i)}
     ${weightSummary(a, dated, s.id)}
     <section class="card mt16">
       <div class="card-head">${chIc('list')}<h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span><span class="spacer"></span>${chGoTab('semanal', 'Abrir el Seguimiento semanal')}</div>
@@ -9139,7 +9180,7 @@ service cloud.firestore {
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div></div>
-    ${weightSummary(a, dated, null)}${isClientView() ? '' : smCard(a)}
+    ${weightSummary(a, dated, null)}${isClientView() ? '' : opCard(a) + smCard(a)}
     <section class="card mt16">
       <div class="card-head">${chIc('layers')}<h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
       <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th>${anyKc ? `<th class="num">Kcal/día del plan</th>${anyMt ? '<th class="num" title="GET de la etapa (fórmula) y mantenimiento observado (últimas 4 semanas de la etapa)">Mantenimiento</th>' : ''}${anyGet ? '<th class="num" title="Promedio de la semana frente al mantenimiento (GET) estimado de la etapa">vs. mantenimiento</th>' : ''}` : ''}${anyPs ? '<th class="num" title="Promedio de los pasos diarios anotados en la etapa y % de su meta">Pasos/día</th>' : ''}<th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
@@ -9678,6 +9719,7 @@ service cloud.firestore {
       return `<td class="computed busc-td range-td"><span class="nowrap">${metaTxt(a, k)}</span><span class="busc-tag${stageKind(s0) !== 'rec' && !g ? ' manual' : ''}" title="Se define en la etapa (Plan › Planificación)">${esc(lab)}</span></td>`; };
     const roText = (v) => `<td class="computed small" style="white-space:pre-wrap;min-width:170px">${v ? esc(v) : '<span class="muted">—</span>'}</td>`;
     const sc = trackScope(a, true); // semanas de la etapa que se consulta
+    const opY = !ro && opAll(a).length ? opAll(a) : null; // cómo se siente con su plan (1 a 5)
     let body = '';
     for (let j = 0; j < sc.ks.length; j++) {
       const k = sc.ks[j];
@@ -9695,6 +9737,7 @@ service cloud.firestore {
         <td class="center">${!ro && k < cw && (w.macrosE || w.macrosD) && (w.macrosE !== pmOf(k).E || w.macrosD !== pmOf(k).D) && (pmOf(k).E || pmOf(k).D) ? `<button class="btn xs ghost" data-action="fillMacros" data-k="${k}" title="Reemplazar lo registrado por los requerimientos de la etapa de esa semana">${ic('copy', 13)}</button>` : ''}</td>
         ${hasDailySteps ? `<td class="num computed nowrap">${fmt(steps)}${stepsIncomplete(a, k) ? `<div class="inc-pill" title="Promedio parcial: faltan ${stepsIncomplete(a, k)} días por ingresar">Incompleto · ${weekStepsDays(a, k)}/7</div>` : ''}</td>` : c(k, 'pasos')}
         ${SCALES.map(([f], i) => avgCell(k, f, i === 0)).join('')}
+        ${opY ? (() => { const d0 = weekStart(a, k), d1 = addDays(d0, 6), x = opY.find((q) => q.d >= d0 && q.d <= d1), n = (v, f1, t) => `<td class="num computed${f1 ? ' g-start' : ''}"${x ? ` title="${esc(t)}"` : ''}>${x ? `<b class="sc-val" style="--sc:var(--vz-${v >= 4 ? 3 : v === 3 ? 2 : 5})">${v}</b>` : '<span class="muted">—</span>'}</td>`; return n(x && x.al, 1, x ? OP_L[x.al] : '') + n(x && x.nc, 0, x ? `${x.n} al día: ${OP_L[x.nc]}` : ''); })() : ''}
         ${meals.idx.map((h, i) => avgCell(k, 'h' + h, i === 0)).join('')}
         <td class="g-start"><div class="photo-thumbs">${(w.fotos || []).map((src, i) => `<img src="${imgSrc(src)}" data-action="viewPhoto" data-k="${k}" data-i="${i}" alt="Foto">`).join('')}${filePick(`${wkP(a, k)}.fotos`, true, 'btn xs ghost icon', ic('camera', 13), 'title="Agregar foto"')}</div></td>
       </tr>`;
@@ -9710,10 +9753,11 @@ service cloud.firestore {
     <div class="table-wrap week-table-wrap">
       <table class="t wk-table">
         <thead>
-          <tr class="grp"><th class="sticky-col" colspan="1"></th><th colspan="10" style="border-left:0"></th><th></th><th colspan="${SCALES.length}" class="g-start">Escalas · promedio semanal (0-5)</th><th colspan="${meals.idx.length}" class="g-start">Hambre después de las comidas · promedio semanal (1-7)</th><th class="g-start"></th></tr>
+          <tr class="grp"><th class="sticky-col" colspan="1"></th><th colspan="10" style="border-left:0"></th><th></th><th colspan="${SCALES.length}" class="g-start">Escalas · promedio semanal (0-5)</th>${opY ? '<th colspan="2" class="g-start">Su plan, qué tan fácil (1-5)</th>' : ''}<th colspan="${meals.idx.length}" class="g-start">Hambre después de las comidas · promedio semanal (1-7)</th><th class="g-start"></th></tr>
           <tr><th class="sticky-col">Semana</th><th>Fecha</th><th>Día</th><th>Etapa del proceso</th><th class="num">Peso</th><th class="num">Meta semanal</th><th class="num">% logrado</th><th>Estado</th><th>Macros días de entrenamiento</th><th>Macros días de descanso</th><th></th>
             <th class="num">Prom. pasos</th>
             ${SCALES.map(([, lab], i) => `<th class="num${i === 0 ? ' g-start' : ''}">${lab}</th>`).join('')}
+            ${opY ? '<th class="num g-start">Alimentos</th><th class="num">N.º de comidas</th>' : ''}
             ${meals.idx.map((h, i) => `<th class="num${i === 0 ? ' g-start' : ''}">${meals.head(h)}</th>`).join('')}
             <th class="g-start">Foto de referencia</th></tr>
         </thead>
@@ -12950,7 +12994,7 @@ service cloud.firestore {
       c.id = uid(); c.q.nombre = (c.q.nombre || 'Atleta') + ' (copia)'; c.tracking.daily = {}; c.tracking.weeks = {}; c.createdAt = todayISO();
       c.portal = newPortal(); // la copia no hereda el acceso del cliente original
       delete c.gcal; // ni su calendario de Google
-      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.res; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; delete c.tracking.rev; // ni la cuenta ni las citas de su app
+      if (isPlain(c.app)) { delete c.app.mail; delete c.app.citas; delete c.app.pub; delete c.app.sem; delete c.app.res; delete c.app.cue; } delete c.cue; delete c.para; delete c.mv; delete c.tracking.rev; delete c.tracking.opi; if (isPlain(caOf(c).opi)) { delete c.app.opi.at; if (!Object.keys(c.app.opi).length) delete c.app.opi; } // ni la cuenta ni las citas de su app
       c.dayTypes.forEach((dt) => dt.meals.forEach((m) => { delete m.listo; })); // ni las comidas marcadas como listas
       S.athletes.push(c); S.activeId = c.id; closeModal(); toast('Plan duplicado (sin seguimiento).'); commit();
     },
@@ -13854,7 +13898,10 @@ service cloud.firestore {
     docAll(el) { const a = A(); a.ui.docOff = el.dataset.v === '1' ? [] : docParts(a).map(([k]) => k); save(); render(); },
 
     cmSee(el) { cmPut(el, true); }, cmSend(el) { cmPut(el); },
-    cmOpen(el) { const a = caFind(el.dataset.id), c = a && cmAll(a).find((x) => x.k === el.dataset.k); if (!c) return; if (!isPlain(T.cm)) T.cm = {}; if (c.ok && T.cm[cmId(c)] == null) T.cm[cmId(c)] = c.res.r; openModal(`<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body cm-m"><small class="muted">${c.w} · ${cmDay(c.d)}</small><blockquote>${esc(c.x)}</blockquote>${cmForm(c, true)}</div><div class="modal-foot"><button class="btn" data-action="modalCancel">Cerrar</button></div>`); },
+    cmOpen(el) { const a = caFind(el.dataset.id), c = a && cmAll(a).find((x) => x.k === el.dataset.k); if (!c) return; if (!isPlain(T.cm)) T.cm = {}; if (c.ok && T.cm[cmId(c)] == null) T.cm[cmId(c)] = c.res.r; openModal(`<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body cm-m"><small class="muted">${c.w} · ${cmDay(c.d)}</small><blockquote>${esc(c.x)}</blockquote>${cmForm(c, true)}</div><div class="modal-foot"><button class="btn" data-action="closeModal">Cerrar</button></div>`); },
+    opFr(el) { const p = caSet(A()), v = +el.dataset.v, o = isPlain(p.opi) ? { ...p.opi } : {}; if (v === 2) delete o.f; else o.f = v; if (Object.keys(o).length) p.opi = o; else delete p.opi; commit(); caProgQ(); $(`[data-action="opFr"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
+    opAsk() { const p = caSet(A()); p.opi = { ...(isPlain(p.opi) ? p.opi : {}), at: new Date().toISOString() }; commit(); caProgQ(); toast('Listo: le aparece en su Inicio.'); },
+    opGo(el) { const a = A(), n = norm(el.dataset.n).trim(), D = a.dayTypes || [], hit = D.flatMap((dt) => dt.meals.map((m) => [dt, m])), [dt, m] = hit.find(([, q]) => q.id === el.dataset.id) || hit.find(([, q]) => norm(q.name).trim() === n) || []; if (!m) { toast('Esa comida ya no está en su menú.'); return; } a.activeDay = dt.id; a.ui.menuView = 'dia'; collapsed.delete(m.id); saveCollapsed(); save(); go('plan/menu'); setTimeout(() => document.getElementById('meal-' + m.id)?.scrollIntoView({ block: 'start' }), 60); },
     smOpen(el) { T.sm = { id: el.dataset.id }; openModal(smModal(), null, true); },
     smIdea(el) { const f = $('#sm-foco'); f.value = el.dataset.v; f.focus(); },
     smSend() { const a = caFind(T.sm.id), foco = $('#sm-foco').value.trim(), msg = $('#sm-msg').value.trim(); if (!foco && !msg) { toast('Escribe el foco o el mensaje.'); return; } a.app.sem = { ...(a.app.sem || {}), [uid()]: { foco, msg, at: new Date().toISOString() } }; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } closeModal(); commit(); caProgQ(); toast(caCloud() === 'ok' && navigator.onLine ? `Enviado a la app de ${smNm(a)}.` : 'Guardado: se enviará cuando la nube esté conectada.'); },
