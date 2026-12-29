@@ -3350,12 +3350,22 @@
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
     const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), rv: caRev(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
+    if (!INS[a.id]) insVig(a.id);
   }
   addEventListener('message', (e) => { // una vista previa se abrió (o se recargó) y pide sus datos
     if (e.origin !== location.origin || !e.source || (e.data !== 'pcc-lista' && !(e.data === 'pcc-sigo' && !CAV.was.has(e.source)))) return; const f = $('#ca-if');
     if (!(f && e.source === f.contentWindow)) { try { if (e.source.opener !== window) return; } catch { return; } CAV.pop = e.source; }
-    CAV.was.delete(e.source); caLive();
+    CAV.was.delete(e.source); caLive(); caNueva();
   });
+  // El navegador puede conservar cada archivo unos 10 minutos: después de una mejora, abría la app anterior con la herramienta nueva. Al abrir la vista
+  // previa se compara su copia con la publicada y, si cambió, se recarga sola. force = bajarla de nuevo («Volver a intentar»).
+  async function caNueva(force) {
+    if (!force && Date.now() - (CAV.fr || 0) < 6e5) return; CAV.fr = Date.now();
+    const lee = (cache) => Promise.all(['index.html', 'app.css', 'app.js'].map((f) => fetch(`cliente/${f}`, { cache }).then((x) => (x.ok ? x.text() : Promise.reject(new Error(x.status))))));
+    try { const a = force ? [] : await lee('force-cache'), b = await lee(force ? 'reload' : 'no-cache'); if (b.some((x, i) => x !== a[i])) caWins().forEach((w) => { try { w.location.reload(); } catch { /* se cerró */ } }); } catch { /* sin internet */ }
+  }
+  // Si a los 5 segundos la vista previa no mandó las instrucciones, se baja de nuevo una vez; si tampoco, la tarjeta ofrece reintentar.
+  function insVig(id, otra) { clearTimeout(CAV.gt); CAV.gt = setTimeout(() => { if (INS[id] || !A() || A().id !== id || !$('#ca-ins')) return; if (!otra && !CAV.gr) { CAV.gr = true; caNueva(true); insVig(id, true); return; } T.insNo = id; insPone(); }, 5000); }
   // Redibuja la página sin recargar el teléfono: cambia todo menos el marco y lo que lo contiene. false si no se puede.
   function caKeep(root, html) {
     const f = $('#ca-if'); if (!f || !html.includes('id="ca-if"')) return false; const N = document.createElement('div'); N.innerHTML = html; const g = N.querySelector('#ca-if');
@@ -4179,9 +4189,9 @@ service cloud.firestore {
   const insTouch = () => { try { return matchMedia('(pointer: coarse)').matches && !!navigator.canShare && navigator.canShare({ files: [new File([''], 'a.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
   function insCard(a) {
     const G = insG(a), one = esc(cueFirst(a)), ok = insOk(a), gs = caOf(a).gs, sent = isPlain(gs) && G && gs.t === G.t, d = G && insDif(a, G), df = caPubOn(a) ? caDif(a) : null, see = !!T.insSee, L = G && see ? insPag(G) : [], n = G ? (see ? L.length : insPag(G).length) : 0;
-    const pr = G && G.t === 'plan' ? G.pr : [], x = d && (d.mas.length || d.rep), fin = isPlain(a.cue) && a.cue.fin && !caPubOn(a), [pc, pt] = !G ? ['', 'Preparando…'] : !ok ? ['', fin ? 'Falta publicar su plan' : 'Aún sin su app'] : d ? ['warn', 'Cambió desde que las enviaste'] : sent ? ['ok', 'Enviadas y al día'] : ['ok', 'Listas para enviar'], b = T.pdfBusy ? 'disabled' : '';
+    const pr = G && G.t === 'plan' ? G.pr : [], x = d && (d.mas.length || d.rep), fin = isPlain(a.cue) && a.cue.fin && !caPubOn(a), no = !G && T.insNo === a.id, [pc, pt] = no ? ['warn', 'No se cargaron'] : !G ? ['', 'Preparando…'] : !ok ? ['', fin ? 'Falta publicar su plan' : 'Aún sin su app'] : d ? ['warn', 'Cambió desde que las enviaste'] : sent ? ['ok', 'Enviadas y al día'] : ['ok', 'Listas para enviar'], b = T.pdfBusy ? 'disabled' : '';
     const env = (c, t) => `<button type="button" class="btn sm ${c}" data-action="insEnv" ${b}>${ic('send', 14)} ${T.pdfBusy ? 'Preparando…' : T.insPdf && T.insPdf.id === a.id ? 'PDF listo: compartir' : t}</button>`;
-    return `<section class="card mt16" id="ca-ins"><div class="card-head">${chIc('clip')}<h3>Instrucciones para ${one}</h3><span class="spacer"></span><span class="pill ${pc}">${pt}</span></div><div class="card-body">${!G ? '<p class="small muted" style="margin:0">Se arman con lo que lleva su app. Un momento…</p>' : `
+    return `<section class="card mt16" id="ca-ins"><div class="card-head">${chIc('clip')}<h3>Instrucciones para ${one}</h3><span class="spacer"></span><span class="pill ${pc}">${pt}</span></div><div class="card-body">${no ? '<p class="small muted" style="margin:0">No se pudo cargar la app de la persona, y de ahí salen las instrucciones. Revisa tu internet.</p><div class="ca-bt ins-bt"><button type="button" class="btn sm primary" data-action="insRe">Volver a intentar</button></div>' : !G ? '<p class="small muted" style="margin:0">Se arman con lo que lleva su app. Un momento…</p>' : `
       <p class="small muted" style="margin:0">${G.t === 'cue' ? `${plu(n, 'página', 'páginas')} con cómo entrar y responder su cuestionario. Cuando publiques su plan, aquí estarán las de su app.` : `${plu(n, 'página', 'páginas')} para leer en el teléfono, con solo lo que lleva su app. Lo que apagas o no tiene datos no sale.`}${ok ? '' : ` ${fin ? 'Se envían cuando publiques su plan, en «Cómo se conecta».' : 'Se envían cuando publiques su app o le envíes el cuestionario.'}`}</p>
       ${ok && df ? `<div class="callout warn small mt12">Tienes cambios sin publicar y estas instrucciones ya los incluyen. Publícalos antes de enviarlas.</div>` : ''}
       ${d ? `<div class="callout small mt12">${[d.mas.length && `<b>Nuevo:</b> ${esc(d.mas.map((z) => z[1]).join(', '))}.`, d.rep && '<b>Cambiaron:</b> los días u hora de reporte.', d.men.length && `<b>Ya no está:</b> ${esc(d.men.join(', '))}.`].filter(Boolean).join('<br>')}</div>` : ''}
@@ -13012,6 +13022,7 @@ service cloud.firestore {
     caPs(el) { const a = A(), p = caSet(a), k = el.dataset.k, v = +el.dataset.v, o = isPlain(p.pOff) ? { ...p.pOff } : {}; if (v) o[k] = v; else delete o[k]; if (Object.keys(o).length) p.pOff = o; else delete p.pOff; const t = v === 1 ? 'reg' : 'prog'; caLive(caOn(a, t) ? { tab: t } : null); commit(); $(`[data-action="caPs"][data-k="${k}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
     caRules() { const v = caReglas(String((FB.user && FB.user.email) || '').toLowerCase()), no = () => { openModal(`<div class="modal-head"><h3>Copia las reglas</h3><button class="btn sm ghost icon" data-action="closeModal" aria-label="Cerrar">${ic('x')}</button></div><div class="modal-body"><p>Selecciona todo el texto y cópialo.</p><textarea class="textarea" rows="14" readonly>${esc(v)}</textarea></div>`); }; if (!FB.user) return; try { navigator.clipboard.writeText(v).then(() => toast('Reglas copiadas: pégalas en Firestore › Reglas.'), no); } catch { no(); } },
     // Instrucciones para la persona (insCard)
+    insRe() { T.insNo = ''; insPone(); caNueva(true); insVig(A().id, true); },
     insVer() { T.insSee = !T.insSee; insPone(); $('[data-action="insVer"]')?.focus({ preventScroll: true }); }, insApp() { caLive({ tab: 'como' }); setTimeout(() => $('#ca-if')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 250); },
     insMarca() { const a = A(), G = insG(a); if (G) insMark(a, G); }, insQuita() { delete caSet(A()).gs; commit(); }, insCopia() { const a = A(), v = insMsg(a, insG(a)), no = () => toast('No se pudo copiar.'); try { navigator.clipboard.writeText(v).then(() => toast('Mensaje copiado.'), no); } catch { no(); } },
     insApaga() { const a = A(), G = insG(a), p = caSet(a); if (!G) return; if (!isPlain(p.off)) p.off = {}; G.pr.forEach(([k]) => { p.off[k] = 1; }); commit(); toast('Listo. Publica los cambios para que dejen de verse.'); },
