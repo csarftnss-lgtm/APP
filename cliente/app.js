@@ -344,6 +344,8 @@
   const min = (h) => { const m = /(\d{1,2})(?:[:.h](\d{2}))?/.exec(h || ''); if (!m) return null; let x = +m[1]; if (/p\.?\s*m/i.test(h) && x < 12) x += 12; return x * 60 + +(m[2] || 0); };
   function sigue(d, C) { if (d !== today()) return ''; const n = new Date(), t = n.getHours() * 60 + n.getMinutes() - 60, L = C.filter((c) => !hecha(d, c.i)); const c = L.find((x) => { const m = min(x.h); return m != null && m >= t; }) || (L.every((x) => min(x.h) == null) ? L[0] : null); return c ? c.i : ''; }
   const grC = (g) => { const x = (X.pl.menu.gr || {})[g[0]]; if (!x) return ''; const t = `${g[1] ? `${esc(g[1])} ` : ''}${esc(g[0])}`, st = `style="background:${esc(x.b)};color:${esc(x.c)}"`; return arr(x.l).length ? `<button type="button" class="gc" data-a="grupo" data-k="${esc(g[0])}" data-n="${esc(g[1])}" ${st} aria-label="${t}: ver por qué cambiarlo">${t} ${ic('swap', 12)}</button>` : `<span class="gc" ${st}>${t}</span>`; };
+  // Las porciones que le tocan en esa comida (Plan de alimentación): cada ficha abre los alimentos de ese grupo.
+  const teToca = (r) => (r && r.g.length ? `<div class="tq"><small>Te toca</small><span>${r.g.map(([k, n]) => { const x = X.pl.menu.gr[k] || {}, st = `style="background:${esc(x.b)};color:${esc(x.c)}"`, t = `${esc(n)} ${esc(k)}`; return arr(x.l).length ? `<button type="button" class="gc" data-a="grupo" data-p="1" data-k="${esc(k)}" data-n="${esc(n)}" ${st} aria-label="${t}, ${esc(x.n)}: ver alimentos">${t}</button>` : `<span class="gc" ${st}>${t}</span>`; }).join('')}</span></div>` : '');
   // Lo que va entre paréntesis y el número con su palabra no se separan: «(260 g)», «400 g».
   const junta = (q) => esc(String(q || '').replace(/\([^()]{1,18}\)/g, (x) => x.replace(/ /g, '\u00a0')).replace(/([\d½¼¾⅓⅔⅛⅜⅝⅞]) (?=[^\s(])/g, '$1\u00a0'));
   const fila = (f, c = '') => `<div class="fd ${c}"><span>${esc(f.n)}${f.g ? `<br>${grC(f.g)}` : ''}</span><b>${junta(f.q)}${f.q2 ? `<small>${junta(f.q2)}</small>` : ''}</b></div>`;
@@ -365,9 +367,9 @@
   const renC = (n, q, i = '') => { const k = String(n || '').lastIndexOf(' ') + 1; return `<span><span>${i ? `${esc(n.slice(0, k))}<span class="nw">${esc(n.slice(k))}${i}</span>` : esc(n)}</span>${q ? `<b>${q}</b>` : ''}</span>`; }; // el ícono de reemplazos no se separa de la última palabra
   const corto = (f) => renC(f.n, junta(f.q), f.o ? ic('swap', 12) : '');
   const listaC = (o) => (arr(o.f).length ? o.f.map(corto) : arr(o.st).flatMap((s) => (s.a.length > 1 ? [renC(s.n, `<em>elige 1 de ${s.a.length}</em>`)] : arr(s.a[0]).map(corto)))).join('');
-  function comida(c, d, sg, mia) {
+  function comida(c, d, sg, mia, pr) {
     const k = c.i, si = mia && hecha(d, k), ot = si && hechas()[d][k] === 2, op = k in X.pa ? X.pa[k] : k === sg, n = Math.min(c.o.length - 1, k in X.po ? X.po[k] : c.s), o = c.o[n], res = o.t || arr(o.f).map((f) => f.n).join(', ') || arr(o.st).map((s) => s.n).join(' + ');
-    return `<section class="ml${si ? (ot ? ' ot2' : ' ok') : ''}${op ? ' ab' : ''}"><button type="button" class="mh" data-a="abre" data-k="${esc(k)}" data-n="${op ? 0 : 1}" aria-expanded="${op}"><span class="mt">${si ? ic(ot ? 'swap' : 'check', 17) : esc(c.h || '·')}</span><span class="mn"><b>${esc(c.n)}</b>${si ? `<small>${ot ? 'Comiste otra cosa' : 'Lista'}</small>` : op ? '' : `<span class="ali">${listaC(o) || esc(res)}</span>`}</span>${c.o.length > 1 && !si ? `<i class="nop">${op ? `elige 1\u00a0de\u00a0${c.o.length}` : `Opción ${n + 1}\u00a0de\u00a0${c.o.length}`}</i>` : '<i></i>'}${k === sg && !si ? '<em>Sigue</em>' : ''}<span class="cv">${ic('chevR', 16)}</span></button>
+    const tq = si && !op ? '' : teToca(pr); return `<section class="ml${si ? (ot ? ' ot2' : ' ok') : ''}${op ? ' ab' : ''}" data-mi="${esc(k)}"><button type="button" class="mh" data-a="abre" data-k="${esc(k)}" data-n="${op ? 0 : 1}" aria-expanded="${op}"><span class="mt">${si ? ic(ot ? 'swap' : 'check', 17) : esc(c.h || '·')}</span><span class="mn"><b>${esc(c.n)}</b>${si ? `<small>${ot ? 'Comiste otra cosa' : 'Lista'}</small>` : op || tq ? '' : `<span class="ali">${listaC(o) || esc(res)}</span>`}</span>${c.o.length > 1 && !si ? `<i class="nop">${op ? `elige 1\u00a0de\u00a0${c.o.length}` : `Opción ${n + 1}\u00a0de\u00a0${c.o.length}`}</i>` : '<i></i>'}${k === sg && !si ? '<em>Sigue</em>' : ''}<span class="cv">${ic('chevR', 16)}</span></button>${tq}${tq && !op ? `<div class="ali fu" data-a="abre" data-k="${esc(k)}" data-n="1">${listaC(o) || esc(res)}</div>` : ''}
       ${op ? `<div class="mb">${c.o.length > 1 ? `<div class="ot" role="group" aria-label="Opciones">${c.o.map((x, q) => `<button type="button" data-a="opc" data-k="${esc(k)}" data-n="${q}" aria-pressed="${q === n}">Opción ${q + 1}</button>`).join('')}</div>` : ''}${opcion(c, o, d)}${c.ind ? `<p class="no">${esc(c.ind)}</p>` : ''}
         ${mia && d <= today() ? `<div class="bt2"><button type="button" class="bt ${si ? 'l' : ''}" data-a="comi" data-k="${esc(k)}">${si ? 'Desmarcar' : `${ic('check', 17)} Ya la comí`}</button>${si || !R4() ? '' : `<button type="button" class="bt l" data-a="otra" data-k="${esc(k)}">Comí otra cosa</button>`}</div>${si && hp(d, k) ? `<div class="hp">${hamB(d, hp(d, k), 'Hambre después de comer', '')}</div>` : ''}` : ''}</div>` : ''}</section>`;
   }
@@ -377,7 +379,7 @@
     const gr = ([k, n], tot) => { const x = G[k] || {}, l = arr(x.l).length, h = `<b class="pn">${esc(n)}</b><span>${esc(x.n || k)}</span><i class="gc" style="background:${esc(x.b)};color:${esc(x.c)}">${esc(k)}</i>`; return l && !tot ? `<button type="button" class="pg" data-a="grupo" data-k="${esc(k)}" data-n="${esc(n)}" aria-label="${esc(`${n} ${uni(n)} de ${x.n}: ver alimentos`)}">${h}<span class="cv">${ic('chevR', 15)}</span></button>` : `<div class="pg">${h}<span class="cv"></span></div>`; };
     const mac = (m) => (m ? `<p class="mc">${fmt(m[0])} kcal · P ${fmt(m[1])} g · L ${fmt(m[2])} g · C ${fmt(m[3])} g</p>` : '');
     return `<p class="at">Toca un grupo para ver qué alimentos puedes elegir y cuánto es 1 porción.</p>${q.dif ? `<p class="av df">${q.dif.map((x) => (isO(x) ? `<i class="gc" style="background:${esc((G[x.g] || {}).b)};color:${esc((G[x.g] || {}).c)}">${esc(x.g)}</i>` : esc(x))).join(' ')}</p>` : ''}
-      ${q.r.map((r) => `<section class="c pr"><div class="h"><b>${esc(r.n)}</b>${h7[r.i] || r.h ? `<span class="go">${esc(h7[r.i] || r.h)}</span>` : ''}</div>${r.g.map((g) => gr(g) + (r.ap && g[0] === 'AP' ? `<div class="pa2">${r.ap.map(([n, c]) => `<div class="fd"><span>${esc(n)}</span><b>${junta(c)}</b></div>`).join('')}</div>` : '')).join('')}${mac(r.mac)}</section>`).join('')}
+      ${q.r.map((r) => `<section class="c pr" data-mi="${esc(r.i)}"><div class="h"><b>${esc(r.n)}</b>${h7[r.i] || r.h ? `<span class="go">${esc(h7[r.i] || r.h)}</span>` : ''}</div>${r.g.map((g) => gr(g) + (r.ap && g[0] === 'AP' ? `<div class="pa2">${r.ap.map(([n, c]) => `<div class="fd"><span>${esc(n)}</span><b>${junta(c)}</b></div>`).join('')}</div>` : '')).join('')}${mac(r.mac)}</section>`).join('')}
       <section class="c pr tt"><div class="h"><b>Total del día</b></div>${q.t.map((g) => gr(g, true)).join('')}${mac(q.mac)}</section>`;
   }
   // ---- Mi progreso ---- Un resumen de lo que el coach ve en su Panel: los mismos promedios (peso: media de 7 días al último pesaje;
@@ -1210,7 +1212,7 @@
       return `${head('Mi plan')}${VS}<div class="sm7" role="group" aria-label="Días">${Array.from({ length: 7 }, (_, n) => add(today(), n - 1)).map((x) => { const t = D[diaI(x)]; return `<button type="button" data-a="pdia" data-k="${x}" aria-pressed="${x === d}" aria-label="${larga(x)}${t ? `, ${esc(t.n)}` : ''}"><small>${x === today() ? 'Hoy' : DIAS[dow(x)].slice(0, 3)}</small><b>${pd(x).getDate()}</b><i style="background:${t ? esc(t.col) : 'none'}"></i></button>`; }).join('')}</div>
       ${TT.length > 1 && TT.length < 4 ? `<div class="pt2"><b>${nd === 'Ayer' ? 'Ayer tocó' : `${nd} toca`}</b><div class="ot tp" role="group" aria-label="Tipo de día">${TT.map(([t, n]) => `<button type="button" data-a="ptipo" data-k="${n}" aria-pressed="${n === i}"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</button>`).join('')}</div></div>` : `<div class="pt"><b>${nd} toca ${esc(D[i0] ? D[i0].n : '')}</b><small>${cta}</small></div>${TT.length > 1 ? `<div class="ot tp" role="group" aria-label="Tipo de día">${TT.map(([t, n]) => `<button type="button" data-a="ptipo" data-k="${n}" aria-pressed="${n === i}"><i style="background:${esc(t.col)}"></i>${esc(t.n)}</button>`).join('')}</div>` : ''}`}
       ${mia ? '' : `<p class="av">Estás mirando ${vp ? 'las porciones' : 'el menú'} de ${esc(D[i].n)}. ${d === today() && (i === p.tr || i === p.re) ? `Si hoy te tocó ese día, <button type="button" class="lk" data-a="cambia" data-k="${i}">úsalo hoy</button>.` : ''}</p>`}
-      ${vp ? porciones(q.por, w7d(d)) : q.c.length ? `<div class="c mls">${q.c.map((c) => comida(c, d, sg, mia)).join('')}</div>` : '<p class="wel">Este día aún no tiene menú.</p>'}
+      ${((X.hq = q.por), '')}${vp ? porciones(q.por, w7d(d)) : q.c.length ? `<div class="c mls">${q.c.map((c) => comida(c, d, sg, mia, arr((q.por || {}).r).find((r) => r.i === c.i))).join('')}</div>` : '<p class="wel">Este día aún no tiene menú.</p>'}
       ${vp ? '' : `${q.ag ? `<div class="c ag"><span class="ic" style="--m:var(--c4)">${ic('drop', 17)}</span><span><b>Agua</b>${w ? `<strong>${unid('agua', w.v)} <small>/ ${unid('agua', w.g)} L</small></strong>` : ''}<span>${esc(q.ag[0])} ${esc(q.ag[1])}</span></span>${w ? '<button type="button" class="va" data-a="vaso" aria-label="Sumar un vaso de agua">+ vaso</button>' : ''}</div>` : ''}
       ${arr(M.sup).length ? `<div class="c"><div class="h"><b>Suplementos</b></div>${M.sup.map((s) => `<div class="su"><b>${esc(s.n)}</b><span>${[s.d, s.m].filter(Boolean).map(junta).join(' · ')}</span>${s.c || s.t ? `<small>${[s.c, s.t].filter(Boolean).map(esc).join(' ')}</small>` : ''}</div>`).join('')}</div>` : ''}
       ${q.nt ? `<div class="c"><div class="h"><b>Notas del día</b></div><p class="no">${esc(q.nt)}</p></div>` : ''}`}`;
@@ -1298,7 +1300,7 @@
     mpH: () => hojaP(),
     ham: (e) => hojaH(e.dataset.d, +e.dataset.k),
     vaso: (e) => { const g = (anillos(today()).find((q) => q.k === 'agua') || {}).g || 0, x = ani(today(), 'agua'); put(today(), 'agua', x < g && x + 200 > g ? g : Math.min(15000, x + 200), true); draw(); foco(e); },
-    grupo: (e) => hoja(e.dataset.k, e.dataset.n),
+    grupo: (e) => { const m = e.closest('[data-mi]'); hoja(e.dataset.k, e.dataset.n, m && m.dataset.mi, !!e.dataset.p || !!e.closest('.pr')); },
     dia: (e) => { flush(); X.d = add(X.d, +e.dataset.k); draw(); },
     paso: (e) => { const k = e.dataset.k, up = +e.dataset.d > 0, st = k === 'agua' ? 200 : 1, x = ani(X.d, k), g = (anillos(X.d).find((q) => q.k === k) || {}).g || 0;
       const v = Math.max(0, Math.min(k === 'agua' ? 15000 : 99, up ? (x < g && x + st > g ? g : x + st) : (Math.ceil(x / st) - 1) * st)); // de a uno, sin saltarse la meta (p. ej., 6,5 porciones)
@@ -1308,11 +1310,25 @@
     esc: (e) => { const n = +e.dataset.d; put(X.d, e.dataset.k, val(X.d, e.dataset.k) === n ? null : n); draw(); foco(e); },
   };
   // Cambiar un alimento por otro de su grupo (Población general): la lista de Intercambio de porciones de ese grupo.
-  function hoja(k, n) {
-    const g = X.pl.menu.gr[k], w = document.createElement('dialog'), una = !n || n === '1'; w.className = 'hj';
-    w.innerHTML = `<div class="hh"><span class="gc" style="background:${esc(g.b)};color:${esc(g.c)}">${esc(k)}</span><b>${esc(g.n)}</b><button type="button" aria-label="Cerrar">${ic('x', 18)}</button></div>
-      <p>${una ? 'Tu comida lleva <b>1 porción</b>. Puedes cambiarla por <b>una</b> de estas:' : `Tu comida lleva <b>${esc(n)} porciones</b>. Cada cantidad de esta lista es <b>1 porción</b>: ${/^\d+$/.test(n) ? `suma ${esc(n)}, iguales o distintas` : `multiplícala por ${esc(n)}`}.`}</p><div class="hl">${g.l.map(([a, q]) => `<div class="fd"><span>${esc(a)}</span><b>${junta(q)}</b></div>`).join('')}</div>`;
-    w.addEventListener('click', (ev) => { if (ev.target === w || ev.target.closest('button')) w.close(); }); w.addEventListener('close', () => w.remove()); document.body.append(w); w.showModal();
+  // mi = la comida desde la que se abrió: desde aquí puede volver a ella, ir a otra comida que lleve ese grupo o mirar otro grupo.
+  function hoja(k0, n0, mi, plan) {
+    const G = X.pl.menu.gr, por = arr((X.hq || {}).r), M = por.find((r) => r.i === mi), w = document.createElement('dialog'); let k = k0, n = n0, pl = plan; w.className = 'hj';
+    const fi = (id, x, a = '') => `style="background:${esc(G[id].b)};color:${esc(G[id].c)}"${a}>${esc(x)}`, de = (r, id) => (r.g.find((g) => g[0] === id) || [])[1], cor = (t) => String(t).split(/\s+[-–—|·]\s+/)[0], plz = (q) => (q === '1' ? '1 porción' : `${esc(q)} porciones`);
+    const pinta = () => {
+      const g = G[k], una = !n || n === '1', L = por.filter((r) => de(r, k) && r !== M), oG = Object.keys(G).filter((x) => arr(G[x].l).length);
+      const suma = una ? 'Elige <b>una</b> de estas:' : `Cada cantidad de esta lista es <b>1 porción</b>: ${/^\d+$/.test(n) ? `suma ${esc(n)}, iguales o distintas` : `multiplícala por ${esc(n)}`}.`;
+      w.innerHTML = `<div class="hh"><span class="gc" ${fi(k, k)}</span><b>${esc(g.n)}</b><button type="button" data-x aria-label="Cerrar">${ic('x', 18)}</button></div>
+      <p>${pl && M ? (n ? `En <b>${esc(M.n)}</b> te ${una ? 'toca' : 'tocan'} <b>${plz(n)}</b>. ${suma}` : `En <b>${esc(M.n)}</b> no te toca este grupo. Cada cantidad es 1 porción.`) : una ? 'Tu comida lleva <b>1 porción</b>. Puedes cambiarla por <b>una</b> de estas:' : `Tu comida lleva <b>${esc(n)} porciones</b>. ${suma}`}</p>
+      ${oG.length > 1 && M ? `<div class="hg" role="group" aria-label="Ver otro grupo">${oG.map((x) => `<button type="button" class="gc" data-g="${esc(x)}" ${x === k ? 'aria-current="true"' : ''} aria-label="${esc(G[x].n)}" ${fi(x, x)}</button>`).join('')}</div>` : ''}
+      <div class="hl">${g.l.map(([a, q]) => `<div class="fd"><span>${esc(a)}</span><b>${junta(q)}</b></div>`).join('')}</div>
+      ${M ? `<div class="hvv">${L.length ? `<div class="hte"><small>También te toca en</small>${L.map((r) => `<button type="button" data-go="${esc(r.i)}" aria-label="Ir a ${esc(r.n)}">${esc(cor(r.n))} · ${esc(de(r, k))}</button>`).join('')}</div>` : ''}<button type="button" class="bt" data-x>Volver a ${esc(cor(M.n))}</button></div>` : ''}`;
+    };
+    pinta();
+    w.addEventListener('click', (ev) => { const b = ev.target.closest('button');
+      if (ev.target === w || (b && 'x' in b.dataset)) w.close();
+      else if (b && b.dataset.g) { const sc = w.querySelector('.hg').scrollLeft; k = b.dataset.g; pl = true; n = de(M, k) || ''; pinta(); w.querySelector('.hg').scrollLeft = sc; const x = w.querySelector(`[data-g="${CSS.escape(k)}"]`); x.focus({ preventScroll: true }); }
+      else if (b && b.dataset.go) { const id = b.dataset.go; w.close(); if (!R.querySelector('.pr[data-mi]')) { X.pa[id] = true; draw(); } const s = R.querySelector(`[data-mi="${CSS.escape(id)}"]`); if (s) { s.scrollIntoView({ block: 'start' }); s.classList.add('lz'); setTimeout(() => s.classList.remove('lz'), 1600); } } });
+    w.addEventListener('close', () => w.remove()); document.body.append(w); w.showModal();
   }
   // En la vista previa, entrar, aceptar y salir se recorren igual, sin cuentas ni correos de verdad.
   const paso = (v, m = '') => { X.v = v; X.err = ''; X.msg = m; draw(); };
