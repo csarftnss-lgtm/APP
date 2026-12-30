@@ -303,15 +303,20 @@
   async function loadState() {
     try {
       const db = await idb();
-      const v = await new Promise((res, rej) => { const g = db.transaction(STORE, 'readonly').objectStore(STORE).get('state'); g.onsuccess = () => res(g.result); g.onerror = () => rej(g.error); });
+      const get = (k) => new Promise((res, rej) => { const g = db.transaction(STORE, 'readonly').objectStore(STORE).get(k); g.onsuccess = () => res(g.result); g.onerror = () => rej(g.error); }), v = await get('state');
+      let x = null; try { x = localStorage.getItem(EXIT_KEY); } catch { /* sin acceso */ }
+      if (x) { try { const M = {}; JSON.stringify(v, (k, y) => { if (exImg(y)) M[exRef(y)] = y; return y; }); x = JSON.parse(x, (k, y) => (typeof y === 'string' && y.startsWith('pcx:') ? M[y] || null : y)); if (x.s && x.t > ((await get('state-t')) || 0)) { S = x.s; await writeState(); return x.s; } } catch { /* no se puede leer */ } }
       if (v) return v;
     } catch (e) { console.warn('IndexedDB no disponible', e); }
     try { return JSON.parse(localStorage.getItem(LS_KEY)); } catch { return null; }
   }
+  // Copia de salida: lo que no alcanzó a guardarse al cerrar. Va sin las fotos (no caben): al abrir se reponen desde lo ya guardado.
+  const EXIT_KEY = 'prepcoach-exit', exImg = (x) => typeof x === 'string' && x.length > 2000 && x.startsWith('data:'), exRef = (x) => `pcx:${x.length}:${x.slice(-60)}`;
   async function writeState() {
     try {
       const db = await idb();
-      await new Promise((res, rej) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(S, 'state'); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      await new Promise((res, rej) => { const tx = db.transaction(STORE, 'readwrite'); const o = tx.objectStore(STORE); o.put(S, 'state'); o.put(Date.now(), 'state-t'); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
+      try { localStorage.removeItem(EXIT_KEY); } catch { /* sin acceso */ }
     } catch (e) {
       try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e2) { toast('No se pudo guardar: almacenamiento lleno. Exporta un respaldo.'); }
     }
@@ -376,8 +381,11 @@
     setSaveState('saving');
     clearTimeout(saveTimer);
     if (MODE === 'sync') { saveTimer = setTimeout(flush, 700); return; }
-    saveTimer = setTimeout(async () => { await writeState(); setSaveState('ok'); fbChanged(); }, 350);
+    const me = saveTimer = setTimeout(async () => { await writeState(); if (saveTimer === me) saveTimer = null; setSaveState('ok'); fbChanged(); }, 350);
   }
+  // Al recargar o cerrar, lo que aún espera deja su copia de salida; al cambiar de pestaña o de app, se guarda de inmediato.
+  function saveExit() { if (!saveTimer || MODE === 'sync' || !S) return; try { localStorage.setItem(EXIT_KEY, JSON.stringify({ t: Date.now(), s: S }, (k, v) => (exImg(v) ? exRef(v) : v))); } catch { /* no cabe: queda lo guardado antes */ } }
+  async function saveNow() { const me = saveTimer; if (!me || MODE === 'sync') return; clearTimeout(me); await writeState(); if (saveTimer === me) saveTimer = null; setSaveState('ok'); fbChanged(); if (fbOn() && document.visibilityState === 'hidden' && FB.timer) fbSync(); }
   async function flush() {
     if (flushing) { flushAgain = true; return; }
     flushing = true;
@@ -5012,7 +5020,7 @@ service cloud.firestore {
   function semHome(a) {
     const S0 = Array.isArray(a.dayTypes) && seOk(a) && seData(a); if (!S0) return ''; const { D } = S0, n0 = alFirst(a), mov = seMov(D), av = [...new Set(D.flatMap((x) => x.av))].length, noH = D.every((x) => x.lev == null && !x.A.length), r = PGX() ? 'pg/plan/menu' : 'plan/menu', ab = collapsed.has('sem-home') === (innerWidth < 760), nm = [...new Set(mov.map((g) => g.t))]; // en el celular parte plegada
     const tx = [noH ? 'Faltan sus horarios: por ahora lleva solo las horas del menú' : '', nm.length ? `${nm.length > 3 ? `${nm.length} comidas` : joinY(nm)} ${nm.length > 1 ? 'van' : 'va'} a otra hora que en el menú` : noH ? '' : 'Todas las comidas van a la hora del menú', av ? `${av} ${av === 1 ? 'punto' : 'puntos'} para revisar` : ''].filter(Boolean).join(' · ');
-    return `<section class="card sem-home${ab ? '' : ' collapsed'}"><div class="card-head">${chIc('cal')}<div class="sh-t"><h3>La semana de ${esc(n0)}</h3><span>${tx}.</span></div><span class="spacer"></span><button type="button" class="btn sm ghost" data-action="semGo" data-v="1">${ic('eye', 14)} Ver la hoja</button><button type="button" class="btn sm" data-action="semGo">${ic('edit', 14)} Ajustar</button><button type="button" class="btn sm ghost icon" data-action="semFold" aria-expanded="${ab}" aria-label="${ab ? 'Ocultar la semana' : 'Mostrar la semana'}">${ic(ab ? 'arrowUp' : 'arrowDown', 16)}</button></div>${ab ? `${seGrid(D, 26)}<div class="card-body se-lg">${seLeg(a, D)}</div>` : ''}</section>`;
+    return `<section class="card sem-home${ab ? '' : ' collapsed'}"><div class="card-head">${chIc('cal')}<div class="sh-t"><h3>La semana de ${esc(n0)}</h3><span>${esc(tx)}.</span></div><span class="spacer"></span><button type="button" class="btn sm ghost" data-action="semGo" data-v="1">${ic('eye', 14)} Ver la hoja</button><button type="button" class="btn sm" data-action="semGo">${ic('edit', 14)} Ajustar</button><button type="button" class="btn sm ghost icon" data-action="semFold" aria-expanded="${ab}" aria-label="${ab ? 'Ocultar la semana' : 'Mostrar la semana'}">${ic(ab ? 'arrowUp' : 'arrowDown', 16)}</button></div>${ab ? `${seGrid(D, 26)}<div class="card-body se-lg">${seLeg(a, D)}</div>` : ''}</section>`;
   }
   function viewSemEj(a) {
     const S0 = seOk(a) && seData(a); if (!S0) return '<section class="card mt16"><div class="card-body"><p>Ponle hora a las comidas del Menú diario y aquí se arma su semana.</p></div></section>';
@@ -5548,6 +5556,7 @@ service cloud.firestore {
   const CP_FD = { CER: { d: ['Marraqueta o hallulla normal', 'marraqueta'], c: ['Pan molde blanco o integral', 'pan de molde blanco'], a: ['Arroz (cocido)', 'arroz cocido'], n: ['Fideos cocidos', 'fideos cocidos'] }, CBG: { d: ['Jamón pavo o pierna', 'jamón de pavo'], a: ['Pechuga de pollo, pavo sin piel (cocida)', 'pechuga de pollo cocida'], n: ['Merluza, Reineta, Corvina, Salmón s/piel (cocido)', 'reineta o merluza cocida'] }, VG: { d: ['Tomate (crudo)', 'tomate sin piel'], a: ['Zapallo italiano (cocido)', 'zapallo italiano cocido'], n: ['Zanahoria', 'zanahoria cocida'] },
     FRT: { d: ['Plátano', 'plátano'], a: ['Compota s/azúcar', 'compota'], n: ['Compota s/azúcar', 'compota'] }, LBG: { d: ['Leche descremada/Leche cultivada', 'leche descremada'], c: ['Yogurt light/Yogurt soya', 'yogur light'] }, AC: { d: ['Palta', 'palta'], a: ['Aceites (maravilla, oliva, soya, etc)', 'aceite'], n: ['Aceites (maravilla, oliva, soya, etc)', 'aceite'] }, AZ: { d: ['Manjar/mermelada', 'mermelada'], a: ['Jugos light con azúcar', 'jugo con azúcar'], n: ['Jugos light con azúcar', 'jugo con azúcar'] }, INT: { d: ['Gatorade', 'Gatorade'] } };
   const cpKind = (n) => { const s = String(n || '').toLowerCase(); return /almuerzo/.test(s) ? 'a' : /cena|última/.test(s) ? 'n' : /colaci|entre/.test(s) ? 'c' : 'd'; };
+  const foodByName = (n) => { const k = normName(n); return FOODS().find((f) => normName(f.name) === k) || null; };
   function cpEx(por, kind) {
     const xs = []; ['CER', 'CBG', ...PP_ORDER.filter((x) => x !== 'CER' && x !== 'CBG')].forEach((id) => { const n = num((por || {})[id]); if (!(n > 0)) return; const m = CP_FD[id] || {}, pk = m[kind] || m.d, f = pk ? foodByName(pk[0]) : FOODS().find((x) => pgCode(x.grp) === id && x.ex === 'L');
       xs.push(f ? `${pk ? pk[1] : f.name.split(',')[0].toLowerCase()} ${pgAuto({ foodId: f.id, porciones: n }) || `× ${cpQ(n)}`}` : `${cpQ(n)} ${id}`); });
@@ -15073,6 +15082,7 @@ service cloud.firestore {
     S = migrate((await loadState()) || newState());
     if (fbOn()) fbBoot(); // nube en tiempo real: entra con la sesión guardada y empieza a escuchar
     render();
+    addEventListener('pagehide', saveExit); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { saveExit(); saveNow(); } });
     // Nube: al salir de la pestaña sube lo pendiente; al volver internet, se reconecta.
     document.addEventListener('visibilitychange', () => {
       if (fbOn() && document.visibilityState === 'hidden' && FB.timer) fbSync();

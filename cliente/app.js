@@ -57,8 +57,9 @@
   const R4 = () => num((X.sem || {}).r) >= 4 || num((X.cue || {}).r) >= 4; // el coach ya pegó las reglas que lo permiten
   const an = (id) => X.anp[id] || (X.an[id] && X.an[id].o) || null;
   function anota(id, o) { X.anp[id] = o; if (X.vista) return; X.anS = 'pend'; clearTimeout(X.ta); X.ta = setTimeout(anFlush, 900); anE(); }
+  const ult = (k, o) => { const t = Date.now(), u = X.ult && t - X.ult.t < 1500 ? X.ult : { w: {}, a: {} }; X.ult = { ...u, [k]: { ...u[k], ...o }, t }; }; // lo recién enviado, por si se cierra antes de quedar guardado
   function anFlush() {
-    clearTimeout(X.ta); if (!X.id || X.vista) return; const W = X.anp; X.anp = {};
+    clearTimeout(X.ta); if (!X.id || X.vista) return; const W = X.anp; X.anp = {}; if (Object.keys(W).length) ult('a', W);
     Object.keys(W).forEach((id) => { X.an[id] = { o: W[id], at: Infinity }; fs.setDoc(ref('anota', id), { j: JSON.stringify(W[id]), at: fs.serverTimestamp() }).catch((e) => { console.warn(e.code || e); X.anS = 'mal'; anE(); }); });
   }
   const anE = () => { const c = $('#csv'); if (c) c.innerHTML = cEst(); const e = $('#sv2'); if (!e) return; e.textContent = X.vista ? 'Vista previa: lo que anotes aquí no se guarda.' : X.anS === 'mal' ? 'No se pudo guardar. Revisa tu internet e inténtalo de nuevo.' : X.anS === 'pend' ? (navigator.onLine ? 'Guardando…' : 'Sin internet: se enviará solo cuando vuelva.') : 'Se guarda solo mientras anotas.'; e.className = 'sv' + (X.anS === 'mal' ? ' mal' : ''); };
@@ -97,7 +98,7 @@
       const L = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((b.at && b.at.seconds) || 0) - ((a.at && a.at.seconds) || 0)), f = L[0];
       if (!f) { if (s.metadata.fromCache && navigator.onLine) return; X.sub2.forEach((g) => g()); X.sub2 = []; X.id = null; X.pl = null; X.v = s.metadata.fromCache ? 'sinred' : 'noacceso'; draw(); return; }
       X.fic = f; if (X.id === f.id) return;
-      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.rs = []; X.op = null; X.rv = null; X.mt = null; X.oq = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; acuerdo();
+      X.sub2.forEach((g) => g()); X.sub2 = []; X.id = f.id; X.ok = false; X.regs = {}; X.pl = null; X.pr = null; X.nr = []; X.an = {}; X.anp = {}; X.anOn = 0; X.sem = {}; X.rs = []; X.op = null; X.rv = null; X.mt = null; X.oq = {}; X.en = null; X.cue = undefined; X.cL = 0; X.cv = null; vuelve(); acuerdo();
     }, (e) => { X.v = e.code === 'permission-denied' ? 'noacceso' : 'fallo'; draw(); }));
   }
   const ref = (...p) => fs.doc(db, 'clientes', X.id, ...p);
@@ -229,7 +230,7 @@
     X.st = 'pend'; clearTimeout(X.tm); X.tm = setTimeout(flush, 700); estado();
   }
   async function flush() {
-    clearTimeout(X.tm); if (!X.id) return; const W = X.wait; X.wait = {};
+    clearTimeout(X.tm); if (!X.id) return; const W = X.wait; X.wait = {}; if (Object.keys(W).length) ult('w', W);
     for (const d of Object.keys(W)) {
       // El hambre, los perímetros y «Terminar día» van en envíos aparte: si las reglas de la nube aún no los aceptan, lo demás se guarda igual.
       const E = Object.entries(W[d]), cur = X.regs[d] = { ...reg(d) }, limpia = (v) => (isO(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x === null ? fs.deleteField() : x])) : v === null || v === '' ? fs.deleteField() : v);
@@ -237,6 +238,16 @@
       if (X.vista) { cur.nuevo = 1; X.pru[d] = cur; X.st = 'ok'; estado(); continue; } // prueba: queda en la memoria de esta ventana
       [E.filter(([k]) => !['ham', 'per', 'fin'].includes(k)), E.filter(([k]) => k === 'ham' || k === 'per'), E.filter(([k]) => k === 'fin')].forEach((L) => { if (L.length) fs.setDoc(ref('registro', d), { at: fs.serverTimestamp(), ...Object.fromEntries(L.map(([k, v]) => [k, limpia(v)])) }, { merge: true }).catch((e) => { console.warn(e.code || e); X.st = 'mal'; estado(); }); });
     }
+  }
+  // Al cerrar o recargar, lo que aún no sale (o salió hace un instante) queda en este teléfono; al volver a abrir se envía y se borra.
+  function sale() {
+    if (X.vista || !X.id) return; const u = X.ult && Date.now() - X.ult.t < 1500 ? X.ult : { w: {}, a: {} }, w = { ...u.w }, a = { ...u.a, ...X.anp };
+    Object.entries(X.wait).forEach(([d, o]) => { const z = w[d] = { ...w[d] }; Object.entries(o).forEach(([k, v]) => { z[k] = isO(v) && isO(z[k]) ? { ...z[k], ...v } : v; }); });
+    if (Object.keys(w).length || Object.keys(a).length) lsS('pcc-pend', JSON.stringify({ id: X.id, t: Date.now(), w, a }));
+  }
+  function vuelve() {
+    const p = trae('pcc-pend', null); try { localStorage.removeItem('pcc-pend'); } catch { /* bloqueado */ } if (!isO(p) || p.id !== X.id || !(Date.now() - p.t < 3 * 864e5)) return;
+    Object.entries(p.w || {}).forEach(([d, o]) => Object.entries(o).forEach(([k, v]) => (isO(v) ? Object.entries(v).forEach(([x, y]) => put(d, x, y, k)) : put(d, k, v)))); Object.entries(p.a || {}).forEach(([k, o]) => anota(k, o));
   }
   const LIM = { peso: [20, 350], pasos: [0, 200000] };
 
@@ -1067,7 +1078,7 @@
   function lcRow(x) {
     if (x.mio) return `<div class="lcr${x.ok ? ' si' : ''}"><button type="button" class="lcb" role="checkbox" aria-checked="${!!x.ok}" data-a="lcx" data-k="${esc(x.i)}"><i>${ic('check', 15)}</i><span><b>${esc(x.t)}</b></span></button><button type="button" class="lci" data-a="lcxq" data-k="${esc(x.i)}" aria-label="Quitar ${esc(x.t)}">${ic('x', 16)}</button></div>`;
     const c = x.p.a === 'casa', d = [x.p.b, x.p.f, x.p.l].filter(Boolean).map(esc).join(' · ');
-    return `<div class="lcr${x.ok ? ' si' : ''}"><button type="button" class="lcb" role="checkbox" aria-checked="${x.ok}" data-a="lcm" data-k="${esc(x.k)}"><i>${ic('check', 15)}</i><span><b>${esc(x.p.n)}</b>${d ? `<small>${d}</small>` : ''}${x.p.g && /,/.test(x.p.n.replace(/\(.*?\)/g, '')) ? '<small>Elige o combina</small>' : ''}${X.lcv === 'com' && Object.keys(x.gd).length > 1 ? `<small>Incluye ${Object.keys(x.gd).slice(1).map((g) => esc(X.pl.com.g[g].n)).join(' y ')}</small>` : ''}${x.was ? `<small class="cam">Subió: antes ${esc(x.was)}</small>` : ''}</span><span class="lcq"><b>${junta(x.q.t)}</b>${(c ? ['en la semana'] : x.q.s.split(' · ').filter((t) => t && !/^≈ .* (kg|L)$/.test(t))).map((t) => `<small>${t.replace(/ /g, '\u00a0')}</small>`).join('')}</span></button><button type="button" class="lci" data-a="lcd" data-k="${esc(x.k)}" aria-label="Ver detalle de ${esc(x.p.n)}">${ic('chevR', 16)}</button></div>`;
+    return `<div class="lcr${x.ok ? ' si' : ''}"><button type="button" class="lcb" role="checkbox" aria-checked="${x.ok}" data-a="lcm" data-k="${esc(x.k)}"><i>${ic('check', 15)}</i><span><b>${esc(x.p.n)}</b>${d ? `<small>${d}</small>` : ''}${x.p.g && /,/.test(x.p.n.replace(/\(.*?\)/g, '')) ? '<small>Elige o combina</small>' : ''}${X.lcv === 'com' && Object.keys(x.gd).length > 1 ? `<small>Incluye ${Object.keys(x.gd).slice(1).map((g) => esc(X.pl.com.g[g].n)).join(' y ')}</small>` : ''}${x.was ? `<small class="cam">Subió: antes ${esc(x.was)}</small>` : ''}</span><span class="lcq"><b>${junta(x.q.t)}</b>${(c ? ['en la semana'] : x.q.s.split(' · ').filter((t) => t && !/^≈ .* (kg|L)$/.test(t))).map((t) => `<small>${esc(t.replace(/ /g, '\u00a0'))}</small>`).join('')}</span></button><button type="button" class="lci" data-a="lcd" data-k="${esc(x.k)}" aria-label="Ver detalle de ${esc(x.p.n)}">${ic('chevR', 16)}</button></div>`;
   }
   const lcSub = () => { if (!X.pl.com) return ''; const o = lcS(), L = lcL(o).concat(lcX(o)), n = L.filter((x) => !x.ok).length; return n === L.length ? '' : n ? `Te ${n === 1 ? 'falta' : 'faltan'} ${n}` : 'Compra lista'; };
   function comS() {
@@ -1091,7 +1102,7 @@
   const lcH = (t, b, f) => { const w = document.createElement('dialog'); w.className = 'hj'; w.innerHTML = `<div class="hh"><b>${t}</b><button type="button" data-x aria-label="Cerrar">${ic('x', 18)}</button></div><div class="hl lcw">${b()}</div>`; w.addEventListener('click', (ev) => { const e = ev.target.closest('button'); if (ev.target === w || (e && 'x' in e.dataset)) return w.close(); if (e && f) f(e, w, () => { const y = w.querySelector('.hl').scrollTop, k = e.dataset.k; w.querySelector('.hl').innerHTML = b(); w.querySelector('.hl').scrollTop = y; const z = k && w.querySelector(`[data-k="${CSS.escape(k)}"]`); if (z) z.focus({ preventScroll: true }); }); }); w.addEventListener('close', () => { w.remove(); draw(); }); document.body.append(w); w.showModal(); };
   function lcDet(k) { // un producto: para qué comidas es y qué comprar si no está
     const C = X.pl.com, it = lcL(lcS()).find((x) => x.k === k); if (!it) return; const p = it.p, G = Object.keys(it.gd), gr = p.g && p.a !== 'casa' && p.g !== 'HD' && X.pl.menu && X.pl.menu.gr[p.g], al = [...it.al].filter(([q]) => C.p[q]).map(([q, n]) => [C.p[q].n, lcQ(C.p[q], n)]);
-    lcH(esc(p.n), () => `<div class="lcn"><b>${junta(it.q.t)}</b><span>${[it.q.s, 'para la semana'].filter(Boolean).join(' · ')}</span>${it.q.n ? `<p class="no">${it.q.n}</p>` : ''}</div>
+    lcH(esc(p.n), () => `<div class="lcn"><b>${junta(it.q.t)}</b><span>${esc([it.q.s, 'para la semana'].filter(Boolean).join(' · '))}</span>${it.q.n ? `<p class="no">${esc(it.q.n)}</p>` : ''}</div>
       ${p.b || p.f || p.l ? `<h4>Qué comprar</h4>${[['Marca', p.b], ['Formato', p.f], ['Dónde', p.l]].filter((x) => x[1]).map(([a, b]) => `<div class="fd"><span>${a}</span><b>${esc(b)}</b></div>`).join('')}` : ''}
       <h4>Para qué comidas</h4>${G.map((g) => `<div class="fd"><span>${esc(C.g[g].n)}</span><b>${plu(it.gd[g], 'día', 'días')}</b></div>`).join('')}
       ${al.length ? `<h4>Si no lo encuentras</h4><p class="at">Tu plan te deja cambiarlo por uno de estos:</p>${al.map(([n, q]) => `<div class="fd"><span>${esc(n)}</span><b>${junta(q.t)}${q.s ? `<small>${junta(q.s)}</small>` : ''}</b></div>`).join('')}` : ''}
@@ -1250,7 +1261,7 @@
     yaverifique: () => run(async () => { await X.user.reload(); if (!auth.currentUser.emailVerified) { X.err = 'Todavía no aparece confirmado. Abre el enlace del correo.'; return; } await auth.currentUser.getIdToken(true); X.user = auth.currentUser; X.v = 'carga'; ficha(); }),
     reenviar: () => run(async () => { await au.sendEmailVerification(auth.currentUser); X.msg = 'Listo, lo enviamos de nuevo.'; }),
     aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); return; } run(async () => { await fs.setDoc(ref('acuerdo', ACUERDO), { at: fs.serverTimestamp(), texto: 'privacidad-2026-12' }); }); },
-    salir: async () => { await flush(); anFlush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { ['pcc-hecho', 'pcc-ini', 'pcc-leido', 'pcc-leidoc', 'pcc-compras'].forEach((k) => localStorage.removeItem(k)); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
+    salir: async () => { await flush(); anFlush(); stop(); X.mode = 'entrar'; X.tab = 'inicio'; X.err = X.msg = ''; await au.signOut(auth); try { ['pcc-hecho', 'pcc-ini', 'pcc-leido', 'pcc-leidoc', 'pcc-compras', 'pcc-pend'].forEach((k) => localStorage.removeItem(k)); } catch { /* bloqueado */ } try { await fs.terminate(db); await fs.clearIndexedDbPersistence(db); } catch { /* otra pestaña abierta */ } location.reload(); }, // no deja sus datos en este equipo
     tema: (e) => { document.documentElement.dataset.tema = e.dataset.k; if (!X.vista) lsS('pcc-tema', e.dataset.k); const m = $('meta[name=theme-color]'); if (m) m.content = e.dataset.k === 'claro' ? '#f4f4f2' : '#0e0e10'; draw(); },
     let: (e) => { X.let = e.dataset.k; if (!X.vista) lsS('pcc-letra', e.dataset.k); letra(); draw(); foco(e); },
     instalar: async () => { const i = X.inst; X.inst = null; i.prompt(); await i.userChoice.catch(() => 0); draw(); },
@@ -1296,7 +1307,7 @@
   const paso = (v, m = '') => { X.v = v; X.err = ''; X.msg = m; draw(); };
   Object.assign(A, AE, AQ, AN, LCA);
   const AV = { google: () => paso('aceptar'), yaverifique: () => paso('aceptar'), reenviar: () => paso('verificar', 'Listo, lo enviamos de nuevo.'), aceptar: () => { if (!$('#ok').checked) { X.err = 'Marca la casilla para continuar.'; draw(); } else { X.tab = 'inicio'; paso('app'); } }, salir: () => { X.mode = 'entrar'; paso('entrar'); }, instalar: () => {}, recargar: () => {} };
-  const foco = (e) => { const s = Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${v}"]`).join(''), n = $(s); if (n) n.focus({ preventScroll: true }); };
+  const foco = (e) => { const s = Object.entries(e.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join(''), n = $(s); if (n) n.focus({ preventScroll: true }); };
   R.addEventListener('click', (ev) => { const e = ev.target.closest('[data-a]'); if (!e) return; const f = (X.vista && AV[e.dataset.a]) || A[e.dataset.a]; if (f) f(e); });
   R.addEventListener('submit', (ev) => { ev.preventDefault(); if ('lc' in ev.target.dataset) { lcAdd($('#lcin').value); const i = $('#lcin'); if (i) i.focus(); return; } const f = ev.target, m = f.mail.value.trim(), p = f.pass ? f.pass.value : ''; X.mail = m; if (!m || (f.pass && !p)) { X.err = 'Completa los datos.'; draw(); return; }
     if (X.mode === 'crear' && p.length < 8) { X.err = 'La clave debe tener al menos 8 caracteres.'; draw(); return; }
@@ -1317,7 +1328,7 @@
   const inst = () => { if (!X.ini.inst) { X.ini.inst = 1; guarda('pcc-ini', X.ini); } }; addEventListener('appinstalled', inst); if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) inst();
   addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); X.inst = e; if (X.tab === 'ajustes') draw(); });
   addEventListener('online', estado); addEventListener('offline', estado);
-  let D0 = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) { flush(); anFlush(); } else if (D0 !== today()) { if (X.d === D0) X.d = today(); D0 = today(); draw(); } }); // pasó la medianoche
+  addEventListener('pagehide', sale); let D0 = today(); document.addEventListener('visibilitychange', () => { if (document.hidden) { sale(); flush(); anFlush(); } else if (D0 !== today()) { if (X.d === D0) X.d = today(); D0 = today(); draw(); } }); // pasó la medianoche
   if ('serviceWorker' in navigator && !window.PC_FB_EMU && location.hash !== '#vista') navigator.serviceWorker.register('sw.js').catch(() => {});
   // Vista previa dentro de PrepCoach («Así se ve») o en su ventana aparte: es esta misma app, pero recibe los datos por mensaje. No usa
   // la nube, no guarda nada en el equipo y se pone al día con cada cambio del coach, sin moverse de la pantalla que se está mirando.
