@@ -11142,12 +11142,28 @@ service cloud.firestore {
   const eduHid = (r) => r[2] === 'ath' && PGX(); // fila solo para atletas
   const EDU_K = Object.keys(EDU);
   const eduDocOn = (a) => EDU_K.filter((k) => docOn(a, `edu:${k}`));
-  const eduBase = () => (PGX() ? S.pg : S);
-  const eduOwn = (k) => { const b = eduBase().edu; return isPlain(b) && isPlain(b[k]) ? b[k] : {}; }; // lo que cambió el coach
-  const eduVal = (k, f) => { const o = eduOwn(k)[f], v = EDU[k].v[f]; return Array.isArray(v) ? (Array.isArray(o) ? o.filter(Array.isArray) : v) : typeof o === 'string' ? o : v; };
-  function eduPut(k, f, val) {
-    const b = eduBase(); if (!isPlain(b.edu)) b.edu = {}; if (!isPlain(b.edu[k])) b.edu[k] = {};
+  const eduBase = () => (PGX() ? S.pg : S), eduOther = () => (PGX() ? S : S.pg), EDU_L = () => (PGX() ? ['Población general', 'Atletas'] : ['Atletas', 'Población general']); // esta lista y la otra
+  const eduOwn = (k, base = eduBase()) => { const b = base.edu; return isPlain(b) && isPlain(b[k]) ? b[k] : {}; }; // lo que cambió el coach
+  const eduVal = (k, f, base) => { const o = eduOwn(k, base)[f], v = EDU[k].v[f]; return Array.isArray(v) ? (Array.isArray(o) ? o.filter(Array.isArray) : v) : typeof o === 'string' ? o : v; };
+  function eduPut(k, f, val, b = eduBase()) {
+    if (!isPlain(b.edu)) b.edu = {}; if (!isPlain(b.edu[k])) b.edu[k] = {};
     if (JSON.stringify(val) === JSON.stringify(EDU[k].v[f])) delete b.edu[k][f]; else b.edu[k][f] = val; // igual a la de fábrica: no se guarda
+  }
+  // «Para ambas»: lleva el cambio a la otra lista (Atletas o Población general). Si allá la parte tiene otras diferencias, cambia solo esa fila; si no la encuentra, 'ask'.
+  function eduBoth(k, f, i, was, now) {
+    const b = eduOther(), o = eduVal(k, f, b), J = JSON.stringify, put = (v) => eduPut(k, f, JSON.parse(J(v)), b);
+    if (J(o) === J(now)) return ''; if (!Array.isArray(now) || J(o) === J(was)) { put(now); return ''; }
+    if (i === '+') { const r = now[now.length - 1]; if (o.some((x) => J(x) === J(r))) return ''; if (o.length >= EDU[k].m[f][2]) return 'ask'; put(o.concat([r])); return ''; }
+    const old = was[+i], nw = now.length === was.length ? now[+i] : null; let j = o.findIndex((x) => J(x) === J(old)); if (j < 0) j = o.findIndex((x) => x[0] && (x[0] === old[0] || (nw && x[0] === nw[0])));
+    if (j < 0) return nw ? 'ask' : ''; put(nw ? o.map((x, n) => (n === j ? nw : x)) : o.filter((x, n) => n !== j)); return '';
+  }
+  // Partes de una guía que no dicen lo mismo en las dos listas: [campo, filas de aquí, filas de allá].
+  const eduDiff = (k, fs = Object.keys(EDU[k].v)) => fs.map((f) => [f, eduVal(k, f), eduVal(k, f, eduOther())]).filter(([, x, y]) => JSON.stringify(x) !== JSON.stringify(y)).map(([f, x, y]) => { const only = (p, q) => (Array.isArray(p) ? p.filter((u) => !q.some((v) => JSON.stringify(u) === JSON.stringify(v))) : [[p]]); return [f, only(x, y), only(y, x)]; });
+  const eduRowT = (r) => esc(r.filter((x) => x && x !== 'ath').join(' → ').replace(/\*/g, '')) || '(vacío)';
+  function eduAsk(k, fs) {
+    const D = eduDiff(k, fs), [here, there] = EDU_L(); if (!D.length) return;
+    confirmModal('Para ambas', `<p>«${EDU[k].title}» quedará en <b>${there}</b> igual que en ${here}:</p><ul class="edu-dif">${D.map(([, x, y]) => (x.length + y.length ? y.map((v) => `<li><span>Se quita</span> <s>${eduRowT(v)}</s></li>`).join('') + x.map((v) => `<li><span>Queda</span> <b>${eduRowT(v)}</b></li>`).join('') : '<li><span>Cambia</span> <b>solo el orden de una lista</b></li>')).join('')}</ul>`,
+      () => { D.forEach(([f]) => eduPut(k, f, JSON.parse(JSON.stringify(eduVal(k, f))), eduOther())); closeModal(); commit(); toast(`Listo: igual en ${here} y en ${there}.`); }, 'Para ambas');
   }
   const eduNota = (a, k) => eduTxt((isPlain(a.eduNota) && a.eduNota[k]) || '').trim();
   const EDU_IC = { // dibujos de 40 × 40 (portada) y de los recuadros de «Guarda bien»
@@ -11370,6 +11386,7 @@ service cloud.firestore {
   const eduKey = (a) => (EDU_K.includes(a.ui.eduView) ? a.ui.eduView : EDU_K[0]);
   function viewEdu() {
     const a = A(), k = eduKey(a), on = docOn(a, `edu:${k}`), ed = !!T.eduEdit, own = Object.keys(eduOwn(k)).some((f) => JSON.stringify(eduVal(k, f)) !== JSON.stringify(EDU[k].v[f])), pg = PGX(), name = (pg ? pgName(a) : a.q.nombre) || (pg ? 'esta persona' : 'este atleta');
+    const dif = ed ? eduDiff(k).flatMap(([, x, y]) => { const t = (x.length ? x : y).map((r) => { const q = eduRowT([r[0]]); return `«${q.length > 34 ? `${q.slice(0, 32).trim()}…` : q}»`; }); return t.length ? t : ['el orden de una lista']; }) : [];
     const PP = k === 'prep' ? prepData(a) : null, ALL = !!PP && PP.pots.length > 0, pages = eduPages(a, k, ed), real = ed ? eduPages(a, k).length : pages.length, day2 = dayOn(a, k), pages2 = day2 ? eduPages(a, k, ed, true) : [];
     return `<div class="daytype-head no-print">${EDU_K.map((x) => `<div class="seg"><button class="${x === k ? 'active' : ''}" data-action="eduView" data-v="${x}" ${x === k ? 'aria-current="true"' : ''}>${EDU[x].tab || EDU[x].title}</button></div>`).join('')}</div>
     <div class="row mt16 ex-print no-print"><label class="chip${on ? '' : ' off'}"><input type="checkbox" data-action="docPart" data-k="edu:${k}" ${on ? 'checked' : ''}><span class="box"></span>${on ? 'Se imprime' : 'No se imprime'} en «Descargar planificación»</label>
@@ -11380,7 +11397,8 @@ service cloud.firestore {
     <section class="card mt16 edu-card"><div class="card-body edu-cq">
       <div class="edu-bar no-print"><button type="button" class="btn sm primary" data-action="eduMode" aria-pressed="${ed}">${ic(ed ? 'check' : 'edit', 14)} ${ed ? 'Listo' : 'Editar la hoja'}</button>
         ${own ? `<button type="button" class="btn sm" data-action="eduReset">${ic('undo', 14)} Volver al original</button>` : ''}
-        <span class="small muted">${ed ? 'Toca un texto para cambiarlo. ' : ''}${ALL ? `Los alimentos, las cantidades y los días son de ${esc(name)}. Los títulos y consejos valen para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.` : `Lo que cambies aquí vale para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.`}</span></div>
+        <span class="small muted">${ed ? `Toca un texto para cambiarlo. «Guardar» lo cambia solo en ${EDU_L()[0]}; «Para ambas», también en ${EDU_L()[1]}. ` : ''}${ALL ? `Los alimentos, las cantidades y los días son de ${esc(name)}. ${ed ? '' : `Los títulos y consejos valen para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.`}` : ed ? '' : `Lo que cambies aquí vale para ${pg ? 'todas las personas de Población general' : 'todos los atletas'}.`}</span></div>
+      ${ed && dif.length ? `<div class="callout info small edu-long edu-same no-print"><span><b>En ${EDU_L()[1]} es distinto:</b> ${dif.slice(0, 4).join(', ')}${dif.length > 4 ? ` y ${dif.length - 4} más` : ''}.</span> <button type="button" class="btn sm" data-action="eduSame">Para ambas</button></div>` : ''}
       ${real > (k === 'libre' ? 2 : 1) ? `<div class="callout warn small edu-long"><b>Ahora ocupa ${real} hojas${day2 ? ', más la de «El día que cocinas»' : ''}.</b> ${ALL ? 'Su opción actual tiene muchos alimentos o comidas: se imprimen todas.' : `Acorta o quita textos si la quieres en ${k === 'libre' ? '2' : 'una sola'}.`}</div>` : ''}
       <div class="edu-g"><div class="edu-sheets${ed ? ' is-ed' : ''}">${pages.concat(pages2).map((p) => `<div class="tut-sheet"><div class="tut-in">${p.svg}</div></div>`).join('')}</div>
         <div class="edu-col">${PP && PP.items.length ? prepPanel(a, PP) : ''}${k === 'libre' ? librePanel(a) : ''}<div class="edu-note no-print"><label for="edu-nota"><b>Nota para ${esc(name)}</b></label><p class="small muted">Solo sale en su hoja, abajo, en «Para ti». Vacía, no se imprime.</p>${TA(`eduNota.${k}`, { rows: 4, attrs: 'id="edu-nota" data-live maxlength="600"', ph: k === 'libre' ? 'Ej.: tu comida libre es el almuerzo familiar del sábado.' : 'Ej.: deja listo el almuerzo del jueves la noche anterior.' })}</div></div></div></div></section>`;
@@ -11397,17 +11415,19 @@ service cloud.firestore {
       ${labs.map((l, j) => `<label class="edu-f">${list && labs.length > 1 ? `<span>${esc(l)}</span>` : ''}<textarea class="textarea" rows="${String(row[j] || '').length > 44 ? 3 : 1}" maxlength="400" aria-label="${esc(l)}">${esc(row[j] || '')}</textarea></label>`).join('')}
       ${f === 'dias' ? `<label class="chip"><input type="checkbox" id="edu-cook" ${row[2] === '1' ? 'checked' : ''}><span class="box"></span>Ese día se cocina</label>` : ''}
       <p class="small muted">Escribe *entre asteriscos* lo que va en negrita.</p>
-      <div class="edu-pop-b"><button type="button" class="btn sm primary" data-action="eduSave">Guardar</button><button type="button" class="btn sm" data-action="eduCancel">Cancelar</button><span class="spacer"></span>
-        ${list && !add ? `${cur.length > 1 ? `<button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="-1" ${+i ? '' : 'disabled'} aria-label="Mover antes" title="Mover antes">${ic('chevL', 14)}</button><button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="1" ${+i < cur.length - 1 ? '' : 'disabled'} aria-label="Mover después" title="Mover después">${ic('chevR', 14)}</button>` : ''}<button type="button" class="btn sm danger" data-action="eduDel">Quitar</button>` : ''}</div>`;
+      <div class="edu-pop-b"><button type="button" class="btn sm primary" data-action="eduSave" title="Solo en ${EDU_L()[0]}">Guardar</button><button type="button" class="btn sm" data-action="eduSaveBoth" title="Guardar en Población general y en Atletas">Para ambas</button><button type="button" class="btn sm ghost" data-action="eduCancel">Cancelar</button>
+        ${list && !add ? `<span class="edu-pop-m">${cur.length > 1 ? `<button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="-1" ${+i ? '' : 'disabled'} aria-label="Mover antes" title="Mover antes">${ic('chevL', 14)}</button><button type="button" class="btn sm icon" data-action="eduMove" data-f="${f}" data-d="1" ${+i < cur.length - 1 ? '' : 'disabled'} aria-label="Mover después" title="Mover después">${ic('chevR', 14)}</button>` : ''}<button type="button" class="btn sm danger" data-action="eduDel">Quitar</button></span>` : ''}</div>`;
     document.body.appendChild(p);
     const r = el.getBoundingClientRect(), w = p.offsetWidth, h = p.offsetHeight, vw = document.documentElement.clientWidth, up = r.bottom + 8 + h > innerHeight && r.top - h - 8 > 70;
     p.style.left = `${Math.max(8, Math.min(vw - w - 8, r.left)) + scrollX}px`; p.style.top = `${(up ? r.top - h - 8 : r.bottom + 8) + scrollY}px`;
     const t = p.querySelector('textarea'); t.focus({ preventScroll: true }); t.setSelectionRange(t.value.length, t.value.length); if (!up) p.scrollIntoView({ block: 'nearest' });
   }
   // Guarda lo del recuadro. fn(lista) cambia la lista; si en otro equipo cambió mientras tanto, no la pisa.
-  function eduCommit(fn, msg) {
+  function eduCommit(fn, msg, both) {
     const e = EDP; if (!e) return; if (JSON.stringify(eduVal(e.k, e.f)) !== e.was) { eduPopClose(); render(); toast('Ese texto cambió en otro equipo. Tócalo de nuevo para editarlo.'); return; }
-    const v = fn(JSON.parse(e.was)); if (v === null) { eduPopClose(true); return; } eduPut(e.k, e.f, v); eduPopClose(); commit(); document.querySelector(`.edu-hit[data-f="${e.f}"][data-i="${e.i}"]`)?.focus({ preventScroll: true }); if (msg) toast(msg);
+    const was = JSON.parse(e.was), v = fn(JSON.parse(e.was)); if (v === null && (!both || e.i === '+')) { eduPopClose(true); return; } if (v !== null) eduPut(e.k, e.f, v);
+    const ask = both ? eduBoth(e.k, e.f, e.i, was, v === null ? was : v) : ''; eduPopClose(); commit(); document.querySelector(`.edu-hit[data-f="${e.f}"][data-i="${e.i}"]`)?.focus({ preventScroll: true });
+    if (ask) eduAsk(e.k, [e.f]); else if (both) toast('Guardado en Población general y en Atletas.'); else if (msg) toast(msg);
   }
   // Lo que la letra del PDF no trae (emojis, algunos símbolos) saldría como un cuadrado: se cambia o se quita al dibujar.
   const EDU_CH = { '→': '›', '⇒': '›', '➜': '›', '✓': '', '✔': '', '★': '*', '☆': '*', '−': '-', '‑': '-' };
@@ -11415,10 +11435,10 @@ service cloud.firestore {
   const eduRead = () => [...document.querySelectorAll('#edu-pop textarea')].map((t) => t.value.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim());
   // Fila que queda con lo escrito (null si está en blanco); en los días, la 3.ª parte dice si se cocina.
   function eduRow(f) { const r = eduRead(); return r.some(Boolean) ? (f === 'dias' ? [...r, $('#edu-cook')?.checked ? '1' : ''] : +EDP.i >= 0 ? r.concat((eduVal(EDP.k, f)[+EDP.i] || []).slice(r.length)) : r) : null; } // conserva la marca de la fila (p. ej. «ath»)
-  function eduSaveNow() {
+  function eduSaveNow(both) {
     if (!EDP) return; const { f, i } = EDP;
     eduCommit((v) => { if (!Array.isArray(v)) { const t = eduRead()[0]; return t === v ? null : t; }
-      const r = eduRow(f); if (i === '+') return r ? v.concat([r]) : null; if (!r) return v.filter((_, j) => j !== +i); if (JSON.stringify(r) === JSON.stringify(v[+i])) return null; v[+i] = r; return v; });
+      const r = eduRow(f); if (i === '+') return r ? v.concat([r]) : null; if (!r) return v.filter((_, j) => j !== +i); if (JSON.stringify(r) === JSON.stringify(v[+i])) return null; v[+i] = r; return v; }, '', both);
   }
   // Antes de pasar a otro texto o de tocar «Listo» se guarda lo que quedó abierto, para no perderlo.
   function eduSaveOpen() { if (EDP) eduSaveNow(); return true; }
@@ -13535,6 +13555,8 @@ service cloud.firestore {
     eduMode() { if (T.eduEdit && !eduSaveOpen()) return; T.eduEdit = !T.eduEdit; render(); document.querySelector('[data-action="eduMode"]')?.focus({ preventScroll: true }); },
     eduEdit(el) { const { f, i } = el.dataset; if (EDP && EDP.f === f && EDP.i === i) return; if (!eduSaveOpen()) return; const t = document.querySelector(`.edu-hit[data-f="${f}"][data-i="${i}"]`); if (t) eduPop(t); },
     eduSave() { eduSaveNow(); },
+    eduSaveBoth() { eduSaveNow(true); },
+    eduSame() { if (eduSaveOpen()) eduAsk(eduKey(A())); },
     eduCancel() { eduPopClose(true); },
     eduDel() { const i = EDP && +EDP.i; eduCommit((v) => v.filter((_, j) => j !== i), 'Quitado de la hoja.'); },
     eduMove(el) { const d = +el.dataset.d, i = EDP && +EDP.i; let j = i + d; const L = EDP ? eduVal(EDP.k, EDP.f) : []; while (L[j] && eduHid(L[j])) j += d; if (!L[j]) return; eduCommit((v) => { const row = eduRow(EDP.f); if (row) v[i] = row; [v[i], v[j]] = [v[j], v[i]]; return v; }); const t = document.querySelector(`.edu-hit[data-f="${el.dataset.f}"][data-i="${j}"]`); if (t) eduPop(t); },

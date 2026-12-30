@@ -3391,6 +3391,11 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .edu-cq { container: educ / inline-size; }
 .edu-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 14px; }
 .edu-long { margin-bottom: 14px; }
+.edu-same > span { margin-right: 8px; }
+.edu-dif { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.edu-dif li { overflow-wrap: anywhere; }
+.edu-dif li > span { display: inline-block; min-width: 62px; color: var(--muted); }
+.edu-dif b { color: var(--text); font-weight: 600; }
 .edu-g { display: grid; grid-template-columns: minmax(0, 794px) minmax(230px, 320px); justify-content: center; gap: 20px; align-items: start; }
 .edu-sheets { min-width: 0; }
 .edu-sheets .tut-sheet { width: 100%; }
@@ -3414,7 +3419,8 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 .edu-f .textarea { width: 100%; min-height: 38px; box-sizing: border-box; }
 .edu-pop p { margin: 6px 0 10px; }
 .edu-pop-b { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.edu-pop-b .spacer { flex: 1; }
+.edu-pop-m { display: flex; flex: 1 0 100%; gap: 8px; }
+.edu-pop-m .danger { margin-left: auto; }
 
 /* Avisos de la opción actual (Lista de compras, Meal prep y total del día) y panel del Meal prep de la persona */
 .cw-h { margin-bottom: 4px; }
