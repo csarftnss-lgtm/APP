@@ -33,6 +33,7 @@ Forma de trabajar con el usuario:
 5. Haz commit en español con un título corto que describa el cambio, y `git push origin main`.
 6. Confirma la publicación. Busca la ejecución "pages build and deployment" del commit y espera a que el job `deploy` termine en `success`; luego avísale al usuario que ya está publicado.
    - En el chat en la nube no hay herramientas MCP de GitHub: usa `gh api` (REST). `gh api "repos/csarftnss-lgtm/APP/actions/runs?head_sha=<SHA>" --jq '.workflow_runs[] | select(.name=="pages build and deployment") | "\(.status) \(.conclusion) \(.id)"'` y después `gh api repos/csarftnss-lgtm/APP/actions/runs/<id>/jobs --jq '.jobs[] | "\(.name) \(.conclusion)"'`. La ruta `…/pages` está bloqueada por el proxy.
+   - Si queda en «queued» por más de 5 minutos (pasó el 30 de diciembre de 2026, sin aviso en githubstatus.com), es GitHub: el trabajo espera un equipo de ellos. Relanzarlo (`POST …/rerun`) puede quedar a medias, sin crear trabajos (`…/jobs` vacío); un commit nuevo en `main` crea otra publicación, que reemplaza a la que está en cola. Mientras, la app en línea sigue con la versión anterior.
    - `sleep` está bloqueado: para esperar entre consultas, `timeout 15 tail -f /dev/null` dentro de un bucle.
    - Para confirmar, revisa también que la app en línea ya tenga el cambio: `curl -s "https://csarftnss-lgtm.github.io/APP/js/app.js?x=$RANDOM" | grep -c '<texto nuevo>'`.
 
