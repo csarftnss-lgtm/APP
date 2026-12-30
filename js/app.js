@@ -3301,6 +3301,7 @@
   const CA_TOP = [
     { k: 'semana', n: 'Tu semana de ejemplo', ic: 'cal', col: 'var(--vz-1)', d: 'Sus 7 días en bloques y la comida que sigue. Es la de Menú diario › Semana de ejemplo.', st: (a) => (!Array.isArray(a.dayTypes) || !seOk(a) ? [0, 'Falta la hora de las comidas', 'plan/menu'] : caOn(a, 'plan') && caMenus(a).length + porDays(a).length ? [1, 'Con las horas de cada día'] : [0, 'Va cuando su app lleva Mi plan']) },
     { k: 'cita', n: 'Próxima cita', ic: 'cal', col: 'var(--vz-4)', d: 'Fecha, hora y motivo de la cita que viene.', st: (a) => { const c = caNext(a); return c ? [1, `${fmtDate(c.fecha)}${c.hora ? ` · ${c.hora}` : ''}`] : [0, 'Sin citas por venir', '#ca-citas']; } },
+    { k: 'pasos', n: 'Meta de pasos', ic: 'steps', col: 'var(--vz-3)', d: 'La meta de hoy según la etapa, cuánto lleva y dónde anotarlo.', st: (a) => { const x = currentStage(a), g = caPas(a, caDay(a)), t = todayISO(), w = ((caMet(a).et.find((e) => t >= e.a && t <= e.b) || {}).w || {})[t]; return caPst(a, 'pasos') === 1 ? [0, 'No se usa con esta persona', '#ca-prog'] : w ? [1, `E${x.i + 1} · hoy: ${esc(w)}`] : g ? [1, `E${x.i + 1} · ${stepTx(g)}`] : [0, x ? `Falta la meta de E${x.i + 1}` : 'Falta la etapa', 'plan/planif']; } },
     { k: 'hoy', n: 'Anillos de hoy', ic: 'target', col: 'var(--vz-2)', d: 'Lo que lleva cumplido en el día.', st: (a) => { const r = caRings(a); return r.length ? [1, r.map((x) => x.n).join(' · ')] : [0, 'Ningún anillo tiene meta', '#ca-rings']; } },
   ];
   const CA_MODS = [
@@ -3321,6 +3322,18 @@
   // Su meta de pasos en un tipo de día: { lo, hi }. La de los días sin entrenar solo vale si hay un tipo de día de descanso.
   const caPas = (a, dt) => { const x = currentStage(a); if (!x) return null; const { train, rest } = trainRest(a), d = stepG(x.s.pasosD, x.s.pasosDMax); return (d && train !== rest && dt === rest && d) || stepG(x.s.pasos, x.s.pasosMax); };
   const caPasPor = (a) => { const x = currentStage(a); return x && caPas(a, trainRest(a).train) ? String(x.s.pasosPor || '').trim() : ''; };
+  // Los pasos que van en la copia publicada (respaldo por si falta plan/pas): { g: [[lo, hi] de cada tipo de día], pp }. pub.ps = los de la última
+  // publicación: la meta llega sola, así que cambiarla no cuenta como «cambios sin publicar».
+  const caPs = (a) => ({ g: (a.dayTypes || []).map((dt) => { const g = caPas(a, dt); return g ? (g.hi ? [g.lo, g.hi] : [g.lo]) : []; }), pp: caPasPor(a) });
+  // Su meta de pasos, etapa por etapa y con sus fechas: Inicio y Mis registros usan la del día, y cambia sola al empezar otra etapa. e: los días que
+  // entrena o todos · d: los días sin entrenar · w: los días de un peak week con sus propios pasos (texto) · no: 1 = sin la tarjeta en Inicio.
+  function caMet(a) {
+    const from = addDays(todayISO(), -35), L = stagesOf(a).filter(stageDated).sort((x, y) => (x.inicio < y.inicio ? -1 : 1)), { train, rest } = trainRest(a), v = (g) => (g.hi ? [g.lo, g.hi] : [g.lo]);
+    return { v: 1, ...(caOn(a, 'pasos') ? {} : { no: 1 }), et: L.filter((s, i) => s.fin >= from || i === L.length - 1).map((s) => {
+      const { e, d } = spOwn(s), por = String(s.pasosPor || '').trim(), w = isPeak(s) ? Object.fromEntries(Array.from({ length: Math.min(pwLen(s), PW_MAX) }, (_, k) => [addDays(s.inicio, k), pwUnit(pwDayOf(s, k + 1).pasos, '').trim().slice(0, 60)]).filter((x) => x[1])) : {};
+      return { a: s.inicio, b: s.fin, ...(e ? { e: v(e) } : {}), ...(d && train !== rest ? { d: v(d) } : {}), ...(por && (e || d) ? { pp: por.slice(0, 300) } : {}), ...(Object.keys(w).length ? { w } : {}) };
+    }) };
+  }
   // Anillos: su meta sale del plan de hoy.
   const CA_RG = [
     { k: 'por', n: 'Porciones', pg: 1, col: 'var(--vz-2)', d: 'Las del Plan de alimentación', go: 'plan/menu', g: (a, dt) => dt.meals.reduce((t, m) => t + Object.values(isPlain(m.por) ? m.por : {}).reduce((q, v) => q + (num(v) || 0), 0), 0), f: (v) => fmt(v, v % 1 ? 1 : 0) },
@@ -3329,7 +3342,7 @@
     { k: 'sup', n: 'Suplementos', col: 'var(--vz-3)', d: 'Los activos en Suplementación', go: 'plan/menu', g: (a) => supList(a).filter((x) => !x.off).length, f: (v) => fmt(v) },
     { k: 'pasos', n: 'Pasos', col: 'var(--vz-5)', d: 'La meta de pasos de la etapa', go: 'plan/planif', g: (a, dt) => (caPas(a, dt) || { lo: 0 }).lo, f: (v) => fmt(v) },
   ];
-  const caRgAll = () => CA_RG.filter((r) => (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a) => { const L = caRgAll(), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
+  const caRgAll = (all) => CA_RG.filter((r) => (all || r.k !== 'pasos') && (PGX() ? r.k !== 'com' : !r.pg)), caRgOn = (a, all) => { const L = caRgAll(all), s = caOf(a).rings; return Array.isArray(s) ? L.filter((r) => s.includes(r.k)) : L.slice(0, 3); };
   const caRings = (a) => { const dt = caDay(a); return dt ? caRgOn(a).filter((r) => r.g(a, dt) > 0) : []; }; // los que hoy tienen meta
   // Barra de abajo: Inicio y hasta 5 más.
   const CA_TB = [['plan', 'Plan', 'utensils'], ['entr', 'Entreno', 'dumbbell'], ['rec', 'Recetas', 'book'], ['prog', 'Progreso', 'chart'], ['reg', 'Registros', 'edit'], ['citas', 'Consulta', 'cal'], ['compras', 'Compras', 'cart'], ['edu', 'Guías', 'grad']];
@@ -3348,7 +3361,7 @@
     const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
     // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
-    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), rv: caRev(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), rv: caRev(a), mt: caMet(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
     if (!INS[a.id]) insVig(a.id);
   }
@@ -3804,14 +3817,16 @@
     return { d, et, hn, no: CA_PS.map((x) => x[0]).filter((k) => !on(k)) };
   }
   function caProgQ() { clearTimeout(CARX.pt); if (caPeople().some(caPubOn)) CARX.pt = setTimeout(caProgSync, 1200); }
-  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh, pub.rh, pub.oh, pub.vh y pub.eh = lo último enviado de plan/prog, plan/sem, plan/res, plan/opi, plan/rev y plan/ent)
+  async function caProgSync() { // al quedar este equipo al día con la nube: solo escribe lo que cambió (pub.ph, pub.sh, pub.rh, pub.oh, pub.vh, pub.eh y pub.mh = lo último enviado de plan/prog, plan/sem, plan/res, plan/opi, plan/rev, plan/ent y plan/pas)
     if (CARX.pb || caCloud() !== 'ok' || FB.status !== 'ok') return; CARX.pb = 1; let ch = false;
     try {
       for (const id of caPeople().filter(caPubOn).map((x) => x.id)) {
         const a = caFind(id); if (!a || !Array.isArray(a.dayTypes) || !a.tracking) continue;
+        // Se publicó antes de que la meta de pasos llegara sola: si los anillos siguen igual, los pasos de esa copia son los de ahora (pub.ps).
+        if (!isPlain(a.app.pub.ps) && !CARX.ps[id] && S.athletes.includes(a) === !PGX()) { CARX.ps[id] = 1; const p = a.app.pub; if (p.sv === CA_SV && isPlain(p.hp) && caParts(caSnap(a, p.d0), p.mail).rg === p.hp.rg) { p.ps = caPs(a); if (S.athletes.includes(a)) fbState().touch['a_' + id] = Date.now(); ch = true; } }
         // Lo que no se usa con esta persona va aparte (plan/uso; pub.uh = lo último enviado): un equipo con la versión anterior no lo toca.
         const u = caNr(a).join(); if (u !== (a.app.pub.uh || '')) { const ru = FB.fs.doc(FB.db, 'clientes', id, 'plan', 'uso'); if (u) await FB.fs.setDoc(ru, { v: 1, nr: u.split(','), at: FB.fs.serverTimestamp() }); else await FB.fs.deleteDoc(ru); const x = caFind(id); if (x && isPlain(caOf(x).pub)) { if (u) x.app.pub.uh = u; else delete x.app.pub.uh; if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true; } }
-        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], res: ['rh', caRes(a)], opi: ['oh', caOpi(a)], rev: ['vh', caRev(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null] };
+        const F = FB.fs, ref = (k) => F.doc(FB.db, 'clientes', id, 'plan', k), up = { prog: ['ph', caOn(a, 'prog') ? caProg(a) : null], sem: ['sh', caSem(a)], res: ['rh', caRes(a)], opi: ['oh', caOpi(a)], rev: ['vh', caRev(a)], ent: ['eh', caOn(a, 'entr') ? caEntH(a) : null], pas: ['mh', caMet(a)] };
         for (const [k, [f, o]] of Object.entries(up)) {
           const s = o ? JSON.stringify(o) : '', h = s && fbHash(s), a1 = caFind(id); if (!a1 || h === (caOf(a1).pub || {})[f] || (!h && !(caOf(a1).pub || {})[f])) continue;
           if (s) { const z = await fbEnc(s); if (z.parts.length > 1) continue; await F.setDoc(ref(k), { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); } else await F.deleteDoc(ref(k));
@@ -3853,16 +3868,16 @@
     return G.some((g) => g.r.length) ? { w: wp.days.map((dt) => D.indexOf(dt)), p: P, g: G.filter((g) => g.r.length).map(({ n, r }) => ({ n, r })) } : null;
   }
   // La copia que se publica: solo lo que se ve en su app. d0 = desde qué día va el calendario.
-  function caSnap(a, d0 = todayISO(), I) {
-    const D = a.dayTypes || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
+  function caSnap(a, d0 = todayISO(), I, ps = caPs(a)) {
+    const D = a.dayTypes || [], pz = (i) => (Array.isArray(ps.g) && ps.g[i]) || [], ix = (dt) => Math.max(0, D.indexOf(dt)), w = weekPlan(a), tr = trainRest(a), cs = currentStage(a), ap = caOf(a), css = (v) => v.replace('var(--vz-', '--c').replace(')', ''), sem = DOW_L.map((_, i) => (w ? ix(w.days[i]) : 0));
     const cal = Array.from({ length: CA_DIAS }, (_, i) => { const dt = caDayOn(a, addDays(d0, i)); return dt ? String(ix(dt)) : '-'; }).join('');
     const on = caMods(a).filter((m) => caShow(a, m)), tb = caTabs(a).filter(([k]) => on.some((m) => m.k === k)), com = on.some((m) => m.k === 'compras') && caShop(a);
     return { v: 1, ...(caReg() >= 2 ? { per: 1 } : {}), marca: 'PrepCoach', nombre: (PGX() ? pgName(a) : a.q.nombre || '').split(/\s+/)[0], hi: String(ap.hi || '').trim() || CA_HI,
       // «Guías» se llamaba «Educación»: la copia conserva ese nombre (el teléfono muestra el nuevo), para no pedir publicar de nuevo a todos.
       mods: on.map((m) => ({ k: m.k, n: m.k === 'edu' ? 'Educación' : m.n, s: m.s, ic: m.ic, c: css(m.col) })), tabs: tb.map(([k, n, i]) => ({ k, n: k === 'edu' ? 'Educación' : n, ic: i })),
       cita: caOn(a, 'cita'), citas: caOn(a, 'cita') || caOn(a, 'citas') ? caCitas(a).filter((c) => c.fecha).map((c) => ({ f: c.fecha, h: String(c.hora || ''), m: num(c.min) || 0, t: c.tipo || CA_CITA })) : [],
-      hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a).map((r) => ({ k: r.k, n: r.n })),
-      dts: D.map((dt) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])), ...((caPas(a, dt) || {}).hi ? { px: caPas(a, dt).hi } : {}) })), ...(caPasPor(a) ? { pp: caPasPor(a) } : {}),
+      hoy: caOn(a, 'hoy'), racha: ap.racha !== false, rg: caRgOn(a, 1).map((r) => ({ k: r.k, n: r.n })),
+      dts: D.map((dt, i) => ({ n: dt.name, col: dcol(dt.color), ...(caReg() >= 2 ? { co: dt.meals.slice(0, 12).map((m, i) => [m.id, String(m.name || '').trim() || `Comida ${i + 1}`, String(m.time || '').trim()]) } : {}), g: Object.fromEntries(CA_RG.map((r) => [r.k, r.k === 'pasos' ? pz(i)[0] || 0 : r.k === 'com' || caRgAll().includes(r) ? Math.round((r.g(a, dt) || 0) * (r.k === 'agua' ? 1000 : 1) * 100) / 100 : 0])), ...(pz(i)[1] ? { px: pz(i)[1] } : {}) })), ...(ps.pp ? { pp: ps.pp } : {}),
       ...(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? { menu: caMenu(a, I) } : {}), tr: ix(tr.train), re: ix(tr.rest), sem, cal, d0, gf: caGfData(a), ...(on.some((m) => m.k === 'entr') && caEnt(a) ? { ent: caEnt(a) } : {}), ...(com ? { com } : {}), ...(on.some((m) => m.k === 'edu') ? { edu: caEdu(a) } : {}), ...(caMacE(a) && caReqs(a) ? { req: caReqs(a) } : {}), ...((x) => (x ? { sm: x } : {}))(caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) && seSnap(a)), rep: { h: caRep(a).h, ...(caReg() >= 3 ? { fin: 1 } : {}), ...(caRep(a).av !== 'no' && caWaOk() ? { av: caRep(a).av, wa: caWa() } : { av: 'no' }), ...(isPlain(a.gcal) && a.gcal.id && (a.gcal.shared || []).length && gcOf(a).peso ? { gc: 1 } : {}), et: stagesOf(a).filter((s) => stageDated(s) && s.fin >= d0 && (s.diasPeso || []).length).map((s) => ({ a: s.inicio, b: s.fin, d: s.diasPeso.slice().sort((x, y) => x - y) })) }, pesa: (cs && cs.s.diasPeso) || [] };
   }
   const caHash = (s, m) => fbHash(stable({ ...s, cal: 0, d0: 0, m }));
@@ -3875,7 +3890,7 @@
   }
   // null: al día · []: distinto, pero se publicó con una versión anterior y no se sabe en qué · [nombres]: lo que cambió
   function caDif(a) {
-    const p = caOf(a).pub, s = caSnap(a, p.d0), m = caMail(a), k = Math.max(0, daysBetween(p.d0, todayISO()) + 1), cal = String(p.cal).slice(k) === s.cal.slice(k); // el calendario, de mañana en adelante: hoy puede cambiar con lo que ella anote
+    const p = caOf(a).pub, s = caSnap(a, p.d0, undefined, isPlain(p.ps) ? p.ps : undefined), m = caMail(a), k = Math.max(0, daysBetween(p.d0, todayISO()) + 1), cal = String(p.cal).slice(k) === s.cal.slice(k); // el calendario, de mañana en adelante: hoy puede cambiar con lo que ella anote
     const old = S.app && S.app.marca, same = p.h === caHash(s, m) || (!!old && p.h === caHash({ ...s, marca: old }, m)); // marca: el nombre de arriba, que ya no se usa
     if (same) return cal ? null : [CA_PT.sem];
     if (!isPlain(p.hp) || p.sv !== CA_SV) return [];
@@ -3884,7 +3899,7 @@
   const caFresh = (a) => isPlain(caOf(a).pub) && !caDif(a);
   const caCloud = () => (!fbOn() ? 'off' : FB.user && FB.db && FB.status !== 'denied' ? 'ok' : 'wait');
   async function caPublish(a) {
-    const F = FB.fs, m = caMail(a), I = {}, s = caSnap(a, todayISO(), I), z = await fbEnc(JSON.stringify(s)), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p);
+    const F = FB.fs, m = caMail(a), I = {}, ps = caPs(a), s = caSnap(a, todayISO(), I, ps), z = await fbEnc(JSON.stringify(s)), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p);
     if (z.parts.length > 1) throw new Error('grande');
     // Las fotos van aparte (plan/img-<clave>), reducidas y solo las que aún no están; la clave cambia si cambia la foto.
     const was = isPlain(caOf(a).pub) && Array.isArray(caOf(a).pub.img) ? caOf(a).pub.img : [], now = [];
@@ -3893,7 +3908,7 @@
     was.filter((k) => !I[k]).forEach((k) => b.delete(ref('plan', `img-${k}`))); await b.commit();
     const x = caFind(a.id) || a, p = caSet(x); if (isPlain(p.pub) && p.pub.mail !== m) delete p.acc; // otra cuenta: vuelve a aceptar
     if (isPlain(p.cue)) { delete p.cue.off; p.cue.mail = m; }
-    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), hp: caParts(s, m), sv: CA_SV, cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
+    p.pub = { at: new Date().toISOString().slice(0, 16) + 'Z', h: caHash(s, m), hp: caParts(s, m), sv: CA_SV, ps, cal: s.cal, d0: s.d0, mail: m, ...(now.length ? { img: now } : {}) };
   }
   // Foto de una comida para el teléfono: JPEG de 900 px como máximo (≈ 100 KB). '' si no se puede leer.
   async function caFoto(v) {
@@ -3910,7 +3925,7 @@
   function caGone(x) { if (!isPlain(caOf(x).pub) && !isPlain(caOf(x).cue)) return; if (caCloud() !== 'ok') { toast('Su app sigue abierta: la nube no está conectada en este equipo. Quítale el acceso en Firebase › Firestore › clientes.'); return; } caWipe(x.id).then(() => toast('También se borró su app de la nube.'), () => toast('No se pudo borrar su app de la nube.')); }
   // Lo que anota llega solo al Seguimiento. En cada día, cl = lo último que llegó de la persona: así un dato ya recibido no se
   // vuelve a aplicar, y lo que el coach corrige después se conserva. Dos equipos del coach llegan a lo mismo.
-  const CARX = { subs: {}, busy: {} }, CA_NUM = { peso: [20, 350, 2], pasos: [0, 200000, 0], adh: [0, 5, 0], sueno: [0, 5, 0], estres: [0, 5, 0], saciedad: [0, 5, 0], energia: [0, 5, 0] };
+  const CARX = { subs: {}, busy: {}, ps: {} }, CA_NUM = { peso: [20, 350, 2], pasos: [0, 200000, 0], adh: [0, 5, 0], sueno: [0, 5, 0], estres: [0, 5, 0], saciedad: [0, 5, 0], energia: [0, 5, 0] };
   const CA_HAM = Array.from({ length: 12 }, (_, i) => `h${i + 1}`), CA_PER = PERIMS.map(([k]) => k); // en su registro van en `ham` y `per`; aquí, en los campos de siempre del día
   function caClean(r) { // nada de lo que llega se guarda sin revisar
     const o = {}; Object.entries(CA_NUM).forEach(([k, [lo, hi, d]]) => { const v = r[k]; if (typeof v === 'number' && v >= lo && v <= hi) o[k] = d ? Math.round(v * 100) / 100 : Math.round(v); });
@@ -4131,6 +4146,7 @@ service cloud.firestore {
       L.cue.forEach((t, i) => { const y = box(34); q.push(`<circle cx="${bx + 20}" cy="${y + 17}" r="9" fill="${i ? '#2a2a31' : '#4cc087'}"/>`, i ? insT(bx + 20, y + 21, i + 1, 10.5, { c: '#ededef', a: 'middle', b: 1 }) : insI(G, 'check', bx + 14.5, y + 11.5, 11, '#0e0e10', 3), insT(bx + 37, y + 21.5, t, 12.5, { c: '#ededef' })); });
       q.push(`<rect x="${bx}" y="${h - 60}" width="${bw}" height="38" rx="11" fill="#4d8ef7"/>`, insT(w / 2, h - 36, 'Continuar', 13.5, { c: '#0e0e10', b: 1, a: 'middle' })); return q.join('');
     }
+    if (L.mp) { const r = box(48); q.push(insI(G, 'steps', bx + 12, r + 15, 18, INS_D['--c3'] || '#4cc087'), insT(bx + 40, r + 19, 'Meta de pasos de hoy', 10, { c: '#b8b8bf' }), insT(bx + 40, r + 37, insFit(L.mp, 15, bw - 120, 1), 15, { c: '#ededef', b: 1 }), `<rect x="${f2(bx + bw - 66)}" y="${r + 11}" width="56" height="26" rx="8" fill="#4d8ef7"/>`, insT(bx + bw - 38, r + 28, 'Anotar', 11, { c: '#0e0e10', b: 1, a: 'middle' })); }
     if (L.sem) { const r = box(116), d = bw / 7.35, H = 70; q.push(insT(bx + 11, r + 19, 'Tu semana de ejemplo', 12, { c: '#ededef', b: 1 }));
       L.sem.forEach(([col, n], i) => { const X = bx + 8 + i * d, m = Math.max(1, Math.min(7, n)); q.push(insT(X + d / 2 - 2, r + 33, DOW_L[i], 9, { c: '#9a9aa3', a: 'middle' }), `<rect x="${f2(X)}" y="${r + 38}" width="${f2(d - 4)}" height="${H}" rx="4" fill="#26262c"/>`); for (let j = 0; j < m; j++) q.push(`<rect x="${f2(X + 2.5)}" y="${f2(r + 38 + 8 + (m > 1 ? (j * (H - 18)) / (m - 1) : 26))}" width="${f2(d - 9)}" height="4" rx="2" fill="${/^#[0-9a-f]{3,8}$/i.test(col) ? col : '#4d8ef7'}"/>`); }); }
     if (L.rg.length) { const r = box(62), A = L.rg.slice(0, 3), an = (bw - 66) / A.length; q.push(...A.map((x, i) => { const R = 20 - i * 6.4, c = INS_D[x.c] || '#4d8ef7'; return `<circle cx="${bx + 30}" cy="${r + 31}" r="${R}" fill="none" stroke="#2f2f36" stroke-width="4"/><circle cx="${bx + 30}" cy="${r + 31}" r="${R}" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${f2(6.283 * R * x.p)} 200" transform="rotate(-90 ${bx + 30} ${r + 31})"/>`; }),
@@ -4232,7 +4248,7 @@ service cloud.firestore {
         </div></section>
         <section class="card mt16" id="ca-rings"><div class="card-head">${chIc('target')}<h3>Anillos de hoy</h3><span class="small muted">hasta 3</span></div><div class="card-body">
           <p class="muted small" style="margin:0 0 10px">La meta sale del plan de cada día. Hoy${dt ? ` es <b>${esc(dt.name)}</b>` : ''}.</p>
-          <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${r.k === 'pasos' && caPst(a, 'pasos') === 1 ? 'No se usa' : g > 0 ? (r.k === 'pasos' ? stepTx(caPas(a, dt)) : r.f(g) + (r.u || '')) : 'Sin meta'}</em></button>`; }).join('')}</div>
+          <div class="ca-rgs">${caRgAll().map((r) => { const on = rg.includes(r.k), g = dt ? r.g(a, dt) : 0; return `<button type="button" class="ca-rgb${on ? ' on' : ''}" aria-pressed="${on}" data-action="caRing" data-k="${r.k}"><i style="background:${r.col}"></i><span><b>${r.n}</b><small>${r.d}</small></span><em>${g > 0 ? r.f(g) + (r.u || '') : 'Sin meta'}</em></button>`; }).join('')}</div>
           <div class="ca-row mt12">${caSw('caRacha', 'racha', ap.racha !== false, 'Mostrar la racha')}<span class="ca-t"><b>Mostrar la racha</b><span>Días seguidos con los anillos cerrados. Apágala si la persona se exige demasiado con la comida.</span></span></div>
         </div></section>
         <section class="card mt16" id="ca-prog"><div class="card-head">${chIc('chart')}<h3>Qué anota y qué ve</h3></div><div class="card-body">
@@ -4760,7 +4776,7 @@ service cloud.firestore {
   // Meta de pasos: lo que se mueve los días sin entrenar + el tiempo que puede sumar, hasta PA_PMX. Para quien no entrena (o entrena los 7 días), una sola meta.
   // Lo que ya camina en un día libre: los pasos que midió o, si no los mide, los estimados según cuánto se mueve.
   const paLib = (q) => { const p = num(String(q.pasosLibre ?? '').replace(/[.\s]/g, '')); return p != null && p > 0 ? { n: p, real: 1 } : Q_MOV[q.movLibre] ? { n: Q_MOV[q.movLibre][1] } : null; };
-  const PA_PMX = 12000, PA_PS = ['pasos', 'pasosMax', 'pasosD', 'pasosDMax', 'pasosPor'], PA_PC = [[7000], [8000], [10000], [12000], [12000, 15000]], paSinE = (q) => { const n = paTd(q); return n == null ? q.entrena === 'Sí' : n > 0 && n < 7; };
+  const PA_PMX = 12000, PA_PS = ['pasos', 'pasosMax', 'pasosD', 'pasosDMax', 'pasosPor', 'pasosOk'], PA_PC = [[7000], [8000], [10000], [12000], [12000, 15000]], paSinE = (q) => { const n = paTd(q); return n == null ? q.entrena === 'Sí' : n > 0 && n < 7; };
   const paPg2 = (v, k = v.k) => stepG(...v[k]);
   const PA_AP = [['peso', 'Peso', 'el peso', 'balanza', 'No', 'no tiene balanza'], ['pasos', 'Pasos', 'los pasos', 'pasosCon', 'No los mido', 'no mide sus pasos'], ['per', 'Perímetros', 'los perímetros', 'cinta', 'No', 'no tiene cinta de medir']];
   // Cada sugerencia: sug (null = falta la respuesta), now (lo que tiene el plan), sig (para comparar), fab (sigue como viene de fábrica),
@@ -4808,7 +4824,7 @@ service cloud.firestore {
       sug(a) { const q = a.q, b = paLib(q), x = Q_CAM[q.caminar], n = PA.pas.now(a); return !b || !x || x[1] == null || !n.id ? null : { ...n, [n.k]: [Math.min(PA_PMX, Math.round((b.n + x[1]) / 500) * 500), null] }; },
       now(a) { const u = (paO(a, 'u').pas || {}).was, s = (u && stagesOf(a).find((x) => x.id === u.id)) || (currentStage(a) || {}).s || paE1(a) || {}; return { id: s.id || '', k: paSinE(a.q) ? 'd' : 'e', e: [num(s.pasos), num(s.pasosMax)], d: [num(s.pasosD), num(s.pasosDMax)], por: paTxt(s.pasosPor) }; },
       sig: (v) => `${v.k}|${v[v.k].map((x) => x ?? '').join('-')}`, fab: (v) => (v.k === 'd' ? !paPg2(v) : v.e[1] == null && (v.e[0] == null || v.e[0] === 10000)),
-      put(a, v) { const s = stagesOf(a).find((x) => x.id === v.id); if (!s) return { id: '', st: {} }; const was = { id: s.id, st: paPick(s, PA_PS) }, P = (k, x) => { if (x == null || x === '') { if (k === 'pasos') s[k] = null; else delete s[k]; } else s[k] = x; }; [v.e[0], v.e[1], v.d[0], v.d[1], v.por].forEach((x, i) => P(PA_PS[i], x)); return was; },
+      put(a, v) { const s = stagesOf(a).find((x) => x.id === v.id); if (!s) return { id: '', st: {} }; const was = { id: s.id, st: paPick(s, PA_PS) }, P = (k, x) => { if (x == null || x === '') { if (k === 'pasos') s[k] = null; else delete s[k]; } else s[k] = x; }; [v.e[0], v.e[1], v.d[0], v.d[1], v.por, 1].forEach((x, i) => P(PA_PS[i], x)); return was; },
       back(a, was) { const s = stagesOf(a).find((x) => x.id === was.id); if (s) paPut(s, was.st, PA_PS); },
       t: (v) => (!paPg2(v) ? 'La misma meta de pasos todos los días' : v.k === 'd' ? `Los días que no entrena, ${stepTx(paPg2(v))} pasos` : `${stepTx(paPg2(v))} pasos al día`),
       n: (v) => { const e = paPg2(v, 'e'), d = paPg2(v, 'd'); return !e && !d ? 'Sin meta' : v.k === 'e' ? `${stepTx(e || d)} al día${PA.pas.fab(v) ? ' (de fábrica)' : ''}` : d ? `${e ? `${stepTx(e)} cuando entrena y ` : ''}${stepTx(d)} sin entrenar` : `${stepTx(e)} todos los días${e.lo === 10000 && !e.hi ? ' (de fábrica)' : ''}`; },
@@ -10373,7 +10389,7 @@ service cloud.firestore {
     const legacy = stageReqsAny(a, s) ? `<div class="callout warn small mt8"><b>Esta etapa tiene requerimientos de antes por ${a.dayTypes.filter((dt) => isPlain((s.reqs || {})[dt.id])).map((dt) => esc(dt.name)).join(' y ')}.</b> Se conservan y los sigue usando el Menú diario si eliges esta etapa en «Metas de la etapa».
       ${n && n <= PW_MAX ? `<div class="row mt8"><button class="btn sm" data-action="pwFromReqs" data-i="${i}">${ic('copy', 14)} Pasarlos a los días vacíos</button><span class="small muted">Según los días de entrenamiento de la etapa (o la semana de Requerimientos).</span></div>` : ''}</div>` : '';
     const head = `<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="label" style="margin:0">Días del peak week <span class="muted">· ${n && n <= PW_MAX ? `${Array.from({ length: n }, (_, k) => k + 1).filter((k) => pwHas(s, k)).length} de ${n} configurados` : 'por día'}</span></div></div>`;
-    const foot = `<div class="hint mt8">Cada día tiene sus propios requerimientos e indicaciones, y salen en el documento (Descargar planificación). El Menú diario sigue con sus tipos de día. Los pasos de cada día son una indicación para el atleta: la meta de pasos de la etapa (la del Panel), los días de entrenamiento y de pesaje y el gráfico no cambian.</div>`;
+    const foot = `<div class="hint mt8">Cada día tiene sus propios requerimientos e indicaciones, y salen en el documento (Descargar planificación). El Menú diario sigue con sus tipos de día. Los pasos de cada día son una indicación (en su app, ese día se ven esos): la meta de pasos de la etapa (la del Panel), los días de entrenamiento y de pesaje y el gráfico no cambian.</div>`;
     if (!n || n > PW_MAX) return `<div class="stage-objs stage-reqs stage-pw mt16">${head}${legacy}${oldBox}
       <div class="callout small mt8">${!n ? 'Define las fechas de la etapa para configurar cada día.' : `La etapa dura ${n} días: la configuración por día se usa en etapas de hasta 3 semanas.`}</div>${foot}${pwQABlock(a, s, i)}</div>`;
     const colOf = pwColorOf(s), sel = pwSel(s), cnt = Array.from({ length: n }, (_, k) => k + 1);
@@ -10478,14 +10494,40 @@ service cloud.firestore {
         : '<div class="muted small mt8">Sin objetivos. Pulsa «Agregar objetivo».</div>'}
     </div>`;
   }
-  // Meta de pasos diarios: un número o un rango, otra para los días sin entrenar y el objetivo de esos pasos (stepGo).
+  // Meta de pasos diarios de cada etapa: los campos (stepGo) y, al lado, con qué decidir. Solo se anota aquí. En la primera etapa viene 10.000 de
+  // fábrica: pasosOk = 1 si el coach lo dejó a propósito (campo opcional, sin migración).
+  const spFab = (s) => num(s.pasos) === 10000 && !num(s.pasosMax) && !stepG(s.pasosD, s.pasosDMax) && !String(s.pasosPor || '').trim() && !s.pasosOk;
+  const spMin = (n) => { const m = Math.max(5, Math.round(n / 500) * 5); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}`; }; // 1.000 pasos ≈ 10 minutos
+  const spOwn = (s) => ({ e: stepG(s.pasos, s.pasosMax), d: stepG(s.pasosD, s.pasosDMax) });
+  // Lo que camina hoy: el promedio de los últimos 14 días anotados o, si no hay, lo de su cuestionario.
+  function spHoy(a) {
+    const dly = a.tracking.daily || {}, t = todayISO(), L = Array.from({ length: 14 }, (_, k) => addDays(t, k - 14)).map((d) => num((dly[d] || {}).pasos)).filter((v) => v != null), q = stepsFromQ(a);
+    return L.length > 2 ? { v: Math.round(mean(L) / 10) * 10, t: `promedio de los últimos 14 días (${L.length} anotados)` } : q ? { v: q, t: 'según su cuestionario' } : null;
+  }
   function stageStepsBlock(a, s, i) {
-    const p = `tracking.config.stages.${i}`, G = stepGo(a, s), E = (s.diasEntreno || []).length, w = weekPlan(a), { train, rest } = trainRest(a), two = !!G.d || (E ? E < 7 : !!w && w.days.includes(rest) && w.days.some((x) => x !== rest));
-    const rg = (t, lo, hi, ph) => `<div class="st-rg">${I(`${p}.${lo}`, { num: true, live: true, ph, attrs: `aria-label="${t}: desde"` })}<span>a</span>${I(`${p}.${hi}`, { num: true, live: true, ph: 'Opcional', attrs: `aria-label="${t}: hasta"` })}</div>`, t1 = G.d ? 'Días que entrena' : 'Todos los días', own = stepG(s.pasos, s.pasosMax);
-    return `<div class="st-steps mt16"><div class="st-sh">${ic('steps', 15)}<b>Meta de pasos diarios</b><span class="muted small">Un número, o un rango: 12.000 a 15.000.</span></div><div class="st-sg">
-      ${F(t1, rg(t1, 'pasos', 'pasosMax', G.e && !own ? fmt(G.e.lo) : 'Ej.: 10000'), !own && G.e ? `Vacío: el Panel usa ${fmt(G.e.lo)}.` : G.e && G.e.hi ? 'Cumple desde el mínimo.' : 'Se muestra en el Panel y en su app.')}
-      ${two ? F('Días sin entrenar', rg('Días sin entrenar', 'pasosD', 'pasosDMax', G.e ? stepTx(G.e) : 'Opcional'), G.d ? 'Vacío: la misma meta todos los días.' : 'Vacío: la misma meta.') : ''}
-      ${F('Objetivo de estos pasos (opcional)', I(`${p}.pasosPor`, { ph: 'Ej.: gastar más energía sin comer menos' }), 'Lo ve en su app, junto a su meta.')}</div>${two ? '' : '<div class="hint">Para poner otra meta en los días sin entrenar, marca los días que entrena.</div>'}</div>`;
+    const p = `tracking.config.stages.${i}`, { e: own, d } = spOwn(s), st = stageState(s), done = st === 'done', E = (s.diasEntreno || []).length, w = weekPlan(a), { train, rest } = trainRest(a), two = !!d || (E ? E < 7 : !!w && w.days.includes(rest) && w.days.some((x) => x !== rest));
+    const n1 = esc(cueFirst(a) || 'esta persona'), none = !own && !d, fab = !done && spFab(s), G = stepGo(a, s), wk = none ? null : two && d ? stepWeek(a, s) : own || d, r10 = (g) => ({ lo: Math.round(g.lo / 10) * 10, hi: g.hi && Math.round(g.hi / 10) * 10 });
+    const chips = (lo, hi, g) => `<div class="sp-ch" role="group" aria-label="Metas habituales">${PA_PC.map((c) => { const v = stepG(...c), on = !!g && g.lo === v.lo && (g.hi || null) === v.hi; return `<button type="button" class="ca-ch${on ? ' on' : ''}" aria-pressed="${on}" data-action="spSet" data-i="${i}" data-lo="${lo}" data-hi="${hi}" data-v="${c.join('|')}">${stepTx(v, '–')}</button>`; }).join('')}</div>`;
+    const fld = (t, lo, hi, g, ph, note) => `<div class="sp-f"><div class="sp-t">${t}</div><div class="st-rg">${I(`${p}.${lo}`, { num: true, live: true, ph, attrs: `aria-label="${t}: desde"` })}<span>a</span>${I(`${p}.${hi}`, { num: true, live: true, ph: 'Opcional', attrs: `aria-label="${t}: hasta"` })}</div>${chips(lo, hi, g)}<div class="hint">${note}</div></div>`;
+    // Una etapa nueva parte sin meta: la de la etapa anterior queda a un toque.
+    const pi = stagesOf(a).slice(0, i).map((x, k) => [x, k]).reverse().find(([x]) => x.tipo && Object.values(spOwn(x)).some(Boolean)), cp = pi && !done && (none || fab) ? `<button type="button" class="btn sm" data-action="spCopy" data-i="${i}" data-k="${pi[1]}">Usar la de E${pi[1] + 1}: ${stepAll(spOwn(pi[0]))}</button>` : '';
+    const msg = done ? '' : none ? `<div class="callout warn small sp-fab"><span>Esta etapa aún no tiene meta: su app no la muestra${G.e ? ` y el Panel usa ${fmt(G.e.lo)}` : ''}.</span>${cp}</div>` : fab ? `<div class="callout warn small sp-fab"><span>10.000 es el valor de fábrica. Confírmalo para ${n1} o cámbialo.</span><button type="button" class="btn sm" data-action="spOk" data-i="${i}">Dejar 10.000</button>${cp}</div>` : '';
+    const L = [], H = done ? null : spHoy(a), pS = done ? stageSteps(a, s) : null, dif = H && wk ? wk.lo - H.v : null;
+    if (done) { if (pS.avg != null) { const x = stepSt(pS); L.push(['steps', `Caminó ${fmt(Math.round(pS.avg / 10) * 10)} al día`, `promedio de la etapa (${pS.n} ${pS.n === 1 ? 'día anotado' : 'días anotados'})`]); if (x && !none) L.push(['chart', x.t, `Meta: ${stepAll(G)}`]); } else L.push(['steps', 'Sin pasos anotados', 'No hay registros de esta etapa']); }
+    else {
+      L.push(H ? ['steps', `Camina ${fmt(H.v)} al día`, H.t] : ['steps', 'Aún no se sabe cuánto camina', 'No hay pasos anotados ni en su cuestionario']);
+      if (wk) L.push(['clock', `${stepTx(r10(wk))} pasos ≈ ${spMin(wk.lo)} caminando`, `En total, sumando todo el día${two && d ? ' (promedio de su semana)' : ''}. 1.000 pasos son unos 10 minutos.`]);
+      if (dif != null && Math.abs(dif) >= 500) L.push(['chart', `Son ${fmt(Math.round(Math.abs(dif) / 10) * 10)} ${dif > 0 ? 'más' : 'menos'} que hoy`, dif > 0 ? `Unos ${spMin(dif)} extra cada día${dif >= 3000 ? '. Es un salto grande: puedes subir por partes' : ''}` : 'Ya la cumple sin cambiar nada']);
+    }
+    const al = !done && a.q.pasosCon === Q_OP.pasosCon[2] ? `${n1} no mide sus pasos: puede usar su celular o contar el tiempo.` : '', rq = !done && a.req.sumarPasos && wk && num(a.req.pasos) != null && Math.abs(num(a.req.pasos) - wk.lo) >= 1000 ? `En Requerimientos, su gasto está calculado con ${fmt(num(a.req.pasos))} pasos. <a href="#/plan/req">Revisar</a>` : '';
+    const pub = caPubOn(a) && caReg() > 0, now = currentStage(a), pill = done || !pub ? '' : caPst(a, 'pasos') === 1 ? '<span class="pill warn">No se usa en su app</span>' : none ? '' : fab ? '<span class="pill warn">De fábrica: revísala</span>' : st === 'now' || (now && now.s === s) ? '<span class="pill ok">Se ve en su app</span>' : st === 'next' ? `<span class="pill">En su app desde el ${fmtDate(s.inicio, true)}</span>` : '';
+    return `<div class="sp-card mt16" id="sp-${s.id}"><div class="sp-h">${ic('steps', 16)}<b>Meta de pasos diarios</b><span class="spacer"></span>${pill}</div><div class="sp-g">
+      <div class="sp-m">${msg}
+        <div class="sp-fs">${fld(two ? 'Días que entrena' : 'Todos los días', 'pasos', 'pasosMax', own, 'Ej.: 8000', two && !d ? 'Por ahora vale para todos los días.' : own && own.hi ? 'Con un rango, cumple desde el mínimo.' : 'Un número, o un rango con los dos.')}${two ? fld('Días sin entrenar', 'pasosD', 'pasosDMax', d, own ? fmt(own.lo) : 'Opcional', d ? 'Su app cambia sola según el día.' : 'Vacío: la misma meta.') : ''}</div>
+        ${F('Para qué (opcional, lo lee en su app)', I(`${p}.pasosPor`, { ph: 'Ej.: gastar más energía sin comer menos' }))}
+        ${two ? '' : '<div class="hint">Para poner otra meta en los días sin entrenar, marca los días que entrena.</div>'}${isPeak(s) ? '<div class="hint">Un día configurado arriba con sus propios pasos muestra esos en su app, no esta meta.</div>' : ''}</div>
+      <div class="sp-r"><div class="sp-t">${done ? 'Cómo le fue' : 'Para decidir'}</div>${L.map(([k, b, t]) => `<div class="sp-i">${ic(k, 16)}<span><b>${b}</b><small>${t}</small></span></div>`).join('')}${al ? `<div class="callout warn small">${al}</div>` : ''}${rq ? `<div class="callout small">${rq}</div>` : ''}</div>
+    </div></div>`;
   }
   function stageCard(a, s, i) {
     const p = `tracking.config.stages.${i}`, full = stageFull(s);
@@ -10494,7 +10536,7 @@ service cloud.firestore {
     const pill = !s.tipo ? '<span class="pill">No se usa</span>'
       : stt === 'now' ? '<span class="pill ok">En curso</span>' : stt === 'next' ? `<span class="pill${isCur ? ' gold' : ''}">Próxima</span>` : stt === 'done' ? '<span class="pill">Terminada</span>' : '<span class="pill warn">Sin fechas</span>';
     const nObj = (s.objetivos || []).filter((x) => String(x || '').trim()).length;
-    const brief = !s.tipo ? '' : [stageObjTxt(s), `${nObj} ${nObj === 1 ? 'objetivo' : 'objetivos'}`, isPeak(s) ? (() => { const c = Array.from({ length: Math.min(pwLen(s), PW_MAX) }, (_, k) => k + 1).filter((k) => pwHas(s, k)).length; return `${c} ${c === 1 ? 'día configurado' : 'días configurados'}`; })() : stageHasReqs(a, s) ? 'con requerimientos' : 'sin requerimientos'].filter(Boolean).join(' · ');
+    const brief = !s.tipo ? '' : [stageObjTxt(s), `${nObj} ${nObj === 1 ? 'objetivo' : 'objetivos'}`, isPeak(s) ? (() => { const c = Array.from({ length: Math.min(pwLen(s), PW_MAX) }, (_, k) => k + 1).filter((k) => pwHas(s, k)).length; return `${c} ${c === 1 ? 'día configurado' : 'días configurados'}`; })() : stageHasReqs(a, s) ? 'con requerimientos' : 'sin requerimientos', ((g) => (g.e || g.d ? `${[g.e, g.d].filter(Boolean).map((x) => stepTx(x, '–')).join(' / ')} pasos` : ''))(spOwn(s))].filter(Boolean).join(' · ');
     const date = (k, label) => `<div class="field"><label for="st-${s.id}-${k}">${label}</label>${D(`${p}.${k}`, `st-${s.id}-${k}`)}</div>`;
     const sub = !s.tipo ? 'Elige un objetivo para usar esta etapa' : stageDated(s) ? `${fmtDate(s.inicio)} – ${fmtDate(s.fin)} · ${stageDur(s)}` : 'Sin fechas: aún no se refleja en el registro';
     let fields = '';
@@ -13400,6 +13442,10 @@ service cloud.firestore {
       else if (k !== 'modo' && k !== 'sup' && D.sig(D.now(a)) !== u.v) confirmModal('Lo cambiaste después', `Tocaste «Usar» y después lo modificaste en ${esc(D.d)}. Si lo deshaces, vuelve a como estaba antes de usar la sugerencia.`, go1, 'Deshacer'); else go1();
     },
     paSet(el) { const a = qCtx().o; paT(a).ed.fac = +el.dataset.v; render(); refocus(`#${el.id}`); },
+    // Meta de pasos de una etapa
+    spSet(el) { const s = stagesOf(A())[+el.dataset.i], v = el.dataset.v.split('|').map(Number); s[el.dataset.lo] = v[0]; if (v[1]) s[el.dataset.hi] = v[1]; else delete s[el.dataset.hi]; s.pasosOk = 1; commit(); refocus(`#sp-${s.id} [data-action="spSet"][data-lo="${el.dataset.lo}"][data-v="${el.dataset.v}"]`); },
+    spOk(el) { const s = stagesOf(A())[+el.dataset.i]; s.pasosOk = 1; commit(); refocus(`#sp-${s.id} input`); },
+    spCopy(el) { const L = stagesOf(A()), s = L[+el.dataset.i], x = L[+el.dataset.k]; if (!s || !x) return; ['pasosMax', 'pasosD', 'pasosDMax', 'pasosPor'].forEach((k) => { if (x[k] == null || x[k] === '') delete s[k]; else s[k] = x[k]; }); s.pasos = x.pasos ?? null; s.pasosOk = 1; commit(); refocus(`#sp-${s.id} input`); },
     paPas(el) { const a = qCtx().o, v = clone(paVal(a, 'pas')), c = PA_PC[+el.dataset.i]; v[v.k] = [c[0], c[1] ?? null]; paT(a).ed.pas = v; render(); refocus(`#${el.id}`); },
     paMealAdd() { const a = qCtx().o, L = clone(paVal(a, 'com')); L.push({ n: 'Colación', h: '' }); paT(a).ed.com = L; render(); refocus(`#pa-n${L.length - 1}`); },
     paMealDel(el) { const a = qCtx().o, L = clone(paVal(a, 'com')), i = +el.dataset.i; if (L.length < 2) return; L.splice(i, 1); paT(a).ed.com = L; render(); refocus(`#pa-n${Math.min(i, L.length - 1)}`); },

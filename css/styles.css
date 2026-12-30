@@ -4306,9 +4306,6 @@ textarea.cell.cell-fit { display: block; field-sizing: content; min-height: 32px
 }
 
 /* ---- Meta de pasos (Planificación y Para planificar): un número o un rango ---- */
-.st-steps { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
-.st-sh { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-bottom: 12px; } .st-sh svg { color: var(--vz-3); }
-.st-sg { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 18px; align-items: start; } .st-steps > .hint { margin-top: 10px; }
 .st-rg { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; } .st-rg span { color: var(--muted); font-size: 13px; }
 .pa-pr { display: grid; gap: 5px; flex: 1 1 230px; min-width: 0; font-size: 13px; color: var(--muted); } .pa-pr .input { color: var(--text); }
 
@@ -4391,3 +4388,13 @@ textarea.cell.cell-fit { display: block; field-sizing: content; min-height: 32px
 .ins-ms p { margin: 7px 0 0; font-size: 13.5px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; color: var(--text-2); }
 #ca-ins .callout .ca-lk { text-decoration: underline; text-underline-offset: 2px; }
 #print-root .ins-h svg { display: block; width: auto; height: 96vh; margin: 0 auto; break-after: page; }
+
+/* Planificación: meta de pasos diarios de cada etapa */
+.sp-card { padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); container: spc / inline-size; }
+.sp-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin-bottom: 14px; font-size: 15px; } .sp-h > svg { color: var(--vz-3); }
+.sp-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(250px, 300px); gap: 20px 26px; align-items: start; }
+.sp-m { display: grid; gap: 14px; } .sp-m > * { min-width: 0; } .sp-fs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 16px 24px; } .sp-t { font-size: 13px; font-weight: 600; margin-bottom: 8px; color: var(--text-2); }
+.sp-f .st-rg .input { font-size: 19px; font-weight: 600; min-height: 48px; } .sp-f .st-rg .input::placeholder { font-weight: 400; font-size: 15px; } .sp-ch { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; } .sp-ch .ca-ch { padding: 6px 8px; font-size: 12.8px; min-height: 34px; } .sp-f .hint { margin-top: 7px; }
+.sp-fab { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; } .sp-fab > span { flex: 1 1 220px; } .sp-fab .btn { white-space: normal; height: auto; min-height: 32px; padding-block: 6px; text-align: left; }
+.sp-r { padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); } .sp-i { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 8px 0; } .sp-i + .sp-i { border-top: 1px solid var(--border); } .sp-i svg { margin-top: 2px; color: var(--vz-3); } .sp-i b { display: block; font-size: 14px; font-weight: 600; } .sp-i small { display: block; font-size: 12.5px; line-height: 1.4; color: var(--muted); } .sp-r .callout { margin-top: 10px; }
+@container spc (max-width: 760px) { .sp-g { grid-template-columns: minmax(0, 1fr); } }
