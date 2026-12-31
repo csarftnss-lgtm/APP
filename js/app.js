@@ -3226,7 +3226,7 @@
       <div class="lc-row"><span>Estado</span>${st ? `<span class="pill ${pillCls[st.key]}">${st.label}</span>` : '<span class="pill">Sin datos</span>'}</div>
       ${portal ? `<div class="lc-row"><span>Portal del cliente</span>${linkedUid(a) ? '<span class="pill ok">Conectado</span>' : a.portal.token ? '<span class="pill warn">Enlace enviado</span>' : '<span class="pill">Sin acceso</span>'}</div>` : ''}
     </div>`;
-    const sChips = [['panel', 'Panel'], ['diario', 'Registro diario'], ['semanal', 'Semanal'], ['guia', 'Instrucciones']].map(([k, l]) => `<button type="button" class="lc-chip" data-action="trackTab" data-v="${k}">${l}</button>`).join('');
+    const sChips = [['panel', 'Panel'], ['diario', 'Registro diario'], ['semanal', 'Semanal'], ['resp', 'Respuestas'], ['guia', 'Instrucciones']].map(([k, l]) => `<button type="button" class="lc-chip" data-action="trackTab" data-v="${k}">${l}</button>`).join('');
     return { sStatus, sChips };
   }
   // Competencias en el resumen (atleta o Población general). Por ahora el apartado está vacío: sin avance ni accesos.
@@ -3537,7 +3537,7 @@
     w.done = !!(w.ult && (W1 ? !!(rs && rs.fin) && new Date(w.ult.at) > new Date(`${rs.d}T${rs.fin}`) : w.ult.at.slice(0, 10) >= addDays(t, -((dow(t) + 1) % 7))) && !(w.rev && w.rev.at > w.ult.at) && !(w.op && w.op.at > w.ult.at)); const R = [], P = (s, k, x) => R.push({ s, k, x }), lg = caOn(a, 'reg'), pub = caOf(a).pub; // recién publicada: unos días para que entre
     if (W1) { if (lg && rs && rs.n) P(3, 'no', rs.n > 1 ? `Van ${rs.n} reportes sin enviar` : `No envió su reporte del ${rsTx(rs.mis)}`); if (rs && rs.fin && !w.done) P(2.5, 'rev', `Envió su reporte del ${rsTx(rs.d)}`); if (rs && rs.fin && !rs.peso && use('peso')) P(1, 'pes', 'Su último reporte no trae el peso'); }
     else if (lg && w.off == null && !(isPlain(pub) && daysBetween(String(pub.at).slice(0, 10), t) < 3)) P(3, 'no', 'Aún no anota nada'); else if (lg && w.off >= 3) P(3, 'no', `No anota hace ${w.off} días`);
-    if (w.rev && !w.done && !W1) P(2.5, 'rev', 'Respondió su revisión');
+    if (w.rev && !w.done && !W1) P(2.5, 'rev', 'Respondió cómo estuvo su semana');
     if (w.op && !w.done) { const o = w.op, ba = [['Alimentos', o.al], [`${o.n || ''} comidas al día`.trim(), o.nc]].filter((q) => q[1] < 3); if (ba.length) P(2.6, 'opi', `Su plan le cuesta: ${ba.map(([n, v]) => `${n.toLowerCase()} ${v} de 5`).join(', ')}`); else P(1.5, 'opi', 'Respondió sobre su plan'); if (o.men.m) P(1.4, 'opm', `No le gusta: ${o.men.m}`); }
     const st = sn && sn.st, pc = snPc(sn); if (use('peso') && (W1 || !(w.off >= 3)) && st && ['warn', 'bad', 'slow'].includes(st.key) && !/ajuste/i.test(st.label)) P(st.key === 'slow' ? 2 : 3, 'rit', `Ritmo ${st.label.toLowerCase()}${pc != null ? ` (${fmtS(pc)} % por semana)` : ''}`);
     if (w.adh != null && w.adh < 4) P(2, 'adh', `Adherencia ${fmt(w.adh, 1)} de 5`); if (w.sue != null && w.sue < 3) P(2, 'sue', `Sueño ${fmt(w.sue, 1)} de 5`);
@@ -3598,14 +3598,14 @@
     if (x.al < 4) { const k = (x.alq || [])[0]; L.push([x.al < 3 ? 'warn' : 'info', `Los alimentos le resultan ${['', 'muy difíciles', 'difíciles', 'más o menos fáciles'][x.al]}${opQs(x).length ? ` (${esc(opQs(x).join(', ').toLowerCase())})` : ''}: ${{ gusto: 'usa «Reemplazo» en los que no le gustan', repite: 'agrega una segunda opción en las comidas que más repite', tiempo: 'elige preparaciones más rápidas o ajusta su Meal prep', hallar: 'cámbialos por otros que encuentre en su supermercado', caro: 'cámbialos por otros más económicos', poco: 'suma verduras y alimentos con más volumen', mucho: 'baja el volumen con alimentos más concentrados', mal: 'busca cuál le cae mal y cámbialo' }[k] || 'pregúntale cuáles'}.`, null]); }
     return L.length ? L : [['ok', 'Su plan le acomoda. No hace falta cambiarlo por comodidad.', null]];
   }
-  function opCard(a, d0, d1) { // Panel: con fechas, solo lo que respondió en esa etapa
-    const L = opAll(a).filter((x) => (!d0 || x.d >= d0) && (!d1 || x.d <= d1)); if (!L.length) return ''; const x = L[0], y = L[1], v = (k) => `${x[k]}<small>/ 5</small>${dpill(OP_L[x[k]], opCl(x[k]))}`, ant = (k) => (y ? `Antes, ${y[k]} de 5 (${fmtDate(y.d, true)}). ` : ''), bar = (k) => `<div class="dscale" style="--sc:var(--vz-${x[k] >= 4 ? 3 : x[k] === 3 ? 2 : 5})" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${x[k] >= i ? 'on' : ''}"></i>`).join('')}</div>`;
-    const cu = (w, q) => { const r = opCum(a, w); return `${w.t ? `${esc(w.t)}. ` : ''}${q ? `<b>${esc(q)}.</b> ` : ''}${r ? `La cumple ${r.si} de ${r.n} días.` : ''}`; }, H = L.slice(0, 5).reverse(), W = (w, z) => (w.m ? `<b>${esc(w.m)}</b>` : `<span class="muted">${z}</span>`), vj = (i) => (i < H.length - 2 ? ' class="op-o"' : ''), num1 = (n) => `<span class="op-n ${opCl(n)}" title="${OP_L[n]}">${n}</span>`;
-    return `<section class="card mt16" id="op-card"><div class="card-head">${chIc('heart')}<h3>Cómo se siente con su plan</h3><span class="sub">Respondió el ${dayName(x.d).toLowerCase()} ${fmtDate(x.d, true)}</span></div>
+  function opCard(a, hd) { // Seguimiento › Respuestas: su última respuesta, qué revisar y cómo ha cambiado
+    const L = opAll(a); if (!L.length) return ''; const x = L[0], y = L[1], v = (k) => `${x[k]}<small>/ 5</small>${dpill(OP_L[x[k]], opCl(x[k]))}`, ant = (k) => (y ? `Antes, ${y[k]} de 5 (${fmtDate(y.d, true)}). ` : ''), bar = (k) => `<div class="dscale" style="--sc:var(--vz-${x[k] >= 4 ? 3 : x[k] === 3 ? 2 : 5})" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i class="${x[k] >= i ? 'on' : ''}"></i>`).join('')}</div>`;
+    const cu = (w, q) => { const r = opCum(a, w); return `${w.t ? `${esc(w.t)}. ` : ''}${q ? `<b>${esc(q)}.</b> ` : ''}${r ? `La cumple ${r.si} de ${r.n} días.` : ''}`; }, H = L.slice(0, 8).reverse(), W = (w, z) => (w.m ? `<b>${esc(w.m)}</b>` : `<span class="muted">${z}</span>`), vj = (i) => (i < H.length - 2 ? ' class="op-o"' : ''), num1 = (n) => `<span class="op-n ${opCl(n)}" title="${OP_L[n]}">${n}</span>`;
+    return `<section class="card mt16" id="op-card">${hd}<div class="rp-t rp-u"><span>Última respuesta: ${dayName(x.d).toLowerCase()} ${fmtDate(x.d, true)}</span></div>
       <div class="kpi-strip op-k">${kpiCell('Los alimentos de su plan', v('al'), ant('al') + (opQs(x).length ? `${esc(opQs(x).join(' · '))}.` : 'Qué tan fácil le resulta comerlos.'), bar('al'))}${kpiCell(`Comer ${esc(x.n || '')} veces al día`, v('nc'), ant('nc') + (x.ncq ? `${OP_N[x.ncq]}.` : 'Qué tan fácil le resulta.'), bar('nc'))}
         ${kpiCell('La que más le gusta', `<span class="op-w">${x.mas.m ? esc(x.mas.m) : 'Todas por igual'}</span>`, cu(x.mas))}${kpiCell('La que menos le gusta', `<span class="op-w">${x.men.m ? esc(x.men.m) : 'Todas le gustan'}</span>`, cu(x.men, opMs(x).join(', ')))}</div>
       <div class="card-body">${x.tx ? `<blockquote class="op-tx"><small>Qué cambiaría</small>${esc(x.tx)}</blockquote>` : ''}<div class="op-l"><div class="sm-t">Qué revisar</div>${opLee(a, x).map(([k, t, w]) => `<div class="op-r ${k}"><i></i><span>${t}</span>${w ? `<button type="button" class="btn sm" data-action="opGo" data-id="${esc(w.c || '')}" data-n="${esc(w.m)}">Ver en el menú</button>` : ''}</div>`).join('')}</div>
-      ${H.length > 1 ? `<div class="op-h"><div class="sm-t">Cómo ha cambiado</div><div class="table-wrap"><table class="t op-t"><thead><tr><th></th>${H.map((q, i) => `<th${vj(i)}>${fmtDate(q.d, true)}</th>`).join('')}</tr></thead><tbody><tr><th>Alimentos</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.al)}</td>`).join('')}</tr><tr><th>Número de comidas</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.nc)}${q.n ? ` <small>${esc(q.n)} al día</small>` : ''}</td>`).join('')}</tr><tr><th>Más le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.mas, 'Todas')}</td>`).join('')}</tr><tr><th>Menos le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.men, 'Ninguna')}${opMs(q).length ? `<small>${esc(opMs(q).join(', '))}</small>` : ''}</td>`).join('')}</tr></tbody></table></div></div>` : ''}</div></section>`;
+      ${H.length > 1 ? `<div class="op-h"><div class="sm-t">Cómo ha cambiado</div><div class="table-wrap"><table class="t op-t"><thead><tr><th></th>${H.map((q, i) => `<th${vj(i)}>${fmtDate(q.d, true)}</th>`).join('')}</tr></thead><tbody><tr><th>Alimentos</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.al)}</td>`).join('')}</tr><tr><th>Número de comidas</th>${H.map((q, i) => `<td${vj(i)}>${num1(q.nc)}${q.n ? ` <small>${esc(q.n)} al día</small>` : ''}</td>`).join('')}</tr><tr><th>Más le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.mas, 'Todas')}</td>`).join('')}</tr><tr><th>Menos le gusta</th>${H.map((q, i) => `<td${vj(i)}>${W(q.men, 'Ninguna')}${opMs(q).length ? `<small>${esc(opMs(q).join(', '))}</small>` : ''}</td>`).join('')}</tr>${H.some((q) => q.tx) ? `<tr><th>Qué cambiaría</th>${H.map((q, i) => `<td${vj(i)}>${q.tx ? esc(q.tx) : '—'}</td>`).join('')}</tr>` : ''}</tbody></table></div></div>` : ''}</div></section>`;
   }
   // En el Menú diario: la marca en la comida que más y menos le gusta. Solo para el coach, no se imprime.
   function opTag(a, m) {
@@ -3620,20 +3620,69 @@
     return `<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body sm-m"><div class="sm-a"><div class="sm-t">Su semana</div>
         <div class="sm-q">${q('Ritmo', snPc(sn) != null ? `${fmtS(snPc(sn))} %` : '—', sn ? sn.st.label : '')}${q('Adherencia', w.adh != null ? fmt(w.adh, 1) : '—', 'de 5')}${q('Sueño', w.sue != null ? fmt(w.sue, 1) : '—', 'de 5')}${q('Pasos', w.pas != null ? fmt(Math.round(w.pas / 10) * 10) : '—', 'al día')}</div>
         ${w.M.nd ? `<div class="sm-t">Comidas que cumplió</div>${w.M.R.map((r) => `<div class="sm-c"><span>${esc(r.name)}</span><span class="sm-b"><i style="width:${r.n ? (r.pc * 100).toFixed(0) : 0}%" class="${r.n >= 4 && r.pc < 0.6 ? 'lo' : ''}"></i></span><b>${r.si} de ${r.n}</b></div>`).join('')}` : ''}
-        <div class="sm-t">Su revisión</div>${w.rev ? smAns(w.rev) : `<p class="small muted">${revOn(a) ? (w.sem ? 'Aún no la responde: va dentro de su reporte.' : 'Aún no la responde.') : 'No se la preguntas: se activa en su App, en «Qué anota y qué ve».'}</p>`}${w.op ? `<div class="sm-t">Cómo se siente con su plan</div>${opAns(w.op)}` : ''}</div>
+        <div class="sm-t">${RP_Q.rev}</div>${w.rev ? smAns(w.rev) : `<p class="small muted">${revOn(a) ? (w.sem ? 'Aún no la responde: va dentro de su reporte.' : 'Aún no la responde.') : 'No se la preguntas: se activa en su App, en «Seguimiento del plan».'}</p>`}${w.op ? `<div class="sm-t">${RP_Q.opi}</div>${opAns(w.op)}` : ''}<button type="button" class="btn sm ghost rp-go" data-action="rpOpen" data-id="${a.id}">Ver todas sus respuestas</button></div>
       <div class="sm-e"><label class="field"><span class="label">Foco de la semana</span><input class="input" id="sm-foco" maxlength="70" value="${esc(T.sm.foco || '')}" placeholder="Una sola cosa, corta"></label><div class="sm-i">${smIdeas(w).map((x) => `<button type="button" class="btn xs" data-action="smIdea" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
         <label class="field"><span class="label">Tu mensaje</span><textarea class="input" id="sm-msg" rows="10" maxlength="600" placeholder="Hola, ${esc(n)}. Vi que…">${esc(T.sm.msg || '')}</textarea></label><p class="small muted">Le llega a su Inicio apenas lo envías. No necesitas «Publicar cambios».</p>
         ${H.length ? `<details class="sm-f"><summary>Respuestas anteriores <b>${H.length}</b></summary>${H.slice(0, 4).map((x) => `<div class="sm-an"><small>${fmtDate(x.at.slice(0, 10), true)}</small><b>${esc(x.foco)}</b><p>${esc(x.msg)}</p></div>`).join('')}</details>` : ''}</div></div>
       <div class="modal-foot"><button class="btn" data-action="closeModal">Cancelar</button><button class="btn primary" data-action="smSend">${ic('send', 15)} Enviar a su app</button></div>`;
   }
-  // Panel del Seguimiento: qué comidas cumple (14 días) y sus revisiones con lo que se le respondió.
+  // ---- Respuestas ---- Seguimiento › Respuestas: lo que la persona contesta en su app a «¿Cómo estuvo tu semana?» (tracking.rev) y «¿Cómo te
+  // sientes con tu plan?» (tracking.opi), con todo su historial. Siempre se ve: sin respuestas, dice cuándo le toca. Sin datos nuevos.
+  const RP_Q = { rev: '¿Cómo estuvo tu semana?', opi: '¿Cómo te sientes con tu plan?' };
+  const rpRev = (a) => Object.entries(isPlain(a.tracking && a.tracking.rev) ? a.tracking.rev : {}).filter(([, r]) => isPlain(r) && ['c', 'b', 'v'].some((q) => (r[q] || []).length || r[`${q}t`])).map(([k, r]) => ({ k, ...r })).sort((x, y) => (x.k < y.k ? 1 : -1));
+  function rpAns(a, k) { const H = smResp(a), h0 = rsOn(a) ? Math.min(5, ...((currentStage(a) || { s: {} }).s.diasPeso || [])) : 5; return H.find((x) => { const n = daysBetween(k, x.at.slice(0, 10)); return n >= h0 && n < h0 + 7; }) || null; }
+  const rpD = (d) => (d === todayISO() ? 'hoy' : `el ${dayName(d).toLowerCase()} ${+d.slice(8)} de ${fmtMonth(d)}`), fmtMonth = (d) => ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'][+d.slice(5, 7) - 1];
+  // Cuándo le toca. Las mismas reglas de su app (rvK, revB y opT0 en cliente/app.js): si cambias una, cambia la otra. c: 'now' la tiene ahora · 'next' tiene fecha · 'off' no se pregunta · 'no' falta algo.
+  function rpNext(a, q) {
+    const t = todayISO(), D = a.tracking.daily || {}, pub = caOf(a).pub, f = Object.keys(D).filter((d) => isPlain(D[d]) && (D[d].fin || (isPlain(D[d].cl) && Object.keys(D[d].cl).length))).sort()[0], W = rsOn(a), o = q === 'opi' ? opF(a) : null, L = q === 'opi' ? opAll(a) : [];
+    const ask = o && o.at && daysBetween(o.at.slice(0, 10), t) <= 14 && !L.some((x) => x.t0 === o.at); if (q === 'rev' ? !revOn(a) : !o.f && !ask) return { c: 'off', t: 'No se la preguntas.' };
+    if (!caPubOn(a)) return { c: 'no', t: isPlain(pub) && pub.off ? 'Le quitaste el acceso a su app.' : 'Le llega cuando publiques su plan en la app.' }; if (caReg() < 4) return { c: 'no', t: 'Faltan las reglas nuevas: están en App del cliente, en «Cómo se conecta».' };
+    if (ask) return { c: 'now', t: `Se la preguntaste ${rpD(o.at.slice(0, 10))}: está en su Inicio hasta que responda.` };
+    const wk = (d) => (dow(d) === 6 ? addDays(d, -6) : dow(d) <= 1 ? addDays(d, -dow(d) - 7) : ''), tue = (d) => addDays(d, (8 - dow(d)) % 7), rs = W ? rsLast(a) : null;
+    if (q === 'rev') {
+      if (W) { if (rs && rs.ab && !rs.fin) return { c: 'now', t: `Va dentro de su reporte: puede enviarlo hasta ${rpD(addDays(rs.d, RS_D))}.` }; const n = rsNext(a); return n ? { c: 'next', t: `Le toca ${rpD(n)}, dentro de su reporte.` } : { c: 'no', t: 'Sin días de reporte por venir en sus etapas.' }; }
+      if (!f) return { c: 'no', t: 'Le aparece un domingo, cuando lleve 5 días anotando.' }; const k = wk(t); if (k && daysBetween(f, t) >= 5 && !(a.tracking.rev || {})[k]) return { c: 'now', t: `Está en su Inicio hasta ${rpD(tue(t))}.` };
+      let d = addDays(t, 1); while (dow(d) !== 6 || daysBetween(f, d) < 5) d = addDays(d, 1); return { c: 'next', t: `Le toca ${rpD(d)}.` };
+    }
+    if (!f) return { c: 'no', t: W ? 'Le aparece al enviar un reporte, cuando lleve una semana anotando.' : 'Le aparece un domingo, cuando lleve una semana anotando.' };
+    const last = L[0] && L[0].d, base = [addDays(f, 7), last ? addDays(last, o.f * 7 - 3) : ''].sort().pop();
+    if (W) { if (rs && rs.ab && rs.fin && t >= base) return { c: 'now', t: 'Está en su Inicio: ya envió su reporte.' }; for (let i = 0; i < 130; i++) { const d = addDays(t, i); if (d >= base && caRepDay(a, d)) return { c: 'next', t: `Le toca ${rpD(d)}, después de enviar su reporte.` }; } return { c: 'no', t: 'Sin días de reporte por venir en sus etapas.' }; }
+    if (wk(t) && t >= base) return dow(t) !== 1 && rpNext(a, 'rev').c === 'now' ? { c: 'next', t: `Le aparece cuando responda la de su semana o, si no, ${rpD(tue(t))}.` } : { c: 'now', t: `Está en su Inicio hasta ${rpD(tue(t))}.` }; let d = addDays(t, 1); while (!wk(d) || d < base) d = addDays(d, 1); return { c: 'next', t: `Le toca ${rpD(d)}.` };
+  }
+  // ¿Queda algo por responderle? Lo mismo que mira «Quién necesita atención».
+  const rpNew = (a) => { if (!caPubOn(a)) return false; const w = smWeek(a); return !w.done && !!(w.rev || (w.op && daysBetween(w.op.d, todayISO()) <= 9)); };
+  const rpSt = (a, q) => { const n = rpNext(a, q); return `<div class="rp-st ${n.c}"><i></i><span>${n.t}</span><button type="button" class="btn sm ghost" data-action="rpCfg" data-k="${q === 'rev' ? 'ca-rev' : 'ca-opi'}">${n.c === 'off' ? 'Activarla' : 'Cambiar'}</button></div>`; };
+  const rpL = (r, q, M) => [(r[q] || []).map((k) => esc(M[k] || k)).join(', '), r[`${q}t`] ? `<q>${esc(r[`${q}t`])}</q>` : ''], RP_C = [['c', 'Le costó', SM_C], ['b', 'Le funcionó', SM_B], ['v', 'Lo que viene', SM_V]];
+  const rpEt = (a, d) => { const s = stageOfDay(a, d), i = s ? stagesOf(a).indexOf(s) : -1; return i < 0 ? '' : `E${i + 1} · ${esc(s.tipo)}`; };
+  function rpWeek(a, r, i) {
+    const h = rpAns(a, r.k), b = i === 0 && rpNew(a);
+    return `<li><div class="rp-d"><b>${fmtDate(r.k, true)} al ${fmtDate(addDays(r.k, 6), true)}</b><small>${rpEt(a, addDays(r.k, 6)) || rpEt(a, r.k)}</small></div>${RP_C.map(([q, l, M]) => { const [x, y] = rpL(r, q, M); return `<div><small>${l}</small><b>${x || '—'}</b>${y}</div>`; }).join('')}
+      <div class="rp-a">${h ? `<small>Tu respuesta</small>${h.foco ? `<b>${esc(h.foco)}</b>` : ''}${h.msg ? `<p>${esc(h.msg)}</p>` : ''}` : b ? `<button type="button" class="btn sm primary" data-action="smOpen" data-id="${a.id}">Responder</button>` : '<small>Sin respuesta tuya</small>'}</div></li>`;
+  }
+  const rpNo = (a, q) => (rpNext(a, q).c === 'off' ? 'Si la activas, aquí verás' : 'Aún no responde. Aquí verás');
+  function segResp(a) {
+    const R = rpRev(a), n = esc(smNm(a).split(/\s+/)[0]), cnt = R.slice(0, 8).flatMap((r) => (r.c || []).filter((k) => k !== 'nada')).reduce((m, k) => ({ ...m, [k]: (m[k] || 0) + 1 }), {}), top = Object.entries(cnt).filter(([, v]) => v > 1).sort((x, y) => y[1] - x[1]).slice(0, 3), W = R.map((r, i) => rpWeek(a, r, i)), rs = (k) => `${k} ${k === 1 ? 'respuesta' : 'respuestas'}`, O = opAll(a), em = (t) => `<p class="rp-0">${t}</p>`;
+    return `<p class="muted rp-i">Lo que ${n} responde en su app a las dos preguntas de su Inicio. Llega solo.</p>
+      <section class="card mt16" id="rp-rev"><div class="card-head">${chIc('clip')}<h3>${RP_Q.rev}</h3>${R.length ? `<span class="sub">${rs(R.length)}</span>` : ''}</div>${rpSt(a, 'rev')}
+        ${top.length ? `<div class="rp-t"><span>Lo que más le cuesta${R.length > 8 ? ', últimas 8' : ''}</span>${top.map(([k, v]) => `<span class="pill">${esc(SM_C[k])} · ${v} de ${Math.min(8, R.length)}</span>`).join('')}</div>` : ''}
+        ${W.length ? `<ul class="rp-l">${W.slice(0, 4).join('')}</ul>${W.length > 4 ? `<details class="sm-f"><summary>Semanas anteriores <b>${W.length - 4}</b></summary><ul class="rp-l">${W.slice(4).join('')}</ul></details>` : ''}` : em(`${rpNo(a, 'rev')} qué le costó, qué le funcionó y qué viene, semana por semana.`)}</section>
+      ${opCard(a, `<div class="card-head">${chIc('heart')}<h3>${RP_Q.opi}</h3>${O.length ? `<span class="sub">${rs(O.length)}</span>` : ''}</div>${rpSt(a, 'opi')}`) || `<section class="card mt16" id="op-card"><div class="card-head">${chIc('heart')}<h3>${RP_Q.opi}</h3></div>${rpSt(a, 'opi')}${em(`${rpNo(a, 'opi')} qué tan fácil le resultan los alimentos y el número de comidas, cuál le gusta más y menos, y qué conviene revisar.`)}</section>`}`;
+  }
+  // En el Panel: la última respuesta de cada una, en una línea.
+  function rpPanel(a) {
+    const r = rpRev(a)[0], x = opAll(a)[0], row = (q, d, t) => `<div class="rp-p"><small>${RP_Q[q]}</small>${d ? `<b>${t}</b><span class="muted">${d}</span>` : `<span class="muted">${rpNext(a, q).c === 'off' ? '' : 'Aún no responde. '}${rpNext(a, q).t}</span>`}</div>`;
+    return `<section class="card" id="rp-pan"><div class="card-head">${chIc('chat')}<h3>Respuestas</h3>${rpNew(a) ? '<span class="pill warn">Por responder</span>' : ''}</div><div class="card-body">
+      ${row('rev', r && `Semana del ${fmtDate(r.k, true)}`, r && RP_C.slice(0, 2).map(([q, l, M]) => [l, rpL(r, q, M)[0]]).filter((z) => z[1]).map((z) => `${z[0]}: ${z[1].toLowerCase()}`).join(' · '))}${row('opi', x && `Respondió el ${fmtDate(x.d, true)}`, x && `Alimentos ${x.al} de 5 · ${esc(x.n || '')} comidas ${x.nc} de 5${x.men.m ? ` · menos le gusta: ${esc(x.men.m.toLowerCase())}` : ''}`)}
+      <button type="button" class="btn sm" data-action="trackTab" data-v="resp">Ver todas sus respuestas</button></div></section>`;
+  }
+  // Panel del Seguimiento: qué comidas cumple (14 días) y su última respuesta a cada pregunta.
   function smCard(a) {
-    const M = smMeals(a, 14), R = Object.entries((a.tracking && a.tracking.rev) || {}).filter(([, r]) => !rsOn(a) || ['c', 'b', 'v'].some((q) => (r[q] || []).length)).sort((x, y) => (x[0] < y[0] ? 1 : -1)), H = smResp(a), h0 = rsOn(a) ? Math.min(5, ...((currentStage(a) || { s: {} }).s.diasPeso || [])) : 5; if (!M.nd && !R.length) return '';
+    const M = smMeals(a, 14); if (!M.nd && !rpRev(a).length && !opAll(a).length && !caPubOn(a)) return '';
     const lo = M.R.filter((r) => r.n >= 4 && r.pc < 0.6).sort((x, y) => x.pc - y.pc)[0], T0 = { 1: 'la comió', 2: 'comió otra cosa', 0: 'sin marcar' };
     return `<div class="sm-2 mt16">${M.nd ? `<section class="card"><div class="card-head">${chIc('utensils')}<h3>Qué comidas cumple</h3><span class="sub">Últimos 14 días</span></div><div class="card-body">${lo ? `<p class="sm-lo"><b>${esc(lo.name)}</b> es la que más le cuesta: ${lo.si} de ${lo.n} días.</p>` : ''}
       <div class="sm-g" role="table" aria-label="Comidas de los últimos 14 días"><div class="sm-gr sm-gh" aria-hidden="true"><span></span>${M.D.map((d) => `<i class="${d === todayISO() ? 'hy' : ''}">${'LMMJVSD'[dow(d)]}</i>`).join('')}<b></b></div>${M.R.map((r) => `<div class="sm-gr"><span>${esc(r.name)}</span>${r.cells.map((v, i) => `<i class="g${v == null ? 'n' : v}" title="${fmtDate(M.D[i])}: ${v == null ? 'sin marcas ese día' : T0[v]}">${v === 1 ? ic('check', 11) : ''}</i>`).join('')}<b class="${r.n >= 4 && r.pc < 0.6 ? 'lo' : ''}">${r.n ? `${fmt(r.pc * 100)} %` : '—'}</b></div>`).join('')}</div>
       <div class="sm-lg"><span><i class="g1">${ic('check', 11)}</i>La comió</span><span><i class="g2"></i>Comió otra cosa</span><span><i class="g0"></i>Sin marcar</span></div><p class="small muted">El % cuenta solo los días en que marcó al menos una comida.</p></div></section>` : ''}
-      ${R.length ? `<section class="card"><div class="card-head">${chIc('edit')}<h3>Sus revisiones y tus respuestas</h3></div><div class="card-body">${R.slice(0, 2).map(([k, r]) => { const h = H.find((x) => daysBetween(k, x.at.slice(0, 10)) >= h0 && daysBetween(k, x.at.slice(0, 10)) < h0 + 7); return `<div class="sm-w"><div class="sm-t">Semana del ${fmtDate(k)}</div>${smAns(r)}${h ? `<div class="sm-re"><small>Tu respuesta · foco</small><b>${esc(h.foco)}</b><p>${esc(h.msg)}</p></div>` : `<button type="button" class="btn sm primary" data-action="smOpen" data-id="${a.id}">Responder</button>`}</div>`; }).join('')}</div></section>` : ''}</div>`;
+      ${rpPanel(a)}</div>`;
   }
   // ---- Lo que anota además de su día ---- clientes/<id>/anota/<tipo>-<clave> = { j: JSON, at }: com-<fecha> (qué comidas marcó), rev-<lunes>
   // (su semana), rec-<inicio de la semana> (recuperación) y ent-<sesión> (kilos y repeticiones). Requiere las reglas 4. Aquí se revisa todo
@@ -4314,11 +4363,14 @@ service cloud.firestore {
         <section class="card mt16" id="ca-prog"><div class="card-head">${chIc('chart')}<h3>Qué anota y qué ve</h3></div><div class="card-body">
           <ul class="ca-key"><li><b>Lo anota y lo ve</b><span>Está en Mis registros y en Mi progreso.</span></li><li><b>Solo lo anota</b><span>Lo llena y te llega, pero no ve su avance. Sirve si le genera ansiedad.</span></li><li><b>No se usa</b><span>Desaparece de toda su app.</span></li></ul>
           ${CA_PS.map(([k, n, d]) => { const v = caPst(a, k); return `<div class="ca-use${v === 1 ? ' is-off' : ''}"><span class="ca-t"><b>${n}</b><span>${d}</span></span><div class="seg" role="group" aria-label="${n}">${[[0, 'Lo anota y lo ve'], [2, 'Solo lo anota'], [1, 'No se usa']].map(([x, l]) => `<button type="button" class="${v === x ? 'active' : ''}" aria-pressed="${v === x}" data-action="caPs" data-k="${k}" data-v="${x}">${l}</button>`).join('')}</div></div>`; }).join('')}
-          <div class="ca-lb">Preguntas en su Inicio <small>puedes activar una, las dos o ninguna</small></div>
-          ${(() => { const on = revOn(a), u = Object.values(isPlain(a.tracking.rev) ? a.tracking.rev : {}).map((x) => String((x || {}).at || '')).sort().pop(); return `<div class="ca-use${on ? '' : ' is-off'}" id="ca-rev"><span class="ca-t"><b>¿Cómo estuvo tu semana?</b><span>Qué le costó, qué le funcionó y qué viene. ${rsOn(a) ? 'Va dentro de su reporte.' : 'De domingo a martes.'} ${u ? `Última respuesta: ${fmtDate(u.slice(0, 10), true)}.` : 'Aún no responde.'}</span></span><div class="seg" role="group" aria-label="¿Cómo estuvo tu semana?">${[[1, 'Cada semana'], [0, 'No preguntar']].map(([x, l]) => `<button type="button" class="${+on === x ? 'active' : ''}" aria-pressed="${+on === x}" data-action="revSw" data-v="${x}">${l}</button>`).join('')}</div>${caReg() < 4 ? '<div class="op-ask"><span class="small muted">Faltan las reglas nuevas: están en «Cómo se conecta».</span></div>' : ''}</div>`; })()}
-          ${(() => { const o = opF(a), u = opAll(a)[0], pe = o.at && daysBetween(o.at.slice(0, 10), todayISO()) <= 14 && !opAll(a).some((x) => x.t0 === o.at), sin = caReg() < 4 ? 'Faltan las reglas nuevas: están en «Cómo se conecta».' : caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? '' : 'Se pregunta cuando su app tenga Mi plan.'; return `<div class="ca-use${o.f ? '' : ' is-off'}" id="ca-opi"><span class="ca-t"><b>¿Cómo te sientes con tu plan?</b><span>Alimentos, número de comidas y cuál le gusta más y menos. ${u ? `Última respuesta: ${fmtDate(u.d, true)}.` : 'Aún no responde.'}</span></span><div class="seg" role="group" aria-label="Cada cuánto se pregunta">${[[1, 'Cada semana'], [2, 'Cada 2 semanas'], [4, 'Cada 4 semanas'], [0, 'No preguntar']].map(([x, l]) => `<button type="button" class="${o.f === x ? 'active' : ''}" aria-pressed="${o.f === x}" data-action="opFr" data-v="${x}">${l}</button>`).join('')}</div><div class="op-ask"><span class="small muted">${sin || (pe ? 'Se lo preguntaste: está en su Inicio hasta que responda.' : 'Si cambiaste su menú, pregúntale sin esperar.')}</span><button type="button" class="btn sm" data-action="opAsk" ${pe || sin ? 'disabled' : ''}>${ic('send', 14)} Preguntarle ahora</button></div></div>`; })()}
           ${caPst(a, 'peso') === 1 ? '<div class="callout warn small mt12">Sin su peso, el Panel no podrá decirte cómo va la etapa, salvo que lo anotes tú en el Registro diario.</div>' : ''}
           <p class="muted small" style="margin:12px 0 0">Se pone al día solo, sin publicar. Lo que ya anotó se conserva y vuelve a verse si lo activas de nuevo.</p>
+        </div></section>
+        <section class="card mt16" id="ca-seg"><div class="card-head">${chIc('chat')}<h3>Seguimiento del plan</h3><span class="spacer"></span><button type="button" class="btn sm" data-action="trackTab" data-v="resp">Ver sus respuestas</button></div><div class="card-body">
+          <p class="muted small" style="margin:0 0 6px">Las preguntas que le aparecen en su Inicio. Puedes activar una, las dos o ninguna.</p>
+          ${(() => { const on = revOn(a), u = Object.values(isPlain(a.tracking.rev) ? a.tracking.rev : {}).map((x) => String((x || {}).at || '')).sort().pop(); return `<div class="ca-use${on ? '' : ' is-off'}" id="ca-rev"><span class="ca-t"><b>¿Cómo estuvo tu semana?</b><span>Qué le costó, qué le funcionó y qué viene. ${rsOn(a) ? 'Va dentro de su reporte.' : 'De domingo a martes.'} ${u ? `Última respuesta: ${fmtDate(u.slice(0, 10), true)}.` : 'Aún no responde.'}</span></span><div class="seg" role="group" aria-label="¿Cómo estuvo tu semana?">${[[1, 'Cada semana'], [0, 'No preguntar']].map(([x, l]) => `<button type="button" class="${+on === x ? 'active' : ''}" aria-pressed="${+on === x}" data-action="revSw" data-v="${x}">${l}</button>`).join('')}</div>${caReg() < 4 ? '<div class="op-ask"><span class="small muted">Faltan las reglas nuevas: están en «Cómo se conecta».</span></div>' : ''}</div>`; })()}
+          ${(() => { const o = opF(a), u = opAll(a)[0], pe = o.at && daysBetween(o.at.slice(0, 10), todayISO()) <= 14 && !opAll(a).some((x) => x.t0 === o.at), sin = caReg() < 4 ? 'Faltan las reglas nuevas: están en «Cómo se conecta».' : caMods(a).some((m) => m.k === 'plan' && caShow(a, m)) ? '' : 'Se pregunta cuando su app tenga Mi plan.'; return `<div class="ca-use${o.f ? '' : ' is-off'}" id="ca-opi"><span class="ca-t"><b>¿Cómo te sientes con tu plan?</b><span>Alimentos, número de comidas y cuál le gusta más y menos. ${u ? `Última respuesta: ${fmtDate(u.d, true)}.` : 'Aún no responde.'}</span></span><div class="seg" role="group" aria-label="Cada cuánto se pregunta">${[[1, 'Cada semana'], [2, 'Cada 2 semanas'], [4, 'Cada 4 semanas'], [0, 'No preguntar']].map(([x, l]) => `<button type="button" class="${o.f === x ? 'active' : ''}" aria-pressed="${o.f === x}" data-action="opFr" data-v="${x}">${l}</button>`).join('')}</div><div class="op-ask"><span class="small muted">${sin || (pe ? 'Se lo preguntaste: está en su Inicio hasta que responda.' : 'Si cambiaste su menú, pregúntale sin esperar.')}</span><button type="button" class="btn sm" data-action="opAsk" ${pe || sin ? 'disabled' : ''}>${ic('send', 14)} Preguntarle ahora</button></div></div>`; })()}
+          <p class="muted small" style="margin:12px 0 0">Se pone al día solo, sin publicar. Lo que ya respondió se conserva.</p>
         </div></section>
         ${caPst(a, 'peso') === 0 ? `<section class="card mt16" id="ca-gf"><div class="card-head">${chIc('chart')}<h3>Gráfico de todo el proceso</h3></div><div class="card-body">
           <p class="muted small" style="margin:0 0 12px">El de tu Panel, en su Mi progreso. Toca lo que quieres que vea.</p>
@@ -5462,14 +5514,14 @@ service cloud.firestore {
   // Vista — planificación
   // =====================================================================
   // El acceso del cliente ya no es una sección de Seguimiento: vive en el inicio (homeAccess).
-  const SEG_TABS = [['panel', 'Panel'], ['diario', 'Registro diario de peso'], ['semanal', 'Seguimiento semanal'], ['guia', 'Instrucciones y escalas']]; // la configuración del proceso está en Plan › Planificación
-  const CLIENT_SEG_TABS = SEG_TABS.filter(([k]) => k !== 'config');
+  const SEG_TABS = [['panel', 'Panel'], ['diario', 'Registro diario de peso'], ['semanal', 'Seguimiento semanal'], ['resp', 'Respuestas'], ['guia', 'Instrucciones y escalas']]; // la configuración del proceso está en Plan › Planificación
+  const CLIENT_SEG_TABS = SEG_TABS.filter(([k]) => k !== 'config' && k !== 'resp');
   const PLAN_NAV = [
     // «Distribución de comidas» (ruta plan/dist) va dentro del Menú diario: es una de sus vistas (subítem y pestaña).
     ['Plan', [['req', 'Requerimientos', 'calc'], ['planif', 'Planificación', 'target'], ['menu', 'Menú diario', 'menu'], ['edu', 'Guías', 'grad'], ['minuta', 'Minuta', 'down']]],
     ['Recursos', [['alimentos', 'Base de alimentos', 'db']]],
   ];
-  const SEG_ICONS = { panel: 'chart', diario: 'edit', semanal: 'clip', guia: 'menu', config: 'target', acceso: 'user' };
+  const SEG_ICONS = { panel: 'chart', diario: 'edit', semanal: 'clip', resp: 'chat', guia: 'menu', config: 'target', acceso: 'user' };
   const PLAN_LABEL = Object.fromEntries(PLAN_NAV.flatMap(([, items]) => items.map(([k, l]) => [k, l])));
 
   // Orden de los apartados de Plan: al final de cada uno, una tarjeta lleva al siguiente (y la última, a Seguimiento).
@@ -5527,6 +5579,7 @@ service cloud.firestore {
     ['panel', 'Panel', 'chart', 'Cómo va cada etapa: peso, cambio frente a la meta, pasos y escalas.'],
     ['diario', 'Registro diario de peso', 'edit', 'Peso, pasos, escalas, hambre y medidas de cada día.'],
     ['semanal', 'Seguimiento semanal', 'clip', 'Promedios, % buscado y logrado, macros y fotos de cada semana.'],
+    ['resp', 'Respuestas', 'chat', 'Cómo estuvo su semana y cómo se siente con su plan.'],
     ['guia', 'Instrucciones y escalas', 'menu', 'Cómo pesarse, medirse y usar las escalas.'],
   ];
   function nextSegCard(tab) {
@@ -6672,7 +6725,7 @@ service cloud.firestore {
     let st = null;
     for (let k = Math.min(cw, weekCount(a)); k >= 1; k--) { const s = status(a, k); if (s.key !== 'none') { st = s; break; } }
     const initials = (a.q.nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
-    const dot = (k) => (k === 'panel' && st ? `<span class="sb-dot" style="background:${stDot(st.key)}" title="Último estado: ${st.label}"></span>` : '');
+    const dot = (k) => (k === 'panel' && st ? `<span class="sb-dot" style="background:${stDot(st.key)}" title="Último estado: ${st.label}"></span>` : k === 'resp' && rpNew(a) ? '<span class="sb-badge" title="Tiene una respuesta tuya pendiente">Nueva</span>' : '');
     return `<aside class="sidebar" id="plan-sidebar" aria-label="Secciones de seguimiento">
       <div class="sb-head">
         <div class="sb-athlete" title="${esc(a.q.nombre || '')}"><span class="avatar sm">${esc(initials)}</span>
@@ -8931,7 +8984,7 @@ service cloud.firestore {
   // ---------------- Seguimiento ----------------
   function viewSeg() {
     const a = A(), tab = a.ui.trackTab || 'panel';
-    const v = { panel: segPanel, diario: segDaily, semanal: segWeekly, guia: segGuide };
+    const v = { panel: segPanel, diario: segDaily, semanal: segWeekly, resp: segResp, guia: segGuide };
     return (v[tab] || segPanel)(a);
   }
 
@@ -9323,7 +9376,7 @@ service cloud.firestore {
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div></div>
     ${maintCheck(a, s, sel.i)}
-    ${isClientView() ? '' : opCard(a, s.inicio, s.fin) + smCard(a)}${stageKcalCard(a, s, sel.i)}
+    ${isClientView() ? '' : smCard(a)}${stageKcalCard(a, s, sel.i)}
     ${weightSummary(a, dated, s.id)}
     <section class="card mt16">
       <div class="card-head">${chIc('list')}<h3>Semanas de la etapa</h3><span class="sub">${sk.length} ${sk.length === 1 ? 'semana' : 'semanas'} · ${fmtDate(s.inicio)} – ${fmtDate(s.fin)}</span><span class="spacer"></span>${chGoTab('semanal', 'Abrir el Seguimiento semanal')}</div>
@@ -9597,7 +9650,7 @@ service cloud.firestore {
       ${kpi('Sueño / energía · promedio', `${scTxt(sue)} / ${scTxt(ene)}`, 'Promedio del proceso. Escalas 0–5: bajo 3 sostenido es señal de alerta.', sue.avg != null || ene.avg != null ? `<div class="dpair"><span>Sueño</span>${dscale(sue)}<span>Energía</span>${dscale(ene)}</div>` : '')}
       ${kpi('Saciedad · promedio', sac.avg != null ? `${scTxt(sac)}<small>/ 5</small>` : '—', nDias(sac) + 'Saciedad percibida (escala 0 a 5).', dscale(sac))}
     </div></div>
-    ${weightSummary(a, dated, null)}${isClientView() ? '' : opCard(a) + smCard(a)}
+    ${weightSummary(a, dated, null)}${isClientView() ? '' : smCard(a)}
     <section class="card mt16">
       <div class="card-head">${chIc('layers')}<h3>Etapas del proceso</h3><span class="sub">${byStart.length} ${byStart.length === 1 ? 'etapa' : 'etapas'} · ${fmtDate(first.s.inicio)} – ${fmtDate(lastEnd)}</span><span class="spacer"></span>${chGoHref('#/plan/planif', 'Abrir Plan › Planificación')}</div>
       <div class="table-wrap" style="border:0;border-radius:0"><table class="t"><thead><tr><th>Etapa</th><th>Fechas</th><th>Meta</th>${anyKc ? `<th class="num">Kcal/día del plan</th>${anyMt ? '<th class="num" title="GET de la etapa (fórmula) y mantenimiento observado (últimas 4 semanas de la etapa)">Mantenimiento</th>' : ''}${anyGet ? '<th class="num" title="Promedio de la semana frente al mantenimiento (GET) estimado de la etapa">vs. mantenimiento</th>' : ''}` : ''}${anyPs ? '<th class="num" title="Promedio de los pasos diarios anotados en la etapa y % de su meta">Pasos/día</th>' : ''}<th class="num">Ritmo prom.</th><th>Estado</th><th class="num">Pesajes</th><th class="num">Adherencia</th></tr></thead>
@@ -14458,6 +14511,8 @@ service cloud.firestore {
     opFr(el) { const p = caSet(A()), v = +el.dataset.v, o = isPlain(p.opi) ? { ...p.opi } : {}; if (v === 2) delete o.f; else o.f = v; if (!v) delete o.at; if (Object.keys(o).length) p.opi = o; else delete p.opi; commit(); caProgQ(); $(`[data-action="opFr"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
     opAsk() { const p = caSet(A()); p.opi = { ...(isPlain(p.opi) ? p.opi : {}), at: new Date().toISOString() }; commit(); caProgQ(); toast('Listo: le aparece en su Inicio.'); },
     opGo(el) { const a = A(), n = norm(el.dataset.n).trim(), D = a.dayTypes || [], hit = D.flatMap((dt) => dt.meals.map((m) => [dt, m])), [dt, m] = hit.find(([, q]) => q.id === el.dataset.id) || hit.find(([, q]) => norm(q.name).trim() === n) || []; if (!m) { toast('Esa comida ya no está en su menú.'); return; } a.activeDay = dt.id; a.ui.menuView = 'dia'; collapsed.delete(m.id); saveCollapsed(); save(); go('plan/menu'); setTimeout(() => document.getElementById('meal-' + m.id)?.scrollIntoView({ block: 'start' }), 60); },
+    rpOpen(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id), a = caFind(id); if (!a) return; closeModal(); if (at) S.activeId = id; else S.pg.activeId = id; a.ui.trackTab = 'resp'; save(); go(at ? 'seg' : 'pg/seg'); if ((at ? 'seg' : 'pg/seg') === curRoute) { render(); } window.scrollTo(0, 0); },
+    rpCfg(el) { const k = el.dataset.k; go('app'); setTimeout(() => { const e = document.getElementById(k); if (!e) return; e.scrollIntoView({ block: 'center' }); e.classList.add('rp-fl'); setTimeout(() => e.classList.remove('rp-fl'), 1800); }, 120); },
     smOpen(el) { T.sm = { id: el.dataset.id }; openModal(smModal(), null, true); },
     smIdea(el) { const f = $('#sm-foco'); f.value = el.dataset.v; f.focus(); },
     smSend() { const a = caFind(T.sm.id), foco = $('#sm-foco').value.trim(), msg = $('#sm-msg').value.trim(); if (!foco && !msg) { toast('Escribe el foco o el mensaje.'); return; } a.app.sem = { ...(a.app.sem || {}), [uid()]: { foco, msg, at: new Date().toISOString() } }; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } closeModal(); commit(); caProgQ(); toast(caCloud() === 'ok' && navigator.onLine ? `Enviado a la app de ${smNm(a)}.` : 'Guardado: se enviará cuando la nube esté conectada.'); },
