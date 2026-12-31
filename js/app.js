@@ -1705,21 +1705,21 @@
   // si: lo contiene · tal: puede llevarlo · poca: casi no tiene (según alergia o intolerancia) · sin: versión sin lactosa · no, nunca: no aplica.
   const AL_PREP = /cangreburguer|panqueque|pizza|salsa para fideos|mono balls|aderezo|salteado|sofrito/, AL_BAR = /\bbarra|barrita|cereal bar|twenty/; // preparaciones: depende de sus ingredientes
   const AL_R = {
-    Lactosa: { no: /bebida vegetal|vegetal loncoleche|notmilk|notshake|vegan|crema de arroz|mantequilla de mani|helado de agua|manteca|^aceite|proteina notco|notsquare|cacao/,
-      si: /\bleche|loncoleche|yogur|queso|quesillo|ricota|manjar|crema (de leche|acida|chantilly)|mantequilla|\bhelado|soprole|\bwhey|suero de leche|caseina|milo protein|sahne/, poca: /parmesano|cheddar|chedar|gauda|gouda/,
-      tal: /chocolate|alfajor|galleta|galleton|queque|dona\b|granola|margarina|vienesa|salchicha|jamon|mortadela|hamb|pate\b|pan de molde|\bmolde|pan (pita|de hamburguesa)|milo|chocapic|proteina vegetal|muesli|natur\b|pure de papa|humitas/, bar: 1, sin: /sin lactosa|zero lacto/ },
-    Gluten: { si: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita|centeno|pumpernickel|^fideo|galleta|galleton|tortilla|rapidita|cus ?cus|harina de trigo|harina tostada|semola|\bmote\b|seitan|muesli|granola|cereal(es)? |cheerios|chocapic|zucaritas|trix|milo\b|alfajor|queque|dona\b|salsa de soya/,
-      poca: /galletas de (arroz|maiz|chuno)|tortilla para tacos|natur\b|cereal bar/, nunca: /mote de maiz/, tal: /\bavena|vienesa|salchicha|longaniza|prieta|mortadela|jamon|hamb|pate\b|carne vegetal|soya texturizada|humitas|chocolate|helado|crema de arroz|papas? fritas|doritos|salsa de tomate|ketchup|proteina vegetal|cabritas/, bar: 1 },
-    Huevo: { si: /huevo|\bclaras?\b|mayonesa|queque|dona\b/, tal: /alfajor|galleton|galletas \(|pan de hamburguesa|chantilly|helado|hamb/, bar: 1 },
-    'Maní': { si: /\bmani\b/, tal: /frutos secos|sahne|granola|muesli|chocolate|alfajor|galletas \(|galleton|almendra|castanas|\bnuez|nueces|avellana|pistacho|helado/, bar: 1 },
-    'Frutos secos': { si: /almendra|\bnuez|nueces|avellana|pistacho|castanas|frutos secos|sahne/, tal: /\bmani\b|granola|muesli|chocolate|bebida vegetal|vegetal loncoleche|natur\b|alfajor|galletas \(|galleton|helado|queque/, bar: 1 },
-    Pescado: { si: /atun|jurel|merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|cojinova|sardina|trucha|\bsierra|pescado|fish oil/, tal: /colageno/ },
-    Mariscos: { si: /chorito|camaron|jaiba|cholga|ostra|almeja|piure|\blocos\b|gamba|navajuela|marisco/ },
-    Soya: { si: /\bsoya(?!, etc)|\bsoja|tofu|tempeh/, poca: /aceite/, tal: /carne vegetal|hamb|vienesa|salchicha|longaniza|mortadela|jamon|margarina|vegetal loncoleche|proteina vegetal|bebida vegetal|not mayo|chocolate|pan de molde|\bmolde|pan de hamburguesa|galleta|pate\b|granola|alfajor|queque|dona\b/, bar: 1 },
+    Lactosa: { no: /bebida vegetal|^bebida de (almendra|arroz|avena|coco|soya)|vegetal loncoleche|notmilk|notshake|vegan|crema de arroz|mantequilla (o pasta )?de (mani|almendra)|helado de agua|manteca|^aceite|proteina notco|notsquare|^cacao/,
+      si: /\bleche|loncoleche|yogur|queso|quesillo|ricota|manjar|crema (de leche|acida|chantilly)|mantequilla|\bhelado|soprole|\bwhey|suero de leche|caseina|milo protein|sahne|kefir|mozzarella|\bcolun|^lacteo|^postre|^pesto|^proteina aislada|nutella/, poca: /parmesano|cheddar|chedar|gauda|gouda/,
+      tal: /chocolate|alfajor|galleta|galleton|queque|dona\b|granola|margarina|vienesa|salchicha|jamon|mortadela|hamb|pate\b|pan de molde|\bmolde|pan (pita|de hamburguesa)|milo|chocapic|proteina vegetal|muesli|natur\b|pure de papa|humitas|super 8|brownie|croissant|brioche|empanada|ravioles|nuggets|chorizo|kassler|albondiga|con proteina|linea proteina|(shake|batido) de proteina/, bar: 1, sin: /sin lactosa|zero lacto/ },
+    Gluten: { si: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita|centeno|pumpernickel|^fideo|galleta|galleton|tortilla|rapidita|co?us ?co?us|\btrigo|harina tostada|semola|\bmote\b|seitan|muesli|granola|cereal(es)? |cheerios|chocapic|zucaritas|trix|milo\b|alfajor|queque|dona\b|salsa de soya|^pasta con|ravioles|noquis|croissant|brownie|empanada|sopaipilla|dobladita|^tostadas|nuggets|super 8/,
+      poca: /^fideos de arroz|galletas de (arroz|maiz|chuno)|tortilla para tacos|natur\b|cereal bar/, nunca: /mote de maiz|sin gluten/, tal: /\bavena|vienesa|salchicha|longaniza|prieta|mortadela|jamon|hamb|pate\b|carne vegetal|soya texturizada|humitas|chocolate|helado|crema de arroz|papas? fritas|doritos|salsa de tomate|ketchup|proteina vegetal|cabritas|chorizo|kassler|albondiga|salsa bbq/, bar: 1 },
+    Huevo: { si: /huevo|\bclaras?\b|mayonesa|queque|dona\b|brownie|empanada de pino|galletas de champana/, tal: /^flan|albondiga|^(pan|marraqueta)\b.*sin gluten|croissant|brioche|ravioles|noquis|nuggets|alfajor|galleton|galletas \(|pan de hamburguesa|chantilly|helado|hamb/, bar: 1 },
+    'Maní': { si: /\bmani\b/, tal: /frutos secos|sahne|granola|muesli|chocolate|alfajor|galletas \(|galleton|almendra|castanas|\bnuez|nueces|avellana|pistacho|helado|super 8|brownie|^pesto/, bar: 1 },
+    'Frutos secos': { si: /almendra|\bnuez|nueces|avellana|pistacho|castanas|frutos secos|sahne/, tal: /\bmani\b|granola|muesli|chocolate|bebida vegetal|vegetal loncoleche|natur\b|alfajor|galletas \(|galleton|helado|queque|super 8|brownie|^pesto/, bar: 1 },
+    Pescado: { si: /atun|albacora|jurel|merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|cojinova|sardina|trucha|\bsierra|pescado|fish oil/, tal: /colageno/ },
+    Mariscos: { si: /calamar|pulpo|chorito|camaron|jaiba|cholga|ostra|almeja|piure|\blocos\b|gamba|navajuela|marisco/ },
+    Soya: { si: /edamame|\bsoya(?!, etc)|\bsoja|tofu|tempeh/, poca: /aceite/, tal: /carne vegetal|hamb|vienesa|salchicha|longaniza|mortadela|jamon|margarina|vegetal loncoleche|proteina vegetal|bebida vegetal|not mayo|chocolate|pan de molde|\bmolde|pan de hamburguesa|galleta|pate\b|granola|alfajor|queque|dona\b|super 8|brownie|nuggets|nutella|chorizo|kassler|albondiga|salsa bbq|con proteina|linea proteina|(shake|batido) de proteina/, bar: 1 },
   };
   // Lo que no le gusta, por la clave de la frecuencia de consumo (CU_F).
-  const AL_G = { pan: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita/, cer: /avena|cereal|cheerios|chocapic|zucaritas|muesli|granola/, arr: /^arroz/, pas: /fideo|pasta/, pap: /\bpapa|pure de papa/, leg: /garbanzo|lenteja|poroto(?!s verdes)|habas|arveja/, pol: /pollo/, vac: /vacuno|posta|filete|lomo|churrasco|carne molida|carne magra/, cdo: /cerdo|costillar/,
-    pes: /merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|trucha|sierra|cojinova/, atu: /atun/, jur: /jurel/, emb: /jamon|vienesa|salchicha|longaniza|mortadela|prieta|pate/, lac: /leche|yogur|queso|quesillo|ricota/, pal: /palta/, fse: /almendra|nuez|nueces|avellana|pistacho|castanas|frutos secos|mani\b/, bve: /bebida vegetal|notmilk|notshake/, sna: /barra|barrita|galleta|cereal bar|alfajor|snack/, beb: /bebida(?! vegetal)|jugo|gatorade|powerade/,
+  const AL_G = { pan: /\bpan\b|marraqueta|hallulla|\bmolde|\bpita/, cer: /avena|cereal|cheerios|chocapic|zucaritas|muesli|granola/, arr: /^arroz(?! de coliflor)/, pas: /fideo|pasta(?! de almendra)/, pap: /\bpapa|pure de papa/, leg: /garbanzo|lenteja|poroto(?!s verdes)|habas|arveja/, pol: /pollo/, vac: /vacuno|posta|filete|lomo|churrasco|carne molida|carne magra/, cdo: /cerdo|costillar/,
+    pes: /merluza|reineta|corvina|salmon|congrio|pejerrey|tilapia|trucha|sierra|cojinova/, atu: /atun/, jur: /jurel/, emb: /jamon|chorizo|vienesa|salchicha|longaniza|mortadela|prieta|pate/, lac: /^(?!bebida de ).*(leche|yogur|queso|quesillo|ricota|kefir)/, pal: /palta/, fse: /almendra|nuez|nueces|avellana|pistacho|castanas|frutos secos|mani\b/, bve: /bebida vegetal|^bebida de (almendra|arroz|avena|coco|soya)|notmilk|notshake/, sna: /barra|barrita|galleta|cereal bar|alfajor|snack/, beb: /bebida(?! (vegetal|de (almendra|arroz|avena|coco|soya)))|jugo|gatorade|powerade/,
     hue: /huevo|\bclaras?\b/, lec: /\bleche/, yog: /yogur/, que: /queso|quesillo|ricota/, may: /mayonesa|mantequilla|\bcrema/, dul: /galleta|alfajor|helado|chocolate|manjar/, sal: /papas fritas|ramitas|snack/, rap: /pizza|hamburguesa|completo/, ene: /energetica|red bull|monster/ };
   const AL_ID = [['Soya', /\bsoya|\bsoja/], ['Lactosa', /lactosa|\bleches?\b|lacteo|caseina|\baplv\b|\bquesos?\b/], ['Gluten', /gluten|celiac|\btrigo/], ['Huevo', /huevo|\bclaras?\b/], ['Maní', /\bmani(es)?\b|cacahuate/], ['Frutos secos', /frutos? secos?|\bnuez|\bnueces|almendra|avellana|pistacho|\bcastanas? de caju/], ['Pescado', /pescado|\batun|salmon|merluza|reineta|jurel|sardina|trucha/], ['Mariscos', /marisco|camaron|chorito|crustaceo|molusco|jaiba|\bostra|almeja|langost|\bgambas?\b/]];
   // Un alérgeno que no está en la tabla («Kiwi») se busca por sus palabras en el nombre del alimento.
@@ -1729,8 +1729,8 @@
     const key = `${x.k || '~' + x.n}|${x.t}|${name}`; let v = AL_MEM.get(key); if (v !== undefined) return v; if (AL_MEM.size > 20000) AL_MEM.clear();
     const n = norm(name), r = AL_R[x.k];
     v = (() => {
-      if (!r) { const w = alWords(x.n); return w && w.every((q) => q.test(n)) ? 2 : 0; }
-      if (x.k !== 'Pescado' && x.k !== 'Mariscos' && AL_PREP.test(n)) return (x.k === 'Huevo' && /huevo|panqueque/.test(n)) || (x.k === 'Lactosa' && /queso/.test(n)) ? 2 : /salteado|sofrito/.test(n) ? 0 : 1;
+      if (!r) { const w = alWords(x.n); return (w && w.every((q) => q.test(n))) || (/sesamo|ajonjoli/.test(norm(x.n)) && /tahini|hummus/.test(n)) ? 2 : 0; }
+      if (x.k !== 'Pescado' && x.k !== 'Mariscos' && AL_PREP.test(n)) return (x.k === 'Huevo' && /huevo|panqueque/.test(n)) || (x.k === 'Lactosa' && /queso/.test(n)) || (x.k === 'Gluten' && /pizza/.test(n)) ? 2 : /salteado|sofrito/.test(n) ? 0 : 1;
       if (r.sin && r.sin.test(n)) return x.t === 'Alergia' ? 2 : 0; // la alergia es a la proteína de la leche: «sin lactosa» no sirve
       if ((r.no && r.no.test(n)) || (r.nunca && r.nunca.test(n)) || /helado de agua/.test(n)) return 0;
       if (r.poca && r.poca.test(n)) return x.k === 'Lactosa' && x.t === 'Alergia' ? 2 : 1;
@@ -1844,7 +1844,7 @@
   const MQ_PL = Object.fromEntries([['taza', 'tazas'], ['unidad', 'unidades'], ['porción', 'porciones'], ['rebanada', 'rebanadas'], ['galleta', 'galletas'], ['galletón', 'galletones'],
     ['cucharada', 'cucharadas'], ['cucharadita', 'cucharaditas'], ['cda', 'cdas'], ['cdta', 'cdtas'], ['lámina', 'láminas'], ['barra', 'barras'],
     ['cuadradito', 'cuadraditos'], ['rodela', 'rodelas'], ['lata', 'latas'], ['palma', 'palmas'], ['presa', 'presas'], ['clara', 'claras'], ['huevo', 'huevos'],
-    ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['botella', 'botellas'], ['cajita', 'cajitas'],
+    ['sachet', 'sachets'], ['scoop', 'scoops'], ['puñado', 'puñados'], ['trozo', 'trozos'], ['diente', 'dientes'], ['vaso', 'vasos'], ['botella', 'botellas'], ['botellita', 'botellitas'], ['envase', 'envases'], ['rodaja', 'rodajas'], ['sobre', 'sobres'], ['mitad', 'mitades'], ['cajita', 'cajitas'],
     ['caja', 'cajas'], ['tortilla', 'tortillas'], ['palta', 'paltas'], ['chica', 'chicas'], ['chico', 'chicos'], ['grande', 'grandes'], ['regular', 'regulares'],
     ['pequeña', 'pequeñas'], ['pequeño', 'pequeños'], ['mediana', 'medianas'], ['mediano', 'medianos'], ['delgada', 'delgadas'], ['colmada', 'colmadas'],
     ['normal', 'normales'], ['u', 'u'], ['u.', 'u.'], ['unid.', 'unid.'], ['reb', 'reb']].flatMap(([a, b]) => [[a, [a, b]], [b, [a, b]]]));
@@ -1861,8 +1861,8 @@
   }
   function medPart(s, k) {
     const a = qtyAt(s, 0); if (!a) return null;
-    // Botellas (HD): en décimos si son quintos exactos («0,4 botella» = 200 ml de 500, no «⅜»).
-    const bt = /botella/i.test(s), fq = (x) => { const d = x * 5; return bt && Math.abs(d - Math.round(d)) < 1e-6 ? fmt(x, Math.round(d) % 5 ? 1 : 0) : fmtQ(x); };
+    // Botellas (HD) y envases: en décimos si son quintos exactos («0,4 botella» = 200 ml de 500, no «⅜»).
+    const bt = /botella|envase/i.test(s), fq = (x) => { const d = x * 5; return bt && Math.abs(d - Math.round(d)) < 1e-6 ? fmt(x, Math.round(d) % 5 ? 1 : 0) : fmtQ(x); };
     let out = fq(a.v * k), i = a.end, v = a.v * k;
     const rg = /^\s*[-–]\s*/.exec(s.slice(i)), b = rg ? qtyAt(s, i + rg[0].length) : null; // rango «3-4 cuadraditos»
     if (b) { out += `-${fmtQ(b.v * k)}`; i = b.end; v = b.v * k; }
@@ -7877,7 +7877,7 @@ service cloud.firestore {
   // { k: crudo por 1 g cocido, name: nombre sin «cocido» } o null si se compra tal como va en el menú.
   function shopRaw(f) {
     if (!f || !f.gpp || gU(f) === 'ml') return null;
-    const n = normName(f.name); if (/crud|jamon|enlatad|\blata\b|envase|precocid/.test(n)) return null;
+    const n = normName(f.name); if (/crud|jamon|enlatad|\blata\b|envase|precocid|congelad|instantaneo|^arroz (de coliflor|con leche)/.test(n)) return null;
     if (/^pure de papa/.test(n)) return { k: 0.9, name: 'Papa (para el puré)' };
     const ck = /cocid|hervid/.test(n), w = SHOP_RAW.find(([re]) => re.test(n)); if (!w) return null;
     if (!ck && !(w[2] && num(f.kcal) > 0 && f.kcal / f.gpp < 2 && !/\bcon\b/.test(n))) return null; // seco: más de 3 kcal por g
@@ -7925,7 +7925,13 @@ service cloud.firestore {
   // Pasillo del supermercado de cada alimento, por su nombre (el coach lo puede corregir: f.pas). El orden es el del recorrido:
   // primero lo que se revisa en casa y, al final, lo refrigerado y lo congelado. 'no' = no se compra (agua de la llave).
   const SHOP_PAS = [['casa', 'Revisa si te queda'], ['des', 'Despensa'], ['pan', 'Pan'], ['fv', 'Frutas y verduras'], ['beb', 'Agua y bebidas'], ['lac', 'Huevos y lácteos'], ['car', 'Carnes, pescados y fiambres'], ['con', 'Congelados'], ['sup', 'Suplementos'], ['otr', 'Otros']];
-  const SHOP_PX = [['no', /^agua$/], ['otr', /cangreburg|pizza|panqueque|salteado|^sofrito/],
+  const SHOP_PX = [['no', /^agua$/], ['car', /^(atun fresco|albacora|calamar|camaron|chorizo|chuleta|pulpo|tilapia)/],
+    ['con', /congelad|^nuggets|^papas (prefritas|duquesas)|^pizza \(ej|^edamame|^arroz de coliflor/],
+    ['sup', /^gel energetico|^maltodextrina|^proteina aislada|^(shake|batido) de proteina/], ['fv', /^(acelga|cereza|coliflor|diente de dragon|esparrago|frambuesa|nectarin)/],
+    ['beb', /^agua (mineral|saborizada)|^bebida (energetica|zero)|^isotonica|^kombucha/], ['pan', /^(croissant|dobladita|empanada|masa de pizza|sopaipilla|tostadas envasadas)/],
+    ['lac', /^(kefir|mozzarella|flan|postre|lacteo|notmilk)|^bebida (notshake|de (almendra|arroz|avena|coco|soya))|^(arroz|semola) con leche|^jalea protein/],
+    ['des', /en conserva|^mezcla para panqueques|^pan rallado|co?us ?co?us|^cranberr|^datiles|^brownie|^super 8|^crema de (avellana|coco)|^(noquis|ravioles|pasta|pesto|hummus|tahini|guacamole|chucrut|salsa bbq)\b|^mantequilla (o pasta )?de almendra|^snack/],
+    ['otr', /cangreburg|pizza|panqueque|salteado|^sofrito/],
     ['sup', /^whey|suplem|creatina|gu rocktane|power honey|^winkler/],
     ['pan', /^pan\b|marraqueta|hallulla|^molde|^pita\b|^tortilla|rapidita|fajita|^arepa|humitas/],
     ['des', /^semilla|^dulce de|barra|barrita|cereal bar|twenty|leche (en polvo|condensada)|jalea|^granola|^chocolate|mantequilla de mani/],
@@ -9910,7 +9916,7 @@ service cloud.firestore {
   const fitAttrs = (fid, W) => (fid ? ` data-fit="${fid}" data-w="${W}"` : '');
   // Campos de tabla que crecen con su texto (.cell-fit): lo hace el CSS (field-sizing); en un navegador que aún no lo tiene, el alto se pone aquí.
   const cellCss = !!(window.CSS && CSS.supports && CSS.supports('field-sizing', 'content'));
-  function cellFit(els) { if (!cellCss) (els || document.querySelectorAll('#app .cell-fit')).forEach((e) => { e.style.height = 'auto'; e.style.height = `${e.scrollHeight + 2}px`; }); }
+  function cellFit(els) { if (cellCss) return; const L = [...(els || document.querySelectorAll('#app .cell-fit'))]; L.forEach((e) => { e.style.height = 'auto'; }); const h = L.map((e) => e.scrollHeight + 2); L.forEach((e, i) => { e.style.height = `${h[i]}px`; }); } // primero se miden todos: la base de alimentos tiene cientos
   function chartFit() {
     const live = new Set();
     document.querySelectorAll('.chart-box[data-fit]').forEach((box) => {
@@ -11173,7 +11179,7 @@ service cloud.firestore {
   document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') fiPopClose(); });
   document.addEventListener('scroll', () => fiPopClose(), { capture: true, passive: true });
   function viewFoods() {
-    const q = T.foodQ.trim().toLowerCase();
+    const q = norm(T.foodQ).split(/\s+/).filter(Boolean); // todas las palabras, en cualquier orden y sin tildes
     const L = FOODS(), FP = FOODS_P(), pg = PGX();
     // Población general: base por porciones de intercambio, en grupos (los de PG_GROUPS, en su orden) con filtro por grupo.
     const fg = pg ? T.foodGrp || '' : '', inG = (f) => !fg || (fg === '-' ? !pgGrp(f.grp) : pgCode(f.grp) === fg);
@@ -11181,7 +11187,7 @@ service cloud.firestore {
     const isKG = (f) => IX_KG.includes(pgCode(f.grp)), kOn = pg && (!fg || IX_KG.includes(fg)), fk = kOn ? T.foodK || '' : '';
     const inK = (f) => !fk || (isKG(f) && (fk === '-' ? !ixKOf(f) : ixKOf(f) === fk));
     const fq = T.foodFi || '', inFi = (f) => !fq || fiSt(f) === fq; // filtro por la fibra: estimada, sin dato o por revisar
-    const list = L.map((f, i) => [f, i]).filter(([f]) => (!q || f.name.toLowerCase().includes(q)) && inG(f) && inK(f) && inFi(f));
+    const list = L.map((f, i) => [f, i]).filter(([f]) => q.every((w) => norm(f.name).includes(w)) && inG(f) && inK(f) && inFi(f));
     if (!pg) list.sort((x, y) => x[0].name.localeCompare(y[0].name, 'es'));
     const c = (i, k, n = true) => `<td class="pad0 f-n">${I(`${FP}.${i}.${k}`, { cls: 'cell', num: n })}</td>`;
     // Ficha del alimento nuevo: no entra en la base hasta pulsar «Guardar alimento».
@@ -11213,9 +11219,9 @@ service cloud.firestore {
         </div>
       </div>`;
     const row = ([f, i]) => `<tr${f.id === T.foodSaved ? ' class="food-new"' : ''}>
-      <td class="pad0" style="min-width:260px">${I(`${FP}.${i}.name`, { cls: 'cell' })}</td>
+      <td class="pad0" style="min-width:260px">${TA(`${FP}.${i}.name`, { cls: 'cell cell-fit', rows: 1, attrs: `data-oneline aria-label="Nombre del alimento"` })}</td>
       ${pg ? `<td class="pad0 f-grp">${SEL(`${FP}.${i}.grp`, [['', '—'], ...PG_GROUPS().map((g) => [g.id, g.id])], { cls: 'cell', attrs: `data-fgrp="${FP}.${i}" aria-label="Grupo de ${esc(f.name)}" title="${esc((pgGrp(f.grp) || { name: 'Sin grupo' }).name)}"` })}</td>` : ''}
-      <td class="pad0" style="min-width:150px">${I(`${FP}.${i}.porcion`, { cls: 'cell' })}</td>
+      <td class="pad0" style="min-width:150px">${TA(`${FP}.${i}.porcion`, { cls: 'cell cell-fit', rows: 1, attrs: `data-oneline aria-label="${pg ? 'Medida casera' : 'Porción'} de ${esc(f.name)}"` })}</td>
       ${c(i, 'gpp')}${pg ? `<td class="pad0 f-uni">${SEL(`${FP}.${i}.uni`, [['', 'g'], ['ml', 'ml']], { cls: 'cell', attrs: `aria-label="Unidad de la porción de ${esc(f.name)}"` })}</td>
       <td class="pad0 f-ex">${SEL(`${FP}.${i}.ex`, EX_TAB, { cls: 'cell', attrs: `aria-label="Dónde sale ${esc(f.name)} en la pestaña Intercambio de porciones"` })}</td>
       ${!isKG(f) ? '' : `<td class="pad0 f-k">${SEL(`${FP}.${i}.pot`, [['', '—'], ['b', 'Baja'], ['m', 'Moderada'], ['a', 'Alta']], { cls: 'cell', attrs: `aria-label="Potasio por porción de ${esc(f.name)}"` })}</td>`}
@@ -11254,13 +11260,13 @@ service cloud.firestore {
     const fiChips = !fiL.length || (!fq && !fiL.some(fiSt)) ? '' : `<div class="chips fg-chips fk-chips" role="group" aria-label="Filtrar por el dato de fibra"><span class="small muted">Fibra:</span>${fiChip('', 'Todos', fiL.length)}${Object.keys(FI_MK).filter((k) => fq === k || nFi(k)).map((k) => fiChip(k, `<i class="fi-mk ${FI_MK[k][0]}">${FI_MK[k][1]}</i> ${FI_MK[k][2]}`, nFi(k))).join('')}</div>`;
     return `
     <div class="row" style="margin-bottom:14px">
-      <div style="flex:1;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
+      <div style="flex:1 1 240px;max-width:420px">${I('#foodQ', { live: true, ph: 'Buscar alimento…' })}</div>
       <span class="muted small">${list.length} de ${L.length} alimentos · valores por porción de intercambio</span><span class="spacer"></span>
       <span class="undo-ctl">${undoCtl()}</span>
       <button class="btn primary sm" data-action="addFood">${ic('plus', 14)} Nuevo alimento</button>
     </div>
     ${offBox}<div class="food-hist-w">${foodHistHtml()}</div>${draft}
-    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo (en AP, altos en proteína, los de cada producto). «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) y salen en la pestaña. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
+    ${pg ? `<div class="callout info small" style="margin-bottom:12px">${L.length ? '<b>Base de alimentos de Población general: biblioteca de porciones de intercambio.</b> Cada alimento lleva su grupo (con el color del material), su porción en g o ml y su medida casera; las kcal y los macros son los de 1 porción de su grupo (en AP, altos en proteína, los de cada producto). «Pestaña» dice si sale en la lista de la pestaña Intercambio de porciones o entre los alimentos S.O.S. El potasio (frutas y verduras), la fibra (f, ff) y el sodio ($) vienen del Manual de Porciones de Intercambio para Chile (UDD 2019) o, en los alimentos con marca, de su etiqueta o de un alimento similar, y salen en la pestaña. «(Ej. Marca)» es el envase de donde salió la porción: otra marca puede variar un poco. ' : '<b>La base de alimentos de Población general está vacía.</b> '}Es aparte de la de los atletas: lo que agregues aquí solo se usa en los planes de Población general${L.length ? '' : ', y el buscador del menú no tendrá alimentos para elegir hasta que agregues alguno con «Nuevo alimento»'}.</div>` : ''}
     ${chips}${kChips}${fiChips}
     ${!L.length ? '' : pg ? pgTables() || '<div class="callout plain muted center">Ningún alimento coincide con la búsqueda.</div>' : `<div class="table-wrap week-table-wrap"><table class="t food-table"><thead><tr><th>Alimento</th><th>Porción de intercambio</th><th class="num">g por porción</th><th class="num">Kcal</th><th class="num">Proteína (g)</th><th class="num">Carbohidratos (g)</th><th class="num">Grasa total (g)</th><th class="num" title="Fibra dietética de 1 porción (g). ≈ estimada · ? sin dato · ! por revisar">Fibra (g)</th><th class="num" title="4·P + 4·C + 9·G">Kcal calc.</th><th></th></tr></thead>
     <tbody>${list.map(row).join('') || '<tr><td colspan="10" class="muted center" style="padding:18px">Ningún alimento coincide con la búsqueda.</td></tr>'}</tbody></table></div>`}
@@ -11301,15 +11307,15 @@ service cloud.firestore {
   // los días de weekPlan y las mismas cantidades de la Lista de compras. De cada persona (campos opcionales, sin migración):
   // a.prep.dias = 7 números, lunes a domingo (0 no cocina · 1 de día: sirve desde ese día · 2 de noche: desde el siguiente) y
   // a.prep.como[clave] = 'c' se cocina antes · 'l' se deja lavado · 'm' al momento (sin él, lo propone prepAuto por el nombre).
-  const PREP_MEAT = /^(pechuga|trutro|pollo|pavo|vacuno|carne|posta|asiento|lomo|filete|churrasco|cerdo|cordero|salmon|merluza|reineta|corvina|congrio|pejerrey|tilapia|trucha|sierra|pescado|higado|corazon|osobuco|plateada|pulpa)/;
+  const PREP_MEAT = /^(pechuga|trutro|pollo|pavo|vacuno|carne|posta|asiento|lomo|filete|churrasco|cerdo|cordero|salmon|merluza|reineta|corvina|congrio|pejerrey|tilapia|trucha|sierra|pescado|higado|corazon|osobuco|plateada|pulpa|molida)/;
   const PREP_NOW = /jamon|\blata\b|enlatad|atun|sardina|en aceite|leche|yogh?ur|barr(a|ita)|twenty|whey|suplem|galleta|sopa|pizza|rapidita|sandwich|burguer|salsa|vienesa|salchicha|mortadela|\bpan\b|tortilla|harina|polvo|crema|maicena|jugo|bebida|fritas|chips|huevo|clara|queso|aceite|cereal|empanada|sushi/;
   const PREP_WASH = /lechuga|tomate|pepino\b|\bapio|repollo\b|rucula|ensalada|zanahoria|rabanito|pimenton|cebolla|cebollin|espinaca|kale|berro|achicoria|endibia|penca|acelga|albahaca|perejil|cilantro/;
   const PREP_SKIP = /^(aceite|sal|agua|vinagre|stevia|endulz|canela|oregano|limon|ajo)\b/; // no se nombran en la hoja
   function prepAuto(f, name) {
-    const n = normName(name).replace(/\(sin aceite\)/, ''); if (/^(hamb|pure de papa)/.test(n)) return 'c'; if (PREP_NOW.test(n)) return 'm';
+    const n = normName(name).replace(/\(sin aceite\)/, ''); if (/en conserva|\blist[oa]\b|ahumad|^charqui|instantaneo|^papas duquesas/.test(n)) return 'm'; if (/^(hamb|pure de papa)/.test(n)) return 'c'; if (PREP_NOW.test(n)) return 'm';
     if (f && !shopUnit(f) && shopRaw(f)) return 'c';
     if (/\(?\bcrud[oa]s?\b/.test(n) && PREP_WASH.test(n)) return 'l';
-    if (PREP_MEAT.test(n) || /\bpollo|vacuno|\bcarne\b/.test(n) || /^(arroz|fideo|tallarin|pasta|quinoa|cus ?cus|mote|lenteja|garbanzo|poroto|haba|arveja|papas?\b|camote|yuca|choclo|zapallo|brocoli|coliflor|repollito|esparrago|betarraga|berenjena|alcachofa|champi|sofrito|salteado)/.test(n)) return 'c';
+    if (PREP_MEAT.test(n) || /\bpollo|vacuno|\bcarne\b/.test(n) || /^(arroz|fideo|tallarin|pasta|quinoa|co?us ?co?us|mote|lenteja|garbanzo|poroto|haba|arveja|papas?\b|camote|yuca|choclo|zapallo|brocoli|coliflor|repollito|esparrago|betarraga|berenjena|alcachofa|champi|sofrito|salteado|primavera)/.test(n)) return 'c';
     return PREP_WASH.test(n) ? 'l' : 'm';
   }
   const prepDias = (a) => (isPlain(a.prep) && Array.isArray(a.prep.dias) && a.prep.dias.length === 7 && a.prep.dias.some((v) => +v) ? a.prep.dias.map((v) => +v || 0) : [0, 0, 2, 0, 0, 0, 1]);
@@ -11317,7 +11323,7 @@ service cloud.firestore {
   // Peso ya cocido (g) de una cantidad del menú: lo que va cocido queda igual; las carnes pierden agua y los granos crudos la toman.
   function prepCooked(f, g) {
     const n = normName(f.name); if (shopRaw(f) || /cocid|hervid/.test(n) || /asad/.test(n.split('(')[0])) return g; const crudo = /crud/.test(n);
-    return PREP_MEAT.test(n) ? g / 1.25 : /^arroz integral|^quinoa/.test(n) ? g * 3 : /^arroz/.test(n) ? g * 2.8 : /^(lenteja|garbanzo|poroto(?!s? verde)|haba|arveja)/.test(n) && crudo ? g * 2.8 : /^(fideo|tallarin|pasta|mote)/.test(n) ? g * 2.5 : /^cus ?cus/.test(n) ? g * 3.2 : g;
+    return PREP_MEAT.test(n) ? g / 1.25 : /^arroz integral|^quinoa/.test(n) ? g * 3 : /^arroz(?! de coliflor)/.test(n) ? g * 2.8 : /^(lenteja|garbanzo|poroto(?!s? verde)|haba|arveja)/.test(n) && crudo ? g * 2.8 : /^(fideo|tallarin|pasta|mote)/.test(n) ? g * 2.5 : /^co?us ?co?us/.test(n) ? g * 3.2 : g;
   }
   const prepName = (f, n) => { const w = f && !shopUnit(f) && shopRaw(f); return String(w ? w.name : n).replace('(para el puré)', 'para puré').replace(/\s*\([^)]*\)/g, '').replace(/\s+crud[oa]s?\b/i, '').replace(/\s+\d+\/\d+( unidad)?$/, '').trim() || String(n); };
   // Cantidad de cada tanda, como en la Lista de compras: se redondea lo acumulado, así las tandas suman el total de la lista.
@@ -11370,8 +11376,8 @@ service cloud.firestore {
     d.sec('h5', ['si'], (y) => d.rows('si', 0, y - 5, d.W, 150, { p: 5 }));
   }
   // Cómo se cocina cada alimento: [forma, minutos mín., máx.] por el nombre; sin él, según lo prepare la persona.
-  const PREP_HOW = [[/^poroto(s?) granado/, 'Olla', 30, 40], [/^contre/, 'Olla', 45, 60], [/^huevo/, 'Olla', 10, 12], [/^(poroto(?!s? verde)|garbanzo)/, 'Olla', 45, 60], [/^lenteja/, 'Olla', 30, 40], [/^betarraga/, 'Olla', 45, 60], [/^arroz integral/, 'Olla', 35, 40], [/^arroz/, 'Olla', 20, 20], [/^quinoa/, 'Olla', 15, 20], [/^cus ?cus/, 'Olla', 5, 5], [/^(fideo|tallarin|pasta)/, 'Olla', 8, 10], [/^mote/, 'Olla', 20, 30],
-    [/^(papa|pure|yuca)/, 'Olla', 20, 25], [/^(camote)/, 'Horno', 35, 40], [/^zapallo(?! italiano)/, 'Horno', 25, 30], [/^alcachofa/, 'Olla', 30, 40], [/^(choclo|haba|arveja)/, 'Olla', 10, 15], [/^(brocoli|coliflor|repollito|esparrago|poroto|zapallo italiano|espinaca|acelga|zanahoria)/, 'Vapor', 5, 8], [/^(berenjena|champi|sofrito|salteado)/, 'Sartén', 8, 10],
+  const PREP_HOW = [[/^poroto(s?) granado/, 'Olla', 30, 40], [/^contre/, 'Olla', 45, 60], [/^huevo/, 'Olla', 10, 12], [/^(poroto(?!s? verde)|garbanzo)/, 'Olla', 45, 60], [/^lenteja/, 'Olla', 30, 40], [/^betarraga/, 'Olla', 45, 60], [/^arroz integral/, 'Olla', 35, 40], [/^arroz de coliflor/, 'Sartén', 5, 8], [/^arroz/, 'Olla', 20, 20], [/^quinoa/, 'Olla', 15, 20], [/^co?us ?co?us/, 'Olla', 5, 5], [/^(fideo|tallarin|pasta)/, 'Olla', 8, 10], [/^mote/, 'Olla', 20, 30],
+    [/^(papa|pure|yuca)/, 'Olla', 20, 25], [/^(camote)/, 'Horno', 35, 40], [/^zapallo(?! italiano)/, 'Horno', 25, 30], [/^alcachofa/, 'Olla', 30, 40], [/^(choclo|haba|arveja)/, 'Olla', 10, 15], [/^primavera/, 'Olla', 5, 8], [/^(brocoli|coliflor|repollito|esparrago|poroto|zapallo italiano|espinaca|acelga|zanahoria)/, 'Vapor', 5, 8], [/^(berenjena|champi|sofrito|salteado)/, 'Sartén', 8, 10],
     [/trutro/, 'Horno', 40, 45], [/molida|^hamb/, 'Sartén', 10, 12], [/pollo ganso|osobuco|plateada|asado|cazuela/, 'Olla', 90, 120], [/pollo|pavo|^pechuga/, 'Horno', 25, 30], [/^(salmon|merluza|reineta|corvina|congrio|pejerrey|tilapia|trucha|sierra|pescado)/, 'Horno', 12, 15], [/vacuno|carne|posta|asiento|lomo|filete|churrasco|cerdo|cordero|higado|corazon|pulpa/, 'Sartén', 10, 15]];
   const prepHow = (it) => { const n = normName(it.name), h = PREP_HOW.find(([r]) => r.test(n)); return h ? { m: h[1], a: h[2], b: h[3] } : { m: '', a: 20, b: 20 }; };
   const PREP_IC = { Olla: '<path d="M4 9h16v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 11h2M20 11h2M3.500 9h17M9 5.500c0-1.500 1.500-1.500 1.500-3M14 5.500c0-1.500 1.500-1.500 1.500-3"/>', Horno: '<rect x="3" y="3" width="18" height="18" rx="2.500"/><path d="M3 8h18M7 5.500h.01M11 5.500h.01M7 12h10v5.500H7z"/>', 'Sartén': '<circle cx="9" cy="13" r="6.500"/><circle cx="9" cy="13" r="3.300"/><path d="M14 8.500L21.500 3"/>', Vapor: '<path d="M4 13h16l-1.500 5.500a2 2 0 0 1-2 1.500h-9a2 2 0 0 1-2-1.500zM2.500 13h19M8 9.500c0-2 2-2 2-4M13 9.500c0-2 2-2 2-4"/>', '': '<path d="M4 9h16v8a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 11h2M20 11h2"/>', Lava: '<path d="M12 3c3.500 4.200 5.500 7 5.500 10a5.500 5.500 0 0 1-11 0C6.500 10 8.500 7.200 12 3z"/>' };
@@ -12282,11 +12288,11 @@ service cloud.firestore {
   }
   // ---- Agua del día (pedido del usuario: recuadro azul al final de cada tipo de día de la minuta; opción B tras una simulación) ----
   // Suma el agua de cada comida (la opción de la alimentación actual, como la Lista de compras; si no hay, la ★). En Población
-  // general, todo el grupo HD; en los atletas, el alimento «Agua». No tiene kcal: es la hidratación del día.
+  // general, todo el grupo HD menos las bebidas gaseosas; en los atletas, el alimento «Agua». No tiene kcal: es la hidratación del día.
   // dt.aguaMeta (litros) y dt.aguaMsg (cómo completarla): campos opcionales del tipo de día, sin migración.
   const AGUA_MSG = 'con tu botella de agua, agua con gas o infusiones sin azúcar.', AGUA_BL = '#2f6bd8';
   const aguaMl = (f) => { // ml de 1 porción (0 = no es agua)
-    const nm = String((f && f.name) || '').trim(), w = /^agua(?![\p{L}])/iu.test(nm); if (!f || !(f.grp ? pgCode(f.grp) === 'HD' : w && !(num(f.kcal) > 0))) return 0;
+    const nm = String((f && f.name) || '').trim(), w = /^agua(?![\p{L}])/iu.test(nm); if (!f || !(f.grp ? pgCode(f.grp) === 'HD' && !/^bebida/i.test(nm) : w && !(num(f.kcal) > 0))) return 0;
     const t = String(f.porcion || ''), m = /([\d.,]+)\s*(ml|cc)\b/i.exec(t); return num(f.gpp) || (m ? num(m[1]) : /vaso|taza/i.test(t) ? 200 : 0);
   };
   const aguaDe = (o) => optLines(o).reduce((t, l) => { const f = foodById(l.foodId); return t + aguaMl(f) * (num(l.porciones) || 0); }, 0);
