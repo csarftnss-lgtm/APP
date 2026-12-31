@@ -3494,6 +3494,9 @@
   const caRep = (a) => { const r = isPlain(caOf(a).rep) ? caOf(a).rep : {}; return { av: r.av || 'rep', h: gcHour(r.h) || '21:00' }; }, rsOn = (a) => isPlain(caOf(a).rep) && !!caOf(a).rep.sem && caReg() >= 3 /* registro solo su día de reporte: rep.sem = desde cuándo */, caWa = () => String((S.app && S.app.wa) || '').replace(/\D/g, ''), caWaOk = () => /^\d{10,15}$/.test(caWa()); // con código de país
   const caRepDay = (a, d) => { const s = stageOfDay(a, d); return !!s && (s.diasPeso || []).includes(dow(d)); };
   // Reporte de la semana: el último que tocaba (desde que se activó y la persona tiene su app), si llegó y si todavía puede enviarlo (hasta RS_D días después, igual que en su app).
+  // Un solo día de reporte a la semana y nadie ha elegido cuándo anota (rep.sem sin campo; 0 = todos los días, elegido): su registro está abierto toda la
+  // semana, y casi nunca es lo que se busca. Se pregunta donde se publica (caLinkCard).
+  const rsDuda = (a) => { const r = caOf(a).rep, c = currentStage(a), d = (c && c.s.diasPeso) || []; return caReg() >= 3 && !(isPlain(r) && r.sem !== undefined) && d.length === 1 ? DOW_N[d[0]].toLowerCase() : ''; };
   const RS_D = 2, rsNext = (a) => { const t = todayISO(); for (let i = 1; i < 130; i++) if (caRepDay(a, addDays(t, i))) return addDays(t, i); return ''; }, rsTx = (d) => `${dayName(d).toLowerCase()} ${+d.slice(8)}`;
   function rsLast(a) {
     const t = todayISO(), D = a.tracking.daily || {}, p = caOf(a).pub, ini = [caOf(a).acc, isPlain(p) && p.at, Object.keys(D).filter((d) => isPlain(D[d]) && isPlain(D[d].cl)).sort()[0]].filter(Boolean).map((x) => String(x).slice(0, 10)).sort()[0] || '9', from = [String(caOf(a).rep.sem), ini].sort().pop(), got = (d) => { const y = D[d] || {}; return y.fin || (daysBetween(d, t) > RS_D && isPlain(y.cl) && Object.keys(y.cl).some((k) => k === 'peso' || SCALES.some((x) => x[0] === k)) ? '23:59' : ''); }; let L = null, n = 0, mis = '';
@@ -4153,6 +4156,7 @@ service cloud.firestore {
     const pb = cl === 'off' && ready ? '<button type="button" class="btn sm" data-action="cloudMenu">Activar la nube</button>' : `<button type="button" class="btn sm ${on && fr ? '' : 'primary'}" data-action="caPub" ${need || T.caBusy || fr ? 'disabled' : ''}>${T.caBusy ? 'Publicando…' : p && p.off ? 'Volver a dar acceso' : fr ? 'Todo publicado' : on ? 'Publicar cambios' : 'Publicar'}</button>`;
     return `<section class="card mt16" id="ca-con"><div class="card-head">${chIc('link')}<h3>Cómo se conecta</h3><span class="spacer"></span><span class="pill ${sc}">${st}</span></div><div class="card-body">
           ${caSetup()}
+          ${((d) => (d ? `<div class="callout warn small" id="ca-duda" style="margin-bottom:14px"><b>${one} reporta solo los ${d}${/o$/.test(d) ? 's' : ''}, pero su registro está abierto todos los días.</b> ¿Cómo lo quieres?<div class="ca-bt mt8"><button type="button" class="btn sm primary" data-action="rsSw" data-v="1">Abrirlo solo los ${d}${/o$/.test(d) ? 's' : ''}</button><button type="button" class="btn sm" data-action="rsSw" data-v="0">Dejarlo todos los días</button></div></div>` : ''))(rsDuda(a))}
           <ol class="ca-st">
             ${stp(1, 'Anota su correo', 'Es la llave: solo esa cuenta puede entrar, aunque otra persona tenga el enlace.', ml, `<div class="ca-ml">${I('app.mail', { ph: 'correo de la persona', live: true, attrs: 'aria-label="Correo de la persona" autocomplete="off" inputmode="email" autocapitalize="off"' })}</div>${dup ? `<div class="callout warn small mt8">Ese correo ya se usa en la app de ${esc(dup.q && dup.q.nombre ? dup.q.nombre : pgName(dup))}. Con él se abre solo la que publiques al último.</div>` : ''}`)}
             ${stp(2, 'Publica su app', on ? `${fr ? 'Al día' : '<b class="ca-wn">Hay cambios sin publicar</b>'} · publicada el ${dt(p.at)}${fr ? '' : `<br>${df.length ? `Cambió: ${esc(df.join(' · '))}.` : 'La publicaste con una versión anterior de la app y puede ser solo eso. Publica una vez: desde ahí te diré aquí qué cambió.'}`}` : 'Se envía una copia de lo que activaste arriba. Si después cambias el plan, no lo ve hasta que publiques.', on && fr, `<div class="ca-bt">${pb}${need ? `<small>${need}</small>` : ''}</div>`)}
@@ -4320,6 +4324,7 @@ service cloud.firestore {
         </div></section>
         <section class="card mt16" id="ca-rep"><div class="card-head">${chIc('check')}<h3>Terminar día y recordatorios</h3></div><div class="card-body">
           ${(() => { const on = rsOn(a), c = currentStage(a), d = (c && c.s.diasPeso) || [], D = d.slice().sort((x, y) => x - y).map((x) => DOW_N[x].toLowerCase()), sin = !d.length || !rsNext(a) && !caRepDay(a, todayISO()); return `<div class="ca-use" id="ca-cuan" style="padding-top:0;margin-bottom:16px"><span class="ca-t"><b>Cuándo anota</b><span>${caReg() < 3 ? 'Para elegirlo faltan las reglas nuevas: están en «Cómo se conecta».' : on ? `Mis registros se abre ${d.length ? `el ${D.length > 1 ? `${D.slice(0, -1).join(', el ')} y el ${D[D.length - 1]}` : D[0]}` : 'solo su día de reporte'} y responde ahí por toda la semana: peso, escalas y cómo estuvo. Si se le pasa, puede enviarlo hasta ${RS_D} días después. Marcar comidas, los pasos y su plan siguen abiertos siempre.` : 'Puede anotar cualquier día. Con «Solo su día de reporte», Mis registros queda cerrado hasta ese día y responde de una vez por toda la semana.'}</span></span><div class="seg" role="group" aria-label="Cuándo anota">${[[0, 'Todos los días'], [1, 'Solo su día de reporte']].map(([v, l]) => `<button type="button" class="${+on === v ? 'active' : ''}" aria-pressed="${+on === v}" data-action="rsSw" data-v="${v}" ${caReg() < 3 ? 'disabled' : ''}>${l}</button>`).join('')}</div>${on && sin ? '<div class="op-ask"><span class="small ca-wn">No tiene reportes por venir: su registro está cerrado. Elige el día en la etapa y publica los cambios.</span></div>' : on && d.length > 2 ? `<div class="op-ask"><span class="small ca-wn">Su etapa tiene ${d.length} días de reporte a la semana. Para un reporte semanal, deja uno solo.</span></div>` : on ? `<div class="op-ask"><span class="small muted">${d.length === 1 ? 'Con un pesaje a la semana, el Panel evalúa la tendencia de la etapa desde el 4.º pesaje. Antes dice «En observación».' : 'El Panel evalúa la tendencia de la etapa desde el 4.º pesaje. Antes dice «En observación».'}</span></div>` : ''}</div>`; })()}
+          ${caPubOn(a) && (caDif(a) || []).includes(CA_PT.rep) ? `<div class="callout warn small" id="ca-falta" style="margin-bottom:14px">Falta publicar: en su teléfono esto sigue como antes. <button type="button" class="btn sm" data-action="caJump" data-k="ca-con">Ir a publicar</button></div>` : ''}
           <div class="grid g2">${F('Tu WhatsApp', I('@app.wa', { ph: '+56 9 1234 5678', live: true }), caWa() && !caWaOk() ? '<b class="ca-wn">Falta el código de país (en Chile, 56 9 y tus 8 dígitos).</b>' : 'Con código de país. Es el mismo para todas las personas.')}${F('Hora del recordatorio', I('app.rep.h', { ph: '21:00', live: true }), 'La que queda en su calendario.')}</div>
           <div class="ca-use"><span class="ca-t"><b>Aviso por WhatsApp</b><span>${caWaOk() ? `${rsOn(a) ? 'Al enviar su reporte' : 'Al terminar su día'} se abre un mensaje listo para ti; la persona toca Enviar.` : 'Falta tu WhatsApp, arriba. Sin él, igual ves quién terminó en la pantalla de Usuarios.'}</span></span><div class="seg" role="group" aria-label="Aviso por WhatsApp">${(rsOn(a) ? [['rep', 'Al enviarlo'], ['no', 'No']] : [['rep', 'Días de reporte'], ['dia', 'Todos los días'], ['no', 'No']]).map(([k, l]) => { const on = (rsOn(a) && caRep(a).av === 'dia' ? 'rep' : caRep(a).av) === k; return `<button type="button" class="${on ? 'active' : ''}" aria-pressed="${on}" data-action="caAv" data-v="${k}">${l}</button>`; }).join('')}</div></div>
           <div class="ca-use"><span class="ca-t"><b>Días de reporte</b><span>${(() => { const c = currentStage(a), d = c ? c.s.diasPeso || [] : []; return c ? `E${c.i + 1} · ${esc(c.s.tipo)}: ${d.length ? d.slice().sort((x, y) => x - y).map((x) => DOW_N[x].toLowerCase()).join(', ') : 'sin días elegidos'}` : 'Falta la etapa'; })()}</span></span><a class="btn sm" href="#/${pg ? 'pg/' : ''}plan/planif">Cambiar en la etapa</a></div>
@@ -7708,25 +7713,26 @@ service cloud.firestore {
     return `<span class="shop-dc" title="${esc(b.dt.name)}: ${v} al día × ${b.n} ${b.n === 1 ? 'día' : 'días'}"><i style="background:${dcol(b.dt.color)}"></i>${v} × ${b.n}</span>`; }).join('');
   const SHOP_TIP = 'Revisa primero lo que tienes en casa. En el supermercado, deja lo refrigerado y lo congelado para el final.';
   const SHOP_NOTE = 'Total semanal: lo que suma la alimentación indicada en los 7 días de la semana.';
-  const shopNote = (d) => SHOP_NOTE + (d.list.some((it) => shopQty(it).raw) ? ' «En crudo»: lo que en el menú va cocido (arroz, fideos, papa, carnes…) se compra crudo; el peso es aproximado.' : '');
+  // En un solo renglón y dentro de «Otros»: como párrafo aparte, a veces quedaba solo en otra hoja (también en el PDF).
+  const shopNote = (d) => (d.list.some((it) => shopQty(it).raw) ? 'Total semanal: la suma de los 7 días. «En crudo»: en el menú va cocido (arroz, papa, carnes…) y se compra crudo; el peso es aproximado.' : SHOP_NOTE);
+  const SHOP_OTROS = [4, 3, 2]; // filas en blanco de «Otros»: 4, o menos si así la lista ocupa una hoja menos
   const shopWeekTxt = (d, raw = false) => d.dts.map((dt) => `${d.cnt.get(dt.id)} de ${raw ? dt.name : esc(dt.name)}`).join(' y ');
   const SHOP_STORES = ['Lider', 'Jumbo', 'Unimarc', 'Santa Isabel', 'Tottus', 'Feria'];
   // Hoja para imprimir: por tiempo de comida, con casilla, producto, marca, total semanal, formato y lugar (lo que falta
   // queda en blanco para escribirlo a mano) y unas filas libres al final.
   function shopSheet(a, inDoc = false) {
-    // «Otros» va entero en una hoja, como en el PDF (kw: las filas en blanco van con la siguiente al pasar de hoja).
-    const d = shopData(a), blank = (n, kw = false) => Array.from({ length: n }, (_, i) => `<tr${kw && i < n - 1 ? ' class="shop-kw"' : ''}><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('');
+    // «Otros» va entero en una hoja con su nota, como en el PDF (kw: las filas en blanco van con la siguiente al pasar de hoja).
+    const d = shopData(a), blank = (n, kw = false) => Array.from({ length: n }, () => `<tr${kw ? ' class="shop-kw"' : ''}><td><span class="shop-box"></span></td><td></td><td></td><td></td><td></td><td></td></tr>`).join('');
     const gRow = (icn, name, extra = '') => `<tr class="shop-g"><td colspan="6"><span class="shs-gi">${ic(icn, 13)}</span>${name}${extra}</td></tr>`;
     const rows = d && d.groups.length ? d.groups.map((g) => gRow(g.icon, esc(g.name), ` <span class="shs-gn">· ${g.items.length} ${g.items.length === 1 ? 'producto' : 'productos'}</span>`)
       + g.items.map((it) => { const v = d.c(it.key), q = shopQty(it);
         return `<tr><td><span class="shop-box"></span></td><td>${esc(q.name)}${q.note ? `<div class="shs-also">${esc(q.note)}</div>` : ''}${it.groups.length > 1 ? `<div class="shs-also">También en ${it.groups.slice(1).map((x) => esc(x.name)).join(', ')}</div>` : ''}</td><td>${esc(v.marca || '')}</td><td class="r"><b>${esc(q.main)}</b>${q.sub ? `<div class="shs-also">${esc(q.sub)}</div>` : ''}</td><td>${esc(v.formato || '')}</td><td>${esc(v.lugar || '')}</td></tr>`; }).join('')).join('')
-      + gRow('plus', 'Otros') + blank(4, true) : blank(22);
+      + gRow('plus', 'Otros') + blank(SHOP_OTROS[0], true) + `<tr class="shop-nt"><td colspan="6">${shopNote(d)}</td></tr>` : blank(22);
     const th = (icn, l, cls = '') => `<th${cls ? ` class="${cls}"` : ''}><span class="shop-hi">${ic(icn, 11)}</span>${l}</th>`;
     return `<div class="pd-day shop-sheet"><div class="pm-head"><div><div class="pm-eyebrow">${inDoc ? 'Lista de compras' : 'Lista de compras · semanal'}</div><h2 class="pd-h">${inDoc ? 'Compra semanal' : esc(a.q.nombre || 'Atleta')}</h2></div>
       <div class="pm-targets">Semana del ________ al ________${d && d.dts.length ? `<br>Para 7 días: ${shopWeekTxt(d)}` : ''}</div></div>
       <div class="shop-tip">${SHOP_TIP}</div>
-      <table class="shop-t"><thead><tr><th></th><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'r')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead><tbody>${rows}</tbody></table>
-      ${d && d.groups.length ? `<div class="shop-note">${shopNote(d)}</div>` : ''}</div>`;
+      <table class="shop-t"><thead><tr><th></th><th>Producto</th>${th('tag', 'Marca')}${th('scale', 'Total semanal', 'r')}${th('box', 'Formato comercial')}${th('store', 'Lugar')}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
   function viewShop(a) {
     const d = shopData(a), printBtn = `<button class="btn sm primary" data-action="printShop">${ic('print', 14)} ${MODE === 'sync' ? 'Descargar para imprimir' : 'Imprimir'}</button>`;
@@ -11692,7 +11698,7 @@ service cloud.firestore {
     .shop-g td{height:auto;padding:12px 7px 5px;border-bottom:1.5px solid ${DOC.acc};font-weight:700;font-size:12.5px;color:#111;break-after:avoid;page-break-after:avoid}
     .shs-gi{display:inline-block;vertical-align:-2px;margin-right:6px;color:${DOC.acc}}.shs-gi svg{display:block}.shs-gn{font-weight:400;color:#777;font-size:11px}
     .shop-t tr{break-inside:avoid;page-break-inside:avoid}.shs-also{font-size:9.5px;color:#777;margin-top:1px}
-    .shop-note{font-size:10px;color:#666;margin-top:10px}.shop-tip{font-size:11.5px;color:#333;margin:0 0 8px}
+    .shop-kw{break-after:avoid;page-break-after:avoid}.shop-t .shop-nt td{height:auto;padding:10px 0 0;border:0;font-size:10px;color:#666}.shop-tip{font-size:11.5px;color:#333;margin:0 0 8px}
     .shop-box{display:inline-block;width:12px;height:12px;border:1.3px solid #8a8a86;border-radius:3px;vertical-align:-2px}`;
   const MINUTA_CSS = `body{margin:24px;${MINUTA_BASE}}
     ${MINUTA_RULES}
@@ -12287,14 +12293,22 @@ service cloud.firestore {
   const docPartEl = (k) => document.querySelector(`#minuta-preview .mn-part[data-part="${CSS.escape(k)}"]`) || document.querySelector(`#minuta-preview [data-sub="${CSS.escape(k)}"]`) || (/^por:/.test(k) ? document.querySelector('#minuta-preview .mn-part[data-part="por"]') : null);
   function paginatePreview() {
     const box = document.getElementById('minuta-preview'); pgPs = Math.max(0.2, parseFloat(box && box.style.getPropertyValue('--ps')) || 1);
-    document.querySelectorAll('#minuta-preview .pg-wrap').forEach((first) => {
-      let cur = first, n = 0; pgTol = first.querySelector('.mn-land') ? 0.1 * pgPs : pgPs;
+    const cut = (first) => { // reparte una hoja en las que necesite → esas hojas
+      const L = [first]; let cur = first, n = 0; pgTol = first.querySelector('.mn-land') ? 0.1 * pgPs : pgPs;
       while (cur && n++ < 40) {
         const body = cur.querySelector('.pg-body'), br = body.getBoundingClientRect();
         const rest = pgSplit(body, br.top + br.height, true);
         if (!rest || rest === 'all') break;
         const nw = cur.cloneNode(false), pg = cur.querySelector('.pg').cloneNode(false);
-        pg.append(rest, cur.querySelector('.pg-foot').cloneNode(true)); nw.append(pg); cur.after(nw); cur = nw;
+        pg.append(rest, cur.querySelector('.pg-foot').cloneNode(true)); nw.append(pg); cur.after(nw); cur = nw; L.push(nw);
+      }
+      return L;
+    };
+    document.querySelectorAll('#minuta-preview .pg-wrap').forEach((first) => {
+      const base = first.querySelector('tr.shop-nt') && first.cloneNode(true), L = cut(first); if (!base || L.length < 2) return;
+      for (const k of SHOP_OTROS.slice(1)) { // Lista de compras: menos filas en blanco, si así ocupa una hoja menos (igual que en el PDF)
+        const t = base.cloneNode(true); [...t.querySelectorAll('tr.shop-kw')].slice(k).forEach((x) => x.remove()); L[0].before(t);
+        const M = cut(t), ok = M.length < L.length; (ok ? L : M).forEach((x) => x.remove()); if (ok) break;
       }
     });
     // Número de cada hoja (solo las que se imprimen, como en el PDF) y, en el índice, la hoja de cada apartado.
@@ -12791,9 +12805,9 @@ service cloud.firestore {
     });
 
     // Lista de compras (como la hoja de la pestaña): por tiempo de comida con su ícono, casilla, producto, marca, total
-    // semanal, formato y lugar (lo vacío queda para escribir a mano) y 4 filas «Otros». Cada tiempo de comida es una tabla
+    // semanal, formato y lugar (lo vacío queda para escribir a mano) y las filas «Otros» (SHOP_OTROS). Cada tiempo de comida es una tabla
     // con su título como encabezado: el título nunca queda solo al pie de una hoja y, si la tabla sigue en la hoja
-    // siguiente, se repite. «Otros» va entero (título y sus 4 filas), para que no pase una fila en blanco suelta.
+    // siguiente, se repite. «Otros» va entero (título, sus filas y la nota), para que nada pase suelto a otra hoja.
     const sd = shopData(a), sIc = (n, sz = 9, col = DOC.acc) => ({ svg: `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="${col}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n]}</svg>`, width: sz });
     const sBox = () => ({ svg: '<svg width="8" height="8" viewBox="0 0 8 8"><rect x="0.5" y="0.5" width="7" height="7" rx="1.3" fill="none" stroke="#8a8a86" stroke-width="0.9"/></svg>', width: 8, margin: [0, 1, 0, 0] }); // un nodo por celda: pdfmake guarda la posición en el nodo
     const sW = [9, '*', 68, 90, 84, 64];
@@ -12802,15 +12816,24 @@ service cloud.firestore {
     const sBlank = () => [sBox(), { text: ' ', margin: [0, 4, 0, 4] }, '', '', '', ''];
     const sLay = (head) => Object.assign({}, lines, { hLineWidth: (i) => (i === 0 ? 0 : head && i === 1 ? 1.2 : 0.5), hLineColor: (i) => (head && i === 1 ? DOC.acc : '#e3e3e3'), paddingTop: () => 3, paddingBottom: () => 3 });
     const sTable = (body, keep) => ({ table: { headerRows: 1, keepWithHeaderRows: keep, dontBreakRows: true, widths: sW, body }, layout: sLay(true), fontSize: 8.5 });
-    const sTables = [{ table: { widths: sW, body: [[{ text: '', style: 'th', fillColor: '#f3f3f3' }, th('Producto'), sTh('tag', 'Marca'), th('Total semanal', 'right'), sTh('box', 'Formato comercial'), sTh('store', 'Lugar')]] }, layout: Object.assign({}, lines, { hLineWidth: () => 0 }), fontSize: 8.5 }];
-    if (sd && sd.groups.length) {
-      sd.groups.forEach((g) => sTables.push(sTable([sGroup(g.icon, str(g.name), g.items.length)].concat(g.items.map((it) => { const v = sd.c(it.key), q = shopQty(it);
-        return [sBox(), { stack: [{ text: str(q.name) }].concat(q.note ? [{ text: q.note, fontSize: 7, color: '#777' }] : [], it.groups.length > 1 ? [{ text: `También en ${it.groups.slice(1).map((x) => str(x.name)).join(', ')}`, fontSize: 7, color: '#777' }] : []) },
-          str(v.marca), { stack: [{ text: q.main, bold: true, noWrap: true }].concat(q.sub ? [{ text: q.sub, fontSize: 7, color: '#777' }] : []), alignment: 'right' }, str(v.formato), str(v.lugar)]; })), 1)));
-      sTables.push(sTable([sGroup('plus', 'Otros', null)].concat([0, 1, 2, 3].map(sBlank)), 4));
-    } else sTables.push({ table: { dontBreakRows: true, widths: sW, body: Array.from({ length: 22 }, sBlank) }, layout: sLay(false), fontSize: 8.5 });
-    const compras = dayHead('Lista de compras', 'Compra semanal', `Semana del ________ al ________${sd && sd.dts.length ? `\nPara 7 días: ${shopWeekTxt(sd, true)}` : ''}`).concat([{ text: SHOP_TIP, fontSize: 8.5, color: '#333', margin: [0, 0, 0, 6] }], sTables)
-      .concat(sd && sd.groups.length ? [{ text: shopNote(sd), fontSize: 7.5, color: '#666', margin: [0, 8, 0, 0] }] : []);
+    const sDoc = (nOt) => {
+      const sTables = [{ table: { widths: sW, body: [[{ text: '', style: 'th', fillColor: '#f3f3f3' }, th('Producto'), sTh('tag', 'Marca'), th('Total semanal', 'right'), sTh('box', 'Formato comercial'), sTh('store', 'Lugar')]] }, layout: Object.assign({}, lines, { hLineWidth: () => 0 }), fontSize: 8.5 }];
+      if (sd && sd.groups.length) {
+        sd.groups.forEach((g) => sTables.push(sTable([sGroup(g.icon, str(g.name), g.items.length)].concat(g.items.map((it) => { const v = sd.c(it.key), q = shopQty(it);
+          return [sBox(), { stack: [{ text: str(q.name) }].concat(q.note ? [{ text: q.note, fontSize: 7, color: '#777' }] : [], it.groups.length > 1 ? [{ text: `También en ${it.groups.slice(1).map((x) => str(x.name)).join(', ')}`, fontSize: 7, color: '#777' }] : []) },
+            str(v.marca), { stack: [{ text: q.main, bold: true, noWrap: true }].concat(q.sub ? [{ text: q.sub, fontSize: 7, color: '#777' }] : []), alignment: 'right' }, str(v.formato), str(v.lugar)]; })), 1)));
+        const nt = nOt + 1, y = sLay(true); // nt: el renglón de la nota, sin líneas ni márgenes de celda
+        sTables.push(Object.assign(sTable([sGroup('plus', 'Otros', null)].concat(Array.from({ length: nOt }, sBlank), [[{ colSpan: 6, text: shopNote(sd), fontSize: 7.5, color: '#666', margin: [-4, 8, -4, 0] }, {}, {}, {}, {}, {}]]), nt),
+          { layout: Object.assign({}, y, { hLineWidth: (i) => (i > nt ? 0 : y.hLineWidth(i)), paddingTop: (i) => (i === nt ? 0 : 3), paddingBottom: (i) => (i === nt ? 0 : 3) }) }));
+      } else sTables.push({ table: { dontBreakRows: true, widths: sW, body: Array.from({ length: 22 }, sBlank) }, layout: sLay(false), fontSize: 8.5 });
+      return dayHead('Lista de compras', 'Compra semanal', `Semana del ________ al ________${sd && sd.dts.length ? `\nPara 7 días: ${shopWeekTxt(sd, true)}` : ''}`).concat([{ text: SHOP_TIP, fontSize: 8.5, color: '#333', margin: [0, 0, 0, 6] }], sTables);
+    };
+    let nOt = SHOP_OTROS[0];
+    if (sd && sd.groups.length && num('compras') && window.pdfMake) {
+      const hojas = (n) => { const st = secTitle(num('compras'), 'Lista de compras', true); delete st.pageBreak; return pdfPages(window.pdfMake, pdfDoc(kit, 't', 't', [st].concat(sDoc(n)))); }, h = await hojas(nOt);
+      if (h > 1) for (const n of SHOP_OTROS.slice(1)) if ((await hojas(n)) < h) { nOt = n; break; }
+    }
+    const compras = sDoc(nOt);
 
     // 4 · Distribución de las comidas
     const dist = [], exOr = () => ({ columns: [{ width: '*', canvas: [{ type: 'line', x1: 0, y1: 5, x2: 80, y2: 5, lineWidth: 0.6, lineColor: '#d9dce1' }] }, { width: 12, text: 'o', bold: true, fontSize: 7.5, color: DOC.accInk, alignment: 'center' }, { width: '*', canvas: [{ type: 'line', x1: 0, y1: 5, x2: 80, y2: 5, lineWidth: 0.6, lineColor: '#d9dce1' }] }], margin: [0, 2.5, 0, 2.5] });
@@ -13256,7 +13279,7 @@ service cloud.firestore {
     caEn(el) { const p = caSet(A()), k = el.dataset.k, on = el.getAttribute('aria-checked') === 'true'; p.ent = isPlain(p.ent) ? p.ent : {}; if (on) p.ent[k] = 0; else delete p.ent[k]; caLive({ tab: 'entr' }); commit(); $(`[data-action="caEn"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caMac(el) { const p = caSet(A()), k = el.dataset.k, on = el.getAttribute('aria-checked') === 'true'; p.mac = { ...(isPlain(p.mac) ? p.mac : {}), [k]: on ? 0 : 1 }; caLive({ tab: k === 'et' ? 'prog' : 'plan' }); commit(); $(`[data-action="caMac"][data-k="${k}"]`)?.focus({ preventScroll: true }); },
     caAyer(el) { T.caAyer = el.dataset.v === '1'; render(); $(`[data-action="caAyer"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); },
-    rsSw(el) { const p = caSet(A()), on = el.dataset.v === '1', q = { ...(isPlain(p.rep) ? p.rep : {}) }; if (on === rsOn(A())) return; if (on) q.sem = todayISO(); else delete q.sem; p.rep = q; caLive({ tab: 'reg' }); commit(); $(`[data-action="rsSw"][data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); toast(on ? 'Su registro se abrirá solo su día de reporte.' : 'Puede volver a anotar todos los días.'); },
+    rsSw(el) { const p = caSet(A()), on = el.dataset.v === '1', q = { ...(isPlain(p.rep) ? p.rep : {}) }, duda = !!el.closest('#ca-duda'); if (on === rsOn(A()) && !(duda && !on)) return; q.sem = on ? todayISO() : 0; p.rep = q; caLive({ tab: 'reg' }); commit(); $(duda ? '[data-action="caPub"]' : `#ca-cuan [data-v="${el.dataset.v}"]`)?.focus({ preventScroll: true }); toast((on ? 'Su registro se abrirá solo su día de reporte.' : 'Puede anotar todos los días.') + (caPubOn(A()) && caDif(A()) ? ' Falta tocar «Publicar cambios».' : '')); },
     caAv(el) { const p = caSet(A()), v = el.dataset.v; p.rep = { ...(isPlain(p.rep) ? p.rep : {}), av: v }; caLive({ tab: 'reg' }); commit(); $(`[data-action="caAv"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
     caEntra() { caLive({ v: 'entrar' }); }, caReset() { T.cueSee = null; caLive({ nuevo: 1 }); },
     caPop() { const w = window.open('cliente/index.html#vista', 'prepcoach-vista', 'popup,width=412,height=860'); if (!w) { toast('Tu navegador bloqueó la ventana. Permite las ventanas emergentes de esta página.'); return; } CAV.pop = w; w.focus(); },
