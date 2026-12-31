@@ -224,7 +224,7 @@
       // Opcionales, sin migración (también los llena su app): nac, balanza, inbody, inbodyFecha, cinta, trabajo, pasosCon, pasosEst, suenoCal y
       // estres5 (0–5), entrena, deportes[], entHora, entLugar[], recNormal, recDif, recDifDet, gramera, cocina { día: 1 de día | 2 de noche },
       // libre [días], supl, extra, movLibre y caminar (días libres) y la fila «hora» de semana.
-      // Desde el cuestionario más completo: motivo2, planAntes, cuesta[], inbodyDia (cuándo se lo hará), dedica[], diasTrabajo[], horTipo, horEntra,
+      // Desde el cuestionario más completo: motivo2, planAntes, cuesta[], inbodyDia (cuándo se lo hará; inbodyAnt, ver ibHecho), dedica[], diasTrabajo[], horTipo, horEntra,
       // horSale, horDet, traslado[], trasladoMin, libreHace[], levanta, acuesta, levantaL y acuestaL (día libre), pasosSem y pasosLibre (pasos = el
       // promedio de la semana), olvida[], olvidaDet, agua, alcohol, alcoholDet, libreCome[], libreComeDet, recLib [{ comida, horario, det }] (lo que
       // cambia en un día libre), recDia [{ dia, comida, horario, det }] (una comida a otra hora, o que no hace, solo ese día), almuerzo, almuerzoTiene[], cocinaQuien, cocinaPara, cocinaTiempo, cocinaCon[], suplDisp, diaOk, diaDet y tend.favoritos.
@@ -3397,7 +3397,7 @@
     const W = caWins(); if (!W.length) return; const I = {}, pl = caSnap(a, todayISO(), I), D = a.tracking.daily || {}, from = addDays(todayISO(), -120), regs = {};
     // Lo que ella anotó de verdad, con la misma forma de sus registros en la nube.
     Object.keys(D).filter((d) => d >= from && isPlain(D[d]) && (isPlain(D[d].cl) || D[d].fin)).forEach((d) => { const o = D[d].fin ? { fin: D[d].fin } : {}; Object.entries(D[d].cl || {}).forEach(([k, v]) => { if (CA_HAM.includes(k)) (o.ham = o.ham || {})[k] = v; else if (CA_PER.includes(k)) (o.per = o.per || {})[k] = v; else o[k] = v; }); regs[d] = o; });
-    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), rv: caRev(a), mt: caMet(a), ci: asDoc(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
+    const m = { id: a.id, pl, pr: caOn(a, 'prog') ? caProg(a) : null, nr: caNr(a), sem: caSem(a) || { r: caReg(), H: [] }, res: (caRes(a) || {}).C || [], op: caOpi(a), rv: caRev(a), mt: caMet(a), ib: caIb(a), ci: asDoc(a), en: caOn(a, 'entr') ? caEntH(a) : null, an: caAnV(a), cue: caCueOn(a) || T.cueSee === a.id ? cueDoc(a) : null, regs, mail: caMail(a), tema: T.caLight ? 'claro' : 'oscuro' }, key = JSON.stringify(m), extra = Object.keys(x).length > 0;
     W.forEach((w) => { const was = CAV.was.get(w) || { I: new Set() }; if (was.key === key && !extra) return; const N = {}; Object.keys(I).forEach((k) => { if (!was.I.has(k)) N[k] = /^img\//.test(I[k]) ? new URL(I[k], location.href).href : I[k]; was.I.add(k); }); was.key = key; CAV.was.set(w, was); w.postMessage({ ...m, ...x, I: N }, location.origin); });
     if (!INS[a.id]) insVig(a.id);
   }
@@ -3661,7 +3661,7 @@
     if (c.fin) y.fin = c.fin; else delete y.fin; y.cl = { at, d: JSON.stringify(c) }; LG[k] = y; return true;
   }
   // ---- Cuestionario inicial desde su app ---- El coach lo envía con solo su nombre y su correo, aunque aún no publique el plan:
-  // a.app.cue = { at, mail, off? } (acceso abierto para responderlo) y clientes/<id>/plan/cue. Lo que responde llega a anota/cue-a (bloques
+  // a.app.cue = { at, mail, off?, ih? } (acceso abierto para responderlo) y clientes/<id>/plan/cue. Lo que responde llega a anota/cue-a (bloques
   // 1 a 5), cue-b (recordatorio), cue-c (lo demás), cue-d (lo que se sumó en diciembre de 2026, aparte por el tamaño máximo de cada documento) y
   // cue-fin (cuándo lo envió). Aquí se revisa, se guarda en a.cue = { r: { a, b, c, d }, p: avance,
   // fin, prev: respuestas que ya había } y cada dato pasa al campo de siempre del cuestionario (cueMap). Un dato ya recibido no se vuelve a
@@ -3759,9 +3759,11 @@
     PD.forEach((x, d) => { if (m[x] !== undefined) rp[d] = m[x]; }); if (Object.values(isPlain(q.pasosDia) ? q.pasosDia : {}).some((v) => wkN(v) != null)) { const z = { ...q }; wkSync(z); ['pasosSem', 'pasosLibre', 'pasos'].forEach((x) => { if (was[x] !== undefined && z[x] === q[x]) was[x] = q[x]; }); }
     new Set([...Object.keys(was), ...Object.keys(m)]).forEach((x) => {
       if (stable(was[x]) === stable(m[x])) return;
+      if (x === 'inbodyDia' && m[x] && q.inbody !== Q_OP.inbody[0]) q.inbody = Q_OP.inbody[1]; // eligió un día: vale aunque el coach hubiera puesto que no
       if (m[x] !== undefined) { qiSet(q, x, clone(['recDia', 'recLib'].includes(x) && Array.isArray(q[x]) ? cueRows(q[x], was[x], m[x]) : m[x])); return; } if (x === 'nombre' || stable(qiGet(q, x) ?? null) !== stable(was[x])) return; // borró su respuesta: se quita solo si el coach no la corrigió
       if (x in nw) q[x] = nw[x]; else qiSet(q, x, '');
     });
+    const ib = (R) => (R.inb === Q_OP.inbody[1] && isPlain(R.inbr) && (R.inbr.gra || R.inbr.mus) ? stable(R.inbr) : ''), ib1 = ib(cueAll(n)); if (ib1 && ib1 !== ib(cueAll(r))) { q.inbody = Q_OP.inbody[0]; delete q.inbodyDia; delete q.inbodyAnt; } else if (was.inbodyDia !== m.inbodyDia) ibAnt(q, true); // llegó su resultado (también si el coach le había puesto otro día)
     if (Object.keys(rp).length) wkSync(q); a.cue = { ...C, ...prev, r: n, ...P }; if (m.recDia) a.cue.rd = m.recDia; else delete a.cue.rd; if (Object.keys(rp).length) a.cue.rp = rp; else delete a.cue.rp; return true;
   }
   const caCueOn = (a) => isPlain(caOf(a).cue) && !caOf(a).cue.off, caOpen = (a) => caPubOn(a) || caCueOn(a), caMailOf = (a) => (caPubOn(a) ? caOf(a).pub.mail : caCueOn(a) ? caOf(a).cue.mail : ''); // correo con que entra hoy
@@ -3770,7 +3772,7 @@
   async function cueSend(a) {
     const F = FB.fs, m = caPubOn(a) ? caOf(a).pub.mail : caMail(a), b = F.writeBatch(FB.db), ref = (...p) => F.doc(FB.db, 'clientes', a.id, ...p), old = isPlain(caOf(a).cue) ? caOf(a).cue : {};
     if (!caPubOn(a)) b.set(ref(), { correo: m, activo: true, nombre: cueFirst(a), at: F.serverTimestamp() }); b.set(ref('plan', 'cue'), { v: 1, s: JSON.stringify(cueDoc(a)), at: F.serverTimestamp() }); await b.commit();
-    const x = caFind(a.id) || a, p = caSet(x); if (old.mail && old.mail !== m && !caPubOn(a)) delete p.acc; p.cue = { at: new Date().toISOString().slice(0, 16) + 'Z', mail: m };
+    const x = caFind(a.id) || a, p = caSet(x); if (old.mail && old.mail !== m && !caPubOn(a)) delete p.acc; p.cue = { at: new Date().toISOString().slice(0, 16) + 'Z', mail: m, ...(old.ih ? { ih: old.ih } : {}) };
   }
   // En qué va: No ha entrado · Sin empezar · En curso · Listo.
   const cueSt = (a) => { const C = isPlain(a.cue) ? a.cue : {}; return C.fin ? ['ok', caPubOn(a) ? 'Respondido' : 'Listo para planificar'] : C.r && Object.values(C.r).some((x) => Object.keys(x).length) ? ['slow', 'En curso'] : caOf(a).acc ? ['', 'Sin empezar'] : ['warn', 'No ha entrado']; };
@@ -3884,6 +3886,11 @@
           const x = caFind(id); if (!x || !isPlain(caOf(x).pub)) continue; if (h) x.app.pub[f] = h; else delete x.app.pub[f];
           if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true;
         }
+      }
+      for (const id of caPeople().filter(caCueOn).map((x) => x.id)) { // su InBody, si el coach lo corrigió: también con solo el cuestionario enviado
+        const a = caFind(id), o = a && caIb(a), s = o ? JSON.stringify(o) : '', h = s ? fbHash(s) : '', c = (y) => (y && isPlain(caOf(y).cue) ? caOf(y).cue : null), F = FB.fs, r = F.doc(FB.db, 'clientes', id, 'plan', 'inb'); if (!c(a) || h === (c(a).ih || '')) continue;
+        if (s) { const z = await fbEnc(s); await F.setDoc(r, { v: 1, enc: z.enc, [z.key]: z.parts[0], at: F.serverTimestamp() }); } else await F.deleteDoc(r);
+        const x = caFind(id), y = c(x); if (!y) continue; if (h) y.ih = h; else delete y.ih; if (S.athletes.includes(x)) fbState().touch['a_' + id] = Date.now(); ch = true;
       }
       await asSync();
     } catch (e) { console.warn('Envío automático', e.code || e); }
@@ -5204,11 +5211,30 @@ service cloud.firestore {
       ['Agua y alcohol', J(q.agua && `agua: ${lcF(q.agua)}`, q.alcohol && `alcohol: ${lcF(q.alcohol)}`, q.alcoholDet), 'Agua del día y calorías que no se ven'], ['No puede faltar', J((q.tend || {}).favoritos), 'Menú diario'], ['Lo que más le cuesta', J(q.cuesta), 'Foco de la semana'], ['Si siguió un plan antes', J(q.planAntes), 'Cuánto cambiar al comienzo'], ['Si tomaría un suplemento', J(q.suplDisp), 'Suplementación']].filter((x) => x[1]).map((x) => [x[0], ucF(x[1]), x[2]]);
   }
   // ---- InBody ---- [color, estado, detalle, orden]. q.inbodyDia = el día que eligió en su app; al enviar el resultado pasa a inbodyFecha, grasa y masaMuscular.
+  // Hecho (ibHecho): «Ya tengo uno», o dijo que podía, su día ya llegó y están sus resultados. q.inbodyAnt = los que ya había al elegir el día
+  // (campo opcional, sin migración): esos son de antes y no cuentan como el resultado.
+  const ibVal = (q) => [q.grasa, q.masaMuscular].map((x) => String(x ?? '').trim()).join('|'), ibHay = (q) => ibVal(q) !== '|';
+  const ibHecho = (q) => q.inbody === Q_OP.inbody[0] || (q.inbody === Q_OP.inbody[1] && !!q.inbodyDia && q.inbodyDia <= todayISO() && ibHay(q) && q.inbodyAnt !== ibVal(q));
+  const ibAnt = (q, ella) => { if (!q.inbodyDia || !ibHay(q)) delete q.inbodyAnt; else if (ella || q.inbodyDia > todayISO()) q.inbodyAnt = ibVal(q); };
+  // Lo que anotó el coach llega a su app (clientes/<id>/plan/inb; a.app.cue.ih = lo último enviado) solo si difiere de lo que ella respondió:
+  // e = 'h' hecho · 'd<fecha>' su día ('d' = falta elegirlo) · 'n' no va. b = qué había respondido ella (la misma cuenta de ibB en
+  // cliente/app.js): si después cambia su respuesta, vale la suya. No lleva los resultados.
+  const ibCq = (a) => (isPlain(a.cue) && a.cue.pvOn && isPlain(a.cue.prev) ? a.cue.prev : a.q); // si el coach mira las respuestas anteriores, las de su app
+  function caIb(a) {
+    const R = isPlain(a.cue) && isPlain(a.cue.r) ? cueAll(a.cue.r) : {}, r = isPlain(R.inbr) ? R.inbr : null, q = ibCq(a); if (!R.inb || !isPlain(q)) return null;
+    const su = (r && (r.gra || r.mus)) || R.inb === Q_OP.inbody[0] ? 'h' : R.inb === Q_OP.inbody[1] ? `d${R.inbd || ''}` : 'n', mi = ibHecho(q) ? 'h' : q.inbody === Q_OP.inbody[1] ? `d${q.inbodyDia || ''}` : 'n';
+    return mi === su ? null : { v: 1, e: mi, b: [R.inb, R.inbd, r && `${r.f || ''}~${r.at || ''}`].map((x) => x || '').join('|') };
+  }
+  function ibHint(a) { // bajo «Día en que te lo harás», para el coach, si la persona responde en su app
+    if (!caCueOn(a)) return ''; const q = a.q, n = q.inbodyDia ? daysBetween(todayISO(), q.inbodyDia) : 1; if (ibHecho(q)) return `<span class="no-print">${ic('check', 12)} Ya está hecho: su app no se lo vuelve a preguntar.</span>`;
+    return `<span class="no-print">${!q.inbodyDia && ibHay(q) ? '¿Ya se lo hizo? Elige qué día y su app deja de preguntárselo.' : n > 0 ? 'Cuando te envíe su resultado, anótalo en «% Graso» y «masa muscular».' : ibHay(q) ? 'El % graso y la masa muscular que hay son de antes de elegir este día. Si son los de este InBody, elige «Ya tengo uno».' : 'Anota su resultado en «% Graso» o «masa muscular» y quedará como hecho.'}</span>`;
+  }
   function ibSt(a) {
     const q = a.q, d = (isPlain(a.cue) && isPlain(a.cue.r) && a.cue.r.d) || {}, t = todayISO(), R = isPlain(d.inbr) && q.inbody === Q_OP.inbody[0] ? d.inbr : null, v = [q.grasa && `${fmt(num(q.grasa), 1)} % de grasa`, q.masaMuscular && `${fmt(num(q.masaMuscular), 1)} kg de músculo`].filter(Boolean).join(' · ');
     if (R) return R.at && R.at >= addDays(t, -30) ? ['ok', 'Resultado recibido', v, 3] : null;
+    if (((((a.cue || {}).r || {}).a) || {}).inb === Q_OP.inbody[1] && ibHecho(q) && ibHay(q)) { const f = q.inbody === Q_OP.inbody[0] ? q.inbodyFecha : q.inbodyDia; return f && f >= addDays(t, -30) ? ['ok', 'Resultado recibido', v, 3] : null; } // lo anotó el coach
     if (q.inbody === Q_OP.inbody[0]) return !caPubOn(a) && a.cue && a.cue.r ? ['ok', 'Ya tiene uno', [q.inbodyFecha && fmtDate(q.inbodyFecha, true), v].filter(Boolean).join(' · ') || 'Aún no anota los resultados', 4] : null;
-    if (q.inbody !== Q_OP.inbody[1]) return null;
+    if (q.inbody !== Q_OP.inbody[1] || ibHecho(q)) return null;
     if (!q.inbodyDia) return ['warn', 'Falta el día', d.inbn ? 'Aún no sabe cuándo.' : 'Dijo que sí puede.', 1]; const n = daysBetween(t, q.inbodyDia);
     return n < 0 ? ['warn', 'Falta el resultado', `Era el ${dayLong(q.inbodyDia)}.`, 0] : ['slow', dayLong(q.inbodyDia), n === 0 ? 'Es hoy' : n === 1 ? 'Es mañana' : `Faltan ${n} días`, 2];
   }
@@ -5300,10 +5326,10 @@ service cloud.firestore {
         ${F('Altura (cm)', suffix(I(`${P}q.altura`, { ph: '—' }), 'cm'))}
         ${F('Peso (kg)', suffix(I(`${P}q.peso`, { ph: '—' }), 'kg'))}
         ${F('¿Tienes una balanza para pesarte?', alt('balanza', Q_OP.balanza))}
-        ${F('% Graso (si lo conoces)', suffix(I(`${P}q.grasa`, { ph: '—' }), '%'))}
-        ${F('Cantidad de masa muscular (si lo conoces)', suffix(I(`${P}q.masaMuscular`, { ph: '—' }), 'kg'))}
+        ${F('% Graso (si lo conoces)', suffix(I(`${P}q.grasa`, { ph: '—', attrs: q.inbody === Q_OP.inbody[1] ? 'data-rr' : '' }), '%'))}
+        ${F('Cantidad de masa muscular (si lo conoces)', suffix(I(`${P}q.masaMuscular`, { ph: '—', attrs: q.inbody === Q_OP.inbody[1] ? 'data-rr' : '' }), 'kg'))}
         ${F('¿Puedes hacerte un InBody?', alt('inbody', Q_OP.inbody))}
-        ${q.inbody === Q_OP.inbody[0] ? F('Fecha del InBody', D(`${P}q.inbodyFecha`)) : q.inbody === Q_OP.inbody[1] ? F('Día en que te lo harás', D(`${P}q.inbodyDia`)) : ''}
+        ${q.inbody === Q_OP.inbody[0] ? F('Fecha del InBody', D(`${P}q.inbodyFecha`)) : q.inbody === Q_OP.inbody[1] ? F('Día en que te lo harás', D(`${P}q.inbodyDia`), isClientView() || CLIENT ? '' : ibHint(qCtx().o)) : ''}
         ${F('¿Tienes una cinta para medirte?', alt('cinta', yn))}
       </div><div class="mt16">${F('¿Tu peso ha cambiado en los últimos 3 meses?', radios(`${P}q.pesoCambio`, ['Estoy ganando peso', 'Estoy perdiendo peso', 'He estado estable']) + TA(`${P}q.pesoCambioDetalle`, { rows: 2, ph: 'Comentario' }))}</div>`)}
 
@@ -14227,7 +14253,7 @@ service cloud.firestore {
       setTimeout(() => document.querySelector('#cal-pop .cal-d.sel, #cal-pop .cal-d.today')?.focus(), 0);
     },
     calNav(el) { if (!CAL) return; const d = new Date(CAL.y, CAL.m + +el.dataset.d, 1); CAL.y = d.getFullYear(); CAL.m = d.getMonth(); calDraw(); },
-    calPick(el) { if (!CAL) return; if (STAGE_DATE_RE.test(CAL.path)) setStageDate(CAL.path, el.dataset.v || ''); else setP(CAL.path, el.dataset.v || ''); CAL = null; calDraw(); commit(); },
+    calPick(el) { if (!CAL) return; if (STAGE_DATE_RE.test(CAL.path)) setStageDate(CAL.path, el.dataset.v || ''); else setP(CAL.path, el.dataset.v || ''); if (/^%?q\.inbodyDia$/.test(CAL.path)) ibAnt(qCtx().o.q); CAL = null; calDraw(); commit(); },
     calClose() { CAL = null; calDraw(); },
     toggleStage(el, ev) {
       if (ev && ev.target && ev.target.closest && ev.target.closest('[data-action="delStage"], input, select, textarea')) return;
