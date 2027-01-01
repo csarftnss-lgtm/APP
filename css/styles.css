@@ -4187,9 +4187,10 @@ td.pgf-med .qty-field { margin: 3px 6px; }
 /* Quién necesita atención, respuesta de la semana y qué comidas cumple */
 .sm-l { container: sml / inline-size; padding-bottom: 0 !important; } .sm-l li { display: grid; grid-template-columns: 210px minmax(0, 1fr) auto; }
 .sm-why { display: flex; flex-wrap: wrap; gap: 6px; } .sm-why small { color: var(--muted); font-size: 13px; } .sm-why .pill { white-space: normal; }
-/* El nombre abre su seguimiento: su zona cubre toda la fila, salvo el botón. */
-.sm-p { display: inline-flex; align-items: center; gap: 4px; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .sm-p svg { flex: none; color: var(--muted); } .sm-l li { position: relative; } .sm-l li > .btn { position: relative; z-index: 1; }
-.sm-p::after { content: ''; position: absolute; inset: 0 -10px; border-radius: 8px; } .sm-p:hover::after { background: color-mix(in srgb, var(--text) 6%, transparent); } .sm-p:hover svg { color: var(--accent-text); } .sm-p:focus-visible { outline: none; } .sm-p:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* El nombre de una persona en los recuadros de la pantalla principal: su zona cubre toda la fila, salvo los botones (en Comentarios, solo el encabezado). */
+.sm-p { display: inline-block; justify-self: start; max-width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; } .sm-p svg { margin: 0 -18px 0 4px; vertical-align: -2px; color: var(--muted); } .hy-l li, .cm-h { position: relative; } .hy-l li .btn { position: relative; z-index: 1; }
+.sm-p::after { content: ''; position: absolute; inset: 0 -10px; border-radius: 8px; } .cm-h .sm-p { margin-right: 26px; } .cm-h .sm-p b { margin: 0; } .cm-h .sm-p::after { inset: -6px -10px; }
+.hy-p { padding: 0; border: 0; background: none; color: var(--text-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border-2); cursor: pointer; } .hy-p:hover { color: var(--text); text-decoration-color: currentColor; } .sm-p:hover::after { background: color-mix(in srgb, var(--text) 6%, transparent); } .sm-p:hover svg { color: var(--accent-text); } .sm-p:focus-visible { outline: none; } .sm-p:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sm-f { padding: 4px 20px 0; } .sm-f summary { cursor: pointer; padding: 10px 0; color: var(--text-2); font-size: 14px; border-top: 1px solid var(--border); } .sm-f summary b { color: var(--text); margin-left: 4px; } .sm-f .hy-l { padding: 0; }
 .sm-m { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; } .sm-t { font-weight: 600; font-size: 14px; margin: 18px 0 8px; } .sm-t:first-child { margin-top: 0; }
 .sm-q { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--border); border-radius: 12px; } .sm-q div { padding: 10px 12px; display: grid; align-content: start; } .sm-q div + div { border-left: 1px solid var(--border); } .sm-q b { font-size: 17px; white-space: nowrap; } .sm-q small, .sm-an small, .sm-re small { color: var(--muted); font-size: 12px; }
@@ -4542,7 +4543,7 @@ textarea.cell.cell-fit { display: block; field-sizing: content; min-height: 32px
 .rp-p { display: grid; gap: 1px; padding: 0 0 12px; } .rp-p + .rp-p { border-top: 1px solid var(--border); padding-top: 12px; } .rp-p small { color: var(--muted); font-size: 12.5px; } .rp-p b { font-weight: 600; } .rp-p span { font-size: 13.5px; }
 #ca-seg .card-head { flex-wrap: wrap; } #ca-seg .ca-use:nth-of-type(2) { border-bottom: 1px solid var(--border); }
 @media (max-width: 620px) { .rp-st, .rp-t, .rp-0 { padding-inline: 16px; } }
-.rp-fl { animation: rpfl 1.8s ease-out; } @keyframes rpfl { 0%, 40% { background: rgb(var(--accent-rgb) / .22); } } @media (prefers-reduced-motion: reduce) { .rp-fl { animation: none; } }
+.rp-fl { animation: rpfl 1.8s ease-out; } @keyframes rpfl { 0%, 40% { background: rgb(var(--accent-rgb) / .22); } } .daily-table tr.rp-fl td { animation: rpfl 1.8s ease-out; } @media (prefers-reduced-motion: reduce) { .rp-fl, .daily-table tr.rp-fl td { animation: none; } }
 .rp-u { padding-bottom: 12px; border-bottom: 1px solid var(--border); } .rp-go { margin-top: 14px; padding-left: 0; }
 
 /* Qué le toca cada día: en la etapa (Planificación), el resultado en App del cliente y las preguntas */
