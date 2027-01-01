@@ -2799,7 +2799,13 @@
     if (PGX() && PG_SUB.test(r)) r = 'pg/' + r;
     if (CLIENT && !r.startsWith('cliente')) r = 'cliente/plan';
     if (T.preview && !r.startsWith('cliente')) T.preview = false;
-    curRoute = r; if (!T.preview) lsSet('prepcoach-route', r); render(); window.scrollTo(0, 0);
+    curRoute = r; if (!T.preview) lsSet('prepcoach-route', r); render();
+    window.scrollTo(0, r === 'inicio' && T.homeY ? T.homeY : 0); T.homeY = 0; // al volver de una persona abierta desde «Quién necesita atención», donde estaba
+  }
+  // Abre el Seguimiento de una persona (atleta o Población general) en la pestaña indicada.
+  function segAbre(id, tab) {
+    const at = S.athletes.some((x) => x.id === id), a = caFind(id), r = at ? 'seg' : 'pg/seg'; if (!a) return null;
+    closeModal(); if (at) S.activeId = id; else S.pg.activeId = id; a.ui.trackTab = tab; save(); if (r === curRoute) { render(); window.scrollTo(0, 0); } else go(r); return a;
   }
   const isClientView = () => CLIENT || T.preview;
   // Botón ↗ de un encabezado de recuadro: abre el apartado relacionado (solo el coach; el portal del cliente no lo muestra).
@@ -3550,9 +3556,9 @@
   function smAten() {
     const L = caPeople().filter(caPubOn).map((a) => ({ a, w: smWeek(a), pg: S.pg.clients.includes(a) })); if (!L.length) return '';
     const N = L.filter((x) => x.w.R.length && !x.w.done).sort((x, y) => y.w.pts - x.w.pts), D = L.filter((x) => x.w.done), K = L.filter((x) => !x.w.R.length && !x.w.done);
-    const row = ({ a, w, pg }, c) => `<li><span class="hy-n"><b>${esc(smNm(a))}</b><small>${pg ? 'Población general' : 'Atleta'}${w.cs ? ` · ${esc(w.cs.s.tipo)}` : ''}</small></span><span class="sm-why">${c === 'd' ? `<small>Le respondiste el ${fmtDate(w.ult.at.slice(0, 10))} · foco: ${esc(w.ult.foco)}</small>` : c === 'k' ? `<small>${w.sem ? ((d) => (w.rs && w.rs.ab && !w.rs.fin ? `Puede enviar su reporte hasta el ${rsTx(addDays(w.rs.d, RS_D))}` : d ? `Su próximo reporte: ${rsTx(d)}` : 'Sin reportes por venir'))(rsNext(a)) : 'Sin alertas en los últimos 7 días'}</small>` : w.R.map((r) => `<span class="pill ${smCol(r)}">${esc(r.x)}</span>`).join('')}</span><button type="button" class="btn sm ${c ? 'ghost' : 'primary'}" data-action="smOpen" data-id="${a.id}">${c === 'd' ? 'Ver' : 'Responder'}</button></li>`;
+    const row = ({ a, w, pg }, c) => `<li><span class="hy-n"><button type="button" class="sm-p" data-action="segOpen" data-id="${a.id}" title="Abrir su seguimiento"><b>${esc(smNm(a))}</b>${ic('chevR', 14)}</button><small>${pg ? 'Población general' : 'Atleta'}${w.cs ? ` · ${esc(w.cs.s.tipo)}` : ''}</small></span><span class="sm-why">${c === 'd' ? `<small>Le respondiste el ${fmtDate(w.ult.at.slice(0, 10))} · foco: ${esc(w.ult.foco)}</small>` : c === 'k' ? `<small>${w.sem ? ((d) => (w.rs && w.rs.ab && !w.rs.fin ? `Puede enviar su reporte hasta el ${rsTx(addDays(w.rs.d, RS_D))}` : d ? `Su próximo reporte: ${rsTx(d)}` : 'Sin reportes por venir'))(rsNext(a)) : 'Sin alertas en los últimos 7 días'}</small>` : w.R.map((r) => `<span class="pill ${smCol(r)}">${esc(r.x)}</span>`).join('')}</span><button type="button" class="btn sm ${c ? 'ghost' : 'primary'}" data-action="smOpen" data-id="${a.id}">${c === 'd' ? 'Ver' : 'Responder'}</button></li>`;
     const fold = (t, X, c) => (X.length ? `<details class="sm-f"><summary>${t} <b>${X.length}</b></summary><ul class="hy-l sm-l">${X.map((x) => row(x, c)).join('')}</ul></details>` : '');
-    return `<section class="card ac-card mt16" id="ca-sem"><div class="us-head" style="--lc:var(--vz-2)"><span class="lc-ic">${ic('people', 22)}</span><div class="us-title"><h2>Quién necesita atención</h2><p class="small muted">Lo que cada persona anotó en los últimos 7 días, primero lo más urgente.</p></div><div class="hy-r"><span class="pill ${N.length ? 'warn' : 'ok'}">${N.length ? `${N.length} de ${L.length}` : 'Todo respondido'}</span></div></div>
+    return `<section class="card ac-card mt16" id="ca-sem"><div class="us-head" style="--lc:var(--vz-2)"><span class="lc-ic">${ic('people', 22)}</span><div class="us-title"><h2>Quién necesita atención</h2><p class="small muted">Lo que cada persona anotó en los últimos 7 días, primero lo más urgente. Toca a una persona para abrir su seguimiento.</p></div><div class="hy-r"><span class="pill ${N.length ? 'warn' : 'ok'}">${N.length ? `${N.length} de ${L.length}` : 'Todo respondido'}</span></div></div>
       ${N.length ? `<ul class="hy-l sm-l">${N.map((x) => row(x, '')).join('')}</ul>` : ''}${fold('Ya les respondiste esta semana', D, 'd')}${fold('Van bien', K, 'k')}</section>`;
   }
   // ---- Sus comentarios y la respuesta del coach ---- Lo que ella escribe en «Nota para tu coach» (daily[fecha].cl.nota) y en la nota de su
@@ -14677,7 +14683,8 @@ service cloud.firestore {
     cmSee(el) { cmPut(el, true); }, cmSend(el) { cmPut(el); },
     cmOpen(el) { const a = caFind(el.dataset.id), c = a && cmAll(a).find((x) => x.k === el.dataset.k); if (!c) return; if (!isPlain(T.cm)) T.cm = {}; if (c.ok && T.cm[cmId(c)] == null) T.cm[cmId(c)] = c.res.r; openModal(`<div class="modal-head"><h3>Responder a ${esc(smNm(a))}</h3></div><div class="modal-body cm-m"><small class="muted">${c.w} · ${cmDay(c.d)}</small><blockquote>${esc(c.x)}</blockquote>${cmForm(c, true)}</div><div class="modal-foot"><button class="btn" data-action="closeModal">Cerrar</button></div>`); },
     opGo(el) { const a = A(), n = norm(el.dataset.n).trim(), D = a.dayTypes || [], hit = D.flatMap((dt) => dt.meals.map((m) => [dt, m])), [dt, m] = hit.find(([, q]) => q.id === el.dataset.id) || hit.find(([, q]) => norm(q.name).trim() === n) || []; if (!m) { toast('Esa comida ya no está en su menú.'); return; } a.activeDay = dt.id; a.ui.menuView = 'dia'; collapsed.delete(m.id); saveCollapsed(); save(); go('plan/menu'); setTimeout(() => document.getElementById('meal-' + m.id)?.scrollIntoView({ block: 'start' }), 60); },
-    rpOpen(el) { const id = el.dataset.id, at = S.athletes.some((x) => x.id === id), a = caFind(id); if (!a) return; closeModal(); if (at) S.activeId = id; else S.pg.activeId = id; a.ui.trackTab = 'resp'; save(); go(at ? 'seg' : 'pg/seg'); if ((at ? 'seg' : 'pg/seg') === curRoute) { render(); } window.scrollTo(0, 0); },
+    rpOpen(el) { segAbre(el.dataset.id, 'resp'); },
+    segOpen(el) { const a = caFind(el.dataset.id), y = window.scrollY; if (!a) return; a.ui.panelAll = false; a.ui.panelStage = null; segAbre(a.id, 'panel'); T.homeY = y; }, // en su etapa vigente, que es la de los avisos
     smOpen(el) { T.sm = { id: el.dataset.id }; openModal(smModal(), null, true); },
     smIdea(el) { const f = $('#sm-foco'); f.value = el.dataset.v; f.focus(); },
     smSend() { const a = caFind(T.sm.id), foco = $('#sm-foco').value.trim(), msg = $('#sm-msg').value.trim(); if (!foco && !msg) { toast('Escribe el foco o el mensaje.'); return; } a.app.sem = { ...(a.app.sem || {}), [uid()]: { foco, msg, at: new Date().toISOString() } }; if (S.athletes.includes(a)) { fbState().touch['a_' + a.id] = Date.now(); fbPersist(); } closeModal(); commit(); caProgQ(); toast(caCloud() === 'ok' && navigator.onLine ? `Enviado a la app de ${smNm(a)}.` : 'Guardado: se enviará cuando la nube esté conectada.'); },
